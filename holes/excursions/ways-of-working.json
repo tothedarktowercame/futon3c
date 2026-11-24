@@ -20,7 +20,7 @@
   {
    "id": "status-is-known",
    "name": "We know the status of our ways of working",
-   "therefore": null,
+   "therefore": "C",
    "problem": "A way of working whose status is stale, unreadable, untested or undeclared is prose with a badge; nobody can tell which ways actually work.",
    "invariant": "Every other declared way's status is known: its probe result is fresh (within 30 min), readable (not broken/unknown), backed by a bad-case test, and declared (probe not none). real-users stays unprobed by design (values in futon7); a way with no probe is listed as not built, never as fine (Joe 2026-11-04; audit SUMMARY Way 0).",
    "declared-in": "~/notes/ways-of-working-audit/2026-11-04/SUMMARY.md (Way 0, Joe 2026-11-04)",
@@ -31,13 +31,14 @@
    "probe": "status-known",
    "pattern": null,
    "patterns": [],
-   "scope-note": "reads only the other ways' declarations and result files; never its own result. Not-built ways (probe none) are violations of this way, listed as such."
+   "scope-note": "reads only the other ways' declarations and result files; never its own result. Not-built ways (probe none) are violations of this way, listed as such.",
+   "therefore-note": "Joe 2026-11-24 (via claude-14): the four clusters are like four frames of reference, the ways like skillful means; the named open questions sort into the clusters rather than sitting above or beyond them."
   },
   {
    "id": "eat-your-own-tail",
    "name": "Make the running work its own observation surface",
-   "therefore": null,
-   "position": "below-thesis-above-therefores",
+   "therefore": "C",
+   "position-superseded": "was below-thesis-above-therefores (Joe 2026-11-02 via claude-16); superseded by therefore C (Joe 2026-11-24)",
    "problem": "The usual workflow puts the agent outside the process: wait for completion, inspect a summary, repair the visible result, declare success; learning starts after the state has gone cold.",
    "invariant": "Every live system exposes a named observation surface, the responsible agent reads it while the system runs, at least one observation changes the next intervention, and the attachment is kept as machinery with a ratchet. Checkable form (Joe + zai-9 2026-11-06, bounded per futonic-loop turn — no convergence claim, improvement stays in 味): (1) 香-during-化: an observation timestamped inside the run window; (2) 債-from-香: at least one emitted (應·債) cites an in-window observation; (3) 既-citable: the observation/obligation pair is recorded in a later-citable form (warrant/sorry/test-registry id) — the ratchet. The global 'the tail gets eaten' claim is the halting problem (Joe) and is deliberately not made.",
    "declared-in": "futon3/library/agent/eat-your-own-tail.flexiarg (Joe 2026-10-02; placed early in the cascade, Joe 2026-11-02 via claude-16)",
@@ -49,7 +50,8 @@
    "probe": "tail-bite",
    "pattern": "agent/eat-your-own-tail",
    "patterns": [],
-   "note": "on none of the seven ways; retrieval gap per claude-16: 0 picks, 0 turn references, no mined edges. Probe designed 2026-11-06 (tail-bite, not yet built): population = interventions in a 7-day window (test runs, timer runs, bellback-handled jobs); reads records, never recomputes; bad-case test = an intervention whose only observations postdate its completion, or whose emitted obligations cite nothing observed during it. Theorization: Peircean triad (spec=object, in-window observation=sign, cited (應·債) changing the next 咅=interpretant, ratchet=habit) expressed in futonic vocabulary; native-Chinese pass dispatched as futon2 E-kimi-task-354 (kimi-1) to test the glyphs as native words, not shorthand"
+   "note": "on none of the seven ways; retrieval gap per claude-16: 0 picks, 0 turn references, no mined edges. Probe designed 2026-11-06 (tail-bite, not yet built): population = interventions in a 7-day window (test runs, timer runs, bellback-handled jobs); reads records, never recomputes; bad-case test = an intervention whose only observations postdate its completion, or whose emitted obligations cite nothing observed during it. Theorization: Peircean triad (spec=object, in-window observation=sign, cited (應·債) changing the next 咅=interpretant, ratchet=habit) expressed in futonic vocabulary; native-Chinese pass dispatched as futon2 E-kimi-task-354 (kimi-1) to test the glyphs as native words, not shorthand",
+   "therefore-note": "Joe 2026-11-24 (via claude-14): the four clusters are like four frames of reference, the ways like skillful means; the named open questions sort into the clusters rather than sitting above or beyond them."
   },
   {
    "id": "records-carry-warrant",
@@ -282,7 +284,7 @@
   {
    "id": "dispatches-name-an-agreed-item",
    "name": "Every dispatch names an agreed META item",
-   "therefore": null,
+   "therefore": "D",
    "problem": "An unclocked caller can dispatch anything, and an excursion minted for the dispatch satisfies the resolver, so work lands under items nobody selects from or verifies.",
    "invariant": "Every work request carries a requisition naming an M-, E-, T- or A- item the operator has agreed to; a request without one is refused before a job exists, and the refusal reaches the operator as a question (E-autoclock-wow, Joe 2026-11-03).",
    "declared-in": "holes/excursions/E-autoclock-wow.md (Joe 2026-11-03, via M-autoclock-in INSTANTIATE-7a/8)",
@@ -294,12 +296,13 @@
    "probe": "autoclock-gate",
    "pattern": null,
    "patterns": [],
-   "scope-note": "the gate (admit-request at create-invoke-job!) is designed but not built; until it exists the probe reads facts around it: whether admit-request is at the seam, and how many E-kimi-task-* per-dispatch excursions were minted in 24 h. With no gate the reading is on/failing, never holding. Counts needing per-job requisition data (requests without a requisition; recipient clock vs requisition) wait for the gate (owner claude-4)."
+   "scope-note": "the gate (admit-request at create-invoke-job!) is designed but not built; until it exists the probe reads facts around it: whether admit-request is at the seam, and how many E-kimi-task-* per-dispatch excursions were minted in 24 h. With no gate the reading is on/failing, never holding. Counts needing per-job requisition data (requests without a requisition; recipient clock vs requisition) wait for the gate (owner claude-4).",
+   "therefore-note": "Joe 2026-11-24 (via claude-14): the four clusters are like four frames of reference, the ways like skillful means; the named open questions sort into the clusters rather than sitting above or beyond them."
   },
   {
    "id": "connected-navigable-wholes",
    "name": "The GCC and Cascade Live are connected, navigable wholes",
-   "therefore": null,
+   "therefore": "B",
    "problem": "A belief, item or benefit that cannot be reached from the rest cannot be selected, explained or checked; disconnected parts look like progress while serving nothing (2026-11-24: the WM selection tie, the 0/379 links, the stale M-interim-director status were each a part not joined to the whole).",
    "invariant": "Every node of R1 and the GCC is reachable from the apex along declared edges that carry provenance (quote, pin) and have not been rejected, and every open item reaches at least one benefit or carries a typed reason it does not (Joe 2026-11-24: 'the GCC and Cascade Live are connected navigable wholes' is 'starting to become another high-level invariant similar to \"operator turns are logged\"').",
    "declared-in": "~/notes/claude-14/CONTRACT-cascade-live-r1.md, 'Candidate way: connected navigable wholes' (Joe 2026-11-24; added with Joe's go relayed by claude-14)",
@@ -309,12 +312,13 @@
    "probe": "none",
    "pattern": null,
    "patterns": [],
-   "scope-note": "Probe not built. Intended probe: the flow measure (contract row 12; first reading 2026-11-24: ways 10/14, patterns 58/481, items 70/760, benefits 9/17, capabilities 0/14, outcome->argument 0) plus link completeness over Giraffe open items (row 4). Proposed sanction: stop-the-line on a drop in connectivity (a change that disconnects a joined node is refused until re-joined or retired; an unjoined new node is a typed finding). Payoff routes through capability K7 (one connected store with stable IDs) and benefit B10. 'therefore' is Joe's assignment."
+   "scope-note": "Probe not built. Intended probe: the flow measure (contract row 12; first reading 2026-11-24: ways 10/14, patterns 58/481, items 70/760, benefits 9/17, capabilities 0/14, outcome->argument 0) plus link completeness over Giraffe open items (row 4). Proposed sanction: stop-the-line on a drop in connectivity (a change that disconnects a joined node is refused until re-joined or retired; an unjoined new node is a typed finding). Payoff routes through capability K7 (one connected store with stable IDs) and benefit B10.",
+   "therefore-note": "Joe 2026-11-24 (via claude-14): the four clusters are like four frames of reference, the ways like skillful means; the named open questions sort into the clusters rather than sitting above or beyond them."
   },
   {
    "id": "substrate-2-reflects-the-work",
    "name": "What the system holds true about itself is stored in substrate-2, and the page says what is stored",
-   "therefore": null,
+   "therefore": "B",
    "problem": "A belief that lives in a file under ~/storage, or as a pointer nobody resolves, cannot be queried, checked or carried to another machine; and a reader of Cascade Live cannot tell what is actually stored behind it (Joe 2026-11-24: the system should be closed without links into ~/storage; zai-14's inventory found no type that stores benefit or capability readings, and R1 still generated from six files).",
    "invariant": "Every belief R1 relies on is a typed record in substrate-2 with its provenance, and every record either holds its content or points to a pinned source that resolves; the top of Cascade Live states what is stored, in plain words, with live counts, the declared types that are empty, and the pointers that do not yet close.",
    "declared-in": "~/notes/claude-14/CONTRACT-cascade-live-r1.md, 'Substrate-2 inventory (zai-14, 2026-11-24) and the drafted way' (Joe 2026-11-24, drafted by claude-14; inventory ~/notes/zai-14/substrate2-inventory-2026-11-24.md)",
@@ -325,7 +329,8 @@
    "probe": "none",
    "pattern": null,
    "patterns": [],
-   "scope-note": "Probe not built as a ways-of-working probe; the census script is its reader. Intended probe: the bounded type census, plus the count of records pointing outside the graph, plus the declared types that are empty, plus the R1 inputs still read from files (6 on 2026-11-24). Proposed sanction: stop-the-line for any R1 line whose record cannot be resolved (a dangling pointer is unexplained surprise). Payoff routes through capability K7 (one connected store with stable IDs: B01, B04, B11, B12, B17); companion of connected-navigable-wholes. 'therefore' is Joe's assignment (claude-14 suggests B, one queryable self-account)."
+   "scope-note": "Probe not built as a ways-of-working probe; the census script is its reader. Intended probe: the bounded type census, plus the count of records pointing outside the graph, plus the declared types that are empty, plus the R1 inputs still read from files (6 on 2026-11-24). Proposed sanction: stop-the-line for any R1 line whose record cannot be resolved (a dangling pointer is unexplained surprise). Payoff routes through capability K7 (one connected store with stable IDs: B01, B04, B11, B12, B17); companion of connected-navigable-wholes.",
+   "therefore-note": "Joe 2026-11-24 (via claude-14): the four clusters are like four frames of reference, the ways like skillful means; the named open questions sort into the clusters rather than sitting above or beyond them."
   }
  ],
  "pattern-texts": "library ids; texts live in futon3/library/ways-of-working/ (claude-16, draft 2026-11-02, uncommitted in futon3 as of 17:41Z; each text carries a + VALIDATION: clause, which is the probe's question); the `patterns` arrays are claude-16's advisory reading of 馬-attested patterns (~/notes/pattern-global/ways-cascade-draft.md), a reading of what surfaced, not a measurement"
