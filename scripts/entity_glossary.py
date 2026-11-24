@@ -121,7 +121,11 @@ def attestations(subject_id, limit=50):
         return []
     raw = store_post({"query/type": ("records-by-ids",), "record-ids": ids})
     # one {:status :ok, :record-id ..., :record {...}} per requested id
-    return re.findall(r"\{:status :ok, :record-id \"[^\"]+\", :record (\{.*?\})\}(?= \{:status |\Z)",
+    # The last result is followed by "]}" (end of :results and of the response),
+    # not by another {:status: without that alternative every entity's LAST
+    # attestation was dropped, so 136 single-attestation entities showed none
+    # (claude-14 review 2026-11-24).
+    return re.findall(r"\{:status :ok, :record-id \"[^\"]+\", :record (\{.*?\})\}(?= \{:status |\]\}\s*\Z|\Z)",
                       raw, re.S)
 
 
@@ -131,7 +135,8 @@ def attestation_fields(rec):
     m = re.search(r":content (\{.*)", rec, re.S)
     fields = {}
     body = m.group(1) if m else rec
-    for k in ("entity/name", "entity/status", "entity/what", "where", "since", "aka"):
+    # The lexicon loader writes :name :what :status (no entity/ prefix).
+    for k in ("entity/name", "entity/status", "entity/what", "name", "status", "what", "where", "since", "aka"):
         km = re.search(':' + re.escape(k) + ' "((?:[^"\\\\]|\\\\.)*)"', body)
         if km:
             fields[k] = km.group(1).replace('\\"', '"')
@@ -317,9 +322,12 @@ def build(lex_path=LEXICON, survey_path=SURVEY, rules_path=RULES):
                 e["store-attested"] = True
                 e["producers"].append(a["producer"])
                 f = a["fields"]
-                for k in ("entity/name", "entity/what", "where", "entity/status"):
+                # Stored attestation content wins over the file's prefill, so the
+                # glossary shows what substrate-2 holds (claude-14 review 2026-11-24).
+                for k in ("entity/name", "entity/what", "where", "entity/status",
+                          "name", "what", "status"):
                     key = k.replace("entity/", "")
-                    if k in f and not e.get(key):
+                    if k in f and f[k]:
                         e[key] = f[k]
                 e["forms"] += f.get("forms", [])
         if slug in byslug:

@@ -114,6 +114,31 @@ class T(unittest.TestCase):
             g = eg.build(lp2, SP, rp2)
         self.assertTrue(any(set(d["slugs"]) == {"xiang-elephant", "象"} for d in g["possible-duplicates"]))
 
+    def test_7_single_attestation_is_read(self):
+        """claude-14 review: the LAST (here the only) record in a records-by-ids
+        response is followed by ']}' and must still be parsed; loader keys
+        (:name :what) are read, and stored content wins over the file prefill."""
+        sid = eg.entity_id("alpha")
+        aid = "arxana:attestation:sha256:aa"
+        def post(payload):
+            q = payload["query/type"][0]
+            if q == "attestations":
+                return '{:status :ok, :total 1, :attestation-ids ["%s"]}' % aid
+            ids = payload.get("record-ids") or []
+            if ids == [aid]:
+                return ('{:status :ok, :truncated? false, :results [{:status :ok, :record-id "%s", '
+                        ':record {:id "%s", :producer "claude-6/lexicon", :content {:name "Alpha (stored)", '
+                        ':what "stored what"}, :subject-clusion-id "%s"}}]}' % (aid, aid, sid))
+            return fake_store(["alpha", "beta", "mojira"])(payload)
+        with mock.patch.object(eg, "store_post", post), \
+             mock.patch.object(eg, "probe", lambda ep: True), \
+             mock.patch.object(eg, "vocab_compare", lambda ents: {}):
+            g = eg.build(LP, SP, RP)
+        a = next(e for e in g["entities"] if e["slug"] == "alpha")
+        self.assertTrue(a["store-attested"])
+        self.assertIn("claude-6/lexicon", a["producers"])
+        self.assertEqual(a["what"], "stored what")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
