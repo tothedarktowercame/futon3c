@@ -29,6 +29,7 @@
             [futon3c.giraffe.priority :as priority]
             [futon3c.giraffe.run-data :as run-data]
             [futon3c.giraffe.stale-markers :as stale]
+            [futon3c.giraffe.status-contradictions :as status-contradictions]
             [futon3c.giraffe.tickets :as gt]))
 
 (def default-root
@@ -754,6 +755,7 @@
                               :index-file default-index-file
                               :edges-file edges :only only-ids}))
         (update :input stale/annotate-input)
+        (update :input status-contradictions/annotate-input)
         (cond-> readings-generation
           (assoc :readings-generation readings-generation)))))
 

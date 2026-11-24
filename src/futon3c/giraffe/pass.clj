@@ -427,6 +427,7 @@
                    :status (:status r)
                    :unblocks unb-n :cone cone-n
                    :stale-markers (get-in items-by-id [id :stale-markers] [])
+                   :status-contradictions (get-in items-by-id [id :status-contradictions] [])
                    :source-order (source-order id)}))
               (sort-by (fn [id]
                          [(if (= :ready (:status (get readiness id))) 0 1)
@@ -450,4 +451,8 @@
      :work-cluster-interpretation (:interpretation work)
      :cycles cycles
      :anomalies anomalies
+     :status-contradictions
+     (into (sorted-map)
+           (map (fn [[id item]] [id (:status-contradictions item [])]))
+           items-by-id)
      :order order}))
