@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HOME = pathlib.Path.home()
 E = os.environ
@@ -61,6 +62,35 @@ PID = str(os.getpid())
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+# Volatile fields that change on every fetch without the data changing. Hashing them made
+# every derived section "changed" every minute, so nothing was ever reused (claude-5 review).
+VOLATILE = {"summary": [("as-of-ms",), ("standards", "s4-evidence", "as-of")],
+            "graph": [("as-of-ms",), ("cache",)]}
+
+
+def stable(name: str, data: bytes) -> bytes:
+    """The bytes of a fetched endpoint with its volatile timestamps removed, for input hashing."""
+    paths = VOLATILE.get(name)
+    if not paths:
+        return data
+    try:
+        doc = json.loads(data)
+    except ValueError:
+        return data
+    for path in paths:
+        node = doc
+        for k in path[:-1]:
+            node = node.get(k) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node.pop(path[-1], None)
+    return json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
+
+
+# The ways-of-working assembly reads the wall clock (freshness windows, 24 h cutoffs), so its
+# output is only reusable within one probe cadence (ways-of-working-probes.timer, 5 min).
+WOW_CLOCK_BUCKET_S = int(E.get("CASCADE_WOW_BUCKET_S", "300"))
 
 
 def inputs_sha(named_bytes) -> str:
@@ -209,8 +239,9 @@ static_section("intermediate-theses.json", "intermediate-theses.json", INTERMEDI
 
 def wow_inputs():
     named = [("decl", pathlib.Path(WOW_DECL).read_bytes()),
-             ("summary", (WORK / "summary.json").read_bytes()),
-             ("graph", (WORK / "graph.json").read_bytes())]
+             ("summary", stable("summary", (WORK / "summary.json").read_bytes())),
+             ("graph", stable("graph", (WORK / "graph.json").read_bytes())),
+             ("clock-bucket", str(int(time.time()) // WOW_CLOCK_BUCKET_S).encode())]
     try:
         decl = json.loads(named[0][1])
         probes = sorted({w.get("probe", "none") for w in decl.get("ways", [])})
@@ -336,7 +367,7 @@ def partition_compute():
 
 
 derived_section("partition-tree.json", "partition-tree.json",
-                [("graph", (WORK / "graph.json").read_bytes())],
+                [("graph", stable("graph", (WORK / "graph.json").read_bytes()))],
                 partition_compute, fatal=True)
 
 # ---- manifest (written last, atomically) -------------------------------------

@@ -16,6 +16,7 @@ timeout is failure.)
 import hashlib
 import http.server
 import json
+import time
 import os
 import pathlib
 import re
@@ -89,6 +90,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if body is None:
             self.send_error(404)
             return
+        # Live endpoints stamp every response; model that, or the cache is only tested on
+        # inputs that never occur in production (claude-5 review of c99cd09b9).
+        body = dict(body)
+        if self.path != "/api/alpha/forward-model":
+            body["as-of-ms"] = time.time_ns() // 1000
+        if self.path == "/api/alpha/cascade-real/graph":
+            body["cache"] = {"reused": [str(time.time_ns())]}
         data = json.dumps(body, sort_keys=True).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -157,7 +165,8 @@ def main():
                    CASCADE_INTERMEDIATE=str(intermediate),
                    CASCADE_WIP=str(wip),
                    CASCADE_THESIS=str(thesis),
-                   CASCADE_TRIES="2")
+                   CASCADE_TRIES="2",
+                   CASCADE_WOW_BUCKET_S="86400")
 
         print("run 1: cold bundle ...")
         run_publish(env)
@@ -179,7 +188,10 @@ def main():
         for key, s in m2["sections"].items():
             if s["file"] in derived or s["live"] is None:
                 assert s["reused"] is True, f"{key} not reused on unchanged inputs"
-        assert bytes1 == bytes2, "bundle file bytes changed on an unchanged-inputs run"
+        fetched = {"summary.json", "graph.json", "forward.json"}
+        assert {k: v for k, v in bytes1.items() if k not in fetched} == \
+               {k: v for k, v in bytes2.items() if k not in fetched}, \
+            "reused section bytes changed on an unchanged-inputs run"
         # run-2 manifest points only at files that exist with matching sha
         for key, s in m2["sections"].items():
             path = bundle / s["file"]
@@ -199,6 +211,15 @@ def main():
                 assert s1["sha256"] == s3["sha256"], f"{key} sha changed with layers.json"
                 assert s3["reused"] is True, f"{key} recomputed when only layers.json changed"
 
+        print("run 2b: a new clock bucket -> ways-of-working recomputed, partition-tree reused ...")
+        env_b = dict(env, CASCADE_WOW_BUCKET_S="1")
+        run_publish(env_b)
+        time.sleep(1.1)
+        run_publish(env_b)
+        m2b = read_manifest(bundle)
+        assert m2b["sections"]["ways-of-working-live.json"]["reused"] is False, "wow reused across clock buckets"
+        assert m2b["sections"]["partition-tree.json"]["reused"] is True, "partition-tree recomputed on timestamp-only change"
+
         print("checking the HTML's inlined snapshot equals the bundle files ...")
         html = out.read_text()
         m = re.search(r"var CASCADE_SNAPSHOT=(.*?);\n  var SNAPSHOT_AT=", html, re.S)
@@ -213,7 +234,7 @@ def main():
         leftovers = [f.name for f in bundle.iterdir() if ".tmp." in f.name]
         assert not leftovers, f"tmp files left in bundle: {leftovers}"
         # every file the manifest points at exists and matches its recorded sha
-        for key, s in m3["sections"].items():
+        for key, s in read_manifest(bundle)["sections"].items():
             path = bundle / s["file"]
             assert path.exists(), f"manifest points at missing {s['file']}"
             assert sha(path.read_bytes()) == s["sha256"], f"{s['file']} sha mismatch"
