@@ -34,7 +34,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
 HOME = pathlib.Path.home()
 E = os.environ
@@ -88,9 +87,25 @@ def stable(name: str, data: bytes) -> bytes:
     return json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
 
 
-# The ways-of-working assembly reads the wall clock (freshness windows, 24 h cutoffs), so its
-# output is only reusable within one probe cadence (ways-of-working-probes.timer, 5 min).
-WOW_CLOCK_BUCKET_S = int(E.get("CASCADE_WOW_BUCKET_S", "300"))
+# A probe result is rewritten on every probe run with a new observation time even when its
+# verdict and violations are unchanged; hash it without those stamps, so the ways-of-working
+# document is rebuilt only when some way's result actually changes.  (--assemble itself reads
+# the clock only to stamp ways that have no probe; the freshness checks live in the probes.)
+PROBE_STAMPS = [("observed-at",), ("live", "observed-at"), ("live", "last-observation")]
+
+
+def stable_probe(data: bytes) -> bytes:
+    try:
+        doc = json.loads(data)
+    except ValueError:
+        return data
+    for path in PROBE_STAMPS:
+        node = doc
+        for k in path[:-1]:
+            node = node.get(k) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node.pop(path[-1], None)
+    return json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
 
 
 def inputs_sha(named_bytes) -> str:
@@ -240,8 +255,7 @@ static_section("intermediate-theses.json", "intermediate-theses.json", INTERMEDI
 def wow_inputs():
     named = [("decl", pathlib.Path(WOW_DECL).read_bytes()),
              ("summary", stable("summary", (WORK / "summary.json").read_bytes())),
-             ("graph", stable("graph", (WORK / "graph.json").read_bytes())),
-             ("clock-bucket", str(int(time.time()) // WOW_CLOCK_BUCKET_S).encode())]
+             ("graph", stable("graph", (WORK / "graph.json").read_bytes()))]
     try:
         decl = json.loads(named[0][1])
         probes = sorted({w.get("probe", "none") for w in decl.get("ways", [])})
@@ -254,7 +268,7 @@ def wow_inputs():
         if p in ("cascade-standards", "draw-pile", "none"):
             continue
         path = WOW_RESULTS / (p + ".json")
-        named.append(("probe:" + p, path.read_bytes() if path.exists() else b""))
+        named.append(("probe:" + p, stable_probe(path.read_bytes()) if path.exists() else b""))
     return named
 
 

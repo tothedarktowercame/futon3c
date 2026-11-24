@@ -70,7 +70,8 @@ sys.exit(2)
 WOW_DECL = {"as-of": "2026-11-24", "states": {}, "provenance": "test",
             "ways": [{"way": "a", "probe": "cascade-standards"},
                      {"way": "b", "probe": "draw-pile"},
-                     {"way": "c", "probe": "none"}]}
+                     {"way": "c", "probe": "none"},
+                     {"way": "d", "probe": "external"}]}
 
 REPORT_BB = """(require '[cheshire.core :as json])
 (let [wow (json/parse-string (slurp (second *command-line-args*)))]
@@ -165,8 +166,7 @@ def main():
                    CASCADE_INTERMEDIATE=str(intermediate),
                    CASCADE_WIP=str(wip),
                    CASCADE_THESIS=str(thesis),
-                   CASCADE_TRIES="2",
-                   CASCADE_WOW_BUCKET_S="86400")
+                   CASCADE_TRIES="2")
 
         print("run 1: cold bundle ...")
         run_publish(env)
@@ -211,14 +211,24 @@ def main():
                 assert s1["sha256"] == s3["sha256"], f"{key} sha changed with layers.json"
                 assert s3["reused"] is True, f"{key} recomputed when only layers.json changed"
 
-        print("run 2b: a new clock bucket -> ways-of-working recomputed, partition-tree reused ...")
-        env_b = dict(env, CASCADE_WOW_BUCKET_S="1")
-        run_publish(env_b)
-        time.sleep(1.1)
-        run_publish(env_b)
+        print("run 2b: a probe re-observes the same result -> ways-of-working reused; a changed verdict -> rebuilt ...")
+        ext = tmp / "wow-results" / "external.json"
+        def write_ext(observed, count):
+            ext.write_text(json.dumps({"probe": "external", "observed-at": observed,
+                                       "live": {"monitor": "on", "invariant": "failing" if count else "holding",
+                                                "observed-at": observed, "last-observation": observed,
+                                                "violations": [], "violation-count": count}}))
+        write_ext("2026-11-24T10:00:00+00:00", 0)
+        run_publish(env)
+        write_ext("2026-11-24T10:05:00+00:00", 0)   # same result, new observation time
+        run_publish(env)
         m2b = read_manifest(bundle)
-        assert m2b["sections"]["ways-of-working-live.json"]["reused"] is False, "wow reused across clock buckets"
+        assert m2b["sections"]["ways-of-working-live.json"]["reused"] is True, "wow rebuilt for a timestamp-only probe rewrite"
         assert m2b["sections"]["partition-tree.json"]["reused"] is True, "partition-tree recomputed on timestamp-only change"
+        write_ext("2026-11-24T10:10:00+00:00", 3)   # the verdict changes
+        run_publish(env)
+        m2c = read_manifest(bundle)
+        assert m2c["sections"]["ways-of-working-live.json"]["reused"] is False, "wow reused after a probe verdict changed"
 
         print("checking the HTML's inlined snapshot equals the bundle files ...")
         html = out.read_text()
