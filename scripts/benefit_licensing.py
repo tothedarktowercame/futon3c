@@ -14,9 +14,17 @@ licensing rules"), for the two states most benefit lines claim:
             (E-gcc-schema rule 9: a proposed link counts until rejected) and is open in the
             current Giraffe read (present, state-group not completed/cancelled).
 
-A card's licensed state on this availability axis is PENDING if any open-work holds, else
-PROMISED if any claim holds, else none (typed absence). HABIT/CAPABILITY/WITNESS/REALISED are
-not tested here yet: a card claiming one of them is reported "untested-state".
+  CAPABILITY licensed by an :internal-receipt: a pinned artifact of the capability operating on
+            our own work (same pinned-quote checks as a claim), naming what it operated on, with
+            a registered warrant for the capability's test that holds now (registry /check).
+
+A card's licensed state on this availability axis is CAPABILITY if any receipt holds, else
+PENDING if any open-work holds, else PROMISED if any claim holds, else none (typed absence).
+HABIT/WITNESS/REALISED are not tested here yet: a card claiming one is "untested-state".
+
+Every check returns a Verdict: (ok, reason) plus .details (what was found, where, which warrant,
+how fresh, and on failure which named check failed). Results carry them under "evidence", so a
+graded strength model can read the same results later.
 
 Verdicts per card: verified (the claimed state is licensed), downgrade (a lower state is
 licensed), unlicensed (nothing is), untested-state.
@@ -26,14 +34,15 @@ import hashlib, json, os, re, subprocess, sys
 HOME = os.path.expanduser("~")
 CL = os.path.join(HOME, "storage/cascade-live")
 OPEN_EXCLUDED = {"completed", "cancelled"}
-ORDER = ["PROMISED", "PENDING"]  # availability axis, as far as tested here
+ORDER = ["PROMISED", "PENDING", "CAPABILITY"]  # availability axis, as far as tested here
 
 # Every check, named, so the tests can require a false-pass case (must not license) and a
 # false-fail case (must license) for each one (due process, contract 2026-11-24).
 CHECKS = ("claim-kind", "claim-dated", "doc-declared", "pin-exists", "pin-sha", "quote-nonempty",
           "quote-in-doc", "names-nonempty", "names-in-quote", "names-in-card", "gain-present",
           "names-gain", "claim-for-this-card", "link-not-rejected", "item-in-giraffe", "item-open",
-          "pending-over-promised", "contest-settlement")
+          "pending-over-promised", "contest-settlement", "receipt-kind", "receipt-own-work",
+          "warrant-named", "warrant-valid-now", "capability-over-pending")
 
 # Contests (Ostrom DP6; contract "Due process for evidence"). A contest is a record in
 # ~/storage/cascade-live/contests.json:
@@ -78,70 +87,159 @@ def sha256_file(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def check_claim(card, rec, documents):
-    """Return (ok, reason)."""
-    if rec.get("kind") != "claim":
-        return False, "not a claim record"
+class Verdict(tuple):
+    """(ok, reason) that also carries .details: what was found, where, and how fresh, so a
+    strength model can grade from the same results later. Unpacks as a pair."""
+
+    def __new__(cls, ok, reason, details):
+        t = tuple.__new__(cls, (ok, reason))
+        t.details = dict(details, ok=ok, reason=reason)
+        return t
+
+
+def _fail(check, reason, **d):
+    return Verdict(False, reason, dict(d, **{"failed-check": check}))
+
+
+def _age_days(date, now):
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)", date or "")
+    if not m:
+        return None
+    import datetime as dt
+    return (now.date() - dt.date(*map(int, m.groups()))).days
+
+
+def _now():
+    import datetime as dt
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def check_pinned_quote(card, rec, documents, label):
+    """The checks a claim and a receipt share: dated, pinned document resolves, quote in it,
+    named words in the quote and the card, at least one in the card's gain."""
+    d = {"kind": rec.get("kind"), "doc": rec.get("doc"), "reader": rec.get("reader"),
+         "date": rec.get("date"), "age-days": _age_days(rec.get("date"), _now())}
     if not rec.get("date"):
-        return False, "undated claim (E-gcc-schema rule 11: a benefit claim is dated)"
+        return _fail("claim-dated", f"undated {label} (E-gcc-schema rule 11: a benefit claim is dated)", **d)
     doc = documents.get(rec.get("doc"))
     if not doc:
-        return False, f"document {rec.get('doc')!r} not declared"
+        return _fail("doc-declared", f"document {rec.get('doc')!r} not declared", **d)
     path = os.path.expanduser(doc["path"])
+    d.update(path=doc["path"], sha256=doc["sha256"])
     if not os.path.exists(path):
-        return False, f"pin does not resolve: {doc['path']} missing"
+        return _fail("pin-exists", f"pin does not resolve: {doc['path']} missing", **d)
     if sha256_file(path) != doc["sha256"]:
-        return False, f"pin does not resolve: sha256 of {doc['path']} differs from the pin"
+        return _fail("pin-sha", f"pin does not resolve: sha256 of {doc['path']} differs from the pin", **d)
     quote = norm_ws(rec.get("quote", ""))
+    d["quote"] = quote
     if not quote:
-        return False, "empty quote"
+        return _fail("quote-nonempty", "empty quote", **d)
     with open(path, encoding="utf-8", errors="replace") as f:
         text = norm_ws(f.read())
     if quote not in text:
-        return False, "quote not found in the pinned document"
+        return _fail("quote-in-doc", "quote not found in the pinned document", **d)
     named = [n for n in rec.get("names", []) if n.strip()]
+    d["names"] = named
     if not named:
-        return False, "claim names no identifying words (the reader must choose them)"
+        return _fail("names-nonempty", f"{label} names no identifying words (the reader must choose them)", **d)
     card_text = norm_ws(" ".join([card.get("title", ""), card.get("statement", ""), card.get("beneficiary", ""),
                                   card.get("gain") or ""])).lower()
     not_in_quote = [n for n in named if n.lower() not in quote.lower()]
     if not_in_quote:
-        return False, f"named words not in the quote: {not_in_quote}"
+        return _fail("names-in-quote", f"named words not in the quote: {not_in_quote}", **d)
     not_in_card = [n for n in named if n.lower() not in card_text]
     if not_in_card:
-        return False, f"quote does not name the benefit: named words not in the card: {not_in_card}"
+        return _fail("names-in-card", f"quote does not name the benefit: named words not in the card: {not_in_card}", **d)
     gain = norm_ws(card.get("gain") or "").lower()
     if not gain:
-        return False, "card has no gain phrase (what is gained), so no quote can name the benefit"
-    if not any(n.lower() in gain for n in named):
-        return False, f"quote does not name the benefit: no named word is in the card's gain ({card.get('gain')!r}): {named}"
-    shared = named
-    return True, f"claim in {rec['doc']}@{doc['sha256'][:8]} naming {sorted(shared)}"
+        return _fail("gain-present", "card has no gain phrase (what is gained), so no quote can name the benefit", **d)
+    gain_words = [n for n in named if n.lower() in gain]
+    d["gain-words"] = gain_words
+    if not gain_words:
+        return _fail("names-gain", f"quote does not name the benefit: no named word is in the card's gain ({card.get('gain')!r}): {named}", **d)
+    return Verdict(True, f"{label} in {rec['doc']}@{doc['sha256'][:8]} naming {sorted(named)}", d)
 
 
-def check_open_work(card, item_id, giraffe, rejected, accepted=frozenset()):
+def check_claim(card, rec, documents):
+    """PROMISED evidence. Returns a Verdict: (ok, reason) with .details."""
+    if rec.get("kind") != "claim":
+        return _fail("claim-kind", "not a claim record", kind=rec.get("kind"))
+    return check_pinned_quote(card, rec, documents, "claim")
+
+
+def registry_check(entry_id, repo_root, timeout=30, base="http://127.0.0.1:7070"):
+    """Ask the test registry whether a warrant holds NOW (POST /api/alpha/test-registry/check).
+    Returns the registry's own 'check' map, or a typed failure when the registry is unreachable."""
+    import urllib.request
+    body = json.dumps({"entry-id": entry_id, "repo-root": repo_root, "changed-paths": []}).encode()
+    req = urllib.request.Request(base + "/api/alpha/test-registry/check", data=body,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())["check"]
+    except Exception as e:  # typed absence, not "no"
+        return {"warrant?": False, "reason": "registry-unreachable", "details": {"error": str(e)}}
+
+
+def check_receipt(card, rec, documents, warrants=registry_check):
+    """CAPABILITY evidence: an :internal-receipt. A pinned artifact of the capability operating
+    on our own work (same pinned-quote checks as a claim: the excerpt names the gain), plus a
+    registered warrant for the test that exercises the capability, valid now (registry /check:
+    recorded green AND its closure unchanged). A red, stale or missing warrant does not license."""
+    if rec.get("kind") != "receipt":
+        return _fail("receipt-kind", "not a receipt record", kind=rec.get("kind"))
+    v = check_pinned_quote(card, rec, documents, "receipt")
+    d = {k: x for k, x in v.details.items() if k not in ("ok", "reason")}
+    d.update({"operates-on": rec.get("operates-on"), "warrant": rec.get("warrant"), "repo-root": rec.get("repo-root")})
+    if not v[0]:
+        return Verdict(False, v[1], d)  # keeps the shared check's failed-check
+    if not (rec.get("operates-on") or "").strip():
+        return _fail("receipt-own-work", "receipt does not say which of our own work the capability operated on", **d)
+    if not rec.get("warrant") or not rec.get("repo-root"):
+        return _fail("warrant-named", "receipt names no warrant (entry id and repo root) for the capability's test", **d)
+    chk = warrants(rec["warrant"], rec["repo-root"])
+    run = chk.get("record") or {}
+    d.update({"warrant-valid-now": bool(chk.get("warrant?")), "warrant-reason": chk.get("reason"),
+              "warrant-ran-at": run.get("ran-at"), "warrant-command": run.get("command"),
+              "warrant-age-days": _age_days(run.get("ran-at"), _now())})
+    if chk.get("warrant?") is not True:
+        return _fail("warrant-valid-now", f"warrant {rec['warrant'][:30]} does not hold now: {chk.get('reason') or 'not a warrant'}", **d)
+    return Verdict(True, f"receipt in {rec['doc']}@{d['sha256'][:8]} naming {sorted(d['names'])}; "
+                         f"warrant {rec['warrant'][len('test-registry-'):][:8]} valid now", d)
+
+
+def check_open_work(card, item_id, giraffe, rejected, accepted=frozenset(), giraffe_run=None):
+    d = {"kind": "open-work", "item": item_id, "giraffe-run": giraffe_run}
     if (card["id"], item_id.lower()) in rejected:
-        return False, f"link to {item_id} rejected"
+        return _fail("link-not-rejected", f"link to {item_id} rejected", **d)
     state = giraffe.get(item_id.lower())
+    d["state"] = state
     if state is None:
-        return False, f"{item_id} not in the Giraffe read"
+        return _fail("item-in-giraffe", f"{item_id} not in the Giraffe read", **d)
     if state in OPEN_EXCLUDED:
-        return False, f"{item_id} is {state}"
+        return _fail("item-open", f"{item_id} is {state}", **d)
     link = "accepted" if (card["id"], item_id.lower()) in accepted else "argued"
-    return True, f"{item_id} open ({state}); link {link}"
+    d["link"] = link
+    return Verdict(True, f"{item_id} open ({state}); link {link}", d)
 
 
-def license_card(card, records, documents, giraffe, rejected, accepted=frozenset()):
-    pending = [check_open_work(card, s, giraffe, rejected, accepted) for s in card.get("sources", [])]
-    claims = [check_claim(card, r, documents) for r in records if r.get("benefit") == card["id"]]
+def license_card(card, records, documents, giraffe, rejected, accepted=frozenset(), warrants=registry_check,
+                 giraffe_run=None):
+    mine = [r for r in records if r.get("benefit") == card["id"]]
+    pending = [check_open_work(card, s, giraffe, rejected, accepted, giraffe_run) for s in card.get("sources", [])]
+    claims = [check_claim(card, r, documents) for r in mine if r.get("kind") != "receipt"]
+    receipts = [check_receipt(card, r, documents, warrants) for r in mine if r.get("kind") == "receipt"]
     link = None
-    if any(ok for ok, _ in pending):
+    if any(v[0] for v in receipts):
+        lic = "CAPABILITY"
+    elif any(v[0] for v in pending):
         lic = "PENDING"
-        link = "accepted" if any(ok and r.endswith("link accepted") for ok, r in pending) else "argued"
-    elif any(ok for ok, _ in claims):
+    elif any(v[0] for v in claims):
         lic = "PROMISED"
     else:
         lic = None
+    if any(v[0] for v in pending):
+        link = "accepted" if any(v[0] and v.details.get("link") == "accepted" for v in pending) else "argued"
     claimed = card.get("state")
     if claimed not in ORDER:
         verdict = "untested-state"
@@ -153,8 +251,11 @@ def license_card(card, records, documents, giraffe, rejected, accepted=frozenset
         verdict = "downgrade"
     else:
         verdict = "upgrade"
-    return {"id": card["id"], "claimed": claimed, "licensed": lic, "verdict": verdict, "link": link,
-            "open-work": [r for _, r in pending], "claims": [r for _, r in claims]}
+    return {"id": card["id"], "claimed": claimed, "licensed": lic, "verdict": verdict,
+            "link": link if lic == "PENDING" else None,
+            "open-work": [v[1] for v in pending], "claims": [v[1] for v in claims],
+            "receipts": [v[1] for v in receipts],
+            "evidence": [v.details for v in receipts + pending + claims]}
 
 
 def load_cards():
@@ -210,7 +311,8 @@ def main():
     ev = json.load(open(os.path.join(CL, "benefits-v1/evidence.json")))
     run, giraffe = load_giraffe()
     rejected, accepted = load_decisions()
-    results = [license_card(c, ev["records"], ev["documents"], giraffe, rejected, accepted) for c in load_cards()]
+    results = [license_card(c, ev["records"], ev["documents"], giraffe, rejected, accepted, giraffe_run=run)
+               for c in load_cards()]
     attach_contests(results, load_contests())
     out = {"generated-by": "futon3c scripts/benefit_licensing.py", "giraffe-run": run, "results": results}
     path = os.path.join(CL, "licensing-results.json")

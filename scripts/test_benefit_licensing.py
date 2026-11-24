@@ -141,7 +141,7 @@ class Pending(Base):
         self.assertEqual(r["licensed"], "PENDING")
 
     def test_higher_claimed_state_is_untested(self):
-        r = self.lic(card=dict(self.CARD, state="CAPABILITY"), giraffe={"m-open-thing": "started"})
+        r = self.lic(card=dict(self.CARD, state="WITNESS"), giraffe={"m-open-thing": "started"})
         self.assertEqual(r["verdict"], "untested-state")
 
 
@@ -266,6 +266,105 @@ class Contest(unittest.TestCase):
         self.assertNotIn("contests", res[1])
 
 
+# Shapes of real POST /api/alpha/test-registry/check answers, trimmed (captured 2026-11-24 from
+# :7070 for a current warrant, a superseded one, and an unknown id). RED follows the refusal in
+# test_registry.clj check-record! (:not-a-warrant) - no red warrant was at hand to capture.
+VALID = {"warrant?": True, "record": {"warrant?": True, "ran-at": "2026-11-24T17:00:52.105145700Z",
+         "command": ["/x/python", "-m", "pytest", "scripts/test_x.py"]}}
+STALE = {"record/type": "test-registry/refusal", "warrant?": False, "reason": "stale-sha"}
+MISSING = {"record/type": "test-registry/refusal", "warrant?": False, "reason": "missing-entry"}
+RED = {"record/type": "test-registry/refusal", "warrant?": False, "reason": "not-a-warrant"}
+
+
+class Capability(Base):
+    CARD = dict(CARD, state="CAPABILITY", sources=["M-open-thing"])
+
+    def setUp(self):
+        super().setUp()
+        self.rcpt = dict(
+            self.good, kind="receipt", **{"operates-on": "the Peeragogy handbook sprint log, 2026-11",
+                                          "warrant": "test-registry-abc", "repo-root": "/r"})
+
+    def lic_w(self, answer, recs=None, giraffe=None, card=None):
+        return L.license_card(card or self.CARD, [self.rcpt] if recs is None else recs, self.docs,
+                              giraffe or {}, set(), warrants=lambda e, r: answer)
+
+    def test_receipt_with_valid_warrant_licenses_capability(self):
+        r = self.lic_w(VALID)
+        self.assertEqual((r["licensed"], r["verdict"]), ("CAPABILITY", "verified"), r["receipts"])
+
+    def test_red_stale_missing_or_unreachable_warrant_does_not_license(self):
+        for ans in (RED, STALE, MISSING, {"warrant?": False, "reason": "registry-unreachable"}, {}):
+            r = self.lic_w(ans)
+            self.assertIsNone(r["licensed"], ans)
+            self.assertEqual(r["evidence"][0]["failed-check"], "warrant-valid-now")
+
+    def test_old_but_valid_warrant_still_licenses_and_reports_age(self):
+        old = {"warrant?": True, "record": dict(VALID["record"], **{"ran-at": "2025-01-01T00:00:00Z"})}
+        r = self.lic_w(old)
+        self.assertEqual(r["licensed"], "CAPABILITY")
+        self.assertGreater(r["evidence"][0]["warrant-age-days"], 300)
+
+    def test_receipt_without_warrant_refused(self):
+        for k in ("warrant", "repo-root"):
+            v = L.check_receipt(self.CARD, dict(self.rcpt, **{k: ""}), self.docs, lambda e, r: VALID)
+            self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "warrant-named")
+
+    def test_receipt_not_saying_what_it_operated_on_refused(self):
+        v = L.check_receipt(self.CARD, dict(self.rcpt, **{"operates-on": "  "}), self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "receipt-own-work")
+
+    def test_any_description_of_own_work_suffices(self):
+        v = L.check_receipt(self.CARD, dict(self.rcpt, **{"operates-on": "futon3c"}), self.docs, lambda e, r: VALID)
+        self.assertTrue(v[0])
+
+    def test_claim_record_is_not_a_receipt(self):
+        v = L.check_receipt(self.CARD, self.good, self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "receipt-kind")
+
+    def test_receipt_record_licenses_through_its_own_kind(self):
+        self.assertTrue(L.check_receipt(self.CARD, self.rcpt, self.docs, lambda e, r: VALID)[0])
+
+    def test_receipt_with_broken_pin_refused_even_with_valid_warrant(self):
+        open(self.path, "a").write("edited\n")
+        v = L.check_receipt(self.CARD, self.rcpt, self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "pin-sha")
+
+    def test_receipt_naming_only_the_beneficiary_refused(self):
+        v = L.check_receipt(self.CARD, dict(self.rcpt, quote=self.who_only["quote"], names=["Peeragogy", "trial"]),
+                            self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "names-gain")
+
+    def test_failed_receipt_with_open_item_is_pending_not_capability(self):
+        r = self.lic_w(RED, giraffe={"m-open-thing": "started"})
+        self.assertEqual((r["licensed"], r["verdict"]), ("PENDING", "downgrade"))
+
+    def test_receipt_with_closed_item_is_capability(self):
+        r = self.lic_w(VALID, giraffe={"m-open-thing": "completed"})
+        self.assertEqual((r["licensed"], r["link"]), ("CAPABILITY", None))
+
+    def test_valid_receipt_with_open_item_is_capability_not_pending(self):
+        r = self.lic_w(VALID, giraffe={"m-open-thing": "started"})
+        self.assertEqual((r["licensed"], r["verdict"]), ("CAPABILITY", "verified"))
+
+    def test_details_carry_what_where_which_warrant_and_freshness(self):
+        d = self.lic_w(VALID)["evidence"][0]
+        for k in ("doc", "path", "sha256", "quote", "names", "gain-words", "reader", "date", "age-days",
+                  "operates-on", "warrant", "warrant-valid-now", "warrant-ran-at", "warrant-age-days"):
+            self.assertIn(k, d)
+        self.assertEqual(d["gain-words"], ["retain"])
+
+    def test_every_failure_names_its_check(self):
+        v = L.check_claim(CARD, dict(self.good, quote="nowhere"), self.docs)
+        self.assertEqual(v.details["failed-check"], "quote-in-doc")
+        v = L.check_open_work(self.CARD, "M-x", {}, set())
+        self.assertEqual(v.details["failed-check"], "item-in-giraffe")
+
+    def test_unreachable_registry_is_typed_absence(self):
+        a = L.registry_check("test-registry-abc", "/r", timeout=2, base="http://127.0.0.1:9")
+        self.assertEqual((a["warrant?"], a["reason"]), (False, "registry-unreachable"))
+
+
 # Each named check, with its false-pass (must not license) and false-fail (must license) cases.
 CASES = {
     "claim-kind": (["FalsePassExtra.test_non_claim_record_refused"], ["Promised.test_good_claim_licenses_promised"]),
@@ -285,6 +384,11 @@ CASES = {
     "item-in-giraffe": (["Pending.test_item_absent_from_giraffe_does_not_license"], ["Pending.test_item_id_case_insensitive"]),
     "item-open": (["Pending.test_closed_item_does_not_license_pending"], ["FalseFail.test_every_open_state_group_licenses"]),
     "pending-over-promised": (["FalsePassExtra.test_claim_only_with_closed_item_is_not_pending", "Pending.test_closed_item_with_claim_downgrades_to_promised"], ["FalseFail.test_pending_with_claim_stays_pending"]),
+    "receipt-kind": (["Capability.test_claim_record_is_not_a_receipt"], ["Capability.test_receipt_record_licenses_through_its_own_kind"]),
+    "receipt-own-work": (["Capability.test_receipt_not_saying_what_it_operated_on_refused"], ["Capability.test_any_description_of_own_work_suffices"]),
+    "warrant-named": (["Capability.test_receipt_without_warrant_refused"], ["Capability.test_receipt_with_valid_warrant_licenses_capability"]),
+    "warrant-valid-now": (["Capability.test_red_stale_missing_or_unreachable_warrant_does_not_license"], ["Capability.test_old_but_valid_warrant_still_licenses_and_reports_age"]),
+    "capability-over-pending": (["Capability.test_failed_receipt_with_open_item_is_pending_not_capability"], ["Capability.test_receipt_with_closed_item_is_capability", "Capability.test_valid_receipt_with_open_item_is_capability_not_pending"]),
     "contest-settlement": (["Contest.test_settlement_by_rereading_refused", "Contest.test_settlement_by_contester_refused"], ["Contest.test_settlement_by_different_modality_and_party_is_settled"]),
 }
 
