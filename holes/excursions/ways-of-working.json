@@ -295,6 +295,37 @@
    "pattern": null,
    "patterns": [],
    "scope-note": "the gate (admit-request at create-invoke-job!) is designed but not built; until it exists the probe reads facts around it: whether admit-request is at the seam, and how many E-kimi-task-* per-dispatch excursions were minted in 24 h. With no gate the reading is on/failing, never holding. Counts needing per-job requisition data (requests without a requisition; recipient clock vs requisition) wait for the gate (owner claude-4)."
+  },
+  {
+   "id": "connected-navigable-wholes",
+   "name": "The GCC and Cascade Live are connected, navigable wholes",
+   "therefore": null,
+   "problem": "A belief, item or benefit that cannot be reached from the rest cannot be selected, explained or checked; disconnected parts look like progress while serving nothing (2026-11-24: the WM selection tie, the 0/379 links, the stale M-interim-director status were each a part not joined to the whole).",
+   "invariant": "Every node of R1 and the GCC is reachable from the apex along declared edges that carry provenance (quote, pin) and have not been rejected, and every open item reaches at least one benefit or carries a typed reason it does not (Joe 2026-11-24: 'the GCC and Cascade Live are connected navigable wholes' is 'starting to become another high-level invariant similar to \"operator turns are logged\"').",
+   "declared-in": "~/notes/claude-14/CONTRACT-cascade-live-r1.md, 'Candidate way: connected navigable wholes' (Joe 2026-11-24; added with Joe's go relayed by claude-14)",
+   "built": [
+    "~/notes/claude-5/cascade-live/cascade-live.bb flow (directed reach from the apex per stage; draft, not yet a probe)"
+   ],
+   "probe": "none",
+   "pattern": null,
+   "patterns": [],
+   "scope-note": "Probe not built. Intended probe: the flow measure (contract row 12; first reading 2026-11-24: ways 10/14, patterns 58/481, items 70/760, benefits 9/17, capabilities 0/14, outcome->argument 0) plus link completeness over Giraffe open items (row 4). Proposed sanction: stop-the-line on a drop in connectivity (a change that disconnects a joined node is refused until re-joined or retired; an unjoined new node is a typed finding). Payoff routes through capability K7 (one connected store with stable IDs) and benefit B10. 'therefore' is Joe's assignment."
+  },
+  {
+   "id": "substrate-2-reflects-the-work",
+   "name": "What the system holds true about itself is stored in substrate-2, and the page says what is stored",
+   "therefore": null,
+   "problem": "A belief that lives in a file under ~/storage, or as a pointer nobody resolves, cannot be queried, checked or carried to another machine; and a reader of Cascade Live cannot tell what is actually stored behind it (Joe 2026-11-24: the system should be closed without links into ~/storage; zai-14's inventory found no type that stores benefit or capability readings, and R1 still generated from six files).",
+   "invariant": "Every belief R1 relies on is a typed record in substrate-2 with its provenance, and every record either holds its content or points to a pinned source that resolves; the top of Cascade Live states what is stored, in plain words, with live counts, the declared types that are empty, and the pointers that do not yet close.",
+   "declared-in": "~/notes/claude-14/CONTRACT-cascade-live-r1.md, 'Substrate-2 inventory (zai-14, 2026-11-24) and the drafted way' (Joe 2026-11-24, drafted by claude-14; inventory ~/notes/zai-14/substrate2-inventory-2026-11-24.md)",
+   "built": [
+    "futon3c scripts/substrate2_census.py (bounded type census on read, declared-but-empty types, pointers not yet closed, R1 needs without a type; writes ~/storage/cascade-live/substrate2-census.json)",
+    "Cascade Live header: M-x cascade-live (census on open and on g) and the HTML page (the publisher copies the last census; it never queries futon1b)"
+   ],
+   "probe": "none",
+   "pattern": null,
+   "patterns": [],
+   "scope-note": "Probe not built as a ways-of-working probe; the census script is its reader. Intended probe: the bounded type census, plus the count of records pointing outside the graph, plus the declared types that are empty, plus the R1 inputs still read from files (6 on 2026-11-24). Proposed sanction: stop-the-line for any R1 line whose record cannot be resolved (a dangling pointer is unexplained surprise). Payoff routes through capability K7 (one connected store with stable IDs: B01, B04, B11, B12, B17); companion of connected-navigable-wholes. 'therefore' is Joe's assignment (claude-14 suggests B, one queryable self-account)."
   }
  ],
  "pattern-texts": "library ids; texts live in futon3/library/ways-of-working/ (claude-16, draft 2026-11-02, uncommitted in futon3 as of 17:41Z; each text carries a + VALIDATION: clause, which is the probe's question); the `patterns` arrays are claude-16's advisory reading of 馬-attested patterns (~/notes/pattern-global/ways-cascade-draft.md), a reading of what surfaced, not a measurement"
