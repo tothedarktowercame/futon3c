@@ -681,6 +681,165 @@ class Habit(Capability):
 
 
 # Each named check, with its false-pass (must not license) and false-fail (must license) cases.
+class Grading(Base):
+    """Four-level grading (strength model + answers 1-6). Details are those the checks return."""
+    OTHERS = ["run the software across their teams", "shared models"]
+
+    def claim(self, **kw):
+        return dict({"kind": "claim", "ok": True, "doc": "app", "audience": "external",
+                     "quote": "q", "gain-words": ["retain", "reusable strategies"]}, **kw)
+
+    def g(self, d, contests=(), others=None):
+        return L.grade_detail(d, CARD, self.OTHERS if others is None else others, contests)
+
+    def contest(self, against, outcome, **target):
+        return {"id": "C1", "card": "B99", "target": dict({"kind": "claim", "doc": "app"}, **target),
+                "against": against, "contested-by": "x", "date": "2026-11-24", "argument": "a",
+                "settlement": {"by": "y", "modality": "document-check", "method": "m",
+                               "outcome": outcome, "reason": "r", "date": "2026-11-24"}}
+
+    # promised-external
+    def test_external_specific_two_words_is_strong(self):
+        self.assertEqual(self.g(self.claim())[0], "strong")
+
+    def test_internal_document_is_weak(self):
+        self.assertEqual(self.g(self.claim(audience="internal"))[:2], ("weak", "promised-external"))
+
+    # promised-specific (stems: B02 "share" vs B13 "shared")
+    def test_gain_word_shared_with_another_card_by_stem_is_weak(self):
+        d = self.claim(**{"gain-words": ["share", "model"]})
+        self.assertEqual(self.g(d)[:2], ("weak", "promised-specific"))
+
+    def test_one_specific_word_among_shared_suffices(self):
+        d = self.claim(**{"gain-words": ["share", "retain"]})
+        self.assertEqual(self.g(d)[0], "strong")
+
+    # naming-cap
+    def test_single_gain_word_caps_at_weak(self):
+        self.assertEqual(self.g(self.claim(**{"gain-words": ["retain"]}))[:2], ("weak", "naming-cap"))
+
+    # naming-verified-by-contest
+    def test_upheld_contest_on_the_pass_lifts_the_cap(self):
+        d = self.claim(**{"gain-words": ["retain"]})
+        self.assertEqual(self.g(d, [self.contest("pass", "upheld")])[0], "strong")
+
+    def test_contest_on_another_document_does_not_lift_the_cap(self):
+        d = self.claim(**{"gain-words": ["retain"]})
+        self.assertEqual(self.g(d, [self.contest("pass", "upheld", doc="other")])[0], "weak")
+
+    def test_upheld_contest_on_a_fail_does_not_lift_the_cap(self):
+        d = self.claim(**{"gain-words": ["retain"]})
+        self.assertEqual(self.g(d, [self.contest("fail", "upheld")])[0], "weak")
+
+    def test_unsettled_contest_does_not_lift_the_cap(self):
+        c = self.contest("pass", "upheld"); c["settlement"] = None
+        self.assertEqual(self.g(self.claim(**{"gain-words": ["retain"]}), [c])[0], "weak")
+
+    # contest-overturned-against
+    def test_overturned_contest_on_a_pass_is_against(self):
+        self.assertEqual(self.g(self.claim(), [self.contest("pass", "overturned")])[:2],
+                         ("against", "contest-overturned-against"))
+
+    def test_upheld_contest_on_a_fail_does_not_make_a_pass_against(self):
+        self.assertEqual(self.g(self.claim(), [self.contest("fail", "upheld")])[0], "strong")
+
+    # pending-accepted-started
+    def test_accepted_started_link_is_strong(self):
+        d = {"kind": "open-work", "ok": True, "link": "accepted", "state": "started", "item": "M-x"}
+        self.assertEqual(self.g(d)[0], "strong")
+
+    def test_argued_link_or_unstarted_item_is_weak(self):
+        for link, state in (("argued", "started"), ("accepted", "unstarted")):
+            d = {"kind": "open-work", "ok": True, "link": link, "state": state, "item": "M-x"}
+            self.assertEqual(self.g(d)[0], "weak")
+
+    # pending-closed-against
+    def test_completed_or_cancelled_item_is_against(self):
+        for st in ("completed", "cancelled"):
+            d = {"kind": "open-work", "ok": False, "failed-check": "item-open", "state": st, "item": "M-x"}
+            self.assertEqual(self.g(d)[:2], ("against", "pending-closed-against"))
+
+    def test_item_missing_from_giraffe_is_none_not_against(self):
+        d = {"kind": "open-work", "ok": False, "failed-check": "item-in-giraffe", "item": "M-x"}
+        self.assertEqual(self.g(d)[0], "none")
+
+    # capability-warrant-against
+    def test_stale_warrant_is_against(self):
+        d = {"kind": "receipt", "ok": False, "failed-check": "warrant-valid-now", "warrant-reason": "stale-sha"}
+        self.assertEqual(self.g(d)[:2], ("against", "capability-warrant-against"))
+
+    def test_unreachable_registry_or_missing_entry_is_none(self):
+        for why in ("registry-unreachable", "missing-entry"):
+            d = {"kind": "receipt", "ok": False, "failed-check": "warrant-valid-now", "warrant-reason": why}
+            self.assertEqual(self.g(d)[0], "none")
+
+    # reach-graded
+    def test_event_with_two_gain_words_is_strong_with_one_is_weak(self):
+        ev = {"kind": "event", "ok": True, "doc": "app", "gain-words": ["retain", "strategies"]}
+        self.assertEqual(self.g(ev)[:2], ("strong", "reach-graded"))
+        self.assertEqual(self.g(dict(ev, **{"gain-words": ["retain"]}))[0], "weak")
+
+    # habit-holds
+    def test_holding_habit_is_strong_failing_is_none(self):
+        self.assertEqual(self.g({"kind": "habit", "ok": True, "reason": "r"})[0], "strong")
+        self.assertEqual(self.g({"kind": "habit", "ok": False, "failed-check": "habit-bursts"})[0], "none")
+
+    # card-net
+    def card(self, evidence, lic="PENDING"):
+        r = {"id": "B99", "licensed": lic, "evidence": evidence}
+        return L.grade_card(r, [CARD, {"id": "B01", "gain": "shared models"}])["strength"]
+
+    def test_card_grade_is_best_supporting_result(self):
+        ev = [{"kind": "open-work", "ok": True, "link": "argued", "state": "started", "item": "a"},
+              {"kind": "open-work", "ok": True, "link": "accepted", "state": "started", "item": "b"}]
+        self.assertEqual(self.card(ev)["grade"], "strong")
+
+    def test_against_moves_the_card_down_one_level(self):
+        ev = [{"kind": "open-work", "ok": True, "link": "accepted", "state": "started", "item": "a"},
+              {"kind": "open-work", "ok": False, "failed-check": "item-open", "state": "completed", "item": "b"}]
+        st = self.card(ev)
+        self.assertEqual((st["best"], st["grade"], len(st["against"])), ("strong", "weak", 1))
+
+    def test_unlicensed_card_with_against_is_against_without_is_none(self):
+        bad = [{"kind": "open-work", "ok": False, "failed-check": "item-open", "state": "completed", "item": "b"}]
+        self.assertEqual(self.card(bad, lic=None)["grade"], "against")
+        self.assertEqual(self.card([], lic=None)["grade"], "none")
+
+    def test_other_kinds_do_not_support_the_licensed_state(self):
+        ev = [self.claim(), {"kind": "open-work", "ok": True, "link": "argued", "state": "started", "item": "a"}]
+        self.assertEqual(self.card(ev)["best"], "weak")
+
+    def test_real_claim_details_carry_what_grading_needs(self):
+        r = self.lic()
+        L.grade_card(r, [CARD, {"id": "B01", "gain": "shared models"}])
+        d = r["evidence"][0]
+        self.assertEqual((d["audience"], d["gain-words"]), ("external", ["retain"]))
+        self.assertEqual((d["grade"], d["grade-rule"], r["strength"]["grade"]), ("weak", "naming-cap", "weak"))
+
+
+GRADE_CASES = {
+    "promised-external": ("test_internal_document_is_weak", "test_external_specific_two_words_is_strong"),
+    "promised-specific": ("test_gain_word_shared_with_another_card_by_stem_is_weak", "test_one_specific_word_among_shared_suffices"),
+    "naming-cap": ("test_single_gain_word_caps_at_weak", "test_external_specific_two_words_is_strong"),
+    "naming-verified-by-contest": ("test_upheld_contest_on_a_fail_does_not_lift_the_cap", "test_upheld_contest_on_the_pass_lifts_the_cap"),
+    "pending-accepted-started": ("test_argued_link_or_unstarted_item_is_weak", "test_accepted_started_link_is_strong"),
+    "pending-closed-against": ("test_item_missing_from_giraffe_is_none_not_against", "test_completed_or_cancelled_item_is_against"),
+    "capability-warrant-against": ("test_unreachable_registry_or_missing_entry_is_none", "test_stale_warrant_is_against"),
+    "contest-overturned-against": ("test_upheld_contest_on_a_fail_does_not_make_a_pass_against", "test_overturned_contest_on_a_pass_is_against"),
+    "reach-graded": ("test_event_with_two_gain_words_is_strong_with_one_is_weak", "test_event_with_two_gain_words_is_strong_with_one_is_weak"),
+    "habit-holds": ("test_holding_habit_is_strong_failing_is_none", "test_holding_habit_is_strong_failing_is_none"),
+    "card-net": ("test_unlicensed_card_with_against_is_against_without_is_none", "test_against_moves_the_card_down_one_level"),
+}
+
+
+class GradeTwoSided(unittest.TestCase):
+    """Each grading rule has a case where it does not raise (or lower) and one where it does."""
+    def test_every_grade_rule_has_both_sides(self):
+        self.assertEqual(set(GRADE_CASES), set(L.GRADE_RULES))
+        for rule, (no, yes) in GRADE_CASES.items():
+            self.assertTrue(hasattr(Grading, no) and hasattr(Grading, yes), rule)
+
+
 CASES = {
     "claim-kind": (["FalsePassExtra.test_non_claim_record_refused"], ["Promised.test_good_claim_licenses_promised"]),
     "claim-dated": (["Promised.test_undated_claim_refused"], ["FalseFail.test_dated_claim_in_any_date_form_licenses"]),

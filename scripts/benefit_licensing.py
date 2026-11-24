@@ -516,6 +516,108 @@ def license_card(card, records, documents, giraffe, rejected, accepted=frozenset
             "evidence": [v.details for v in outside + events + hv + receipts + pending + claims + uses]}
 
 
+# Graded strength (claude-14's strength model and the answers to claude-5's six gaps,
+# CONTRACT-cascade-live-r1.md, 2026-11-24). Four levels, a likelihood-style reading of "the benefit
+# is at (at least) this state": strong > weak > none (ratio 1) > against (ratio below 1). Graded
+# from the same details the checks return; coarse on purpose, numbers come from settled contests.
+LEVELS = ["against", "none", "weak", "strong"]
+STATE_KIND = {"PROMISED": "claim", "PENDING": "open-work", "CAPABILITY": "receipt",
+              "WITNESS": "event", "REALISED": "outside-receipt", "HABIT": "habit"}
+# Registry reasons that say the warrant is red or stale (against); others (missing-entry,
+# registry-unreachable, unreadable...) are typed absence (none).
+AGAINST_WARRANT = {"stale-sha", "stale", "hash-mismatch", "not-a-warrant", "environment-mismatch",
+                   "results-log-mismatch"}
+GRADE_RULES = ("promised-external", "promised-specific", "naming-cap", "naming-verified-by-contest",
+               "pending-accepted-started", "pending-closed-against", "capability-warrant-against",
+               "contest-overturned-against", "reach-graded", "habit-holds", "card-net")
+
+
+def _contests_on(d, contests):
+    """Settled, valid contests whose target is this result (kind, and doc/item/quote if given)."""
+    out = []
+    for c in contests:
+        ok, status = check_contest(c)
+        t = c.get("target") or {}
+        kind = "open-work" if t.get("kind") == "link" else t.get("kind")
+        if not ok or not status.startswith("settled") or kind != d.get("kind"):
+            continue
+        if t.get("doc") and t["doc"] != d.get("doc"):
+            continue
+        if t.get("item") and t["item"].lower() != (d.get("item") or "").lower():
+            continue
+        if t.get("quote") and norm_ws(t["quote"]) != norm_ws(d.get("quote") or ""):
+            continue
+        out.append(c)
+    return out
+
+
+def _naming(d, cs):
+    """(capped?, why). Naming is the argued part (answer 3): verified by a contest on the pass
+    settled upheld; otherwise argued, and argued naming caps at weak when a single named word
+    in the gain is the sole support."""
+    if any(c["against"] == "pass" and c["settlement"]["outcome"] == "upheld" for c in cs):
+        return False, "naming verified (contest on the pass upheld)"
+    gw = d.get("gain-words") or []
+    if len(gw) >= 2:
+        return False, f"naming argued, {len(gw)} gain words"
+    return True, f"naming argued, single gain word {gw}"
+
+
+def grade_detail(d, card, other_gains, contests=()):
+    """(level, rule, reason) for one result's details."""
+    kind, cs = d.get("kind"), _contests_on(d, contests)
+    if d.get("ok"):
+        over = [c for c in cs if c["against"] == "pass" and c["settlement"]["outcome"] == "overturned"]
+        if over:
+            return "against", "contest-overturned-against", f"pass overturned by contest {over[0]['id']}"
+        if kind == "open-work":
+            if d.get("link") == "accepted" and d.get("state") == "started":
+                return "strong", "pending-accepted-started", "link accepted, item open and started"
+            return "weak", "pending-accepted-started", f"link {d.get('link')}, item {d.get('state')}"
+        if kind == "habit":
+            return "strong", "habit-holds", d.get("reason", "")
+        if kind == "use-report":
+            return "none", "habit-holds", "a single use report is not a habit"
+        capped, why = _naming(d, cs)
+        if kind == "claim":
+            if d.get("audience") != "external":
+                return "weak", "promised-external", f"document is {d.get('audience')}"
+            specific = [g for g in d.get("gain-words") or [] if not any(phrase_in(g, o) for o in other_gains)]
+            if not specific:
+                return "weak", "promised-specific", f"gain words {d.get('gain-words')} also in another card's gain"
+            if capped:
+                return "weak", "naming-cap", why
+            return "strong", "promised-specific", f"external, specific {specific}; {why}"
+        if capped:
+            return "weak", "naming-cap", why
+        rule = "reach-graded" if kind in ("event", "outside-receipt") else "naming-cap"
+        return "strong", rule, why
+    failed = d.get("failed-check")
+    if kind == "open-work" and failed == "item-open":
+        return "against", "pending-closed-against", f"{d.get('item')} is {d.get('state')}"
+    if kind == "receipt" and failed == "warrant-valid-now" and d.get("warrant-reason") in AGAINST_WARRANT:
+        return "against", "capability-warrant-against", f"warrant {d.get('warrant-reason')}"
+    return "none", None, f"failed {failed}"
+
+
+def grade_card(result, cards, contests=()):
+    """Grade every result of a card and the card's licensed state. The state's grade is the best
+    grade among results of the kind that licenses it; any `against` result moves it one level
+    down (combination: strong > weak > none > against; a card's belief moves down on against).
+    Provisional: the Lean model (claude-14) settles combination."""
+    card = next((c for c in cards if c["id"] == result["id"]), {})
+    others = [c.get("gain") or "" for c in cards if c["id"] != result["id"]]
+    for d in result["evidence"]:
+        d["grade"], d["grade-rule"], d["grade-reason"] = grade_detail(d, card, others, contests)
+    lic = result.get("licensed")
+    sup = [d["grade"] for d in result["evidence"] if d.get("ok") and d.get("kind") == STATE_KIND.get(lic)]
+    best = max(sup, key=LEVELS.index) if sup else "none"
+    against = [d["grade-reason"] for d in result["evidence"] if d["grade"] == "against"]
+    net = LEVELS[max(0, LEVELS.index(best) - 1)] if against else best
+    result["strength"] = {"state": lic, "best": best, "against": against, "grade": net}
+    return result
+
+
 def load_cards():
     out = subprocess.run(["bb", "-e", f"""(require '[cheshire.core :as j])
       (println (j/generate-string (:cards (clojure.edn/read-string {{:default (fn [_ v] v)}}
@@ -569,16 +671,21 @@ def main():
     ev = json.load(open(os.path.join(CL, "benefits-v1/evidence.json")))
     run, giraffe = load_giraffe()
     rejected, accepted = load_decisions()
+    cards = load_cards()
     results = [license_card(c, ev["records"], ev["documents"], giraffe, rejected, accepted, giraffe_run=run)
-               for c in load_cards()]
-    attach_contests(results, load_contests())
+               for c in cards]
+    contests = load_contests()
+    attach_contests(results, contests)
+    for r in results:
+        grade_card(r, cards, contests)
     out = {"generated-by": "futon3c scripts/benefit_licensing.py", "giraffe-run": run, "results": results}
     path = os.path.join(CL, "licensing-results.json")
     tmp = path + ".tmp"
     json.dump(out, open(tmp, "w"), indent=1)
     os.replace(tmp, path)
     for r in results:
-        print(r["id"], r["claimed"], "->", r["licensed"] or "-none-", r["verdict"], ("link " + r["link"]) if r["link"] else "")
+        print(r["id"], r["claimed"], "->", r["licensed"] or "-none-", r["verdict"], r["strength"]["grade"],
+              ("link " + r["link"]) if r["link"] else "")
     return 0
 
 
