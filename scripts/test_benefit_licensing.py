@@ -145,5 +145,159 @@ class Pending(Base):
         self.assertEqual(r["verdict"], "untested-state")
 
 
+class FalseFail(Base):
+    """Evidence that must license: each case sits on a check's boundary from the passing side."""
+
+    def test_b06_rolling_out_software_licenses(self):
+        # B06 as written in seed.edn 2026-11-24; quote from the application (not sensitive, Joe 2026-11-24)
+        card = {"id": "B06", "state": "PROMISED", "title": "Triangle Cubed's portfolio runs the software",
+                "statement": "Triangle Cubed's portfolio organisations can run the software across their teams.",
+                "beneficiary": "Triangle Cubed portfolio organisations",
+                "gain": "run the software across their teams", "sources": []}
+        text = "We have a strong enthusiasm for rolling out this software across the TC portfolio of companies.\n"
+        open(self.path, "w").write(text)
+        docs = {"app": {"path": self.path, "sha256": hashlib.sha256(text.encode()).hexdigest()}}
+        rec = dict(self.good, benefit="B06",
+                   quote="a strong enthusiasm for rolling out this software across the TC portfolio of companies",
+                   names=["portfolio", "software"])
+        r = L.license_card(card, [rec], docs, {}, set())
+        self.assertEqual((r["licensed"], r["verdict"]), ("PROMISED", "verified"), r["claims"])
+
+    def test_dated_claim_in_any_date_form_licenses(self):
+        self.assertTrue(L.check_claim(CARD, dict(self.good, date="24 Nov 2026"), self.docs)[0])
+
+    def test_declared_document_with_home_relative_path_resolves(self):
+        old = os.environ.get("HOME")
+        os.environ["HOME"] = self.d
+        try:
+            docs = {"app": dict(self.docs["app"], path="~/doc.md")}
+            self.assertTrue(L.check_claim(CARD, self.good, docs)[0])
+        finally:
+            os.environ["HOME"] = old
+
+    def test_pinned_copy_at_new_path_with_same_sha_licenses(self):
+        new = os.path.join(self.d, "moved.md")
+        os.rename(self.path, new)
+        docs = {"app": dict(self.docs["app"], path=new)}
+        self.assertTrue(L.check_claim(CARD, self.good, docs)[0])
+
+    def test_quote_with_extra_internal_spaces_licenses(self):
+        q = self.good["quote"].replace(" ", "   ")
+        self.assertTrue(L.check_claim(CARD, dict(self.good, quote=q), self.docs)[0])
+
+    def test_single_named_word_licenses(self):
+        self.assertTrue(L.check_claim(CARD, dict(self.good, names=["retain"]), self.docs)[0])
+
+    def test_named_word_matches_quote_case_insensitively(self):
+        self.assertTrue(L.check_claim(CARD, dict(self.good, names=["peeragogy", "RETAIN"]), self.docs)[0])
+
+    def test_named_word_found_only_in_gain_or_beneficiary_counts_as_in_card(self):
+        card = dict(CARD, title="Peer learners", statement="Members of a peer-learning community.")
+        self.assertTrue(L.check_claim(card, self.good, self.docs)[0])
+
+    def test_gain_phrase_with_surrounding_spaces_is_present(self):
+        self.assertTrue(L.check_claim(dict(CARD, gain="  retain reusable strategies "), self.good, self.docs)[0])
+
+    def test_claim_filed_under_this_card_licenses_among_others(self):
+        r = self.lic(recs=[dict(self.good, benefit="B01"), self.good])
+        self.assertEqual(r["licensed"], "PROMISED")
+
+    def test_rejecting_another_cards_link_does_not_block(self):
+        card = dict(CARD, state="PENDING", sources=["M-open-thing"])
+        r = self.lic(card=card, recs=[], giraffe={"m-open-thing": "started"}, rejected=[("B01", "m-open-thing")])
+        self.assertEqual(r["licensed"], "PENDING")
+
+    def test_every_open_state_group_licenses(self):
+        card = dict(CARD, state="PENDING", sources=["M-open-thing"])
+        for st in ("unstarted", "started", "backlog", "none"):
+            self.assertEqual(self.lic(card=card, recs=[], giraffe={"m-open-thing": st})["licensed"], "PENDING", st)
+
+    def test_pending_with_claim_stays_pending(self):
+        card = dict(CARD, state="PENDING", sources=["M-open-thing"])
+        r = self.lic(card=card, giraffe={"m-open-thing": "started"})
+        self.assertEqual((r["licensed"], r["verdict"]), ("PENDING", "verified"))
+
+
+class FalsePassExtra(Base):
+    def test_non_claim_record_refused(self):
+        ok, why = L.check_claim(CARD, dict(self.good, kind="note"), self.docs)
+        self.assertFalse(ok); self.assertIn("not a claim", why)
+
+    def test_undeclared_document_refused(self):
+        ok, why = L.check_claim(CARD, dict(self.good, doc="elsewhere"), self.docs)
+        self.assertFalse(ok); self.assertIn("not declared", why)
+
+    def test_empty_quote_refused(self):
+        ok, why = L.check_claim(CARD, dict(self.good, quote="   "), self.docs)
+        self.assertFalse(ok); self.assertIn("empty quote", why)
+
+    def test_claim_only_with_closed_item_is_not_pending(self):
+        card = dict(CARD, state="PENDING", sources=["M-open-thing"])
+        self.assertEqual(self.lic(card=card, giraffe={"m-open-thing": "cancelled"})["licensed"], "PROMISED")
+
+
+class Contest(unittest.TestCase):
+    C = {"id": "C1", "card": "B14", "target": {"kind": "claim", "doc": "application"}, "against": "fail",
+         "contested-by": "claude-5", "date": "2026-11-24", "argument": "trialling implies retention"}
+    S = {"by": "document-search", "modality": "document-check", "method": "terms over pin 50fe57bb",
+         "outcome": "upheld", "reason": "no retention sentence", "date": "2026-11-24"}
+
+    def test_open_contest_is_contested(self):
+        self.assertEqual(L.check_contest(self.C), (True, "contested"))
+
+    def test_settlement_by_different_modality_and_party_is_settled(self):
+        self.assertEqual(L.check_contest(dict(self.C, settlement=self.S)), (True, "settled: upheld"))
+
+    def test_settlement_by_rereading_refused(self):
+        for m in ("reading", "second-reading", "review"):
+            ok, why = L.check_contest(dict(self.C, settlement=dict(self.S, modality=m)))
+            self.assertFalse(ok); self.assertIn("not a change of modality", why)
+
+    def test_settlement_by_contester_refused(self):
+        ok, why = L.check_contest(dict(self.C, settlement=dict(self.S, by="claude-5")))
+        self.assertFalse(ok); self.assertIn("by the contester", why)
+
+    def test_contest_without_argument_refused(self):
+        self.assertFalse(L.check_contest(dict(self.C, argument=" "))[0])
+
+    def test_contest_attaches_to_its_line(self):
+        res = L.attach_contests([{"id": "B14"}, {"id": "B06"}], [dict(self.C, settlement=self.S)])
+        self.assertEqual(res[0]["contests"][0]["status"], "settled: upheld")
+        self.assertNotIn("contests", res[1])
+
+
+# Each named check, with its false-pass (must not license) and false-fail (must license) cases.
+CASES = {
+    "claim-kind": (["FalsePassExtra.test_non_claim_record_refused"], ["Promised.test_good_claim_licenses_promised"]),
+    "claim-dated": (["Promised.test_undated_claim_refused"], ["FalseFail.test_dated_claim_in_any_date_form_licenses"]),
+    "doc-declared": (["FalsePassExtra.test_undeclared_document_refused"], ["FalseFail.test_declared_document_with_home_relative_path_resolves"]),
+    "pin-exists": (["Promised.test_missing_document_refused"], ["FalseFail.test_pinned_copy_at_new_path_with_same_sha_licenses"]),
+    "pin-sha": (["Promised.test_pin_mismatch_refused"], ["FalseFail.test_pinned_copy_at_new_path_with_same_sha_licenses"]),
+    "quote-nonempty": (["FalsePassExtra.test_empty_quote_refused"], ["FalseFail.test_quote_with_extra_internal_spaces_licenses"]),
+    "quote-in-doc": (["Promised.test_quote_not_in_document_refused"], ["Promised.test_quote_across_line_breaks_still_found", "FalseFail.test_quote_with_extra_internal_spaces_licenses"]),
+    "names-nonempty": (["Promised.test_claim_with_no_named_words_refused"], ["FalseFail.test_single_named_word_licenses"]),
+    "names-in-quote": (["Promised.test_named_word_absent_from_quote_refused"], ["FalseFail.test_named_word_matches_quote_case_insensitively"]),
+    "names-in-card": (["Promised.test_every_named_word_must_be_in_the_card", "Promised.test_quote_that_does_not_name_the_benefit_refused"], ["FalseFail.test_named_word_found_only_in_gain_or_beneficiary_counts_as_in_card"]),
+    "gain-present": (["Promised.test_card_without_gain_cannot_license"], ["FalseFail.test_gain_phrase_with_surrounding_spaces_is_present"]),
+    "names-gain": (["Promised.test_names_only_beneficiary_or_setting_refused", "Promised.test_setting_word_in_statement_but_not_beneficiary_refused"], ["Promised.test_one_gain_word_beside_beneficiary_words_passes", "FalseFail.test_b06_rolling_out_software_licenses"]),
+    "claim-for-this-card": (["Promised.test_claim_for_another_benefit_does_not_count"], ["FalseFail.test_claim_filed_under_this_card_licenses_among_others"]),
+    "link-not-rejected": (["Pending.test_rejected_link_does_not_license"], ["FalseFail.test_rejecting_another_cards_link_does_not_block"]),
+    "item-in-giraffe": (["Pending.test_item_absent_from_giraffe_does_not_license"], ["Pending.test_item_id_case_insensitive"]),
+    "item-open": (["Pending.test_closed_item_does_not_license_pending"], ["FalseFail.test_every_open_state_group_licenses"]),
+    "pending-over-promised": (["FalsePassExtra.test_claim_only_with_closed_item_is_not_pending", "Pending.test_closed_item_with_claim_downgrades_to_promised"], ["FalseFail.test_pending_with_claim_stays_pending"]),
+    "contest-settlement": (["Contest.test_settlement_by_rereading_refused", "Contest.test_settlement_by_contester_refused"], ["Contest.test_settlement_by_different_modality_and_party_is_settled"]),
+}
+
+
+class TwoSided(unittest.TestCase):
+    def test_every_check_has_both_sides_and_the_named_tests_exist(self):
+        self.assertEqual(set(CASES), set(L.CHECKS))
+        for check, (fp, ff) in CASES.items():
+            self.assertTrue(fp and ff, check)
+            for name in fp + ff:
+                cls, meth = name.split(".")
+                self.assertTrue(hasattr(globals()[cls], meth), name)
+
+
 if __name__ == "__main__":
     unittest.main()

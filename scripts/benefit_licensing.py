@@ -28,6 +28,46 @@ CL = os.path.join(HOME, "storage/cascade-live")
 OPEN_EXCLUDED = {"completed", "cancelled"}
 ORDER = ["PROMISED", "PENDING"]  # availability axis, as far as tested here
 
+# Every check, named, so the tests can require a false-pass case (must not license) and a
+# false-fail case (must license) for each one (due process, contract 2026-11-24).
+CHECKS = ("claim-kind", "claim-dated", "doc-declared", "pin-exists", "pin-sha", "quote-nonempty",
+          "quote-in-doc", "names-nonempty", "names-in-quote", "names-in-card", "gain-present",
+          "names-gain", "claim-for-this-card", "link-not-rejected", "item-in-giraffe", "item-open",
+          "pending-over-promised", "contest-settlement")
+
+# Contests (Ostrom DP6; contract "Due process for evidence"). A contest is a record in
+# ~/storage/cascade-live/contests.json:
+#   {"id", "card", "target": {"kind": "claim"|"link", "doc"|"item"}, "against": the verdict
+#    contested ("pass"|"fail"), "contested-by", "date", "argument",
+#    "settlement": null | {"by", "modality", "method", "outcome": "upheld"|"overturned",
+#                          "reason", "date"}}
+# Settlement only by a different modality (never a reading) and by a party other than the
+# contester. An overturned settlement is recorded on the line; it does not yet change the
+# licensed state (graded strength is being modelled first, claude-14).
+SETTLEMENT_MODALITIES = {"probe", "document-check", "test", "model"}
+
+
+def check_contest(c):
+    """Return (ok, status-or-reason). status: 'contested' or 'settled: <outcome>'."""
+    for k in ("id", "card", "target", "against", "contested-by", "date", "argument"):
+        if not c.get(k) or (isinstance(c.get(k), str) and not c[k].strip()):
+            return False, f"contest missing {k}"
+    if c["against"] not in ("pass", "fail"):
+        return False, "contest must be against a pass or a fail"
+    st = c.get("settlement")
+    if not st:
+        return True, "contested"
+    for k in ("by", "modality", "method", "outcome", "reason", "date"):
+        if not st.get(k):
+            return False, f"settlement missing {k}"
+    if st["modality"] not in SETTLEMENT_MODALITIES:
+        return False, f"settlement by {st['modality']!r} is not a change of modality (allowed: {sorted(SETTLEMENT_MODALITIES)})"
+    if st["by"] == c["contested-by"]:
+        return False, "settled by the contester"
+    if st["outcome"] not in ("upheld", "overturned"):
+        return False, "settlement outcome must be upheld or overturned"
+    return True, f"settled: {st['outcome']}"
+
 
 def norm_ws(s):
     return re.sub(r"\s+", " ", s).strip()
@@ -138,6 +178,24 @@ def load_giraffe():
     return run, items
 
 
+def load_contests():
+    p = os.path.join(CL, "contests.json")
+    return json.load(open(p))["contests"] if os.path.exists(p) else []
+
+
+def attach_contests(results, contests):
+    by = {r["id"]: r for r in results}
+    for c in contests:
+        ok, status = check_contest(c)
+        r = by.get(c.get("card"))
+        if r is None:
+            continue
+        r.setdefault("contests", []).append(
+            {"id": c["id"], "against": c.get("against"), "valid": ok, "status": status if ok else "invalid",
+             "reason": (c.get("settlement") or {}).get("reason") if ok else status})
+    return results
+
+
 def load_decisions():
     """Joe's accept/reject lists (link-decisions.json), when they exist: (rejected, accepted)."""
     p = os.path.join(CL, "link-decisions.json")
@@ -153,6 +211,7 @@ def main():
     run, giraffe = load_giraffe()
     rejected, accepted = load_decisions()
     results = [license_card(c, ev["records"], ev["documents"], giraffe, rejected, accepted) for c in load_cards()]
+    attach_contests(results, load_contests())
     out = {"generated-by": "futon3c scripts/benefit_licensing.py", "giraffe-run": run, "results": results}
     path = os.path.join(CL, "licensing-results.json")
     tmp = path + ".tmp"
