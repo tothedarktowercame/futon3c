@@ -421,6 +421,11 @@
            (classify {:error "invented provider refusal" :error-data {:status 429}}
                      "failed" "invoke-error" "invented")))
     (is (= :provider/quota
+           (classify {:error {:error/code :provider/quota
+                              :error/message "Claude Platform monthly budget cannot reserve this turn"}}
+                     "failed" "quota" "Claude Platform monthly budget cannot reserve this turn"))
+        "a typed spending-cap refusal fails over like a 429, with no quota prose")
+    (is (= :provider/quota
            (classify {:error "You've hit your usage limit; try later"}
                      "failed" "invoke-error" nil)))
     (is (= :invoke/failed

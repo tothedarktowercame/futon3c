@@ -2206,6 +2206,9 @@
                      "store-unavailable" "store-timeout" "store-unreachable"} code)
         :clock/store-busy
         (= "futon1b-read-rejected" code) :evidence/read-rejected
+        ;; A seat's own spending cap (Claude Platform monthly budget) is a
+        ;; quota like a provider 429: bench the seat and fail over.
+        (= "provider/quota" code) :provider/quota
         (= 429 status) :provider/quota
         (re-find #"(?i)usage limit|quota|HTTP 429|rate.limit" message) :provider/quota
         :else :invoke/failed))))

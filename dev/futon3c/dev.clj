@@ -3681,7 +3681,8 @@ RESPOND WITH ONLY:
                                          max-budget-usd)
                                       monthly-limit-usd))
                           (throw (ex-info "Claude Platform monthly budget cannot reserve this turn"
-                                          {:monthly-limit-usd monthly-limit-usd
+                                          {:error/code :provider/quota
+                                           :monthly-limit-usd monthly-limit-usd
                                            :max-budget-usd max-budget-usd})))
                       prompt-str (cond
                            (string? prompt) prompt

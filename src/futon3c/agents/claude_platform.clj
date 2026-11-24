@@ -158,7 +158,8 @@
             (swap! month-spend - bound)
             (reset! reserved 0.0)
             (throw (ex-info "Claude Platform monthly budget exhausted"
-                            {:reserved-total-usd new-total
+                            {:error/code :provider/quota
+                             :reserved-total-usd new-total
                              :monthly-limit-usd monthly-limit-usd}))))
         (let [started (System/nanoTime)
               response (call-fn {:api-key (read-api-key key-file) :model model
