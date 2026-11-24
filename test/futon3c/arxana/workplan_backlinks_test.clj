@@ -56,7 +56,8 @@
             (is (= :complete (:result/status view)))
             (doseq [id (:record/ids view)]
               (is (= id (get-in (call cfg (str "get:" id) :entity/get {:entity/id id}) [:ok :record :id]))))))
-        (is (= ["agency" "giraffe" "kangaroo-pouch" "mojira" "狗" "猴" "象" "馬" "驴"]
+        (is (= ["agency" "giraffe" "gou-dog" "hou-monkey" "kangaroo-pouch" "lu-donkey" "ma-horse"
+                "mojira" "xiang-elephant" "狗" "猴" "象" "馬" "驴"]
                (get-in (call cfg "list" :workplan/entity-backlinks {}) [:ok :entities])))))))
 
 (deftest joe-introductions-use-real-evidence-and-stored-rules
@@ -122,12 +123,16 @@
         (let [hv (:ok (call cfg "hou-view" :workplan/entity-backlinks {:entity/slug "猴"}))]
           (is (seq (:introductions hv)))
           (is (empty? (:referents hv)))
-          (is (true? (get-in hv [:forms/effective 0 :enabled?])))
-          ;; The one-request catalogue Sessionista reads agrees.
-          (let [hou (first (filter #(= "猴" (:entity/slug %))
-                                   (get-in (call cfg "hou-rules" :workplan/entity-rules {}) [:ok :entities])))]
-            (is (false? (:introduced-without-referent? hou)))
-            (is (true? (get-in hou [:forms 0 :enabled?]))))
+          ;; 2026-11-24 (Joe go): the glyph form 猴 moved to the lexicon slug
+          ;; hou-monkey; the glyph-slug rule's newer, dated attestation switches
+          ;; it off, so exactly one entity claims the form.
+          (is (false? (get-in hv [:forms/effective 0 :enabled?])))
+          (let [ents (get-in (call cfg "hou-rules" :workplan/entity-rules {}) [:ok :entities])
+                on (fn [slug] (get-in (first (filter #(= slug (:entity/slug %)) ents)) [:forms 0 :enabled?]))]
+            (is (false? (on "猴")))
+            (is (true? (on "hou-monkey")))
+            (is (= 1 (count (filter (fn [e] (some #(and (= "猴" (:form/text %)) (:enabled? %)) (:forms e))) ents)))
+                "one entity claims 猴"))
           ;; Introducing a seeded word again does not switch it off.
           (is (:ok (call cfg "intro-mojira" :workplan/introduce
                          {:evidence/id "emacs-toy-mojira" :text "and [[Mojira]] again" :actor "joe"
@@ -186,3 +191,15 @@
         (is (= (set (map #(str "fixture-entity-" %) (range 8)))
                (set (map :entity/slug (:entities view)))))
         (is (every? boolean? (map :introduced-without-referent? (:entities view))))))))
+
+(deftest dated-rule-attestation-orders-before-undated
+  ;; claude-14 2026-11-24: undated attestations tie at event time "", so the
+  ;; newest forms could lose to an older enabled one by hash order.
+  (let [[old] (futon3c.arxana.workplan-backlinks/rule-records
+               {:rules [{:entity/slug "象" :forms [{:form/text "象" :enabled? true}]}]})
+        [new] (futon3c.arxana.workplan-backlinks/rule-records
+               {:rules [{:entity/slug "象" :rule/as-of "2026-11-24T21:45:00.000Z"
+                         :forms [{:form/text "象" :enabled? false}]}]})]
+    (is (nil? (:event-time (:attestation old))) "undated entries keep their old id")
+    (is (= "2026-11-24T21:45:00.000Z" (:event-time (:attestation new))))
+    (is (= (:id (:rule old)) (:id (:rule new))) "same rule, newer attestation")))

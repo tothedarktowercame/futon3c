@@ -15,16 +15,23 @@
   (format "%064x" (BigInteger. 1 (.digest (doto (MessageDigest/getInstance "SHA-256")
                                             (.update (.getBytes (str s) "UTF-8")))))))
 (defn rule-records [rules]
-  (mapv (fn [{:keys [entity/slug forms]}]
+  (mapv (fn [{:keys [entity/slug forms] as-of :rule/as-of}]
           (let [entity (records/make-clusion {:type-revision [:lexicon/entity 1] :endpoints []
                                                :asserted-content {:entity/slug slug}})
                 rule (records/make-clusion {:type-revision [:workplan/entity-match-rule 1]
                                              :endpoints [{:role :entity :kind :clusion :target {:clusion/id (:id entity)}}]
                                              :asserted-content {:rule/id (str "entity-forms/" slug)}})
-                att (records/make-attestation {:subject-clusion-id (:id rule) :producer "workplan/backlink-rules"
-                                               :basis :human :method {:id "workplan/entity-forms" :version 1}
-                                               :standing :verified :coverage :complete
-                                               :content {:entity/slug slug :forms forms :rule/revision 1}})
+                ;; Readers take the newest forms attestation, and the index orders
+                ;; attestations by event time, then by id.  Undated attestations all
+                ;; tie at "", so "newest" fell to hash order (claude-14, 2026-11-24:
+                ;; a disabled form could lose to the older enabled one).  A rule entry
+                ;; that changes forms carries :rule/as-of (ISO milliseconds, e.g.
+                ;; "2026-11-24T21:45:00.000Z": futon1b refuses other widths), which dates it.
+                att (records/make-attestation (cond-> {:subject-clusion-id (:id rule) :producer "workplan/backlink-rules"
+                                                       :basis :human :method {:id "workplan/entity-forms" :version 1}
+                                                       :standing :verified :coverage :complete
+                                                       :content {:entity/slug slug :forms forms :rule/revision 1}}
+                                                as-of (assoc :event-time as-of)))
                 catalog (records/make-clusion {:type-revision [:workplan/catalog 1] :endpoints []
                                                   :asserted-content {:catalog/id "entity-match-rules"}})
                 member (records/make-clusion {:type-revision [:workplan/entity-rule-member 1]

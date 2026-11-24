@@ -10,15 +10,15 @@
   ;; lexicon's descriptive slug, which carries the description; the glyph-slug
   ;; rules stay in the catalogue (append-only) with their form switched off, so
   ;; the newer attestation supersedes them.
-  {:entity/slug "hou-monkey" :forms [{:form/text "猴" :enabled? true}]}
-  {:entity/slug "ma-horse" :forms [{:form/text "馬" :enabled? true}]}
-  {:entity/slug "xiang-elephant" :forms [{:form/text "象" :enabled? true}]}
-  {:entity/slug "lu-donkey" :forms [{:form/text "驴" :enabled? true}]}
-  {:entity/slug "gou-dog" :forms [{:form/text "狗" :enabled? true}]}
-  {:entity/slug "猴" :forms [{:form/text "猴" :enabled? false}]}
-  {:entity/slug "馬" :forms [{:form/text "馬" :enabled? false}]}
-  {:entity/slug "象" :forms [{:form/text "象" :enabled? false}]}
-  {:entity/slug "驴" :forms [{:form/text "驴" :enabled? false}]}
-  {:entity/slug "狗" :forms [{:form/text "狗" :enabled? false}]}
-  {:entity/slug "mojira" :forms [{:form/text "Mojira" :enabled? true}
+  {:entity/slug "hou-monkey" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "猴" :enabled? true}]}
+  {:entity/slug "ma-horse" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "馬" :enabled? true}]}
+  {:entity/slug "xiang-elephant" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "象" :enabled? true}]}
+  {:entity/slug "lu-donkey" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "驴" :enabled? true}]}
+  {:entity/slug "gou-dog" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "狗" :enabled? true}]}
+  {:entity/slug "猴" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "猴" :enabled? false}]}
+  {:entity/slug "馬" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "馬" :enabled? false}]}
+  {:entity/slug "象" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "象" :enabled? false}]}
+  {:entity/slug "驴" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "驴" :enabled? false}]}
+  {:entity/slug "狗" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "狗" :enabled? false}]}
+  {:entity/slug "mojira" :rule/as-of "2026-11-24T21:45:00.000Z" :forms [{:form/text "Mojira" :enabled? true}
                                  {:form/text "蜴" :enabled? true}]}]}
