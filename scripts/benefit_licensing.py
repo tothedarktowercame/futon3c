@@ -15,8 +15,10 @@ licensing rules"), for the two states most benefit lines claim:
             current Giraffe read (present, state-group not completed/cancelled).
 
   CAPABILITY licensed by an :internal-receipt: a pinned artifact of the capability operating on
-            our own work (same pinned-quote checks as a claim), naming what it operated on, with
-            a registered warrant for the capability's test that holds now (registry /check).
+            our own work (dated, pin resolves, excerpt in it), naming what it operated on, with
+            a registered warrant that holds now (registry /check) for a named test; the named
+            words are checked against that test's declared subject (name and docstring), since
+            a machine artifact such as a commit trailer carries no prose.
 
 A card's licensed state on this availability axis is CAPABILITY if any receipt holds, else
 PENDING if any open-work holds, else PROMISED if any claim holds, else none (typed absence).
@@ -42,7 +44,8 @@ CHECKS = ("claim-kind", "claim-dated", "doc-declared", "pin-exists", "pin-sha", 
           "quote-in-doc", "names-nonempty", "names-in-quote", "names-in-card", "gain-present",
           "names-gain", "claim-for-this-card", "link-not-rejected", "item-in-giraffe", "item-open",
           "pending-over-promised", "contest-settlement", "receipt-kind", "receipt-own-work",
-          "warrant-named", "warrant-valid-now", "capability-over-pending")
+          "warrant-named", "test-named", "warrant-valid-now", "test-in-warrant",
+          "names-in-test-subject", "capability-over-pending")
 
 # Contests (Ostrom DP6; contract "Due process for evidence"). A contest is a record in
 # ~/storage/cascade-live/contests.json:
@@ -114,50 +117,92 @@ def _now():
     return dt.datetime.now(dt.timezone.utc)
 
 
-def check_pinned_quote(card, rec, documents, label):
-    """The checks a claim and a receipt share: dated, pinned document resolves, quote in it,
-    named words in the quote and the card, at least one in the card's gain."""
+def check_pin(rec, documents, label):
+    """The artifact half: dated, the pinned document resolves, the quote occurs in it.
+    Returns (failure Verdict or None, details)."""
     d = {"kind": rec.get("kind"), "doc": rec.get("doc"), "reader": rec.get("reader"),
          "date": rec.get("date"), "age-days": _age_days(rec.get("date"), _now())}
     if not rec.get("date"):
-        return _fail("claim-dated", f"undated {label} (E-gcc-schema rule 11: a benefit claim is dated)", **d)
+        return _fail("claim-dated", f"undated {label} (E-gcc-schema rule 11: a benefit claim is dated)", **d), d
     doc = documents.get(rec.get("doc"))
     if not doc:
-        return _fail("doc-declared", f"document {rec.get('doc')!r} not declared", **d)
+        return _fail("doc-declared", f"document {rec.get('doc')!r} not declared", **d), d
     path = os.path.expanduser(doc["path"])
     d.update(path=doc["path"], sha256=doc["sha256"])
     if not os.path.exists(path):
-        return _fail("pin-exists", f"pin does not resolve: {doc['path']} missing", **d)
+        return _fail("pin-exists", f"pin does not resolve: {doc['path']} missing", **d), d
     if sha256_file(path) != doc["sha256"]:
-        return _fail("pin-sha", f"pin does not resolve: sha256 of {doc['path']} differs from the pin", **d)
+        return _fail("pin-sha", f"pin does not resolve: sha256 of {doc['path']} differs from the pin", **d), d
     quote = norm_ws(rec.get("quote", ""))
     d["quote"] = quote
     if not quote:
-        return _fail("quote-nonempty", "empty quote", **d)
+        return _fail("quote-nonempty", "empty quote", **d), d
     with open(path, encoding="utf-8", errors="replace") as f:
         text = norm_ws(f.read())
     if quote not in text:
-        return _fail("quote-in-doc", "quote not found in the pinned document", **d)
+        return _fail("quote-in-doc", "quote not found in the pinned document", **d), d
+    return None, d
+
+
+def check_names(card, rec, text, where, d, label, in_text_check="names-in-quote"):
+    """The naming half: the reader's named words occur in `text` (the quote for a claim, the
+    warranted test's declared subject for a receipt) and in the card, at least one in its gain."""
     named = [n for n in rec.get("names", []) if n.strip()]
     d["names"] = named
     if not named:
         return _fail("names-nonempty", f"{label} names no identifying words (the reader must choose them)", **d)
     card_text = norm_ws(" ".join([card.get("title", ""), card.get("statement", ""), card.get("beneficiary", ""),
                                   card.get("gain") or ""])).lower()
-    not_in_quote = [n for n in named if n.lower() not in quote.lower()]
-    if not_in_quote:
-        return _fail("names-in-quote", f"named words not in the quote: {not_in_quote}", **d)
+    not_in_text = [n for n in named if n.lower() not in text.lower()]
+    if not_in_text:
+        return _fail(in_text_check, f"named words not in the {where}: {not_in_text}", **d)
     not_in_card = [n for n in named if n.lower() not in card_text]
     if not_in_card:
-        return _fail("names-in-card", f"quote does not name the benefit: named words not in the card: {not_in_card}", **d)
+        return _fail("names-in-card", f"{where} does not name the benefit: named words not in the card: {not_in_card}", **d)
     gain = norm_ws(card.get("gain") or "").lower()
     if not gain:
-        return _fail("gain-present", "card has no gain phrase (what is gained), so no quote can name the benefit", **d)
+        return _fail("gain-present", "card has no gain phrase (what is gained), so nothing can name the benefit", **d)
     gain_words = [n for n in named if n.lower() in gain]
     d["gain-words"] = gain_words
     if not gain_words:
-        return _fail("names-gain", f"quote does not name the benefit: no named word is in the card's gain ({card.get('gain')!r}): {named}", **d)
-    return Verdict(True, f"{label} in {rec['doc']}@{doc['sha256'][:8]} naming {sorted(named)}", d)
+        return _fail("names-gain", f"{where} does not name the benefit: no named word is in the card's gain ({card.get('gain')!r}): {named}", **d)
+    return None
+
+
+def check_pinned_quote(card, rec, documents, label):
+    """A claim: the pinned quote resolves and names the benefit."""
+    v, d = check_pin(rec, documents, label)
+    if v is not None:
+        return v
+    v = check_names(card, rec, d["quote"], "quote", d, label)
+    if v is not None:
+        return v
+    return Verdict(True, f"{label} in {rec['doc']}@{d['sha256'][:8]} naming {sorted(d['names'])}", d)
+
+
+def declared_test_subject(repo_root, test_ref):
+    """The declared subject of a test: its name (underscores as spaces) and its docstring, read
+    from the file. test_ref is 'path::name' or 'path::Class.name'. Returns (path, subject, sha256)
+    or raises LookupError."""
+    import ast
+    path, _, name = test_ref.partition("::")
+    if not path or not name:
+        raise LookupError(f"test reference {test_ref!r} is not path::name")
+    full = os.path.join(repo_root, path)
+    if not os.path.exists(full):
+        raise LookupError(f"test file {path} missing")
+    tree = ast.parse(open(full, encoding="utf-8").read())
+    parts = name.split(".")
+    nodes = tree.body
+    found = None
+    for i, part in enumerate(parts):
+        found = next((n for n in nodes if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                      and n.name == part), None)
+        if found is None:
+            raise LookupError(f"{name} not defined in {path}")
+        nodes = getattr(found, "body", [])
+    words = parts[-1].replace("_", " ")
+    return path, norm_ws(words + ". " + (ast.get_docstring(found) or "")), sha256_file(full)
 
 
 def check_claim(card, rec, documents):
@@ -182,21 +227,28 @@ def registry_check(entry_id, repo_root, timeout=30, base="http://127.0.0.1:7070"
 
 
 def check_receipt(card, rec, documents, warrants=registry_check):
-    """CAPABILITY evidence: an :internal-receipt. A pinned artifact of the capability operating
-    on our own work (same pinned-quote checks as a claim: the excerpt names the gain), plus a
-    registered warrant for the test that exercises the capability, valid now (registry /check:
-    recorded green AND its closure unchanged). A red, stale or missing warrant does not license."""
+    """CAPABILITY evidence: an :internal-receipt. Two modalities, checked separately
+    (claude-14, 2026-11-24):
+    - the artifact (a pinned excerpt, e.g. a commit trailer) shows the capability operated on
+      our own work: dated, pin resolves, excerpt in it, says what it operated on;
+    - the warranted test shows what the capability is: a registered warrant valid now (registry
+      /check: recorded green AND closure unchanged), for a test file the warrant covers at the
+      sha on disk, and the reader's named words are checked against that test's declared
+      subject (its name and docstring), not against the artifact.
+    A trailer cannot license on its own, and cannot fail for having no prose."""
     if rec.get("kind") != "receipt":
         return _fail("receipt-kind", "not a receipt record", kind=rec.get("kind"))
-    v = check_pinned_quote(card, rec, documents, "receipt")
-    d = {k: x for k, x in v.details.items() if k not in ("ok", "reason")}
-    d.update({"operates-on": rec.get("operates-on"), "warrant": rec.get("warrant"), "repo-root": rec.get("repo-root")})
-    if not v[0]:
-        return Verdict(False, v[1], d)  # keeps the shared check's failed-check
+    v, d = check_pin(rec, documents, "receipt")
+    d.update({"operates-on": rec.get("operates-on"), "warrant": rec.get("warrant"),
+              "repo-root": rec.get("repo-root"), "test": rec.get("test")})
+    if v is not None:
+        return Verdict(False, v[1], dict(d, **{"failed-check": v.details["failed-check"]}))
     if not (rec.get("operates-on") or "").strip():
         return _fail("receipt-own-work", "receipt does not say which of our own work the capability operated on", **d)
     if not rec.get("warrant") or not rec.get("repo-root"):
         return _fail("warrant-named", "receipt names no warrant (entry id and repo root) for the capability's test", **d)
+    if not (rec.get("test") or "").strip():
+        return _fail("test-named", "receipt names no test (path::name) whose subject says what the capability is", **d)
     chk = warrants(rec["warrant"], rec["repo-root"])
     run = chk.get("record") or {}
     d.update({"warrant-valid-now": bool(chk.get("warrant?")), "warrant-reason": chk.get("reason"),
@@ -204,8 +256,20 @@ def check_receipt(card, rec, documents, warrants=registry_check):
               "warrant-age-days": _age_days(run.get("ran-at"), _now())})
     if chk.get("warrant?") is not True:
         return _fail("warrant-valid-now", f"warrant {rec['warrant'][:30]} does not hold now: {chk.get('reason') or 'not a warrant'}", **d)
-    return Verdict(True, f"receipt in {rec['doc']}@{d['sha256'][:8]} naming {sorted(d['names'])}; "
-                         f"warrant {rec['warrant'][len('test-registry-'):][:8]} valid now", d)
+    try:
+        path, subject, sha = declared_test_subject(rec["repo-root"], rec["test"])
+    except (LookupError, SyntaxError, OSError) as e:
+        return _fail("test-in-warrant", f"named test not found: {e}", **d)
+    covered = (run.get("test-files") or {}).get(path)
+    d.update({"test-subject": subject, "test-file-sha256": sha, "test-file-warranted-sha256": covered})
+    if covered != sha:
+        return _fail("test-in-warrant", f"{path} is not covered by warrant {rec['warrant'][len('test-registry-'):][:8]} at its current sha"
+                     + ("" if covered else " (not among the warrant's test files)"), **d)
+    v = check_names(card, rec, subject, "test subject", d, "receipt", in_text_check="names-in-test-subject")
+    if v is not None:
+        return v
+    return Verdict(True, f"receipt in {rec['doc']}@{d['sha256'][:8]} on {rec['operates-on']}; test {rec['test']} "
+                         f"naming {sorted(d['names'])}; warrant {rec['warrant'][len('test-registry-'):][:8]} valid now", d)
 
 
 def check_open_work(card, item_id, giraffe, rejected, accepted=frozenset(), giraffe_run=None):

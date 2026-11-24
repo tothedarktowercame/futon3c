@@ -269,8 +269,30 @@ class Contest(unittest.TestCase):
 # Shapes of real POST /api/alpha/test-registry/check answers, trimmed (captured 2026-11-24 from
 # :7070 for a current warrant, a superseded one, and an unknown id). RED follows the refusal in
 # test_registry.clj check-record! (:not-a-warrant) - no red warrant was at hand to capture.
+# The warranted test file a receipt names; its declared subject (name + docstring) is what the
+# reader's named words are checked against (claude-14, 2026-11-24).
+TEST_FILE = ('''class Handbook:
+    def test_peer_learners_retain_reusable_strategies(self):
+        """Peeragogy members keep strategies from one sprint to the next."""
+
+
+def test_trace_handoffs_between_people_and_agents():
+    """Each commit records who dispatched the work, so a group can follow the chain."""
+
+
+def test_census_counts_types():
+    """Counts every declared type in the store."""
+''')
+TEST_SHA = hashlib.sha256(TEST_FILE.encode()).hexdigest()
 VALID = {"warrant?": True, "record": {"warrant?": True, "ran-at": "2026-11-24T17:00:52.105145700Z",
-         "command": ["/x/python", "-m", "pytest", "scripts/test_x.py"]}}
+         "command": ["/x/python", "-m", "pytest", "scripts/test_cap.py"],
+         "test-files": {"scripts/test_cap.py": TEST_SHA}}}
+TRAILER = ("commit 140e48272\n\n    substrate-2 census header\n\n    Agent-Id: claude-5\n"
+           "    Dispatched-By: claude-14/4c3508ce\n")
+B11 = {"id": "B11", "state": "CAPABILITY", "title": "Trace handoffs",
+       "statement": "A group can trace handoffs between people and agents across a piece of work.",
+       "beneficiary": "groups coordinating people and agents", "gain": "trace handoffs between people and agents",
+       "sources": []}
 STALE = {"record/type": "test-registry/refusal", "warrant?": False, "reason": "stale-sha"}
 MISSING = {"record/type": "test-registry/refusal", "warrant?": False, "reason": "missing-entry"}
 RED = {"record/type": "test-registry/refusal", "warrant?": False, "reason": "not-a-warrant"}
@@ -282,8 +304,18 @@ class Capability(Base):
     def setUp(self):
         super().setUp()
         self.rcpt = dict(
-            self.good, kind="receipt", **{"operates-on": "the Peeragogy handbook sprint log, 2026-11",
-                                          "warrant": "test-registry-abc", "repo-root": "/r"})
+            self.good, kind="receipt", names=["Peeragogy", "retain"],
+            **{"operates-on": "the Peeragogy handbook sprint log, 2026-11", "warrant": "test-registry-abc",
+               "repo-root": self.d, "test": "scripts/test_cap.py::Handbook.test_peer_learners_retain_reusable_strategies"})
+        os.makedirs(os.path.join(self.d, "scripts"), exist_ok=True)
+        open(os.path.join(self.d, "scripts", "test_cap.py"), "w").write(TEST_FILE)
+        tpath = os.path.join(self.d, "trailer.txt")
+        open(tpath, "w").write(TRAILER)
+        self.docs["log"] = {"path": tpath, "sha256": hashlib.sha256(TRAILER.encode()).hexdigest()}
+        self.trailer = {"benefit": "B11", "kind": "receipt", "doc": "log", "date": "2026-11-24", "reader": "t",
+                        "quote": "Dispatched-By: claude-14/4c3508ce", "names": ["trace handoffs"],
+                        "operates-on": "futon3c commit 140e48272", "warrant": "test-registry-abc",
+                        "repo-root": self.d, "test": "scripts/test_cap.py::test_trace_handoffs_between_people_and_agents"}
 
     def lic_w(self, answer, recs=None, giraffe=None, card=None):
         return L.license_card(card or self.CARD, [self.rcpt] if recs is None else recs, self.docs,
@@ -331,9 +363,50 @@ class Capability(Base):
         self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "pin-sha")
 
     def test_receipt_naming_only_the_beneficiary_refused(self):
-        v = L.check_receipt(self.CARD, dict(self.rcpt, quote=self.who_only["quote"], names=["Peeragogy", "trial"]),
-                            self.docs, lambda e, r: VALID)
+        v = L.check_receipt(self.CARD, dict(self.rcpt, names=["Peeragogy"]), self.docs, lambda e, r: VALID)
         self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "names-gain")
+
+    # Machine receipts (claude-14, 2026-11-24): gain words come from the warranted test's subject.
+    def test_trailer_receipt_with_test_naming_trace_handoffs_licenses(self):
+        """False-fail: a commit trailer has no prose; the test's subject names the gain."""
+        v = L.check_receipt(B11, self.trailer, self.docs, lambda e, r: VALID)
+        self.assertTrue(v[0], v[1])
+        self.assertEqual(v.details["gain-words"], ["trace handoffs"])
+
+    def test_trailer_receipt_with_test_naming_something_else_refused(self):
+        """False-pass: the trailer is genuine and the warrant holds, but the test is about something else."""
+        v = L.check_receipt(B11, dict(self.trailer, test="scripts/test_cap.py::test_census_counts_types"),
+                            self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "names-in-test-subject")
+
+    def test_gain_words_in_the_artifact_but_not_the_test_refused(self):
+        """The artifact cannot supply the gain words: they must be in the test subject."""
+        v = L.check_receipt(self.CARD, dict(self.rcpt, test="scripts/test_cap.py::test_census_counts_types"),
+                            self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "names-in-test-subject")
+
+    def test_trailer_alone_without_a_test_refused(self):
+        v = L.check_receipt(B11, dict(self.trailer, test=""), self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "test-named")
+
+    def test_named_test_in_a_file_the_warrant_does_not_cover_refused(self):
+        other = {"warrant?": True, "record": dict(VALID["record"], **{"test-files": {"scripts/test_other.py": TEST_SHA}})}
+        v = L.check_receipt(B11, self.trailer, self.docs, lambda e, r: other)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "test-in-warrant")
+
+    def test_test_file_edited_since_the_warrant_refused(self):
+        open(os.path.join(self.d, "scripts", "test_cap.py"), "a").write("\n# edited\n")
+        v = L.check_receipt(B11, self.trailer, self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "test-in-warrant")
+
+    def test_named_test_that_does_not_exist_refused(self):
+        v = L.check_receipt(B11, dict(self.trailer, test="scripts/test_cap.py::test_nothing"), self.docs, lambda e, r: VALID)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "test-in-warrant")
+
+    def test_method_in_a_class_is_found_through_the_class(self):
+        v = L.check_receipt(self.CARD, self.rcpt, self.docs, lambda e, r: VALID)
+        self.assertTrue(v[0], v[1])
+        self.assertIn("Peeragogy members keep strategies", v.details["test-subject"])
 
     def test_failed_receipt_with_open_item_is_pending_not_capability(self):
         r = self.lic_w(RED, giraffe={"m-open-thing": "started"})
@@ -350,7 +423,8 @@ class Capability(Base):
     def test_details_carry_what_where_which_warrant_and_freshness(self):
         d = self.lic_w(VALID)["evidence"][0]
         for k in ("doc", "path", "sha256", "quote", "names", "gain-words", "reader", "date", "age-days",
-                  "operates-on", "warrant", "warrant-valid-now", "warrant-ran-at", "warrant-age-days"):
+                  "operates-on", "warrant", "warrant-valid-now", "warrant-ran-at", "warrant-age-days",
+                  "test", "test-subject", "test-file-sha256", "test-file-warranted-sha256"):
             self.assertIn(k, d)
         self.assertEqual(d["gain-words"], ["retain"])
 
@@ -387,6 +461,9 @@ CASES = {
     "receipt-kind": (["Capability.test_claim_record_is_not_a_receipt"], ["Capability.test_receipt_record_licenses_through_its_own_kind"]),
     "receipt-own-work": (["Capability.test_receipt_not_saying_what_it_operated_on_refused"], ["Capability.test_any_description_of_own_work_suffices"]),
     "warrant-named": (["Capability.test_receipt_without_warrant_refused"], ["Capability.test_receipt_with_valid_warrant_licenses_capability"]),
+    "test-named": (["Capability.test_trailer_alone_without_a_test_refused"], ["Capability.test_trailer_receipt_with_test_naming_trace_handoffs_licenses"]),
+    "test-in-warrant": (["Capability.test_named_test_in_a_file_the_warrant_does_not_cover_refused", "Capability.test_test_file_edited_since_the_warrant_refused", "Capability.test_named_test_that_does_not_exist_refused"], ["Capability.test_method_in_a_class_is_found_through_the_class"]),
+    "names-in-test-subject": (["Capability.test_trailer_receipt_with_test_naming_something_else_refused", "Capability.test_gain_words_in_the_artifact_but_not_the_test_refused"], ["Capability.test_trailer_receipt_with_test_naming_trace_handoffs_licenses"]),
     "warrant-valid-now": (["Capability.test_red_stale_missing_or_unreachable_warrant_does_not_license"], ["Capability.test_old_but_valid_warrant_still_licenses_and_reports_age"]),
     "capability-over-pending": (["Capability.test_failed_receipt_with_open_item_is_pending_not_capability"], ["Capability.test_receipt_with_closed_item_is_capability", "Capability.test_valid_receipt_with_open_item_is_capability_not_pending"]),
     "contest-settlement": (["Contest.test_settlement_by_rereading_refused", "Contest.test_settlement_by_contester_refused"], ["Contest.test_settlement_by_different_modality_and_party_is_settled"]),
