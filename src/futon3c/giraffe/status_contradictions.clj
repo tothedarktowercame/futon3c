@@ -1,17 +1,39 @@
 (ns futon3c.giraffe.status-contradictions
   "Typed contradictions between an item's pinned status metadata and the
   pinned status metadata of parents it names.  These observations do not
-  alter lifecycle state, readiness, order, or field membership."
-  (:require [clojure.java.io :as io]
+  alter lifecycle state, readiness, order, or field membership.
+
+  Persistence: each item's comparison is stored in the Giraffe root's
+  content-addressed object store under a key made of the rule version, the
+  item's source pin and the pins of the parents it names.  A run looks the
+  key up first and computes only on a miss, so a parent's edit recomputes
+  that parent's children and nothing else.  A stored entry is served only
+  when its object hashes to its recorded digest and it carries the key
+  asked for; anything else is a miss."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.string :as str]
-            [futon3c.giraffe.missions :as missions])
+            [futon3c.giraffe.missions :as missions]
+            [futon3c.giraffe.run-data :as run-data])
   (:import (java.security MessageDigest)))
 
+(def ^:private store-kind "futon3c.giraffe.status-contradictions/comparison")
+
+(defn rule-version
+  "Bumped whenever the comparison rules below change. It is part of every
+  stored key, so a bump invalidates the whole stored corpus exactly once."
+  []
+  1)
+
 (defonce ^:private source-cache (atom {}))
+
+;; Process-local front for the store: within one process a repeated key is
+;; not recomputed.  A fresh process starts empty and is served by the store.
 (defonce ^:private comparison-cache (atom {}))
 
 (defn clear-cache!
-  "Test/maintenance seam. Normal runs retain pin-keyed parses and comparisons."
+  "Test/maintenance seam. Empties the process-local front only; the object
+  store keeps its entries."
   []
   (reset! source-cache {})
   (reset! comparison-cache {}))
@@ -102,19 +124,40 @@
   (when parsed
     (merge {:source-pin (:pin parsed)} line)))
 
-(defn- compare-item [item items-by-id]
-  (let [parsed (read-pinned (:source-pin item))
-        parent-data (mapv (fn [ref]
-                            (let [parent (get items-by-id (:id ref))]
-                              {:ref ref :item parent
-                               :parsed (some-> parent :source-pin read-pinned)}))
-                          (:parents parsed))
-        cache-key [(:id item) (:source-pin item)
-                   (mapv (fn [{:keys [ref item]}]
-                           [(:id ref) (:source-pin item)]) parent-data)]]
-    (if (contains? @comparison-cache cache-key)
-      (get @comparison-cache cache-key)
-      (let [own-status (:status parsed)
+(defn- parent-items
+  "The items a parsed item names as parents: [{:ref :item}], no parent read."
+  [parsed items-by-id]
+  (mapv (fn [ref] {:ref ref :item (get items-by-id (:id ref))})
+        (:parents parsed)))
+
+(defn comparison-key
+  "Rule version, the item's id and source pin, and each named parent's id
+  and source pin. Any edit to the item, to a parent it names, or to the
+  rule changes this key."
+  [item parent-items]
+  [(rule-version) (:id item) (:source-pin item)
+   (mapv (fn [{:keys [ref item]}] [(:id ref) (:source-pin item)]) parent-items)])
+
+(defn- stored-result
+  "Serve a stored comparison only when the object hashes to the digest the
+  key row recorded and the entry carries the key asked for."
+  [root key-string]
+  (when-let [{:keys [sha bytes]} (run-data/keyed-object root store-kind key-string)]
+    (when (= sha (run-data/sha256-bytes bytes))
+      (let [entry (try (edn/read-string (String. ^bytes bytes "UTF-8"))
+                       (catch Exception _ nil))]
+        (when (and (map? entry) (= key-string (:key entry)) (contains? entry :result)
+                   (vector? (:result entry)))
+          (:result entry))))))
+
+(defn- store-result! [conn key-string result]
+  (let [bytes (.getBytes ^String (run-data/canonical-edn {:key key-string :result result})
+                         "UTF-8")]
+    (run-data/put-keyed-object! conn store-kind key-string
+                                (run-data/sha256-bytes bytes) bytes)))
+
+(defn- compute-comparison [item parsed parent-data]
+  (let [own-status (:status parsed)
             absent (when (and parsed (nil? own-status))
                      [{:kind :status-absent
                        :item {:source-pin (:pin parsed) :line nil :quote nil}
@@ -139,16 +182,62 @@
                :parent (assoc (cited parsed (:status parsed))
                               :id (:id ref) :actual-status actual)
                :parent-reference (cited (read-pinned (:source-pin item)) ref)})
-            result (vec (concat absent open-under claim-contradictions))]
-        (swap! comparison-cache assoc cache-key result)
-        result))))
+        result (vec (concat absent open-under claim-contradictions))]
+    result))
+
+(defn- with-parent-parses
+  "Read the parents' pinned sources; done only when computing."
+  [parent-data]
+  (mapv (fn [data] (assoc data :parsed (some-> data :item :source-pin read-pinned)))
+        parent-data))
+
+(defn- compare-item
+  "Comparison for ITEM. Order: process front, object store, compute. A
+  computation is recorded (item id) in the atom COMPUTED."
+  [item items-by-id root conn computed]
+  (let [parsed (read-pinned (:source-pin item))
+        parent-data (parent-items parsed items-by-id)
+        key-string (pr-str (comparison-key item parent-data))
+        front (find @comparison-cache key-string)
+        stored (when-not front (stored-result root key-string))
+        result (or (when front (val front))
+                   stored
+                   (let [r (compute-comparison
+                            item parsed (with-parent-parses parent-data))]
+                     (when conn (store-result! conn key-string r))
+                     (swap! comparison-cache assoc key-string r)
+                     (swap! computed conj (:id item))
+                     r))]
+    result))
+
+(defn- store-connection
+  "Connection to the root's object store, or nil when there is none to
+  use. Read-only unless STORE?, and never created by a read."
+  [root store?]
+  (cond
+    run-data/*object-connection* [run-data/*object-connection* false]
+    (nil? root) [nil false]
+    store? [(run-data/connect-objects root true) true]
+    (.isFile (run-data/object-db root)) [(run-data/connect-objects root false) true]
+    :else [nil false]))
 
 (defn annotate-input
   "Attach :status-contradictions to every item. All reads verify source pins;
-  a mismatched/unreadable pin produces no claim from mutable bytes."
-  [input]
-  (let [items-by-id (into {} (map (juxt :id identity)) (:items input))]
-    (update input :items
-            (fn [items]
-              (mapv #(assoc % :status-contradictions
-                            (compare-item % items-by-id)) items)))))
+  a mismatched/unreadable pin produces no claim from mutable bytes.
+
+  OPTS {:root :store? :computed}: with :root, comparisons are looked up in
+  that Giraffe root's object store and, when :store? is true, misses are
+  stored there. COMPUTED is an atom that collects the id of every item whose
+  comparison was actually computed in this call (a hit records nothing)."
+  ([input] (annotate-input input {}))
+  ([input {:keys [root store? computed] :or {computed (atom [])}}]
+   (let [[conn own?] (store-connection root store?)
+         items-by-id (into {} (map (juxt :id identity)) (:items input))]
+     (try
+       (update input :items
+               (fn [items]
+                 (mapv #(assoc % :status-contradictions
+                               (compare-item % items-by-id root conn computed))
+                       items)))
+       (finally
+         (when (and own? conn) (.close ^java.sql.Connection conn)))))))

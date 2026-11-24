@@ -715,11 +715,20 @@
     (println "fresh:" (if fresh? "true" "false"))
     {:fresh? fresh? :newest newest :adapter-input-sha256 adapter-sha}))
 
+(def ^:dynamic *comparison-store*
+  "Where build-adapter-result looks up and (when :store? is true) stores
+  status comparisons: {:root <giraffe root> :store? bool}. Nil means the
+  process-local front only. A dynamic binding rather than an invocation
+  field, so a persisted mint invocation replays unchanged."
+  nil)
+
 (defn build-adapter-result
   "Build exactly the adapter input named by a persisted mint invocation."
   [{:keys [source edges repos readings-root only-ids reading-checker-env]
     :or {source "tickets"}}]
-  (let [combined? (= "missions-excursions" source)
+  (let [{:keys [root store?]} *comparison-store*
+        computed (atom [])
+        combined? (= "missions-excursions" source)
         missions? (or combined? (= "missions" source))
         repo-roots (when missions? (or (seq repos) gm/default-repos))
         readings-generation (when readings-root
@@ -755,7 +764,9 @@
                               :index-file default-index-file
                               :edges-file edges :only only-ids}))
         (update :input stale/annotate-input)
-        (update :input status-contradictions/annotate-input)
+        (update :input status-contradictions/annotate-input
+                {:root root :store? store? :computed computed})
+        (assoc :status-contradictions/computed @computed)
         (cond-> readings-generation
           (assoc :readings-generation readings-generation)))))
 
@@ -770,7 +781,8 @@
                      (slurp (io/file root (:run-id newest) "manifest.edn"))))
          invocation (:invocation manifest)]
      (when (and newest invocation)
-       (let [adapter-result (build-adapter-result invocation)
+       (let [adapter-result (binding [*comparison-store* {:root root}]
+                              (build-adapter-result invocation))
              computed-sha (sha256 (.getBytes ^String
                                              (print-edn (:input adapter-result))
                                              "UTF-8"))
@@ -899,7 +911,8 @@
         invocation {:source "missions-excursions" :edges edges
                     :repos (or repos gm/default-repos) :readings-root readings-root
                     :with-retained-focus? true}
-        adapter (build-adapter-result invocation)
+        adapter (binding [*comparison-store* {:root root :store? true}]
+                  (build-adapter-result invocation))
         output (excursions/combined-pass (:input adapter))
         focus-input (retained-focus-input output {:input (:input adapter) :root root})
         input-sha (run-data/logical-sha (:input adapter))
@@ -927,7 +940,9 @@
   file, the Giraffe pass, and writes one run directory.  Prints the
   run dir and manifest path.  With --check-fresh computes the adapter
   input, compares it with the newest verified field run under --root,
-  prints the freshness block and writes NOTHING (staleness probe)."
+  prints the freshness block and writes NOTHING (staleness probe).  A mint
+  prints status-contradictions-computed: the ids whose comparisons it had
+  to compute rather than reuse from the root's object store."
   [& args]
   (let [check-fresh? (some #{ "--check-fresh" } args)
         with-retained-focus? (some #{"--with-retained-focus"} args)
@@ -953,7 +968,10 @@
         invocation {:source source :edges edges :repos repo-roots
                     :readings-root readings-root :only-ids only-ids
                     :with-retained-focus? (boolean with-retained-focus?)}
-        adapter-result (build-adapter-result invocation)
+        ;; A mint stores its comparisons; the --check-fresh probe only reads.
+        adapter-result (binding [*comparison-store*
+                                 {:root root :store? (not check-fresh?)}]
+                          (build-adapter-result invocation))
         pass-output ((if combined? excursions/combined-pass gp/pass) (:input adapter-result))
         focus-relation-input
         (when with-retained-focus?
@@ -978,6 +996,9 @@
     ;; the caller can confirm the write matches the input it probed with
     ;; WITHOUT a third JVM start (2026-10-31: probe+mint+re-probe took the
     ;; click preparation past five minutes when it minted twice).
+    (println "status-contradictions-computed:"
+             (count (:status-contradictions/computed adapter-result))
+             (pr-str (:status-contradictions/computed adapter-result)))
     (println "input-sha256:" (sha256 (.getBytes ^String
                                               (print-edn (:input adapter-result))
                                               "UTF-8")))

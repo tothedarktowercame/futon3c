@@ -37,6 +37,16 @@
 (defn object-db [root] (io/file root "objects.sqlite"))
 (def ^:dynamic *object-connection* nil)
 
+(def keyed-table-schema
+  "Keyed lookups into the same content-addressed objects: (kind, key) -> sha.
+  The key row is only a pointer; the object's own digest remains the
+  authority for its bytes."
+  "CREATE TABLE IF NOT EXISTS keyed_objects (
+     kind TEXT NOT NULL, key TEXT NOT NULL, sha TEXT NOT NULL,
+     PRIMARY KEY (kind, key))")
+
+(declare object-bytes)
+
 (defn connect-objects ^Connection [root write?]
   (let [db (object-db root)
         _ (when (and write? (not (.exists db))
@@ -50,8 +60,53 @@
       (.execute s "PRAGMA busy_timeout=30000")
       (when write?
         (.execute s "PRAGMA journal_mode=WAL")
-        (.execute s "CREATE TABLE IF NOT EXISTS objects (sha TEXT PRIMARY KEY, body BLOB NOT NULL)")))
+        (.execute s "CREATE TABLE IF NOT EXISTS objects (sha TEXT PRIMARY KEY, body BLOB NOT NULL)")
+        (.execute s keyed-table-schema)))
     c))
+
+(defn keyed-object
+  "The object a (kind, key) row points at: {:sha s :bytes b}, or nil when no
+  such row or object exists. The caller verifies the digest against the
+  bytes; the row alone is not evidence of content. A store that cannot be
+  read (including a database from before keyed_objects existed) returns nil:
+  an unreadable store is a miss, never a served value."
+  [root kind key]
+  (letfn [(lookup [^Connection c]
+            (try
+              (with-open [s (.prepareStatement c
+                                 "SELECT sha FROM keyed_objects WHERE kind=? AND key=?")]
+                (.setString s 1 kind)
+                (.setString s 2 key)
+                (with-open [r (.executeQuery s)]
+                  (when (.next r)
+                    (let [sha (.getString r 1)
+                          bytes (object-bytes root sha)]
+                      (when bytes {:sha sha :bytes bytes})))))
+              (catch java.sql.SQLException _ nil)))]
+    (if *object-connection*
+      (lookup *object-connection*)
+      (if (.isFile (object-db root))
+        (with-open [c (connect-objects root false)]
+          (binding [*object-connection* c] (lookup c)))
+        nil))))
+
+(defn put-keyed-object!
+  "Store canonical BYTES under their own digest SHA and point (kind, key) at
+  it. BYTES must hash to SHA. The object row is replaced, not ignored: a row
+  whose body no longer hashes to its sha is repaired by the true bytes, never
+  left corrupt under a valid digest."
+  [^Connection c kind key sha ^bytes bytes]
+  {:pre [(= sha (sha256-bytes bytes))]}
+  (with-open [s (.prepareStatement c "INSERT OR REPLACE INTO objects(sha,body) VALUES (?,?)")]
+    (.setString s 1 sha)
+    (.setBytes s 2 bytes)
+    (.executeUpdate s))
+  (with-open [s (.prepareStatement c
+                   "INSERT OR REPLACE INTO keyed_objects(kind,key,sha) VALUES (?,?,?)")]
+    (.setString s 1 kind)
+    (.setString s 2 key)
+    (.setString s 3 sha)
+    (.executeUpdate s)))
 
 (defn object-bytes
   "Read exact bytes; a present database is authoritative, even for missing rows."
