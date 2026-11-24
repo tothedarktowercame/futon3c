@@ -59,6 +59,31 @@ runtime_log="$output_dir/runtime.log"
 futon1b_log="$output_dir/futon1b.log"
 throwaway_store="$output_dir/futon1b-store"
 sentinel="$output_dir/live-write"
+futon1b_env_keys="$output_dir/futon1b-env.keys"
+runtime_env_keys="$output_dir/runtime-env.keys"
+env_keys="$output_dir/env.keys"
+
+base_env_names=(HOME USER LOGNAME PATH LANG TERM SHELL JAVA_HOME TMPDIR)
+while IFS= read -r name; do
+  [[ "$name" == LC_* ]] && base_env_names+=("$name")
+done < <(compgen -e)
+
+build_clean_env() {
+  local -n result=$1 key_result=$2
+  shift 2
+  local name
+  declare -A seen=()
+  result=()
+  key_result=()
+  for name in "$@"; do
+    [[ -z "${seen[$name]:-}" ]] || continue
+    seen[$name]=1
+    if [[ -n "${!name+x}" ]]; then
+      result+=("$name=${!name}")
+      key_result+=("$name")
+    fi
+  done
+}
 
 repos=""
 for repo in futon3c futon3b futon3a futon5 futon3 futon4 futon6 futon2 futon0 futon1b; do
@@ -96,7 +121,14 @@ if [[ "$throwaway_futon1b" == true ]]; then
     cd "$code_root/futon1b"
     export GIT_OPTIONAL_LOCKS=0 MALLOC_ARENA_MAX=2 FUTON1B_DRAWBRIDGE_PORT=0
     export PGPASSFILE="$code_root/.config/pgpass"
-    exec setsid strace -ff -o "$trace_prefix" -e trace=%file,%network,execve \
+    export XDG_CACHE_HOME="$code_root/.cache" XDG_STATE_HOME="$code_root/.local/state"
+    export XDG_CONFIG_HOME="$code_root/.config"
+    futon1b_names=(GIT_OPTIONAL_LOCKS MALLOC_ARENA_MAX FUTON1B_DRAWBRIDGE_PORT
+      PGPASSFILE XDG_CACHE_HOME XDG_STATE_HOME XDG_CONFIG_HOME)
+    build_clean_env clean_env clean_keys "${base_env_names[@]}" "${futon1b_names[@]}"
+    printf '%s\n' "${clean_keys[@]}" | sort -u >"$futon1b_env_keys"
+    exec env -i "${clean_env[@]}" \
+      setsid strace -ff -o "$trace_prefix" -e trace=%file,%network,execve \
       clojure -J-Xmx2g -M:node -m futon1b-server \
       --store-dir "$throwaway_store" --port "$futon1b_port"
   ) >"$futon1b_log" 2>&1 &
@@ -144,7 +176,7 @@ watch_writes() {
 (
   cd "$code_root/futon3c"
   export GIT_OPTIONAL_LOCKS=0
-  export FUTON3C_HEAP="${FUTON3C_HEAP:-1536m}"
+  export FUTON3C_HEAP=1536m
   export FUTON3C_PORT="$agency_port" FUTON3C_DRAWBRIDGE_PORT="$drawbridge_port"
   export FUTON3C_DISABLE_EMACSCLIENT=true
   export FUTON3C_IRC_PORT=0 FUTON1A_PORT=0 FUTON1B_EMBED=0 FUTON5_PORT=0 FUTON3C_WEBARXANA_PORT=0
@@ -195,7 +227,38 @@ watch_writes() {
   export FUTON_PATTERN_LIBRARY_ROOT="$code_root/futon3/library" FUTON3_LIBRARY_DIR="$code_root/futon3/library"
   export FUTON3C_INSTALLATION_WATCH_ROOT="$code_root" FUTON3C_WORKTREE_ROOT="$code_root/futon3c"
   export FUTON3C_PLANETMATH_ROOT="$code_root/planetmath"
-  exec setsid strace -ff -o "$trace_prefix" -e trace=%file,%network,execve make dev
+  runtime_names=(GIT_OPTIONAL_LOCKS FUTON3C_HEAP FUTON3C_PORT FUTON3C_DRAWBRIDGE_PORT
+    FUTON3C_DISABLE_EMACSCLIENT FUTON3C_IRC_PORT FUTON1A_PORT FUTON1B_EMBED
+    FUTON5_PORT FUTON3C_WEBARXANA_PORT FUTON_CODE_ROOT FUTON_WM_CODE_ROOT
+    FUTON_WM_WORKTREE_ROOT XDG_CACHE_HOME XDG_STATE_HOME XDG_CONFIG_HOME
+    NPM_CONFIG_CACHE FUTON_REPO_BASE FUTON3C_REPO_BASE FUTON3C_REPOS
+    FUTON3C_ROOT FUTON3_ROOT FUTON3A_ROOT FUTON5_ROOT FUTON6_ROOT
+    FUTON2_DATA_ROOT FUTON_WM_NOTES_ROOT FUTON1A_URL FUTON_SUBSTRATE_URL
+    FUTON1B_URL FUTON_MEMORY_BASE FUTON3C_WORKPLAN_SERVICE_AUTOSTART
+    FUTON3C_TOGETHER_SERVICE_AUTOSTART FUTON_STORAGE_ROOT
+    FUTON3A_PATTERN_INDEX_DB MEME_DB_PATH GIRAFFE_ROOT
+    FUTON3C_GIRAFFE_REREAD_ENV_FILE FUTON3C_GIRAFFE_REREAD_STATE_ROOT
+    FUTON3C_GIRAFFE_REREAD_REQUISITIONS_ROOT FUTON3C_AGENTS_MD_ROOT
+    FUTON3C_BLACKBOARD_PROJECT FUTON3C_EMACS_SOCKET FUTON3C_WARRANT_INDEX
+    FUTON3C_INCIDENTS_ROOT FUTON3C_CLAUDE_PROJECTS_ROOT
+    FUTON3C_ARXANA_TOGETHER_LOG_DIR FUTON3C_DISCIPLINE_EVENTS_PATH
+    FUTON3C_AGENT_ROSTER_FILE FUTON3C_AGENT_RESTORE FUTON3C_DURABLE_QUEUE_PATH
+    KIMI_API_KEY PGPASSFILE CODEX_BIN CLAUDE_BIN FUTON3C_PEERS
+    FUTON3C_PEER_SITES FUTON3C_SELF_URL FUTON3C_INBOX_ZERO_FOLLOWUP_URL
+    FUTON3C_EVIDENCE_SPOOL_DB FUTON3C_COMMIT_INGEST_CURSORS
+    FUTON3C_DISPATCH_PAYLOAD_STORE FUTON3C_FILE_CHANGE_SHADOW_LEDGER
+    FUTON3C_MISSION_CONTROL_SNAPSHOT_PATH FUTON3C_PORTFOLIO_INFERENCE_SNAPSHOT_PATH
+    FUTON_PATTERN_LIBRARY_ROOT FUTON3_LIBRARY_DIR FUTON3C_INSTALLATION_WATCH_ROOT
+    FUTON3C_WORKTREE_ROOT FUTON3C_PLANETMATH_ROOT)
+  build_clean_env clean_env clean_keys "${base_env_names[@]}" "${runtime_names[@]}"
+  printf '%s\n' "${clean_keys[@]}" | sort -u >"$runtime_env_keys"
+  if [[ -f "$futon1b_env_keys" ]]; then
+    sort -u "$futon1b_env_keys" "$runtime_env_keys" >"$env_keys"
+  else
+    cp "$runtime_env_keys" "$env_keys"
+  fi
+  exec env -i "${clean_env[@]}" \
+    setsid strace -ff -o "$trace_prefix" -e trace=%file,%network,execve make dev
 ) >"$runtime_log" 2>&1 &
 leader=$!
 watch_writes & watcher=$!
