@@ -319,6 +319,7 @@ def build(lex_path=LEXICON, survey_path=SURVEY, rules_path=RULES):
         # the lexicon FILE; "store-attested" says whether any stored attestation was
         # found for the entity, so file-only content is not read as substrate-2's.
         e["store-attested"] = False
+        from_store = set()
         if e["stored"]:
             for rec in attestations(entity_id(slug)):
                 a = attestation_fields(rec)
@@ -330,8 +331,12 @@ def build(lex_path=LEXICON, survey_path=SURVEY, rules_path=RULES):
                 for k in ("entity/name", "entity/what", "where", "entity/status",
                           "name", "what", "status"):
                     key = k.replace("entity/", "")
-                    if k in f and f[k]:
+                    # Attestations arrive newest first (dated by revision since
+                    # 2026-11-24): the first stored value wins, older ones don't
+                    # overwrite it.
+                    if k in f and f[k] and key not in from_store:
                         e[key] = f[k]
+                        from_store.add(key)
                 e["forms"] += f.get("forms", [])
         if slug in byslug:
             e["forms"] += [slug, row.get("name") or slug]
