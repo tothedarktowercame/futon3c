@@ -528,7 +528,7 @@ STATE_KIND = {"PROMISED": "claim", "PENDING": "open-work", "CAPABILITY": "receip
 AGAINST_WARRANT = {"stale-sha", "stale", "hash-mismatch", "not-a-warrant", "environment-mismatch",
                    "results-log-mismatch"}
 GRADE_RULES = ("promised-external", "promised-specific", "naming-cap", "naming-verified-by-contest",
-               "pending-accepted-started", "pending-closed-against", "capability-warrant-against",
+               "pending-accepted-started", "pending-completed-reread", "pending-cancelled-against", "capability-warrant-against",
                "contest-overturned-against", "reach-graded", "habit-holds", "card-net")
 
 
@@ -593,8 +593,13 @@ def grade_detail(d, card, other_gains, contests=()):
         rule = "reach-graded" if kind in ("event", "outside-receipt") else "naming-cap"
         return "strong", rule, why
     failed = d.get("failed-check")
-    if kind == "open-work" and failed == "item-open":
-        return "against", "pending-closed-against", f"{d.get('item')} is {d.get('state')}"
+    # claude-14 2026-11-24: a linked item closing is a trigger to re-read the benefit, not evidence
+    # by itself. Completed: none, and the card is flagged for a re-read (the work may be what moves
+    # the benefit up). Cancelled: against, unless another linked item is still open (grade_card).
+    if kind == "open-work" and failed == "item-open" and d.get("state") == "completed":
+        return "none", "pending-completed-reread", f"{d.get('item')} is completed: re-read the benefit"
+    if kind == "open-work" and failed == "item-open" and d.get("state") == "cancelled":
+        return "against", "pending-cancelled-against", f"{d.get('item')} is cancelled and no linked item is open"
     if kind == "receipt" and failed == "warrant-valid-now" and d.get("warrant-reason") in AGAINST_WARRANT:
         return "against", "capability-warrant-against", f"warrant {d.get('warrant-reason')}"
     return "none", None, f"failed {failed}"
@@ -609,12 +614,17 @@ def grade_card(result, cards, contests=()):
     others = [c.get("gain") or "" for c in cards if c["id"] != result["id"]]
     for d in result["evidence"]:
         d["grade"], d["grade-rule"], d["grade-reason"] = grade_detail(d, card, others, contests)
+    if any(d.get("kind") == "open-work" and d.get("ok") for d in result["evidence"]):
+        for d in result["evidence"]:
+            if d["grade-rule"] == "pending-cancelled-against":
+                d["grade"], d["grade-reason"] = "none", f"{d.get('item')} is cancelled; another linked item is open"
     lic = result.get("licensed")
     sup = [d["grade"] for d in result["evidence"] if d.get("ok") and d.get("kind") == STATE_KIND.get(lic)]
     best = max(sup, key=LEVELS.index) if sup else "none"
     against = [d["grade-reason"] for d in result["evidence"] if d["grade"] == "against"]
     net = LEVELS[max(0, LEVELS.index(best) - 1)] if against else best
-    result["strength"] = {"state": lic, "best": best, "against": against, "grade": net}
+    reread = [d["item"] for d in result["evidence"] if d.get("grade-rule") == "pending-completed-reread"]
+    result["strength"] = {"state": lic, "best": best, "against": against, "grade": net, "re-read": reread}
     return result
 
 

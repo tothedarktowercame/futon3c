@@ -753,11 +753,28 @@ class Grading(Base):
             d = {"kind": "open-work", "ok": True, "link": link, "state": state, "item": "M-x"}
             self.assertEqual(self.g(d)[0], "weak")
 
-    # pending-closed-against
-    def test_completed_or_cancelled_item_is_against(self):
-        for st in ("completed", "cancelled"):
-            d = {"kind": "open-work", "ok": False, "failed-check": "item-open", "state": st, "item": "M-x"}
-            self.assertEqual(self.g(d)[:2], ("against", "pending-closed-against"))
+    # pending-completed-reread / pending-cancelled-against (claude-14 2026-11-24)
+    def closed(self, st, item="M-x"):
+        return {"kind": "open-work", "ok": False, "failed-check": "item-open", "state": st, "item": item}
+
+    def test_completed_item_is_none_and_flags_a_reread(self):
+        self.assertEqual(self.g(self.closed("completed"))[:2], ("none", "pending-completed-reread"))
+        st = self.card([self.closed("completed"),
+                        {"kind": "open-work", "ok": True, "link": "argued", "state": "started", "item": "a"}])
+        self.assertEqual((st["grade"], st["against"], st["re-read"]), ("weak", [], ["M-x"]))
+
+    def test_open_item_flags_no_reread(self):
+        st = self.card([{"kind": "open-work", "ok": True, "link": "argued", "state": "started", "item": "a"}])
+        self.assertEqual(st["re-read"], [])
+
+    def test_cancelled_item_with_no_other_open_link_is_against(self):
+        st = self.card([self.closed("cancelled")], lic=None)
+        self.assertEqual((st["grade"], len(st["against"])), ("against", 1))
+
+    def test_cancelled_item_beside_an_open_linked_item_is_none(self):
+        st = self.card([self.closed("cancelled"),
+                        {"kind": "open-work", "ok": True, "link": "argued", "state": "started", "item": "a"}])
+        self.assertEqual((st["grade"], st["against"]), ("weak", []))
 
     def test_item_missing_from_giraffe_is_none_not_against(self):
         d = {"kind": "open-work", "ok": False, "failed-check": "item-in-giraffe", "item": "M-x"}
@@ -796,12 +813,12 @@ class Grading(Base):
 
     def test_against_moves_the_card_down_one_level(self):
         ev = [{"kind": "open-work", "ok": True, "link": "accepted", "state": "started", "item": "a"},
-              {"kind": "open-work", "ok": False, "failed-check": "item-open", "state": "completed", "item": "b"}]
+              {"kind": "receipt", "ok": False, "failed-check": "warrant-valid-now", "warrant-reason": "stale-sha"}]
         st = self.card(ev)
         self.assertEqual((st["best"], st["grade"], len(st["against"])), ("strong", "weak", 1))
 
     def test_unlicensed_card_with_against_is_against_without_is_none(self):
-        bad = [{"kind": "open-work", "ok": False, "failed-check": "item-open", "state": "completed", "item": "b"}]
+        bad = [{"kind": "open-work", "ok": False, "failed-check": "item-open", "state": "cancelled", "item": "b"}]
         self.assertEqual(self.card(bad, lic=None)["grade"], "against")
         self.assertEqual(self.card([], lic=None)["grade"], "none")
 
@@ -823,7 +840,8 @@ GRADE_CASES = {
     "naming-cap": ("test_single_gain_word_caps_at_weak", "test_external_specific_two_words_is_strong"),
     "naming-verified-by-contest": ("test_upheld_contest_on_a_fail_does_not_lift_the_cap", "test_upheld_contest_on_the_pass_lifts_the_cap"),
     "pending-accepted-started": ("test_argued_link_or_unstarted_item_is_weak", "test_accepted_started_link_is_strong"),
-    "pending-closed-against": ("test_item_missing_from_giraffe_is_none_not_against", "test_completed_or_cancelled_item_is_against"),
+    "pending-completed-reread": ("test_open_item_flags_no_reread", "test_completed_item_is_none_and_flags_a_reread"),
+    "pending-cancelled-against": ("test_cancelled_item_beside_an_open_linked_item_is_none", "test_cancelled_item_with_no_other_open_link_is_against"),
     "capability-warrant-against": ("test_unreachable_registry_or_missing_entry_is_none", "test_stale_warrant_is_against"),
     "contest-overturned-against": ("test_upheld_contest_on_a_fail_does_not_make_a_pass_against", "test_overturned_contest_on_a_pass_is_against"),
     "reach-graded": ("test_event_with_two_gain_words_is_strong_with_one_is_weak", "test_event_with_two_gain_words_is_strong_with_one_is_weak"),
