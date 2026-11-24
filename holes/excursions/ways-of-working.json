@@ -268,7 +268,7 @@
   {
    "id": "stays-alive-and-paid",
    "name": "The work stays alive and paid for",
-   "therefore": null,
+   "therefore": "D",
    "problem": "Every other way depends on machines, history and money that can stop.",
    "invariant": "Bills are paid, a verified off-box copy of the evidence exists, failures reach the operator unasked, and runway is known.",
    "declared-in": "~/notes/commons-map/PLAN-november-2026.md invariants; Joe 2026-11-01",
@@ -278,8 +278,9 @@
    "probe": "zone-health",
    "pattern": "ways-of-working/stays-alive-and-paid",
    "patterns": [],
-   "position": "below-the-therefores",
-   "scope-note": "machine, services, off-box copies and access probed by futon0 zone-health (claude-16, 2026-11-03); bills and runway stay a hand reading, Joe 2026-11-02: existing consulting income and one client lined up; not derived from records, and not zero"
+   "position-superseded": "was below-the-therefores; superseded by therefore D (Joe 2026-11-24)",
+   "scope-note": "machine, services, off-box copies and access probed by futon0 zone-health (claude-16, 2026-11-03); bills and runway stay a hand reading, Joe 2026-11-02: existing consulting income and one client lined up; not derived from records, and not zero",
+   "therefore-note": "Joe 2026-11-24 (via claude-14): \"stays-alive-and-paid is akin to Right Livelihood, I'd align it to D, on the specific view that 'if benefits are produced and shared transparently, the work will become sustainable'\"."
   },
   {
    "id": "dispatches-name-an-agreed-item",
