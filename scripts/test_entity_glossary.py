@@ -81,6 +81,39 @@ class T(unittest.TestCase):
                           "conflicting form silently mapped to one slug")
         self.assertTrue(any(c["form"] == "the alpha thing" for c in g["form-conflicts"]))
 
+    def test_5_grounding_classes_do_not_call_unprobed_a_gap(self):
+        """claude-14 review: zero probes (no code files / budget out) is 'unprobed',
+        not 'coverage-gap'; mixed hits are 'partial'; all misses are 'coverage-gap'."""
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "src"), exist_ok=True)
+        for n in ("a", "b"):
+            open(os.path.join(root, "src", n + ".clj"), "w").write("(ns fx.%s)\n" % n)
+        os.makedirs(os.path.join(root, "docs"), exist_ok=True)
+        open(os.path.join(root, "docs", "x.md"), "w").write("# x\n")
+        labels = [(root, "fx-d")]
+        with mock.patch.object(eg, "CODE", root):
+            def run(where, hit):
+                with mock.patch.object(eg, "probe", hit):
+                    return eg.grounding(where, labels, {"n": 0, "t0": __import__("time").time()})[0]
+            self.assertEqual(run("docs/x.md", lambda ep: False), "unprobed")
+            self.assertEqual(run("src/a.clj", lambda ep: False), "coverage-gap")
+            self.assertEqual(run("src/a.clj, src/b.clj", lambda ep: ep.endswith("fx.a")), "partial")
+            self.assertEqual(run("src/a.clj", lambda ep: True), "grounded")
+            self.assertEqual(run("nowhere/zz.clj", lambda ep: True), "notional")
+
+    def test_6_glossed_form_meets_bare_glyph(self):
+        """claude-14 review: rule slug 象 and lexicon name '象 (elephant)' are a possible duplicate."""
+        lex2 = [{"entity": "xiang-elephant", "name": "象 (elephant)", "aka": "xiang",
+                 "status": "exists", "what": "w", "where": "", "relations": "", "since": ""}]
+        lp2 = os.path.join(D, "all2.json"); json.dump(lex2, open(lp2, "w"))
+        rp2 = os.path.join(D, "rules2.edn")
+        open(rp2, "w").write('{:rules\n [{:entity/slug "象" :forms [{:form/text "象" :enabled? true}]}]}\n')
+        with mock.patch.object(eg, "store_post", fake_store(["xiang-elephant", "象"])), \
+             mock.patch.object(eg, "probe", lambda ep: True), \
+             mock.patch.object(eg, "vocab_compare", lambda ents: {}):
+            g = eg.build(lp2, SP, rp2)
+        self.assertTrue(any(set(d["slugs"]) == {"xiang-elephant", "象"} for d in g["possible-duplicates"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

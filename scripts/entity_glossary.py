@@ -230,7 +230,7 @@ def probe(endpoint):
 
 
 def grounding(where_text, labels, budget):
-    """grounded / coverage-gap / notional / no-where. Probes only namespaces
+    """grounded / partial / coverage-gap / unprobed / notional / no-where. Probes only namespaces
     read from files' (ns ...) forms; disk-present misses are coverage gaps,
     disk-absent where-paths are notional."""
     if not where_text:
@@ -263,9 +263,14 @@ def grounding(where_text, labels, budget):
     if nodisk and not disk:
         return "notional", probes
     if not probes:
-        return "coverage-gap", probes
+        # Code paths exist but nothing was probed: either no .clj/.el under them
+        # or the probe budget ran out. Absence of a probe is not a coverage gap
+        # (claude-14 review 2026-11-24: 154 zero-probe entities were reported as gaps).
+        return "unprobed", probes
     if hits == len(probes):
-        return ("coverage-gap" if nodisk else "grounded"), probes
+        return "grounded", probes
+    if hits:
+        return "partial", probes
     return "coverage-gap", probes
 
 
@@ -302,9 +307,14 @@ def build(lex_path=LEXICON, survey_path=SURVEY, rules_path=RULES):
             e["producers"].append("backlink-rules")
             e["rule-stored"] = rule_present.get(rule_id(slug), False)
             e["forms"] += rules[slug]
+        # Provenance (claude-14 review 2026-11-24): what/where/name are prefilled from
+        # the lexicon FILE; "store-attested" says whether any stored attestation was
+        # found for the entity, so file-only content is not read as substrate-2's.
+        e["store-attested"] = False
         if e["stored"]:
             for rec in attestations(entity_id(slug)):
                 a = attestation_fields(rec)
+                e["store-attested"] = True
                 e["producers"].append(a["producer"])
                 f = a["fields"]
                 for k in ("entity/name", "entity/what", "where", "entity/status"):
@@ -329,9 +339,24 @@ def build(lex_path=LEXICON, survey_path=SURVEY, rules_path=RULES):
     for f, slugs in form_index.items():
         if len(slugs) > 1:
             conflicts.append({"form": f, "slugs": sorted(slugs)})
+    # Possible duplicates also compare forms with a trailing gloss removed, so the
+    # rule slug 象 meets the lexicon's "象 (elephant)" (claude-14 review 2026-11-24).
+    norm_index = {}
+    for e in entities:
+        for f in e["forms"]:
+            n = re.sub(r"\s*\([^)]*\)\s*$", "", f).strip().lower()
+            if n:
+                norm_index.setdefault(n, set()).add(e["slug"])
+    seen_pairs = {tuple(c["slugs"]) for c in conflicts}
+    dups = list(conflicts)
+    for n, slugs in norm_index.items():
+        key = tuple(sorted(slugs))
+        if len(slugs) > 1 and key not in seen_pairs:
+            seen_pairs.add(key)
+            dups.append({"form": n, "slugs": list(key), "by": "normalised form"})
     form_index = {f: (sorted(s)[0] if len(s) == 1 else None) for f, s in form_index.items()}
     return {"entities": entities, "forms": form_index,
-            "form-conflicts": conflicts, "possible-duplicates": list(conflicts),
+            "form-conflicts": conflicts, "possible-duplicates": dups,
             "vocab-comparison": vocab_compare(entities),
             "sessionista-introductions":
                 "not enumerable without an evidence scan (typed absence)"}
@@ -365,6 +390,7 @@ def write_outputs(g):
          f"- seeds: {len(ents)} slugs (lexicon file + Agency survey + backlink rules)",
          f"- stored in substrate-2: {stored}; not in store: {len(ents) - stored}",
          "- producers: " + ", ".join(f"{v} {k}" for k, v in sorted(by_prod.items())),
+         f"- store-attested (a stored attestation found): {sum(1 for e in g['entities'] if e.get('store-attested'))} of {len(g['entities'])}; the rest show lexicon-file content only",
          "- grounding: " + ", ".join(f"{v} {k}" for k, v in sorted(gr.items())),
          f"- possible duplicate slugs (shared form): {len(g['possible-duplicates'])}",
          f"- form-index conflicts (one form, several slugs): {len(g['form-conflicts'])}",
