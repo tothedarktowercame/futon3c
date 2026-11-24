@@ -4,7 +4,7 @@
             [jsonista.core :as json]
             [futon3c.arxana.records :as records]))
 
-(def lexicon-path "/home/joe/notes/cascade-live-outline/lexicon/merge/all.json")
+(def lexicon-path (str (System/getProperty "user.home") "/code/futon3c/resources/arxana/lexicon/all.json"))
 (defonce ^:private lexicon
   (delay (try (json/read-value (slurp lexicon-path) json/keyword-keys-object-mapper)
               (catch Exception _ []))))

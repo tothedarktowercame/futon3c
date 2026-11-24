@@ -6,9 +6,19 @@
            {:form/text "Kangaroo" :enabled? true}]}
   ;; The REPL Circus animals, treated like Giraffe (Joe, 2026-11-16: "Why do I
   ;; have to treat one animal differently from another?"), and Mojira.
-  {:entity/slug "猴" :forms [{:form/text "猴" :enabled? true}]}
-  {:entity/slug "馬" :forms [{:form/text "馬" :enabled? true}]}
-  {:entity/slug "象" :forms [{:form/text "象" :enabled? true}]}
-  {:entity/slug "驴" :forms [{:form/text "驴" :enabled? true}]}
-  {:entity/slug "狗" :forms [{:form/text "狗" :enabled? true}]}
-  {:entity/slug "mojira" :forms [{:form/text "Mojira" :enabled? true}]}]}
+  ;; 2026-11-24 (Joe go, claude-14): each animal's glyph is now a form of the
+  ;; lexicon's descriptive slug, which carries the description; the glyph-slug
+  ;; rules stay in the catalogue (append-only) with their form switched off, so
+  ;; the newer attestation supersedes them.
+  {:entity/slug "hou-monkey" :forms [{:form/text "猴" :enabled? true}]}
+  {:entity/slug "ma-horse" :forms [{:form/text "馬" :enabled? true}]}
+  {:entity/slug "xiang-elephant" :forms [{:form/text "象" :enabled? true}]}
+  {:entity/slug "lu-donkey" :forms [{:form/text "驴" :enabled? true}]}
+  {:entity/slug "gou-dog" :forms [{:form/text "狗" :enabled? true}]}
+  {:entity/slug "猴" :forms [{:form/text "猴" :enabled? false}]}
+  {:entity/slug "馬" :forms [{:form/text "馬" :enabled? false}]}
+  {:entity/slug "象" :forms [{:form/text "象" :enabled? false}]}
+  {:entity/slug "驴" :forms [{:form/text "驴" :enabled? false}]}
+  {:entity/slug "狗" :forms [{:form/text "狗" :enabled? false}]}
+  {:entity/slug "mojira" :forms [{:form/text "Mojira" :enabled? true}
+                                 {:form/text "蜴" :enabled? true}]}]}

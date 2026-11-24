@@ -9,7 +9,9 @@
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
             HttpResponse$BodyHandlers]))
 
-(def lexicon-path "/home/joe/notes/cascade-live-outline/lexicon/merge/all.json")
+;; The lexicon lives in this repo since 2026-11-24 (Joe: one home; ~/notes is not backed
+;; up). ~/notes/cascade-live-outline/lexicon/merge/all.json is a symlink to it.
+(def lexicon-path (str (System/getProperty "user.home") "/code/futon3c/resources/arxana/lexicon/all.json"))
 (def lexicon-dir "/home/joe/notes/cascade-live-outline/lexicon")
 (def survey-path "/home/joe/code/futon4/holes/labs/M-jvm-arxana/AGENCY-survey.md")
 (def lexicon-producer "claude-6 lexicon 2026-11-08")

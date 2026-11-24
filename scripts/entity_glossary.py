@@ -22,7 +22,7 @@ prose (grounding-discovery.md review correction 2026-11-24).
 import hashlib, json, os, re, sys, time, urllib.request, urllib.parse
 
 HOME = os.path.expanduser("~")
-LEXICON = os.path.join(HOME, "notes/cascade-live-outline/lexicon/merge/all.json")
+LEXICON = os.path.join(HOME, "code/futon3c/resources/arxana/lexicon/all.json")
 SURVEY = os.path.join(HOME, "code/futon4/holes/labs/M-jvm-arxana/AGENCY-survey.md")
 RULES = os.path.join(HOME, "code/futon3c/resources/arxana/workplan/entity-backlink-rules.edn")
 ROOTS = os.path.join(HOME, "code/futon3c/src/futon3c/watcher/roots.clj")
