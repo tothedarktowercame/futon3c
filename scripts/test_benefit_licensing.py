@@ -18,7 +18,8 @@ class Base(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         self.path = os.path.join(self.d, "doc.md")
         open(self.path, "w").write(DOC_TEXT)
-        self.docs = {"app": {"path": self.path, "sha256": hashlib.sha256(DOC_TEXT.encode()).hexdigest()}}
+        self.docs = {"app": {"path": self.path, "sha256": hashlib.sha256(DOC_TEXT.encode()).hexdigest(),
+                             "audience": "external"}}
         self.good = {"benefit": "B99", "kind": "claim", "doc": "app", "date": "2026-11-23", "reader": "t",
                      "quote": "Peeragogy members say they retain reusable strategies across projects.",
                      "names": ["Peeragogy", "retain"]}
@@ -156,7 +157,7 @@ class FalseFail(Base):
                 "gain": "run the software across their teams", "sources": []}
         text = "We have a strong enthusiasm for rolling out this software across the TC portfolio of companies.\n"
         open(self.path, "w").write(text)
-        docs = {"app": {"path": self.path, "sha256": hashlib.sha256(text.encode()).hexdigest()}}
+        docs = {"app": {"path": self.path, "sha256": hashlib.sha256(text.encode()).hexdigest(), "audience": "external"}}
         rec = dict(self.good, benefit="B06",
                    quote="a strong enthusiasm for rolling out this software across the TC portfolio of companies",
                    names=["portfolio", "software"])
@@ -311,7 +312,7 @@ class Capability(Base):
         open(os.path.join(self.d, "scripts", "test_cap.py"), "w").write(TEST_FILE)
         tpath = os.path.join(self.d, "trailer.txt")
         open(tpath, "w").write(TRAILER)
-        self.docs["log"] = {"path": tpath, "sha256": hashlib.sha256(TRAILER.encode()).hexdigest()}
+        self.docs["log"] = {"path": tpath, "sha256": hashlib.sha256(TRAILER.encode()).hexdigest(), "audience": "internal"}
         self.trailer = {"benefit": "B11", "kind": "receipt", "doc": "log", "date": "2026-11-24", "reader": "t",
                         "quote": "Dispatched-By: claude-14/4c3508ce", "names": ["trace handoffs"],
                         "operates-on": "futon3c commit 140e48272", "warrant": "test-registry-abc",
@@ -439,10 +440,62 @@ class Capability(Base):
         self.assertEqual((a["warrant?"], a["reason"]), (False, "registry-unreachable"))
 
 
+
+class AudienceAndStems(Base):
+    """Strength-model answers 1 and 2 (claude-14, 2026-11-24): audience declared at pin time;
+    named words match as whole words on a light stem, everywhere."""
+
+    def test_document_without_audience_refused(self):
+        for aud in (None, "", "public"):
+            docs = {"app": dict(self.docs["app"], audience=aud)}
+            v = L.check_claim(CARD, self.good, docs)
+            self.assertFalse(v[0], aud); self.assertEqual(v.details["failed-check"], "doc-audience")
+
+    def test_internal_audience_still_licenses_and_is_reported(self):
+        docs = {"app": dict(self.docs["app"], audience="internal")}
+        v = L.check_claim(CARD, self.good, docs)
+        self.assertTrue(v[0], v[1]); self.assertEqual(v.details["audience"], "internal")
+
+    def test_substring_inside_another_word_does_not_match(self):
+        """'tain' and 'gy' occur inside 'retain' and 'Peeragogy' but are not whole words."""
+        card = dict(CARD, gain="retain reusable strategies tain")
+        v = L.check_claim(card, dict(self.good, names=["tain"]), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "names-in-quote")
+
+    def test_named_word_found_only_as_part_of_a_longer_card_word_refused(self):
+        """'able' is in the quote but in the card only inside 'reusable': not a whole word there."""
+        text = DOC_TEXT + "Members are able to join.\n"
+        open(self.path, "w").write(text)
+        docs = {"app": dict(self.docs["app"], sha256=hashlib.sha256(text.encode()).hexdigest())}
+        v = L.check_claim(CARD, dict(self.good, quote="Members are able to join.", names=["able"]), docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "names-in-card")
+
+    def test_inflected_forms_meet_on_the_stem(self):
+        """B15-shaped: 'verifiable' named, card says 'verifiably'; 'shared' named, gain says 'share'."""
+        text = "Every role leaves verifiable evidence that is shared.\n"
+        open(self.path, "w").write(text)
+        docs = {"app": dict(self.docs["app"], sha256=hashlib.sha256(text.encode()).hexdigest())}
+        card = dict(CARD, title="Work is verifiably recorded", statement="Each role's work is verifiably recorded.",
+                    gain="share verifiably recorded work")
+        v = L.check_claim(card, dict(self.good, quote=text.strip(), names=["verifiable", "shared", "role"]), docs)
+        self.assertTrue(v[0], v[1])
+        self.assertEqual(v.details["gain-words"], ["verifiable", "shared"])
+
+    def test_stems_used_by_the_rule(self):
+        for a, b in (("share", "shared"), ("share", "sharing"), ("verify", "verifiably"), ("verified", "verifiable"),
+                     ("learned", "learn"), ("strategies", "strategy")):
+            self.assertEqual(L.stem(a), L.stem(b), (a, b))
+        self.assertNotEqual(L.stem("able"), L.stem("reusable"))
+        self.assertTrue(L.phrase_in("learned from", "what was learn from the group"))
+        self.assertFalse(L.phrase_in("learned from", "learned something from"))
+
+
 # Each named check, with its false-pass (must not license) and false-fail (must license) cases.
 CASES = {
     "claim-kind": (["FalsePassExtra.test_non_claim_record_refused"], ["Promised.test_good_claim_licenses_promised"]),
     "claim-dated": (["Promised.test_undated_claim_refused"], ["FalseFail.test_dated_claim_in_any_date_form_licenses"]),
+    "doc-audience": (["AudienceAndStems.test_document_without_audience_refused"], ["AudienceAndStems.test_internal_audience_still_licenses_and_is_reported"]),
+    "names-whole-word-stem": (["AudienceAndStems.test_substring_inside_another_word_does_not_match", "AudienceAndStems.test_named_word_found_only_as_part_of_a_longer_card_word_refused"], ["AudienceAndStems.test_inflected_forms_meet_on_the_stem"]),
     "doc-declared": (["FalsePassExtra.test_undeclared_document_refused"], ["FalseFail.test_declared_document_with_home_relative_path_resolves"]),
     "pin-exists": (["Promised.test_missing_document_refused"], ["FalseFail.test_pinned_copy_at_new_path_with_same_sha_licenses"]),
     "pin-sha": (["Promised.test_pin_mismatch_refused"], ["FalseFail.test_pinned_copy_at_new_path_with_same_sha_licenses"]),

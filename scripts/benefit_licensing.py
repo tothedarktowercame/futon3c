@@ -40,7 +40,7 @@ ORDER = ["PROMISED", "PENDING", "CAPABILITY"]  # availability axis, as far as te
 
 # Every check, named, so the tests can require a false-pass case (must not license) and a
 # false-fail case (must license) for each one (due process, contract 2026-11-24).
-CHECKS = ("claim-kind", "claim-dated", "doc-declared", "pin-exists", "pin-sha", "quote-nonempty",
+CHECKS = ("claim-kind", "claim-dated", "doc-declared", "doc-audience", "names-whole-word-stem", "pin-exists", "pin-sha", "quote-nonempty",
           "quote-in-doc", "names-nonempty", "names-in-quote", "names-in-card", "gain-present",
           "names-gain", "claim-for-this-card", "link-not-rejected", "item-in-giraffe", "item-open",
           "pending-over-promised", "contest-settlement", "receipt-kind", "receipt-own-work",
@@ -128,7 +128,9 @@ def check_pin(rec, documents, label):
     if not doc:
         return _fail("doc-declared", f"document {rec.get('doc')!r} not declared", **d), d
     path = os.path.expanduser(doc["path"])
-    d.update(path=doc["path"], sha256=doc["sha256"])
+    d.update(path=doc["path"], sha256=doc["sha256"], audience=doc.get("audience"))
+    if doc.get("audience") not in AUDIENCES:
+        return _fail("doc-audience", f"document {rec.get('doc')!r} declares no audience (external|internal) at pin time: {doc.get('audience')!r}", **d), d
     if not os.path.exists(path):
         return _fail("pin-exists", f"pin does not resolve: {doc['path']} missing", **d), d
     if sha256_file(path) != doc["sha256"]:
@@ -144,6 +146,37 @@ def check_pin(rec, documents, label):
     return None, d
 
 
+# Matching named words (claude-14 strength-model answer 2, 2026-11-24): whole words on a light
+# stem, everywhere (naming checks now, specificity later). Lower-case; strip one of -ably, -able,
+# -ing, -ion, -es, -ed, -ly, -s (stem kept >= 3 letters); then a final -e is dropped and a final
+# -y becomes -i, so share/shared/sharing and verify/verified/verifiable/verifiably meet.
+SUFFIXES = ("ably", "able", "ing", "ion", "es", "ed", "ly", "s")
+AUDIENCES = {"external", "internal"}
+
+
+def stem(word):
+    w = word.lower()
+    for suf in SUFFIXES:
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            w = w[:-len(suf)]
+            break
+    if w.endswith("e") and len(w) > 3:
+        w = w[:-1]
+    if w.endswith("y") and len(w) > 3:
+        w = w[:-1] + "i"
+    return w
+
+
+def stems(text):
+    return [stem(t) for t in re.findall(r"[A-Za-z0-9]+", text or "")]
+
+
+def phrase_in(name, text):
+    """True if the named word or phrase occurs in text as whole words, stem by stem."""
+    n, t = stems(name), stems(text)
+    return bool(n) and any(t[i:i + len(n)] == n for i in range(len(t) - len(n) + 1))
+
+
 def check_names(card, rec, text, where, d, label, in_text_check="names-in-quote"):
     """The naming half: the reader's named words occur in `text` (the quote for a claim, the
     warranted test's declared subject for a receipt) and in the card, at least one in its gain."""
@@ -151,18 +184,18 @@ def check_names(card, rec, text, where, d, label, in_text_check="names-in-quote"
     d["names"] = named
     if not named:
         return _fail("names-nonempty", f"{label} names no identifying words (the reader must choose them)", **d)
-    card_text = norm_ws(" ".join([card.get("title", ""), card.get("statement", ""), card.get("beneficiary", ""),
-                                  card.get("gain") or ""])).lower()
-    not_in_text = [n for n in named if n.lower() not in text.lower()]
+    card_text = " ".join([card.get("title", ""), card.get("statement", ""), card.get("beneficiary", ""),
+                          card.get("gain") or ""])
+    not_in_text = [n for n in named if not phrase_in(n, text)]
     if not_in_text:
         return _fail(in_text_check, f"named words not in the {where}: {not_in_text}", **d)
-    not_in_card = [n for n in named if n.lower() not in card_text]
+    not_in_card = [n for n in named if not phrase_in(n, card_text)]
     if not_in_card:
         return _fail("names-in-card", f"{where} does not name the benefit: named words not in the card: {not_in_card}", **d)
-    gain = norm_ws(card.get("gain") or "").lower()
+    gain = norm_ws(card.get("gain") or "")
     if not gain:
         return _fail("gain-present", "card has no gain phrase (what is gained), so nothing can name the benefit", **d)
-    gain_words = [n for n in named if n.lower() in gain]
+    gain_words = [n for n in named if phrase_in(n, gain)]
     d["gain-words"] = gain_words
     if not gain_words:
         return _fail("names-gain", f"{where} does not name the benefit: no named word is in the card's gain ({card.get('gain')!r}): {named}", **d)
