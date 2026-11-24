@@ -6,7 +6,8 @@ import benefit_licensing as L
 
 CARD = {"id": "B99", "state": "PROMISED", "title": "Peer learners keep what they learn",
         "statement": "Members of a peer-learning community trial the tool and retain reusable strategies.",
-        "beneficiary": "Peeragogy and other trialling communities", "sources": []}
+        "beneficiary": "Peeragogy and other trialling communities",
+        "gain": "retain reusable strategies", "sources": []}
 DOC_TEXT = ("Intro.\nSerial early adopters in the Peeragogy project are also keen\n  to trial it.\n"
             "Peeragogy members say they retain reusable strategies across projects.\n"
             "Unrelated: the weather is mild today.\n")
@@ -38,10 +39,21 @@ class Promised(Base):
         self.assertNotIn("not found", why)
 
     def test_names_only_beneficiary_or_setting_refused(self):
-        # B14's case: "Peeragogy" and "trial" say who and where, not what is gained;
-        # both occur in the beneficiary field ("Peeragogy and other trialling communities")
+        # B14's case: "Peeragogy" and "trial" say who and where, not what is gained.
+        # "trial" is in the statement, so only the gain phrase separates it.
         ok, why = L.check_claim(CARD, self.who_only, self.docs)
-        self.assertFalse(ok); self.assertIn("names the beneficiary", why)
+        self.assertFalse(ok); self.assertIn("no named word is in the card's gain", why)
+
+    def test_setting_word_in_statement_but_not_beneficiary_refused(self):
+        # the case the earlier beneficiary-exclusion heuristic passed by luck
+        card = dict(CARD, beneficiary="a peer-learning community")
+        ok, why = L.check_claim(card, dict(self.who_only, names=["trial"]), self.docs)
+        self.assertFalse(ok); self.assertIn("no named word is in the card's gain", why)
+
+    def test_card_without_gain_cannot_license(self):
+        for gain in (None, "", "  "):
+            ok, why = L.check_claim(dict(CARD, gain=gain), self.good, self.docs)
+            self.assertFalse(ok); self.assertIn("no gain phrase", why)
 
     def test_one_gain_word_beside_beneficiary_words_passes(self):
         self.assertTrue(L.check_claim(CARD, self.good, self.docs)[0])

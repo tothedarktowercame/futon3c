@@ -7,9 +7,9 @@ licensing rules"), for the two states most benefit lines claim:
   PROMISED  licensed by a :claim record: the pinned document resolves (file exists, sha256
             matches), the quoted claim occurs in it verbatim (whitespace-normalised), the
             quote names the benefit (every word the reader named as identifying it occurs in
-            the quote and in the card's title, statement or beneficiary, and at least one of
-            them is in the title or statement and not in the beneficiary field, so that it
-            names what is gained, not only who gains), and the record is dated.
+            the quote and in the card's title, statement, beneficiary or gain, and at least one
+            of them is in the card's gain phrase, so that it names what is gained, not only
+            who gains or where), and the record is dated.
   PENDING   licensed by :open-work: a link from the card to an item that is not rejected
             (E-gcc-schema rule 9: a proposed link counts until rejected) and is open in the
             current Giraffe read (present, state-group not completed/cancelled).
@@ -62,19 +62,19 @@ def check_claim(card, rec, documents):
     named = [n for n in rec.get("names", []) if n.strip()]
     if not named:
         return False, "claim names no identifying words (the reader must choose them)"
-    card_text = norm_ws(" ".join([card.get("title", ""), card.get("statement", ""), card.get("beneficiary", "")])).lower()
+    card_text = norm_ws(" ".join([card.get("title", ""), card.get("statement", ""), card.get("beneficiary", ""),
+                                  card.get("gain") or ""])).lower()
     not_in_quote = [n for n in named if n.lower() not in quote.lower()]
     if not_in_quote:
         return False, f"named words not in the quote: {not_in_quote}"
     not_in_card = [n for n in named if n.lower() not in card_text]
     if not_in_card:
         return False, f"quote does not name the benefit: named words not in the card: {not_in_card}"
-    benefit_text = norm_ws(" ".join([card.get("title", ""), card.get("statement", "")])).lower()
-    beneficiary = norm_ws(card.get("beneficiary", "")).lower()
-    gain = [n for n in named if n.lower() in benefit_text and n.lower() not in beneficiary]
+    gain = norm_ws(card.get("gain") or "").lower()
     if not gain:
-        return False, ("quote does not name the benefit: every named word names the beneficiary or "
-                       f"setting, none is in the title or statement apart from the beneficiary: {named}")
+        return False, "card has no gain phrase (what is gained), so no quote can name the benefit"
+    if not any(n.lower() in gain for n in named):
+        return False, f"quote does not name the benefit: no named word is in the card's gain ({card.get('gain')!r}): {named}"
     shared = named
     return True, f"claim in {rec['doc']}@{doc['sha256'][:8]} naming {sorted(shared)}"
 
