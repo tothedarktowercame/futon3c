@@ -41,12 +41,14 @@
 
 (deftest real-input-plan-has-no-correctable-identity
   (let [p (sut/plan) entity-record (some #(when (= (:id (entity "agency")) (get-in % [:record :id])) (:record %)) (:records p))]
-    (is (= 254 (count (:rows p))))
+    ;; 255 since 2026-11-24: the Mojira row (claude-14, Joe go).
+    (is (= 255 (count (:rows p))))
     (is (= 158 (count (filter (comp :live val) (:live-tier p)))))
     (is (= 158 (count (filter (comp :tier val) (:live-tier p)))))
     ;; The current file parses to 742 targets (claude-6's earlier survey said
     ;; 744); keep this assertion tied to the bytes actually loaded.
-    (is (= 742 (+ (count (:resolved p)) (count (:unresolved p)))))
+    ;; 743 since 2026-11-24: Mojira's "reads arxana".
+    (is (= 743 (+ (count (:resolved p)) (count (:unresolved p)))))
     (is (= 155 (count (:unresolved p))))
     ;; No relation resolves back to its own source through an alias.
     (is (not-any? #(= (:source %) (:target %)) (:resolved p)))
@@ -100,3 +102,15 @@
           (let [{:keys [source verb target]} (first (:unresolved (sut/plan)))
                 absent (ref-record source verb target)]
             (is (:error (call cfg "unresolved-missing" :entity/get {:entity/id (:id absent)})))))))))
+
+(deftest lexicon-attestations-carry-the-file-revision-time
+  ;; claude-14 2026-11-24: undated attestations tie, so a reloaded row's newer
+  ;; aka could lose to the old one by hash order.
+  (let [as-of (futon3c.arxana.lexicon-loader/lexicon-as-of)]
+    (is (re-matches #"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z" (str as-of))
+        "ISO milliseconds, the only width futon1b accepts")
+    (let [atts (->> (binding [futon3c.arxana.lexicon-loader/*as-of* as-of]
+                      (vec (:records (futon3c.arxana.lexicon-loader/plan))))
+                    (filter #(= :attestation (:kind %))) (map :record))]
+      (is (seq atts))
+      (is (every? #(= as-of (:event-time %)) atts)))))

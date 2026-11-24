@@ -86,10 +86,31 @@
                                      {:role :target :kind :clusion :target {:clusion/id (:id (entity target))}}]
                          :asserted-content {:referent/role verb}}))
 
+(defn lexicon-as-of
+  "The lexicon file's last commit time as ISO milliseconds (futon1b's event-time
+  width), or nil outside git.  Lexicon attestations carry it as their event time,
+  so readers' newest-first order is by file revision rather than by hash: undated
+  attestations all tie (claude-14, 2026-11-24).  The same file revision gives the
+  same ids, so reloading an unchanged lexicon writes nothing."
+  []
+  (try
+    (let [p (.exec (Runtime/getRuntime)
+                   (into-array String ["git" "-C" (.getParent (io/file lexicon-path))
+                                       "log" "-1" "--format=%ct" "--" (.getName (io/file lexicon-path))]))
+          out (str/trim (slurp (.getInputStream p)))]
+      (when (and (zero? (.waitFor p)) (re-matches #"\d+" out))
+        (.format (.withZone (java.time.format.DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+                            java.time.ZoneOffset/UTC)
+                 (java.time.Instant/ofEpochSecond (Long/parseLong out)))))
+    (catch Exception _ nil)))
+
+(def ^:dynamic *as-of* nil)
+
 (defn- attestation [subject producer method content]
-  (records/make-attestation {:subject-clusion-id (:id subject) :producer producer :basis :model
-                             :method {:id method :version 1} :standing :unverified
-                             :coverage :complete :content content}))
+  (records/make-attestation (cond-> {:subject-clusion-id (:id subject) :producer producer :basis :model
+                                     :method {:id method :version 1} :standing :unverified
+                                     :coverage :complete :content content}
+                              *as-of* (assoc :event-time *as-of*))))
 
 (defn- lexicon-records [rows live-tier]
   (mapcat
@@ -200,7 +221,7 @@
    :body {:record record}})
 
 (defn materialise! [dispatch!]
-  (let [{:keys [rows live-tier resolved unresolved survey records]} (plan)
+  (let [{:keys [rows live-tier resolved unresolved survey records]} (binding [*as-of* (lexicon-as-of)] (update (plan) :records vec))
         run-id (random-uuid)
         responses (mapv (fn [x] [x (dispatch! (request run-id x))]) records)
         failures (mapv (fn [[x r]] {:record/id (get-in x [:record :id]) :error (:error r)})

@@ -165,9 +165,12 @@ def rules_slugs_forms(path=RULES):
         text = open(path).read()
     except OSError:
         return {}
+    # One chunk per rule entry (entries may span lines); only ENABLED forms count,
+    # so a glyph-slug rule switched off on 2026-11-24 claims no form here.
     out = {}
-    for m in re.finditer(r'\{:entity/slug "([^"]+)"(.*?)\}\n', text, re.S):
-        out[m.group(1)] = FORM_TEXT.findall(m.group(2))
+    for chunk in re.split(r'(?=\{:entity/slug ")', text)[1:]:
+        slug = re.match(r'\{:entity/slug "([^"]+)"', chunk).group(1)
+        out[slug] = re.findall(r'\{:form/text "([^"]+)" :enabled\? true\}', chunk)
     return out
 
 
