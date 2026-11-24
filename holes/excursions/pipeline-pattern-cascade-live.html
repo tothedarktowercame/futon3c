@@ -113,6 +113,10 @@
     Compare against the hand-built sketch in <code>pipeline-pattern-cascade.html</code>.
     <span id="asof" class="muted"></span></div>
 </header>
+  <section class="panel" id="s2-panel" style="margin:16px">
+    <h2>Way of working: substrate-2 reflects the work <span class="muted" id="s2-asof"></span></h2>
+    <div id="s2-body"><div class="gap">Loading the substrate-2 census…</div></div>
+  </section>
 <main>
   <div id="offline">Can't reach the stack at <code>localhost:7070</code> — start the futon3c server (:7070) to regenerate this view from live data.</div>
   <section class="panel" id="clickpath">
@@ -248,6 +252,7 @@
   var EP_WIP="wip-cards.json";
   var EP_THESIS="apex-thesis.json";
   var EP_WOW="ways-of-working-live.json";
+  var EP_S2="substrate2-census.json";  // written on read by scripts/substrate2_census.py; the publisher only copies it
   var EP_PARTITION="giraffe-partition-2026-11-02.json";
   var EP_TREE="partition-tree.json";  // claude-16's tickets tree, regrown at publish from A1-placements.tsv
   var EP_LAYERS="layers.json";
@@ -758,6 +763,37 @@
     el("wow-body").innerHTML="<div class='scrollx'><table class='wow-table'><thead><tr><th>way of working · the problem it solves</th><th>therefore</th><th>monitor</th><th>invariant</th><th>last observation</th><th>evidence</th></tr></thead><tbody>"+rows+"</tbody></table></div>";
   }
 
+
+  function renderS2(pair){
+    var c=pair[0], wow=pair[1];
+    var w=((wow&&wow.ways)||[]).filter(function(x){return x.id==="substrate-2-reflects-the-work";})[0];
+    var cur=(c&&c.status==="ok")?c:(c&&c.previous);
+    var n=function(v){return v==null?"unknown":Number(v).toLocaleString("en-GB");};
+    var h="";
+    if(w) h+="<div><i>"+esc(w.name)+"</i></div><div class='muted'>Invariant: "+esc(w.invariant)+"</div><div class='muted'>therefore: "+esc(w.therefore||"— (Joe's call)")+" · probe: "+esc(w.probe)+"</div>";
+    if(!c){ el("s2-body").innerHTML=h+"<div class='gap'>No census has been read yet.</div>"; return; }
+    if(c.status!=="ok") h+="<div class='gap'>Census "+esc(c.status)+" at "+esc(c["read-at"])+": "+esc(c.error||"")+(cur?" — showing the census of "+esc(cur["read-at"]):"")+"</div>";
+    el("s2-asof").textContent=cur?("census read "+cur["read-at"]+" · watermark "+cur.watermark+" · refreshed on read, never on a timer"):"";
+    if(cur){
+      h+="<h3>What is stored, in plain words</h3><ul>"+cur.stored.map(function(x){return "<li><b>"+n(x.count)+"</b> "+esc(x.text)+"</li>";}).join("")+"</ul>";
+      h+="<h3>Declared but empty ("+cur["declared-empty"].length+" of "+cur["declared-count"]+" declared types)</h3><div class='muted'>"+esc(cur["declared-empty"].join(", "))+"</div>";
+      if(cur["undeclared-in-census"].length) h+="<div class='gap'>In the census but not declared: "+esc(cur["undeclared-in-census"].join(", "))+"</div>";
+      h+="<h3>Not yet closed: pointers out of the graph</h3><ul>"+cur["not-yet-closed"].map(function(x){
+        return "<li><b>"+n(x.count)+"</b> "+esc(x.what)+": "+esc(x.text)+(x.files?"<ul>"+x.files.map(function(f){return "<li><code>"+esc(f.path)+"</code>"+(f.exists?"":" (missing)")+"</li>";}).join("")+"</ul>":"")+"</li>";}).join("")+"</ul>";
+      h+="<h3>What R1 needs stored</h3><ul>"+cur["r1-needs"].map(function(x){return "<li>"+esc(x.need)+": "+(x.stored?"stored as <code>"+esc(x.type)+"</code> ("+n(x.count)+")":"<b>no type yet</b>")+"</li>";}).join("")+"</ul>";
+      h+="<div class='muted'>Query: "+esc(cur.query)+"</div>";
+    }
+    el("s2-body").innerHTML=h;
+  }
+
+  function loadS2(){
+    Promise.all([requestJSON("substrate-2 census",EP_S2,true).catch(function(){return null;}),
+                 requestJSON("ways-of-working data",EP_WOW,true).catch(function(){return null;})])
+      .then(renderS2).catch(function(err){
+        el("s2-body").innerHTML="<div class='gap'>Substrate-2 census unavailable: "+esc(err&&err.message||err)+"</div>";
+      });
+  }
+
   function loadWow(){
     requestJSON("ways-of-working data",EP_WOW).then(renderWow).catch(function(err){
       el("wow-body").innerHTML="<div class='gap'>Ways-of-working data unavailable: "+esc(err&&err.message||err)+"</div>";
@@ -997,6 +1033,7 @@
 
   loadThesis();
   loadArgument();
+  loadS2();
   loadWow();
   loadPartition(); loadTree();
   loadLayers();

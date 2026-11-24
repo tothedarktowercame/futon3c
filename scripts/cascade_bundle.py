@@ -246,6 +246,13 @@ static_section("apex-thesis.json", "apex-thesis.json", THESIS)
 static_section("giraffe-partition-2026-11-02.json", "giraffe-partition-2026-11-02.json", GIRAFFE)
 static_section("layers.json", "layers.json", LAYERS)
 static_section("intermediate-theses.json", "intermediate-theses.json", INTERMEDIATE)
+# Substrate-2 census (way substrate-2-reflects-the-work): written on read by
+# scripts/substrate2_census.py; the publisher only copies the last file, never queries futon1b.
+CENSUS = E.get("CASCADE_S2_CENSUS") or str(HOME / "storage" / "cascade-live" / "substrate2-census.json")
+if pathlib.Path(CENSUS).exists():
+    static_section("substrate2-census.json", "substrate2-census.json", CENSUS)
+else:
+    snapshot["substrate2-census.json"] = None
 
 # ---- ways-of-working (derived) ----------------------------------------------
 # Only cascade-standards and draw-pile read the summary/graph fetched above; the other probes
