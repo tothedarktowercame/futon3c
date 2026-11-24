@@ -22,7 +22,15 @@ licensing rules"), for the two states most benefit lines claim:
 
 A card's licensed state on this availability axis is CAPABILITY if any receipt holds, else
 PENDING if any open-work holds, else PROMISED if any claim holds, else none (typed absence).
-HABIT/WITNESS/REALISED are not tested here yet: a card claiming one is "untested-state".
+  WITNESS   (reach axis) licensed by an :event: dated, pinned, excerpt names the gain, names its
+            participants and its builders, with at least one participant who is not a builder.
+  REALISED  (reach axis) licensed by an :outside-receipt: dated, pinned, names an outside party
+            who is not a builder and occurs in the excerpt, which names the gain.
+  HABIT     (use axis) requires CAPABILITY; licensed by :use-report records (dated, pinned, by a
+            named user) showing, for one user, use on >= n distinct days in at least m of the
+            latest M windows of w days (parameters per card, :habit {n w m M}; Joe 2026-11-24,
+            bursts at two scales). A card claiming a state on one axis that does not hold is held
+            at its availability licence (downgrade) or is unlicensed.
 
 Every check returns a Verdict: (ok, reason) plus .details (what was found, where, which warrant,
 how fresh, and on failure which named check failed). Results carry them under "evidence", so a
@@ -45,7 +53,11 @@ CHECKS = ("claim-kind", "claim-dated", "doc-declared", "doc-audience", "names-wh
           "names-gain", "claim-for-this-card", "link-not-rejected", "item-in-giraffe", "item-open",
           "pending-over-promised", "contest-settlement", "receipt-kind", "receipt-own-work",
           "warrant-named", "test-named", "warrant-valid-now", "test-in-warrant",
-          "names-in-test-subject", "capability-over-pending")
+          "names-in-test-subject", "capability-over-pending",
+          "event-kind", "event-participants", "builders-declared", "event-non-builder",
+          "outside-receipt-kind", "outside-party-named", "outside-party-not-builder", "outside-party-in-excerpt",
+          "use-report-kind", "use-report-user", "habit-requires-capability", "habit-params", "habit-bursts",
+          "reach-axis-verdict")
 
 # Contests (Ostrom DP6; contract "Due process for evidence"). A contest is a record in
 # ~/storage/cascade-live/contests.json:
@@ -320,12 +332,144 @@ def check_open_work(card, item_id, giraffe, rejected, accepted=frozenset(), gira
     return Verdict(True, f"{item_id} open ({state}); link {link}", d)
 
 
+def _people(xs):
+    return [x.strip() for x in (xs or []) if isinstance(x, str) and x.strip()]
+
+
+def check_event(card, rec, documents):
+    """WITNESS evidence: an :event. A dated, pinned record of a concrete event (pin resolves,
+    excerpt in it, the excerpt names the benefit's gain), naming who was present, with at least
+    one participant who is not among its builders (declared on the record)."""
+    if rec.get("kind") != "event":
+        return _fail("event-kind", "not an event record", kind=rec.get("kind"))
+    v, d = check_pin(rec, documents, "event")
+    if v is not None:
+        return v
+    parts, builders = _people(rec.get("participants")), _people(rec.get("builders"))
+    d.update(participants=parts, builders=builders)
+    if not parts:
+        return _fail("event-participants", "event names no participants", **d)
+    if not builders:
+        return _fail("builders-declared", "event does not declare who built the benefit, so no participant can be shown not to be its builder", **d)
+    outside = [p for p in parts if p.lower() not in {b.lower() for b in builders}]
+    d["non-builders"] = outside
+    if not outside:
+        return _fail("event-non-builder", f"every participant is a builder: {parts}", **d)
+    v = check_names(card, rec, d["quote"], "event excerpt", d, "event")
+    if v is not None:
+        return v
+    return Verdict(True, f"event in {rec['doc']}@{d['sha256'][:8]} with {', '.join(outside)} (not builders)", d)
+
+
+def check_outside_receipt(card, rec, documents):
+    """REALISED evidence: an :outside-receipt. A pinned artifact of a named outside party
+    receiving the benefit: the party is named, is not a builder, occurs (as whole words) in the
+    pinned excerpt, and the excerpt names the gain. A public URL alone does not show receipt."""
+    if rec.get("kind") != "outside-receipt":
+        return _fail("outside-receipt-kind", "not an outside-receipt record", kind=rec.get("kind"))
+    v, d = check_pin(rec, documents, "outside receipt")
+    if v is not None:
+        return v
+    party, builders = (rec.get("outside-party") or "").strip(), _people(rec.get("builders"))
+    d.update({"outside-party": party, "builders": builders})
+    if not party:
+        return _fail("outside-party-named", "outside receipt names no outside party", **d)
+    if not builders:
+        return _fail("builders-declared", "outside receipt does not declare the builders, so the party cannot be shown to be outside", **d)
+    if party.lower() in {b.lower() for b in builders}:
+        return _fail("outside-party-not-builder", f"{party} is a builder, not an outside party", **d)
+    if not phrase_in(party, d["quote"]):
+        return _fail("outside-party-in-excerpt", f"the pinned excerpt does not name {party}: no evidence that party received it", **d)
+    v = check_names(card, rec, d["quote"], "receipt excerpt", d, "outside receipt")
+    if v is not None:
+        return v
+    return Verdict(True, f"{party} received it, per {rec['doc']}@{d['sha256'][:8]}", d)
+
+
+def check_use_report(card, rec, documents):
+    """One :use-report: dated, pinned, by a named user. HABIT is decided over the set."""
+    if rec.get("kind") != "use-report":
+        return _fail("use-report-kind", "not a use-report record", kind=rec.get("kind"))
+    v, d = check_pin(rec, documents, "use report")
+    if v is not None:
+        return v
+    d["user"] = (rec.get("user") or "").strip()
+    if not d["user"]:
+        return _fail("use-report-user", "use report names no user", **d)
+    return Verdict(True, f"{d['user']} used it on {rec['date']}", d)
+
+
+def _parse_day(s):
+    import datetime as dt
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)", s or "")
+    return dt.date(*map(int, m.groups())) if m else None
+
+
+def habit_bursts(days, n, w, m, M, today):
+    """Joe 2026-11-24, two scales. Outer span: the latest M*w days ending today. A burst is a
+    window of w consecutive days, anywhere in the span, with use on at least n distinct days;
+    bursts may not overlap (counted greedily from the earliest, which maximises the count for
+    equal-length windows). HABIT needs at least m bursts. Returns (holds, bursts, windows)."""
+    import datetime as dt
+    span_start = today - dt.timedelta(days=M * w - 1)
+    ds = sorted({d for d in days if d is not None and span_start <= d <= today})
+    wins, free = [], span_start
+    for d in ds:
+        if d < free:
+            continue
+        end = d + dt.timedelta(days=w - 1)
+        k = len([x for x in ds if d <= x <= end])
+        if k >= n:
+            wins.append((d.isoformat(), end.isoformat(), k))
+            free = end + dt.timedelta(days=1)
+    return len(wins) >= m, len(wins), wins
+
+
+def check_habit(card, reports, availability, today=None):
+    """HABIT (use axis): requires CAPABILITY on the availability axis (Joe 2026-11-24: you need
+    the capability before the habit; separate axes), card parameters {n w m M}, and the latest
+    M windows of w days showing at least m bursts of use on at least n distinct days, by one user."""
+    today = today or _now().date()
+    d = {"kind": "habit", "availability": availability, "habit": card.get("habit")}
+    if availability != "CAPABILITY":
+        return _fail("habit-requires-capability", f"HABIT requires CAPABILITY; availability is {availability or 'unlicensed'}", **d)
+    h = card.get("habit") or {}
+    try:
+        n, w, m, M = (int(h[k]) for k in ("n", "w", "m", "M"))
+        assert n >= 1 and w >= 1 and 1 <= m <= M and n <= w
+    except (KeyError, TypeError, ValueError, AssertionError):
+        return _fail("habit-params", f"card states no valid habit parameters n<=w, m<=M: {h!r}", **d)
+    good = [v for v in reports if v[0]]
+    by_user = {}
+    for v in good:
+        by_user.setdefault(v.details["user"], []).append(_parse_day(v.details["date"]))
+    best = None
+    for user, days in sorted(by_user.items()):
+        holds, bursts, wins = habit_bursts(days, n, w, m, M, today)
+        if best is None or bursts > best[2]:
+            best = (user, holds, bursts, wins)
+    if best is None:
+        return _fail("habit-bursts", "no valid use reports", **d)
+    user, holds, bursts, wins = best
+    d.update({"user": user, "bursts": bursts, "windows": wins, "today": today.isoformat()})
+    if not holds:
+        return _fail("habit-bursts", f"{user}: {bursts} of the last {M} windows of {w} days had use on >= {n} days; needs {m}", **d)
+    return Verdict(True, f"{user}: {bursts}/{M} windows of {w} days with use on >= {n} days (needs {m})", d)
+
+
+REACH = ["WITNESS", "REALISED"]
+OTHER_KINDS = {"receipt", "event", "outside-receipt", "use-report"}
+
+
 def license_card(card, records, documents, giraffe, rejected, accepted=frozenset(), warrants=registry_check,
-                 giraffe_run=None):
+                 giraffe_run=None, today=None):
     mine = [r for r in records if r.get("benefit") == card["id"]]
     pending = [check_open_work(card, s, giraffe, rejected, accepted, giraffe_run) for s in card.get("sources", [])]
-    claims = [check_claim(card, r, documents) for r in mine if r.get("kind") != "receipt"]
+    claims = [check_claim(card, r, documents) for r in mine if r.get("kind") not in OTHER_KINDS]
     receipts = [check_receipt(card, r, documents, warrants) for r in mine if r.get("kind") == "receipt"]
+    events = [check_event(card, r, documents) for r in mine if r.get("kind") == "event"]
+    outside = [check_outside_receipt(card, r, documents) for r in mine if r.get("kind") == "outside-receipt"]
+    uses = [check_use_report(card, r, documents) for r in mine if r.get("kind") == "use-report"]
     link = None
     if any(v[0] for v in receipts):
         lic = "CAPABILITY"
@@ -337,8 +481,21 @@ def license_card(card, records, documents, giraffe, rejected, accepted=frozenset
         lic = None
     if any(v[0] for v in pending):
         link = "accepted" if any(v[0] and v.details.get("link") == "accepted" for v in pending) else "argued"
+    availability = lic
+    reach = "REALISED" if any(v[0] for v in outside) else ("WITNESS" if any(v[0] for v in events) else None)
+    habit = check_habit(card, uses, availability, today) if (uses or card.get("state") == "HABIT") else None
+    use = "HABIT" if habit is not None and habit[0] else None
     claimed = card.get("state")
-    if claimed not in ORDER:
+    # The claimed state is checked on its own axis; failing that, the card is held at its
+    # availability licence (a downgrade) or is unlicensed.
+    if claimed in REACH and reach is not None:
+        lic = reach
+        verdict = "verified" if reach == claimed else ("downgrade" if REACH.index(reach) < REACH.index(claimed) else "upgrade")
+    elif claimed == "HABIT" and use:
+        lic, verdict = "HABIT", "verified"
+    elif claimed in REACH or claimed == "HABIT":
+        verdict = "downgrade" if lic else "unlicensed"
+    elif claimed not in ORDER:
         verdict = "untested-state"
     elif lic == claimed:
         verdict = "verified"
@@ -348,11 +505,15 @@ def license_card(card, records, documents, giraffe, rejected, accepted=frozenset
         verdict = "downgrade"
     else:
         verdict = "upgrade"
+    hv = [habit] if habit is not None else []
     return {"id": card["id"], "claimed": claimed, "licensed": lic, "verdict": verdict,
+            "axes": {"availability": availability, "use": use, "reach": reach},
             "link": link if lic == "PENDING" else None,
             "open-work": [v[1] for v in pending], "claims": [v[1] for v in claims],
-            "receipts": [v[1] for v in receipts],
-            "evidence": [v.details for v in receipts + pending + claims]}
+            "receipts": [v[1] for v in receipts], "events": [v[1] for v in events],
+            "outside-receipts": [v[1] for v in outside], "use-reports": [v[1] for v in uses],
+            "habit": habit[1] if habit is not None else None,
+            "evidence": [v.details for v in outside + events + hv + receipts + pending + claims + uses]}
 
 
 def load_cards():

@@ -141,8 +141,12 @@ class Pending(Base):
         r = self.lic(card=dict(self.CARD, sources=["M-Open-Thing"]), recs=[], giraffe={"m-open-thing": "unstarted"})
         self.assertEqual(r["licensed"], "PENDING")
 
-    def test_higher_claimed_state_is_untested(self):
+    def test_witness_claim_without_event_is_held_at_availability(self):
         r = self.lic(card=dict(self.CARD, state="WITNESS"), giraffe={"m-open-thing": "started"})
+        self.assertEqual((r["licensed"], r["verdict"]), ("PENDING", "downgrade"))
+
+    def test_unknown_state_is_untested(self):
+        r = self.lic(card=dict(self.CARD, state="RETIRED"), giraffe={"m-open-thing": "started"})
         self.assertEqual(r["verdict"], "untested-state")
 
 
@@ -490,10 +494,210 @@ class AudienceAndStems(Base):
         self.assertFalse(L.phrase_in("learned from", "learned something from"))
 
 
+
+EVENT_TEXT = ("Co-writing session, 2026-11-20. Present: Joe, Rob, Murch.\n"
+              "Rob and Murch say they retain reusable strategies from the session.\n")
+
+
+class Reach(Base):
+    """WITNESS (:event) and REALISED (:outside-receipt), the reach axis."""
+    W = dict(CARD, state="WITNESS")
+    R = dict(CARD, state="REALISED")
+
+    def setUp(self):
+        super().setUp()
+        self.ev_path = os.path.join(self.d, "event.md")
+        open(self.ev_path, "w").write(EVENT_TEXT)
+        self.docs["ev"] = {"path": self.ev_path, "sha256": hashlib.sha256(EVENT_TEXT.encode()).hexdigest(),
+                           "audience": "internal"}
+        self.event = {"benefit": "B99", "kind": "event", "doc": "ev", "date": "2026-11-20", "reader": "t",
+                      "quote": "Rob and Murch say they retain reusable strategies from the session.",
+                      "names": ["retain"], "participants": ["Joe", "Rob", "Murch"], "builders": ["Joe"]}
+        self.orec = {"benefit": "B99", "kind": "outside-receipt", "doc": "ev", "date": "2026-11-20", "reader": "t",
+                     "quote": "Rob and Murch say they retain reusable strategies from the session.",
+                     "names": ["retain"], "outside-party": "Murch", "builders": ["Joe"]}
+
+    def test_event_with_a_non_builder_present_licenses_witness(self):
+        r = self.lic(card=self.W, recs=[self.event])
+        self.assertEqual((r["licensed"], r["verdict"], r["axes"]["reach"]), ("WITNESS", "verified", "WITNESS"), r["events"])
+
+    def test_non_event_record_is_not_an_event(self):
+        v = L.check_event(self.W, self.good, self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "event-kind")
+
+    def test_undated_event_refused(self):
+        v = L.check_event(self.W, dict(self.event, date=""), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "claim-dated")
+
+    def test_event_with_no_participants_refused(self):
+        v = L.check_event(self.W, dict(self.event, participants=[" "]), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "event-participants")
+
+    def test_event_without_declared_builders_refused(self):
+        v = L.check_event(self.W, dict(self.event, builders=[]), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "builders-declared")
+
+    def test_event_attended_only_by_builders_refused(self):
+        v = L.check_event(self.W, dict(self.event, participants=["Joe", "rob"], builders=["Joe", "Rob"]), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "event-non-builder")
+
+    def test_one_non_builder_among_builders_suffices(self):
+        v = L.check_event(self.W, dict(self.event, participants=["Joe", "Rob"], builders=["Joe"]), self.docs)
+        self.assertTrue(v[0], v[1]); self.assertEqual(v.details["non-builders"], ["Rob"])
+
+    def test_event_whose_excerpt_does_not_name_the_gain_refused(self):
+        v = L.check_event(self.W, dict(self.event, quote="Present: Joe, Rob, Murch.", names=["Rob"]), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "names-in-card")
+
+    def test_outside_receipt_licenses_realised(self):
+        r = self.lic(card=self.R, recs=[self.orec])
+        self.assertEqual((r["licensed"], r["verdict"]), ("REALISED", "verified"), r["outside-receipts"])
+
+    def test_non_outside_receipt_record_refused(self):
+        v = L.check_outside_receipt(self.R, self.event, self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "outside-receipt-kind")
+
+    def test_outside_receipt_without_party_refused(self):
+        v = L.check_outside_receipt(self.R, dict(self.orec, **{"outside-party": ""}), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "outside-party-named")
+
+    def test_outside_receipt_without_builders_refused(self):
+        v = L.check_outside_receipt(self.R, dict(self.orec, builders=None), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "builders-declared")
+
+    def test_builder_is_not_an_outside_party(self):
+        v = L.check_outside_receipt(self.R, dict(self.orec, **{"outside-party": "joe"}), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "outside-party-not-builder")
+
+    def test_public_artifact_not_naming_the_party_refused(self):
+        """The planted bad case: a public artifact with no evidence that the party received it."""
+        v = L.check_outside_receipt(self.R, dict(self.orec, **{"outside-party": "Mozilla"}), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "outside-party-in-excerpt")
+
+    def test_party_named_in_another_case_and_form_still_found(self):
+        v = L.check_outside_receipt(self.R, dict(self.orec, **{"outside-party": "murch"}), self.docs)
+        self.assertTrue(v[0], v[1])
+
+    def test_realised_claim_with_only_an_event_is_witness_downgrade(self):
+        r = self.lic(card=self.R, recs=[self.event])
+        self.assertEqual((r["licensed"], r["verdict"]), ("WITNESS", "downgrade"))
+
+    def test_witness_claim_with_outside_receipt_is_upgrade(self):
+        r = self.lic(card=self.W, recs=[self.orec])
+        self.assertEqual((r["licensed"], r["verdict"]), ("REALISED", "upgrade"))
+
+    def test_reach_claim_with_nothing_is_unlicensed(self):
+        r = self.lic(card=self.W, recs=[])
+        self.assertEqual((r["licensed"], r["verdict"]), (None, "unlicensed"))
+
+
+class Habit(Capability):
+    """HABIT (use axis): requires CAPABILITY; bursts at two scales (Joe 2026-11-24)."""
+    HC = dict(Capability.CARD, state="HABIT", habit={"n": 3, "w": 7, "m": 1, "M": 4})
+    TODAY = __import__("datetime").date(2026, 11, 24)
+
+    def setUp(self):
+        super().setUp()
+        self.ulog = os.path.join(self.d, "uses.log")
+        open(self.ulog, "w").write("use log\n")
+        self.docs["uses"] = {"path": self.ulog, "sha256": hashlib.sha256(b"use log\n").hexdigest(), "audience": "internal"}
+
+    def uses(self, dates, user="Rob"):
+        return [{"benefit": "B99", "kind": "use-report", "doc": "uses", "date": d, "reader": "t", "quote": "use log",
+                 "user": user} for d in dates]
+
+    def hab(self, dates, card=None, warrant=VALID, extra=()):
+        return L.license_card(card or self.HC, [self.rcpt] + self.uses(dates) + list(extra), self.docs, {}, set(),
+                              warrants=lambda e, r: warrant, today=self.TODAY)
+
+    def test_one_burst_of_three_days_in_a_week_within_four_weeks_licenses_habit(self):
+        """Joe's example: 3/7 days happening in only 1 of 4 weeks still counts (m=1, M=4)."""
+        r = self.hab(["2026-11-03", "2026-11-04", "2026-11-06"])
+        self.assertEqual((r["licensed"], r["verdict"], r["axes"]["use"]), ("HABIT", "verified", "HABIT"), r["habit"])
+
+    def test_one_report_does_not_license_habit(self):
+        r = self.hab(["2026-11-20"])
+        self.assertEqual((r["licensed"], r["verdict"]), ("CAPABILITY", "downgrade"))
+        self.assertEqual(r["evidence"][0]["failed-check"], "habit-bursts")
+
+    def test_many_uses_on_one_day_are_one_day(self):
+        r = self.hab(["2026-11-20"] * 5)
+        self.assertEqual(r["licensed"], "CAPABILITY")
+
+    def test_three_days_spread_across_windows_is_not_a_burst(self):
+        r = self.hab(["2026-11-24", "2026-11-14", "2026-11-04"])
+        self.assertEqual(r["licensed"], "CAPABILITY")
+
+    def test_burst_older_than_the_m_windows_does_not_count(self):
+        r = self.hab(["2026-10-01", "2026-10-02", "2026-10-03"])
+        self.assertEqual(r["licensed"], "CAPABILITY")
+
+    def test_uses_by_two_users_do_not_add_up(self):
+        r = L.license_card(self.HC, [self.rcpt] + self.uses(["2026-11-20", "2026-11-21"], "Rob")
+                           + self.uses(["2026-11-22"], "Murch"), self.docs, {}, set(), warrants=lambda e, r: VALID,
+                           today=self.TODAY)
+        self.assertEqual(r["licensed"], "CAPABILITY")
+
+    def test_outer_scale_needs_m_bursts(self):
+        card = dict(self.HC, habit={"n": 3, "w": 7, "m": 2, "M": 4})
+        one = self.hab(["2026-11-03", "2026-11-04", "2026-11-06"], card=card)
+        two = self.hab(["2026-11-03", "2026-11-04", "2026-11-06", "2026-11-18", "2026-11-19", "2026-11-20"], card=card)
+        self.assertEqual((one["licensed"], two["licensed"]), ("CAPABILITY", "HABIT"))
+
+    def test_habit_requires_capability(self):
+        r = self.hab(["2026-11-03", "2026-11-04", "2026-11-06"], warrant=RED)
+        self.assertNotEqual(r["licensed"], "HABIT")
+        self.assertEqual(r["evidence"][0]["failed-check"], "habit-requires-capability")
+
+    def test_card_without_habit_parameters_refused(self):
+        for h in (None, {"n": 3, "w": 7}, {"n": 8, "w": 7, "m": 1, "M": 4}, {"n": 3, "w": 7, "m": 5, "M": 4}):
+            r = self.hab(["2026-11-03", "2026-11-04", "2026-11-06"], card=dict(self.HC, habit=h))
+            self.assertEqual(r["evidence"][0]["failed-check"], "habit-params", h)
+
+    def test_parameters_as_strings_are_read(self):
+        r = self.hab(["2026-11-03", "2026-11-04", "2026-11-06"], card=dict(self.HC, habit={"n": "3", "w": "7", "m": "1", "M": "4"}))
+        self.assertEqual(r["licensed"], "HABIT")
+
+    def test_use_report_without_user_does_not_count(self):
+        v = L.check_use_report(self.HC, dict(self.uses(["2026-11-03"])[0], user=" "), self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "use-report-user")
+
+    def test_use_report_kind_checked(self):
+        v = L.check_use_report(self.HC, self.rcpt, self.docs)
+        self.assertFalse(v[0]); self.assertEqual(v.details["failed-check"], "use-report-kind")
+
+    def test_valid_use_report_passes(self):
+        self.assertTrue(L.check_use_report(self.HC, self.uses(["2026-11-03"])[0], self.docs)[0])
+
+    def test_days_eight_apart_are_not_in_one_window(self):
+        """17, 20, 24 November: no 7-day window holds all three (17..23 and 20..26 hold two each)."""
+        r = self.hab(["2026-11-17", "2026-11-20", "2026-11-24"])
+        self.assertEqual(r["licensed"], "CAPABILITY")
+
+    def test_burst_boundary_is_inclusive(self):
+        """Window ends today and starts w-1 days before: days 18..24 are one window."""
+        r = self.hab(["2026-11-18", "2026-11-21", "2026-11-24"])
+        self.assertEqual(r["licensed"], "HABIT")
+
+
 # Each named check, with its false-pass (must not license) and false-fail (must license) cases.
 CASES = {
     "claim-kind": (["FalsePassExtra.test_non_claim_record_refused"], ["Promised.test_good_claim_licenses_promised"]),
     "claim-dated": (["Promised.test_undated_claim_refused"], ["FalseFail.test_dated_claim_in_any_date_form_licenses"]),
+    "event-kind": (["Reach.test_non_event_record_is_not_an_event"], ["Reach.test_event_with_a_non_builder_present_licenses_witness"]),
+    "event-participants": (["Reach.test_event_with_no_participants_refused"], ["Reach.test_one_non_builder_among_builders_suffices"]),
+    "builders-declared": (["Reach.test_event_without_declared_builders_refused", "Reach.test_outside_receipt_without_builders_refused"], ["Reach.test_event_with_a_non_builder_present_licenses_witness", "Reach.test_outside_receipt_licenses_realised"]),
+    "event-non-builder": (["Reach.test_event_attended_only_by_builders_refused"], ["Reach.test_one_non_builder_among_builders_suffices"]),
+    "outside-receipt-kind": (["Reach.test_non_outside_receipt_record_refused"], ["Reach.test_outside_receipt_licenses_realised"]),
+    "outside-party-named": (["Reach.test_outside_receipt_without_party_refused"], ["Reach.test_outside_receipt_licenses_realised"]),
+    "outside-party-not-builder": (["Reach.test_builder_is_not_an_outside_party"], ["Reach.test_outside_receipt_licenses_realised"]),
+    "outside-party-in-excerpt": (["Reach.test_public_artifact_not_naming_the_party_refused"], ["Reach.test_party_named_in_another_case_and_form_still_found"]),
+    "reach-axis-verdict": (["Reach.test_realised_claim_with_only_an_event_is_witness_downgrade", "Reach.test_reach_claim_with_nothing_is_unlicensed", "Pending.test_witness_claim_without_event_is_held_at_availability"], ["Reach.test_witness_claim_with_outside_receipt_is_upgrade", "Reach.test_event_with_a_non_builder_present_licenses_witness"]),
+    "use-report-kind": (["Habit.test_use_report_kind_checked"], ["Habit.test_valid_use_report_passes"]),
+    "use-report-user": (["Habit.test_use_report_without_user_does_not_count"], ["Habit.test_valid_use_report_passes"]),
+    "habit-requires-capability": (["Habit.test_habit_requires_capability"], ["Habit.test_one_burst_of_three_days_in_a_week_within_four_weeks_licenses_habit"]),
+    "habit-params": (["Habit.test_card_without_habit_parameters_refused"], ["Habit.test_parameters_as_strings_are_read"]),
+    "habit-bursts": (["Habit.test_one_report_does_not_license_habit", "Habit.test_many_uses_on_one_day_are_one_day", "Habit.test_three_days_spread_across_windows_is_not_a_burst", "Habit.test_burst_older_than_the_m_windows_does_not_count", "Habit.test_uses_by_two_users_do_not_add_up", "Habit.test_days_eight_apart_are_not_in_one_window"], ["Habit.test_one_burst_of_three_days_in_a_week_within_four_weeks_licenses_habit", "Habit.test_outer_scale_needs_m_bursts", "Habit.test_burst_boundary_is_inclusive"]),
     "doc-audience": (["AudienceAndStems.test_document_without_audience_refused"], ["AudienceAndStems.test_internal_audience_still_licenses_and_is_reported"]),
     "names-whole-word-stem": (["AudienceAndStems.test_substring_inside_another_word_does_not_match", "AudienceAndStems.test_named_word_found_only_as_part_of_a_longer_card_word_refused"], ["AudienceAndStems.test_inflected_forms_meet_on_the_stem"]),
     "doc-declared": (["FalsePassExtra.test_undeclared_document_refused"], ["FalseFail.test_declared_document_with_home_relative_path_resolves"]),
@@ -505,7 +709,7 @@ CASES = {
     "names-in-quote": (["Promised.test_named_word_absent_from_quote_refused"], ["FalseFail.test_named_word_matches_quote_case_insensitively"]),
     "names-in-card": (["Promised.test_every_named_word_must_be_in_the_card", "Promised.test_quote_that_does_not_name_the_benefit_refused"], ["FalseFail.test_named_word_found_only_in_gain_or_beneficiary_counts_as_in_card"]),
     "gain-present": (["Promised.test_card_without_gain_cannot_license"], ["FalseFail.test_gain_phrase_with_surrounding_spaces_is_present"]),
-    "names-gain": (["Promised.test_names_only_beneficiary_or_setting_refused", "Promised.test_setting_word_in_statement_but_not_beneficiary_refused"], ["Promised.test_one_gain_word_beside_beneficiary_words_passes", "FalseFail.test_b06_rolling_out_software_licenses"]),
+    "names-gain": (["Reach.test_event_whose_excerpt_does_not_name_the_gain_refused", "Promised.test_names_only_beneficiary_or_setting_refused", "Promised.test_setting_word_in_statement_but_not_beneficiary_refused"], ["Promised.test_one_gain_word_beside_beneficiary_words_passes", "FalseFail.test_b06_rolling_out_software_licenses"]),
     "claim-for-this-card": (["Promised.test_claim_for_another_benefit_does_not_count"], ["FalseFail.test_claim_filed_under_this_card_licenses_among_others"]),
     "link-not-rejected": (["Pending.test_rejected_link_does_not_license"], ["FalseFail.test_rejecting_another_cards_link_does_not_block"]),
     "item-in-giraffe": (["Pending.test_item_absent_from_giraffe_does_not_license"], ["Pending.test_item_id_case_insensitive"]),
