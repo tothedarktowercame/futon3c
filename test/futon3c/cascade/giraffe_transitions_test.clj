@@ -153,9 +153,96 @@
     (is (= "refused" (get reply "status")))
     (is (str/includes? (get reply "why") "unknown type"))))
 
+;; ---------------------------------------------------------------- runs that land between cycles
+
+(defn- rows-with [state]
+  (mapv :row (get-in (edit-state (:new fixture) "M-turns-first" state) [:items])))
+
+(defn- counting-append [calls] (fn [r] (swap! calls conj r) {"status" "appended"}))
+
+(deftest a-move-between-unhandled-runs-is-recorded
+  (testing "A -> B -> C: M-turns-first moves A->B (started -> completed), B->C nothing;
+            handled only at C, from A"
+    (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]
+      (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+      (write-run! root "20261125T020000.000Z-B" (rows-with :completed))
+      (write-run! root "20261125T030000.000Z-C" (rows-with :completed))
+      (let [res (gt/compare-newest! {:root root :seed seed :append! (counting-append calls)
+                                     :since "20261125T010000.000Z-A"})]
+        (is (= [:ok 2 1 true] [(:status res) (:pairs res) (:changes res) (:since-found res)]))
+        (is (= "giraffe:20261125T020000.000Z-B" (get-in (first @calls) ["evidence" "pin"])))
+        (is (= "20261125T010000.000Z-A" (get-in (first @calls) ["evidence" "from-run"])))))))
+
+(deftest a-move-that-comes-back-is-two-records
+  (testing "A started, B completed, C started: two records, not none"
+    (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]
+      (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+      (write-run! root "20261125T020000.000Z-B" (rows-with :completed))
+      (write-run! root "20261125T030000.000Z-C" (rows-with :started))
+      (gt/compare-newest! {:root root :seed seed :append! (counting-append calls)
+                           :since "20261125T010000.000Z-A"})
+      (is (= ["state:completed" "state:started"] (mapv #(get-in % ["sentence" "object"]) @calls))))))
+
+(deftest no-since-is-newest-against-previous-and-says-so
+  (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]
+    (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+    (write-run! root "20261125T020000.000Z-B" (rows-with :completed))
+    (write-run! root "20261125T030000.000Z-C" (rows-with :completed))
+    (doseq [since [nil "20261124T000000.000Z-gone"]]
+      (let [res (gt/compare-newest! {:root root :seed seed :append! (counting-append calls) :since since})]
+        (is (= [:ok 1 0 false] [(:status res) (:pairs res) (:changes res) (:since-found res)]))))))
+
+(deftest an-unreadable-middle-run-is-bridged-and-named
+  (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]
+    (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+    (write-run! root "20261125T020000.000Z-B" nil :input "not edn {")
+    (write-run! root "20261125T030000.000Z-C" (rows-with :completed))
+    (let [res (gt/compare-newest! {:root root :seed seed :append! (counting-append calls)
+                                   :since "20261125T010000.000Z-A"})]
+      (is (= [:ok 1 1] [(:status res) (:pairs res) (:changes res)]))
+      (is (= [["20261125T020000.000Z-B" :unreadable]] (mapv (juxt :run-id :reason) (:unreadable res)))))))
+
 ;; ---------------------------------------------------------------- the watcher hook
 
+(defn- reset-state! []
+  (reset! @#'gt/!state {:last-run nil :last-field-run nil :last-result nil :in-flight false}))
+
+(defn- wait-idle []
+  (loop [i 0] (when (and (< i 50) (:in-flight (gt/status))) (Thread/sleep 100) (recur (inc i)))))
+
+(deftest on-cycle-carries-the-last-field-run
+  (testing "cycle 1 sees A, B (no move); C (move) and D land before cycle 2; cycle 2 records C's move"
+    (reset-state!)
+    (let [root (tmp-dir) calls (atom [])
+          opts {:root root :seed (write-seed! root) :append! (counting-append calls)}]
+      (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+      (write-run! root "20261125T020000.000Z-B" (rows-with :started))
+      (gt/on-cycle! opts) (wait-idle)
+      (is (= "20261125T020000.000Z-B" (:last-field-run (gt/status))))
+      (write-run! root "20261125T030000.000Z-C" (rows-with :completed))
+      (write-run! root "20261125T040000.000Z-D" (rows-with :completed))
+      (gt/on-cycle! opts) (wait-idle)
+      (is (= ["giraffe:20261125T030000.000Z-C"] (mapv #(get-in % ["evidence" "pin"]) @calls)))
+      (is (= "20261125T040000.000Z-D" (:last-field-run (gt/status)))))))
+
+(deftest a-refusal-does-not-advance-the-last-field-run
+  (reset-state!)
+  (let [root (tmp-dir) calls (atom [])
+        opts {:root root :seed (write-seed! root) :append! (counting-append calls)}]
+    (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+    (write-run! root "20261125T020000.000Z-B" (rows-with :started))
+    (gt/on-cycle! opts) (wait-idle)
+    (write-run! root "20261125T030000.000Z-C" nil :input "not edn {")
+    (gt/on-cycle! opts) (wait-idle)
+    (is (= :refused (get-in (gt/status) [:last-result :status])))
+    (is (= "20261125T020000.000Z-B" (:last-field-run (gt/status))))
+    (write-run! root "20261125T040000.000Z-D" (rows-with :completed))
+    (gt/on-cycle! opts) (wait-idle)
+    (is (= ["giraffe:20261125T040000.000Z-D"] (mapv #(get-in % ["evidence" "pin"]) @calls)))
+    (is (= "20261125T020000.000Z-B" (get-in (first @calls) ["evidence" "from-run"])))))
+
 (deftest on-cycle-compares-once-per-new-run
+  (reset-state!)
   (let [root (tmp-dir)
         calls (atom 0)
         opts {:root root :seed (write-seed! root) :append! (fn [_] (swap! calls inc) {"status" "appended"})}

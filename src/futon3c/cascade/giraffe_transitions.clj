@@ -1,8 +1,8 @@
 (ns futon3c.cascade.giraffe-transitions
   "Cascade Live E1, first source (M-cascade-live-causal, Evidence bar; claude-5 2026-11-25):
   when a newer Giraffe field run appears, compare the state-group of every item linked to a
-  benefit between the previous field run and the new one, and append one verified record per
-  change to the Cascade Live record log, through its one writer
+  benefit across each consecutive pair of field runs since the last one compared, and append
+  one verified record per change to the Cascade Live record log, through its one writer
   (scripts/cascade_records.py append, run as a helper process).
 
   Called from the multi watcher's cycle (futon3c.watcher.multi/run-cycle!) via on-cycle!,
@@ -163,28 +163,52 @@
 ;; ---------------------------------------------------------------- one comparison
 
 (defn compare-newest!
-  "Compare the newest field run with the one before it and append the transitions.
+  "Compare every consecutive pair of field runs from :since (the last field run this
+  watcher compared) up to the newest, and append the transitions. Walking each pair means
+  a move between two runs that both landed between watcher cycles is still recorded, and a
+  move that goes and comes back is two records, not none.
+
+  With no :since, or a :since that is no longer among the field runs, compares only the
+  newest with the one before it (:since-found false says so).
+
+  An unreadable run in the middle is bridged: the readable runs either side are compared,
+  and the run is listed under :unreadable with its typed reason. An unreadable newest run
+  refuses the whole comparison (nothing appended), so it is never reported as no changes.
   Returns a summary map; :status :refused names which run and why."
-  [{:keys [root seed append!] :or {root default-root seed default-seed
-                                    append! append-via-script!}}]
-  (let [[new-dir prev-dir] (field-runs-desc root 2)]
-    (if-not prev-dir
+  [{:keys [root seed append! since] :or {root default-root seed default-seed
+                                          append! append-via-script!}}]
+  (let [runs (vec (reverse (field-runs-desc root Integer/MAX_VALUE)))   ; oldest first
+        idx (when since (first (keep-indexed #(when (= since (.getName ^java.io.File %2)) %1) runs)))
+        chain (if idx (subvec runs idx) (subvec runs (max 0 (- (count runs) 2))))]
+    (cond
+      (and idx (= 1 (count chain)))
+      {:status :ok :from-run since :to-run since :since-found true :pairs 0
+       :linked (count (read-links seed)) :changes 0 :appended 0 :unreadable [] :replies []}
+
+      (< (count chain) 2)
       {:status :refused :reason :fewer-than-two-field-runs :root root}
-      (let [new (read-items new-dir) prev (read-items prev-dir)]
-        (cond
-          (not= :ok (:status new)) new
-          (not= :ok (:status prev)) prev
-          :else
-          (let [recs (transitions prev new (read-links seed))
-                replies (mapv append! recs)]
-            {:status :ok :from-run (:run-id prev) :to-run (:run-id new)
-             :linked (count (read-links seed)) :changes (count recs)
-             :appended (count (filter #(= "appended" (get % "status")) replies))
-             :replies replies}))))))
+
+      :else
+      (let [newest (read-items (peek chain))]
+        (if (not= :ok (:status newest))
+          newest
+          (let [reads (conj (mapv read-items (pop chain)) newest)
+                ok (filterv #(= :ok (:status %)) reads)
+                bad (mapv #(dissoc % :status) (remove #(= :ok (:status %)) reads))]
+            (if (< (count ok) 2)
+              (assoc (first bad) :status :refused)
+              (let [links (read-links seed)
+                    recs (vec (mapcat (fn [[p n]] (transitions p n links)) (partition 2 1 ok)))
+                    replies (mapv append! recs)]
+                {:status :ok :from-run (:run-id (first ok)) :to-run (:run-id newest)
+                 :since-found (boolean idx) :pairs (dec (count ok)) :unreadable bad
+                 :linked (count links) :changes (count recs)
+                 :appended (count (filter #(= "appended" (get % "status")) replies))
+                 :replies replies}))))))))
 
 ;; ---------------------------------------------------------------- the watcher hook
 
-(defonce ^:private !state (atom {:last-run nil :last-result nil :in-flight false}))
+(defonce ^:private !state (atom {:last-run nil :last-field-run nil :last-result nil :in-flight false}))
 (defonce ^:private ^ExecutorService executor
   (Executors/newSingleThreadExecutor
    (reify java.util.concurrent.ThreadFactory
@@ -194,27 +218,34 @@
 
 (defn on-cycle!
   "Called once per multi-watcher cycle. Cheap when nothing changed (one directory listing).
-  When the newest run name differs from the last one handled, runs compare-newest! on the
-  daemon thread; one at a time."
+  When the newest run name differs from :last-run, runs compare-newest! on the daemon
+  thread (one at a time) from :last-field-run, the newest field run already compared.
+
+  :last-run is set whatever the outcome, so a refused run is not retried on later cycles;
+  it is deliberate: a refusal is logged once to stderr and kept in :last-result, and the
+  next newer run retries from :last-field-run, which a refusal does not advance, so the
+  next comparison bridges over the unreadable run. :last-field-run is not persisted: after
+  a JVM restart the first comparison is newest-vs-previous only."
   ([] (on-cycle! {}))
   ([opts]
    (try
      (let [root (:root opts default-root)
            newest (newest-run-name root)
-           {:keys [last-run in-flight]} @!state]
+           {:keys [last-run last-field-run in-flight]} @!state]
        (when (and newest (not= newest last-run) (not in-flight))
          (swap! !state assoc :in-flight true)
          (.submit executor
                   ^Runnable
                   (fn []
-                    (let [res (try (compare-newest! opts)
+                    (let [res (try (compare-newest! (assoc opts :since last-field-run))
                                    (catch Throwable t
                                      {:status :refused :reason :exception :detail (str t)}))]
-                      (swap! !state assoc :last-run newest :in-flight false
-                             :last-result (assoc (dissoc res :replies)
-                                                 :records (mapv #(select-keys % ["status" "id" "why"])
-                                                                (:replies res)))
-                             :at (str (java.time.Instant/now)))
+                      (swap! !state #(cond-> (assoc % :last-run newest :in-flight false
+                                                    :last-result (assoc (dissoc res :replies)
+                                                                        :records (mapv (fn [r] (select-keys r ["status" "id" "why"]))
+                                                                                       (:replies res)))
+                                                    :at (str (java.time.Instant/now)))
+                                       (= :ok (:status res)) (assoc :last-field-run (:to-run res))))
                       (when (= :refused (:status res))
                         (binding [*out* *err*]
                           (println "[cascade-giraffe-transitions] refused:" (pr-str (dissoc res :replies))))))))))
