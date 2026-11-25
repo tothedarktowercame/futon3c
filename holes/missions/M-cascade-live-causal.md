@@ -365,3 +365,9 @@ Questions, each to be answered from sources before the machine relies on compose
   the 11-23 picks satisfy one guard each (`tie_picks_meet_one`); control: an uncertain shared state
   couples the clauses through their common cause and the surprise does not split
   (`uncertain_state_does_not_split`).
+- **Uncertain case (Lean):** `PreferenceSurpriseUncertain.lean` (mathlib4 c8374099a5). One clause,
+  preference 9/10 on "met": KL risk prefers a pattern that fires nine times in ten over one that
+  always fires (0 vs log 10/9), while the surprise of preferences prefers the one that always fires
+  (`rankings_disagree`). Read as a distribution, a 9/10 preference asks for the clause to fail one
+  time in ten; read as an effect, it asks for the clause to be met. Which one the WM's C means is a
+  modelling decision to record before G changes.
