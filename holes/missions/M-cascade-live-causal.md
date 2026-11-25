@@ -323,3 +323,19 @@ Questions, each to be answered from sources before the machine relies on compose
    R1 uses for an agent's reading.
 4. Policies as interventions and EFE as an interventional quantity: is that stated in the literature
    in those terms, and does it bound what d-separation implies for pragmatic value?
+
+### Answers so far (2026-11-25; `~/notes/claude-14/causal/efe-vfe-reading-2026-11-25.md`)
+- **Q1.** EFE is not the free energy of the future (Millidge et al. 2021): it is that functional
+  minus expected information gain, so its exploration term is a design choice. Parr & Friston 2019's
+  generalised free energy obtains the same policy selection from one variational objective, with
+  future outcomes as latent states and preferences as their prior.
+- **Q2.** No source composes EFE. Two objectives that do compose: generalised free energy (a VFE of
+  an augmented model, summed over time; Tull et al. Thms 45-46 and Smithe's additive game losses
+  would apply if the augmented models are open models in their sense, to check), and Millidge's
+  FEEF (one KL over the joint future; chain rule). Our G has a composition guarantee only in
+  `risk_prod`'s factorised case.
+- **Q3.** Argued records are updated by Pearl's virtual evidence (Jacobs 2019): reliability as a
+  likelihood; commutes, so `update_cons` holds. Jeffrey's rule is for adopting another agent's belief
+  wholesale, which "a second reader is not verification" rules out. Item 3's hold rates are first
+  reliability estimates.
+- **Q4.** Open.
