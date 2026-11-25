@@ -294,3 +294,25 @@
         (is (= "3/4" (get-in v [:bears-on 0 :reading :r :ratio]))))
       (is (= :no-A-row (get-in (live-r1/record-view "v2" opts) [:bears-on 0 :unread])))
       (is (= :unknown-record (:status (live-r1/record-view "nope" opts)))))))
+
+(deftest item-r1-for-selection
+  (testing "E4: an item linked to one benefit reads 1 - P(capability); two benefits multiply;
+  unlinked is typed; a linked benefit refused makes the item refused, never a default"
+    (let [opts (write-fixture!)]
+      (spit (:seed-path opts)
+            (pr-str {:cards [{:id "B17" :sources ["M-one" "M-both"]}
+                             {:id "B42" :sources ["M-both"]}]}))
+      (spit (:a-path opts) (pr-str {"cap" {:axis :avail :value :capability :r 3/4 :calibration :placeholder}}))
+      (spit-jsonl (:records-dir opts) "test.jsonl" [(record "c1" "cap" "B17")])
+      (live-r1/reset-cache!)
+      ;; B17: P(cap) = 2/3 (6 of 15 states, reading at 3/4); B42 uniform: 6/15 = 2/5
+      (is (= {:status :linked :below 1/3 :benefits ["B17"]}
+             (select-keys (live-r1/item-r1 "m-one" opts) [:status :below :benefits])))
+      (is (= (- 1 (* 2/3 2/5)) (:below (live-r1/item-r1 "M-both" opts))))
+      (is (= :unlinked (:status (live-r1/item-r1 "M-nobody" opts))))
+      (spit (:a-path opts) (pr-str {"cap" {:axis :avail :value :capability :r 1 :calibration :placeholder}}))
+      (spit-jsonl (:records-dir opts) "test.jsonl" [(record "c1" "cap" "B17")
+                                                    (record "c2" "cap" "B17" :polarity "negative")])
+      (live-r1/reset-cache!)
+      (is (= {:status :refused :reason :zero-evidence}
+             (select-keys (live-r1/item-r1 "M-one" opts) [:status :reason]))))))

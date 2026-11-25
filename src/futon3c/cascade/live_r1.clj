@@ -336,3 +336,44 @@
                                               :calibration (:calibration (:row c))})
                              (= :unread (:status c))
                              (assoc :unread (:reason c)))))})))))
+
+;; ---------------------------------------------------------------- one item (E4: selection reads R1)
+
+(defn- item-links
+  "{lower-case item id -> sorted [benefit ids]} from the seed cards' :sources."
+  [seed-path]
+  (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))]
+    (reduce (fn [m card]
+              (reduce (fn [m item]
+                        (update m (str/lower-case (name item))
+                                (fnil #(vec (sort (distinct (conj % (name (:id card)))))) [])))
+                      m (:sources card)))
+            {} (:cards seed))))
+
+(defn item-r1
+  "What selection reads for one task (mathlib4 DarkTower/WarMachine/SelectionR1.lean):
+  the benefits whose card links ITEM-ID, and :below, the probability that at least one
+  of them is below CAPABILITY, 1 - prod_b P_b(avail = capability) (benefits independent
+  under R1, which holds one belief per benefit). Exact ratio.
+  {:status :linked :item :benefits [..] :below q :log-hash h :calibration #{..}}
+  {:status :unlinked :item}  -- no card links the item; selection keeps its point mass
+  {:status :refused :item :reason ..}  -- a linked benefit has no answer (e.g. :no-A-table,
+                                          :zero-evidence); never a default."
+  ([item-id] (item-r1 item-id {}))
+  ([item-id opts]
+   (let [seed-path (:seed-path opts default-seed-path)
+         benefits (get (item-links seed-path) (str/lower-case (str item-id)))
+         result (cached-answers opts)]
+     (cond
+       (empty? benefits) {:status :unlinked :item item-id}
+       (not= :ok (:status result)) {:status :refused :item item-id :reason (:status result)}
+       :else
+       (let [answers (map #(get-in result [:benefits %]) benefits)
+             bad (first (filter #(or (nil? %) (= :refused (:status %))) answers))]
+         (if bad
+           {:status :refused :item item-id :reason (or (:reason bad) :no-answer)
+            :benefits benefits}
+           {:status :linked :item item-id :benefits benefits
+            :below (- 1 (reduce * 1 (map #(get-in % [:marginals :avail :capability]) answers)))
+            :log-hash (:log-hash result)
+            :calibration (into #{} (mapcat :calibration) answers)}))))))
