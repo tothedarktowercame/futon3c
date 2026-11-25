@@ -147,9 +147,15 @@
       {:status :unread :reason :argued-without-reliability}
 
       :else
-      (let [r (exact-number (or (:reliability record) (:r row)))]
+      ;; the log writes reliability as {"origin" .. "value" ..} (cascade_records.py);
+      ;; a bare number is accepted too
+      (let [rel (:reliability record)
+            r (exact-number (or (if (map? rel) (:value rel) rel) (:r row)))]
         (if (and (number? r) (<= 0 r 1))
-          {:status :reading :row row :r r
+          {:status :reading
+           :row (cond-> row
+                  (map? rel) (assoc :calibration (keyword (str "record-" (or (:origin rel) "unstated")))))
+           :r r
            :polarity (if (or (= "negative" (:polarity record)) (:absence record))
                        :says-false :says-true)}
           {:status :unread :reason :invalid-reliability})))))

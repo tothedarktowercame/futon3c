@@ -263,3 +263,18 @@
         (is (= :zero-evidence (get-in res [:benefits "B17" :reason])))
         ;; uniform prior: 3 of 15 states are :pending
         (is (= 1/5 (get-in res [:benefits "B42" :marginals :avail :pending])))))))
+
+(deftest reliability-as-logged-map
+  (testing "claude-14 review: the log writes reliability as {origin, value}; an argued record
+  carrying it is read at that value and its origin shows in :calibration; argued with none
+  stays unread"
+    (let [opts (write-fixture!)]
+      (spit-jsonl (:records-dir opts) "test.jsonl"
+                  [(record "m1" "reader says pending" "B17" :modality "argued"
+                           :reliability {:origin "placeholder" :value 0.75})
+                   (record "m2" "reader says pending" "B42" :modality "argued")])
+      (let [res (live-r1/answers opts)]
+        (is (= 3/7 (get-in res [:benefits "B17" :marginals :avail :pending])))
+        (is (= #{:record-placeholder} (get-in res [:benefits "B17" :calibration])))
+        (is (= [{:id "m2" :reason :argued-without-reliability}]
+               (get-in res [:benefits "B42" :unread])))))))
