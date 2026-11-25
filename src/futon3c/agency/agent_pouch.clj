@@ -507,6 +507,13 @@
         (when-let [w @owner-atom]
           (reset! owner-atom nil)
           (deliver (:promise w) {:error error})))
+      (when-let [claimed (:claimed demux)]
+        (when-let [w @claimed]
+          (reset! claimed nil)
+          (deliver (:promise w) {:error error})))
+      (when-let [riders (:riders demux)]
+        (doseq [w @riders] (deliver (:promise w) {:error error}))
+        (reset! riders []))
       (let [^LinkedBlockingQueue q (:waiters demux)]
         (loop []
           (when-let [w (.poll q)]
@@ -671,6 +678,13 @@
                          ;; Unlike a local volatile in demux-loop!, this owner
                          ;; remains reachable by destroy-pouch!/eviction.
                          :owner (atom nil)
+                         ;; A waiter whose command_lifecycle `started` arrived
+                         ;; while no turn was open: the next init is its turn.
+                         :claimed (atom nil)
+                         ;; Waiters whose command started inside a turn that
+                         ;; already had an owner: Claude answers both in that
+                         ;; one turn, so each gets its result.
+                         :riders (atom [])
                          ;; Protocol turn state, shared with the stdin writer.
                          ;; `:in-flight?` tracks only a caller-owned turn and
                          ;; therefore misses autonomous turns with no waiter.
@@ -707,16 +721,26 @@
               (enforce-cap!)
               pouch)))))))
 
-(defn- user-line [prompt]
-  (json/generate-string
-   {:type "user"
-    :message {:role "user"
-              :content [{:type "text" :text (prompt-str prompt)}]}}))
+(defn- user-line
+  "A stream-json user event. With COMMAND-UUID, Claude Code reports this
+   line's progress as `command_lifecycle` events carrying that uuid
+   (queued, started, completed), which is how the demux knows which turn
+   answers it."
+  ([prompt] (user-line prompt nil))
+  ([prompt command-uuid]
+   (json/generate-string
+    (cond-> {:type "user"
+             :message {:role "user"
+                       :content [{:type "text" :text (prompt-str prompt)}]}}
+      command-uuid (assoc :uuid command-uuid)))))
 
-(defn- control-line []
-  (json/generate-string
-   {:type "user"
-    :message {:role "user" :content "/compact"}}))
+(defn- control-line
+  ([] (control-line nil))
+  ([command-uuid]
+   (json/generate-string
+    (cond-> {:type "user"
+             :message {:role "user" :content "/compact"}}
+      command-uuid (assoc :uuid command-uuid)))))
 
 (defn- note-total-cost!
   "Record the CLI's `total_cost_usd` from a result EVENT on AGENT-ID's pouch.
@@ -997,6 +1021,11 @@
         ^LinkedBlockingQueue q waiters
         aid (:agent-id pouch)
         owner (or (:owner demux) (atom nil))
+        claimed (or (:claimed demux) (atom nil))
+        riders (or (:riders demux) (atom []))
+        ;; Set by the first command_lifecycle event this process emits. From
+        ;; then on ownership is read from the events, never inferred.
+        lifecycle? (volatile! false)
         text (volatile! (StringBuilder.))
         tools (volatile! (java.util.ArrayList.))
         sid (volatile! (:session-id pouch))
@@ -1020,6 +1049,13 @@
               ;; autonomous (claude-16, 2026-11-25: registered at count 5,
               ;; written at 20, waited 38 min). A waiter whose line is not yet
               ;; written (nil) owns no turn at all: nothing it sent opened it.
+              (if-let [w @claimed]
+                (do (reset! claimed nil)
+                    (reset! owner w))
+              ;; With lifecycle events, an init that no `started` preceded
+              ;; is the agent's own turn: no notification arithmetic.
+              (if @lifecycle?
+                (reset! owner nil)
               (let [candidate (.peek q)
                     written-seq (some-> candidate :written-seq deref)
                     autonomous? (or (and candidate (nil? written-seq))
@@ -1027,7 +1063,7 @@
                                          (or (nil? candidate)
                                              (< (long written-seq)
                                                 (long @notification-seq)))))]
-                (reset! owner (when-not autonomous? (.poll q))))
+                (reset! owner (when-not autonomous? (.poll q))))))
               (vreset! turn-id
                        (if-let [w @owner]
                          (or (:turn-id w)
@@ -1053,6 +1089,32 @@
                 (when-let [w (.poll q)]
                   (reset! owner w)
                   (vreset! turn-id (:turn-id w)))))
+            (take-waiter! [command-uuid]
+              (let [w (some #(when (= command-uuid (:command-uuid %)) %) (seq q))]
+                (when (and w (.remove q w)) w)))
+            (on-lifecycle! [event]
+              (vreset! lifecycle? true)
+              (let [u (:command_uuid event)]
+                (case (str (:state event))
+                  "started"
+                  (when-let [w (take-waiter! u)]
+                    (cond
+                      (not @open?) (reset! claimed w)
+                      (nil? @owner) (do (reset! owner w)
+                                        (vreset! turn-id (:turn-id w)))
+                      :else (swap! riders conj w)))
+                  ;; A command Claude finished whose waiter never got a turn
+                  ;; would otherwise wait forever: fail it now, by name.
+                  "completed"
+                  (when-let [w (take-waiter! u)]
+                    (println (str "[pouch] " aid " command " u
+                                  " completed without a turn of its own"))
+                    (flush)
+                    (deliver (:promise w)
+                             {:error (ex-info "pouch command completed without the demux seeing it start"
+                                              {:agent-id aid :command-uuid u
+                                               :turn-id (:turn-id w)})}))
+                  nil)))
             (finish-turn! [event trailer-inferred?]
               (when-let [s (:session_id event)] (vreset! sid s))
               (let [body (str @text)
@@ -1071,7 +1133,10 @@
                            (if-let [ex (empty-error-result aid event body @tools)]
                              {:error ex}
                              {:ok turn}))
-                  (report-unsolicited! aid turn)))
+                  (report-unsolicited! aid turn))
+                (doseq [w @riders]
+                  (deliver (:promise w) {:ok (assoc turn :turn-id (:turn-id w))}))
+                (reset! riders []))
               (reset! owner nil)
               (reset! open? false)
               ;; A feed-line writer may be holding its already-registered
@@ -1149,7 +1214,7 @@
                       ;; owner rather than polling q again.
                       "init" (cond
                                @open? (emit! event)
-                               (or (.peek q) @agent-initiated?)
+                               (or @claimed (.peek q) @agent-initiated?)
                                (do (ensure-open!) (emit! event))
                                :else
                                (when-let [session-id (:session_id event)]
@@ -1186,6 +1251,11 @@
                               (schedule-missing-trailer! event event-seq))))
                         (doseq [n (tool-names-from-assistant event)]
                           (.add ^java.util.ArrayList @tools n)))
+
+                    "command_lifecycle"
+                    (locking demux
+                      (on-lifecycle! event)
+                      (when @open? (emit! event)))
 
                     "result"
                     (locking demux
@@ -1256,9 +1326,12 @@
    agent-initiated."
   [pouch line timeout-ms on-event turn-id & {:keys [compact?]}]
   (let [{:keys [waiters closed?] :as demux} (:demux pouch)
-        ^LinkedBlockingQueue q waiters]
+        ^LinkedBlockingQueue q waiters
+        command-uuid (str (java.util.UUID/randomUUID))
+        line (if (fn? line) (line command-uuid) line)]
     (ensure-demux! pouch)
     (let [w {:promise (promise)
+             :command-uuid command-uuid
              :on-event on-event
              :turn-id turn-id
              :compact? (boolean compact?)
@@ -1309,7 +1382,7 @@
           :else (:ok v))))))
 
 (defn- feed-turn-demux! [pouch prompt timeout-ms on-event turn-id]
-  (feed-line-demux! pouch (user-line prompt) timeout-ms on-event turn-id))
+  (feed-line-demux! pouch #(user-line prompt %) timeout-ms on-event turn-id))
 
 (defn- run-pouch-turn!
   "Run F with the pouch's exclusive turn ownership and bookkeeping.
@@ -1410,7 +1483,7 @@
                    ;; Read under the pouch lock, before /compact is written.
                    (reset! before-cost (:last-total-cost-usd (get @!pouches aid)))
                    (if (:demux pouch)
-                     (feed-line-demux! pouch (control-line) timeout on-event
+                     (feed-line-demux! pouch control-line timeout on-event
                                        (str "pouch-compact-" (java.util.UUID/randomUUID))
                                        :compact? true)
                      (do

@@ -6,6 +6,7 @@
   turn shifts every later REPL reply one behind. Measured 2026-08-03 on
   claude-11: 23 self-initiated turns against 11 fed."
   (:require [clojure.string :as str]
+            [cheshire.core :as json]
             [clojure.test :refer [deftest is use-fixtures]]
             [futon3c.agency.agent-pouch :as pouch]
             [futon3c.agency.registry]))
@@ -709,3 +710,131 @@
       (is (= "parked-resume-turn" (:turn-id result)))
       (is (not-any? #(= "reply:joe-prompt" (:result %)) @sink-turns)
           "the solicited reply is not filed as autonomous"))))
+
+;; --- command_lifecycle ownership -------------------------------------------
+;; Claude Code reports each stdin line we tag with a uuid as command_lifecycle
+;; events (queued, started, completed); a self-started turn has none (probed
+;; against 2.1.332, 2026-11-25). Each test below is an earlier incident's
+;; event order, replayed with those events present.
+
+(defn- scripted-bin
+  "A fake CLI that plays STEPS in order. A step is either an event map, whose
+   string values \"$UUID\" and \"$TEXT\" are replaced by the uuid and text of
+   the last stdin line read, or one of the keywords :read (block on stdin) or
+   :pause (sleep 0.4 s)."
+  [steps]
+  (let [f (java.io.File/createTempFile "fake-claude-scripted-" ".py")]
+    (spit f
+          (str "#!/usr/bin/env python3\n"
+               "import json, sys, time\n"
+               "steps = json.loads(" (pr-str (json/generate-string steps)) ")\n"
+               "cur = {'uuid': None, 'text': ''}\n"
+               "def sub(v):\n"
+               "    if v == '$UUID': return cur['uuid']\n"
+               "    if isinstance(v, str): return v.replace('$TEXT', cur['text'])\n"
+               "    if isinstance(v, dict): return {k: sub(x) for k, x in v.items()}\n"
+               "    if isinstance(v, list): return [sub(x) for x in v]\n"
+               "    return v\n"
+               "for s in steps:\n"
+               "    if s == 'read':\n"
+               "        d = json.loads(sys.stdin.readline())\n"
+               "        cur['uuid'] = d.get('uuid')\n"
+               "        c = d['message']['content']\n"
+               "        cur['text'] = c if isinstance(c, str) else c[0]['text']\n"
+               "    elif s == 'pause': time.sleep(0.4)\n"
+               "    else: print(json.dumps(sub(s)), flush=True)\n"
+               "time.sleep(2)\n"))
+    (.setExecutable f true)
+    (.deleteOnExit f)
+    (.getAbsolutePath f)))
+
+(defn- lc [state] {:type "command_lifecycle" :command_uuid "$UUID" :state state})
+(def ^:private note {:type "system" :subtype "task_notification"})
+(def ^:private init {:type "system" :subtype "init" :session_id "lc"})
+(defn- say [t] {:type "assistant" :message {:content [{:type "text" :text t}]}})
+(def ^:private done {:type "result" :session_id "lc" :is_error false})
+
+(defn- run-scripted
+  "Start the pouch on STEPS, optionally wait for a turn to open, feed one prompt.
+   Returns {:result r :error e :sink turns :ms elapsed}."
+  [agent-id steps & {:keys [wait-open? timeout-ms redefs]
+                     :or {timeout-ms 3000}}]
+  (demux-on!)
+  (let [bin (scripted-bin steps)
+        sink (atom [])
+        _ (pouch/set-unsolicited-sink! (fn [_ t] (swap! sink conj t)))
+        p (#'pouch/ensure-pouch! agent-id {:claude-bin bin})
+        _ (#'pouch/ensure-demux! p)
+        open? (get-in p [:demux :open?])
+        deadline (+ (System/currentTimeMillis) 3000)]
+    (when wait-open?
+      (while (and (not @open?) (< (System/currentTimeMillis) deadline))
+        (Thread/sleep 10)))
+    (let [t0 (System/currentTimeMillis)
+          feed #(pouch/feed-turn! agent-id "joe-prompt"
+                                  {:claude-bin bin :timeout-ms timeout-ms
+                                   :turn-id "joe-turn"})
+          out (try {:result (if redefs (with-redefs-fn redefs feed) (feed))}
+                   (catch Throwable t {:error t}))]
+      (Thread/sleep 100)
+      (assoc out :sink @sink :ms (- (System/currentTimeMillis) t0)))))
+
+(defn- answered-joe? [{:keys [result sink]}]
+  (and (= "reply:joe-prompt" (:result result))
+       (= "joe-turn" (:turn-id result))
+       (not-any? #(= "reply:joe-prompt" (:result %)) sink)))
+
+(deftest lifecycle-claude-16-notifications-inside-an-open-turn
+  ;; 2026-11-25: notifications arrive inside an autonomous turn after the
+  ;; waiter registered; the prompt is written only after that turn ends.
+  (let [out (run-scripted "lc-claude-16"
+                          [note init (say "AUTO") :pause note note done
+                           :read (lc "queued") (lc "started") init
+                           (say "reply:$TEXT") done (lc "completed")]
+                          :wait-open? true)]
+    (is (answered-joe? out))
+    (is (= ["AUTO"] (map :result (:sink out))))))
+
+(deftest lifecycle-notification-after-the-write-before-our-turn
+  ;; The case notification counting gets wrong in both versions: a
+  ;; notification lands after the write, and Claude still runs our prompt.
+  (let [out (run-scripted "lc-note-after-write"
+                          [:read note (lc "queued") (lc "started") init
+                           (say "reply:$TEXT") done (lc "completed")])]
+    (is (answered-joe? out))
+    (is (empty? (:sink out)))))
+
+(deftest lifecycle-autonomous-turn-runs-before-ours
+  ;; claude-14, 2026-08-05 shape: a self-started turn really does come first.
+  (let [out (run-scripted "lc-auto-first"
+                          [:read (lc "queued") note init (say "AUTO") done
+                           (lc "started") init (say "reply:$TEXT") done
+                           (lc "completed")])]
+    (is (answered-joe? out))
+    (is (= ["AUTO"] (map :result (:sink out))))))
+
+(deftest lifecycle-prompt-absorbed-into-an-open-turn
+  ;; claude-6, 2026-11-09 shape: the line reaches Claude inside an open
+  ;; autonomous turn and is answered there. Without lifecycle events this
+  ;; waiter timed out (removing-the-open-turn-hold-recreates-the-stranded-reply).
+  (let [out (run-scripted "lc-absorbed"
+                          [note init (say "AUTO ") :read (lc "queued")
+                           (lc "started") (say "reply:$TEXT") (lc "completed")
+                           done]
+                          :wait-open? true
+                          :redefs {#'pouch/await-demux-idle! (fn [_ _] true)})]
+    (is (= "AUTO reply:joe-prompt" (get-in out [:result :result]))
+        "the turn that consumed the prompt is the waiter's")
+    (is (empty? (:sink out)))))
+
+(deftest lifecycle-completed-without-a-turn-fails-fast
+  ;; Backstop: if the demux ever misses a `started`, the `completed` names
+  ;; the stranded waiter instead of leaving it to hang (claude-16 waited
+  ;; 38 min with no timeout).
+  (let [out (run-scripted "lc-missed-start"
+                          [:read (lc "queued") init (say "reply:$TEXT") done
+                           (lc "completed")]
+                          :timeout-ms 0)]
+    (is (:error out))
+    (is (re-find #"completed without" (ex-message (:error out))))
+    (is (< (:ms out) 2000) "fails at `completed`, not at a timeout")))
