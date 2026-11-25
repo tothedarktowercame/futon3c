@@ -1,0 +1,177 @@
+"""Planted cases for cascade_records.py (B17 acceptance cases 1-6, claude-14/claude-5 2026-11-25).
+
+Every test builds its own record directory under a temp dir; nothing reads or writes
+~/storage. Case 1 checks the partition the log hands to R1 (which records have an A entry)
+and, as a cross-check only, recomputes the Lean's 3/34 with exact fractions; the R1
+computation itself is futon2.aif.r1-belief's (claude-14's half).
+"""
+import json, os, sys, tempfile, unittest
+from fractions import Fraction as F
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cascade_records as R
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+B17 = os.path.join(HERE, "cascade_records_b17.json")
+
+
+def dump(obj, path):
+    with open(path, "w") as f:
+        json.dump(obj, f)
+
+
+def bayes(prior, lik):
+    z = sum(prior[k] * lik[k] for k in prior)
+    return {k: prior[k] * lik[k] / z for k in prior}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        fx = R._jload(B17)
+        self.types, self.A, self.records = fx["types"], fx["A"], fx["records"]
+        dump(self.types, os.path.join(self.dir, "types.json"))
+        os.makedirs(os.path.join(self.dir, "A"))
+        dump(self.A, os.path.join(self.dir, "A", self.A["version"] + ".json"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def append_all(self, recs, writer="claude-5"):
+        return [R.append(dict(r), writer, self.dir) for r in recs]
+
+    def rec(self, key):
+        return dict(next(r for r in self.records if r["key"] == key))
+
+
+class Acceptance(Base):
+    def test_1_b17_only_o6_moves_r1_and_the_rest_are_listed(self):
+        self.append_all(self.records)
+        moving, unmoved = R.partition(R.load(self.dir), R.load_A(self.dir), "benefit:B17")
+        self.assertEqual([r["key"] for r in moving], ["o6"])
+        self.assertEqual(sorted(r["key"] for r in unmoved), ["o1", "o2", "o3", "o4", "o4-agrees", "o5", "o7"])
+        # cross-check against R1DeepTemporalB17.noTrace_realised (the computation is r1-belief's)
+        row = R.A_row(R.load_A(self.dir), moving[0])
+        lik = {k: 1 - F(v) for k, v in row["seen-given-rung"].items()}
+        post = bayes({k: F(1, 5) for k in R.RUNGS}, lik)
+        self.assertEqual(post["realised"], F(3, 34))
+        self.assertEqual(row["origin"], "placeholder")
+
+    def test_2_same_observation_from_two_writers_counts_once(self):
+        o6 = self.rec("o6")
+        a = R.append(dict(o6), "claude-5", self.dir)
+        b = R.append(dict(o6), "wm", self.dir)
+        self.assertEqual((a["status"], b["status"]), ("appended", "exists"))
+        self.assertEqual(a["id"], b["id"])
+        self.assertEqual(len([r for r in R.load(self.dir) if r["key"] == "o6"]), 1)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "wm.jsonl")))  # a no-op leaves no file
+
+    def test_3_order_does_not_change_the_union_or_its_hash(self):
+        d2 = tempfile.TemporaryDirectory()
+        try:
+            for f in ("types.json",):
+                dump(self.types, os.path.join(d2.name, f))
+            os.makedirs(os.path.join(d2.name, "A"))
+            dump(self.A, os.path.join(d2.name, "A", self.A["version"] + ".json"))
+            self.append_all(self.records, "claude-5")
+            for i, r in enumerate(reversed(self.records)):
+                R.append(dict(r), "joe" if i % 2 else "wm", d2.name)
+            self.assertEqual(R.log_hash(self.dir), R.log_hash(d2.name))
+            self.assertEqual([r["id"] for r in R.load(self.dir)], [r["id"] for r in R.load(d2.name)])
+        finally:
+            d2.cleanup()
+
+    def test_4_absence_over_a_no_channel_type_is_refused(self):
+        o6 = self.rec("o6")
+        o6["type"] = "product made-under way"                      # declared channel none
+        o6["sentence"] = {"subject": "product:github.com/tothedarktowercame/mathse-xtdb-benchmark",
+                          "verb": "made-under", "object": "way:any"}
+        with self.assertRaisesRegex(R.Refused, "no-channel"):
+            R.append(o6, "claude-5", self.dir)
+        o6 = self.rec("o6")
+        del o6["absence"]["searched"]
+        with self.assertRaisesRegex(R.Refused, "searched"):
+            R.append(o6, "claude-5", self.dir)
+        o6 = self.rec("o6")
+        del o6["absence"]["source"]
+        with self.assertRaisesRegex(R.Refused, "source searched"):
+            R.append(o6, "claude-5", self.dir)
+
+    def test_5_argued_record_without_reliability_is_refused(self):
+        o4b = self.rec("o4-agrees")
+        self.assertEqual(o4b["modality"], "argued")
+        del o4b["reliability"]
+        with self.assertRaisesRegex(R.Refused, "reliability"):
+            R.append(o4b, "claude-5", self.dir)
+        o4b = self.rec("o4-agrees")
+        o4b["reliability"] = {"value": 0.8}
+        with self.assertRaisesRegex(R.Refused, "origin"):
+            R.append(o4b, "claude-5", self.dir)
+
+    def test_6_bpw_returns_the_benchmark_and_way_not_recorded(self):
+        self.append_all(self.records)
+        out = R.bpw(R.load(self.dir), self.types, "benefit:B17")
+        prods = {p["product"] for p in out}
+        self.assertIn("product:github.com/tothedarktowercame/mathse-xtdb-benchmark", prods)
+        for p in out:
+            self.assertEqual(p["ways"], [])
+            self.assertEqual(p["way-verdict"], "not recorded (no-channel)")
+
+
+class Format(Base):
+    def test_unknown_type_or_prefix_is_refused(self):
+        r = self.rec("o1")
+        r["type"] = "agent:x frobs item:y"
+        with self.assertRaisesRegex(R.Refused, "type"):
+            R.append(r, "claude-5", self.dir)
+        r = self.rec("o1")
+        r["roles"] = {"about": ["bnf:B17"]}
+        with self.assertRaisesRegex(R.Refused, "prefix"):
+            R.append(r, "claude-5", self.dir)
+
+    def test_sentence_must_match_its_type(self):
+        r = self.rec("o1")
+        r["sentence"] = dict(r["sentence"], verb="closes")
+        with self.assertRaisesRegex(R.Refused, "does not match type"):
+            R.append(r, "claude-5", self.dir)
+        r = self.rec("o1")
+        r["sentence"] = dict(r["sentence"], subject="item:M-x")
+        with self.assertRaisesRegex(R.Refused, "does not match type"):
+            R.append(r, "claude-5", self.dir)
+
+    def test_retraction_removes_from_the_union_and_changes_the_hash(self):
+        self.append_all(self.records)
+        h0 = R.log_hash(self.dir)
+        o6 = next(r for r in R.load(self.dir) if r["key"] == "o6")
+        R.append({"retracts": o6["id"], "note": "planted"}, "claude-5", self.dir)
+        self.assertNotIn(o6["id"], [r["id"] for r in R.load(self.dir)])
+        self.assertNotEqual(R.log_hash(self.dir), h0)
+
+    def test_credit_needs_the_cause_window_to_end_before_the_effect_begins(self):
+        o3, o4 = self.rec("o3"), self.rec("o4")
+        self.assertTrue(R.cause_before(o3, o4))
+        self.assertFalse(R.cause_before(o4, o3))
+        a = {"at": {"from": "2026-08-24", "to": "2026-09-03"}}
+        b = {"at": {"from": "2026-09-01", "to": "2026-09-10"}}
+        self.assertFalse(R.cause_before(a, b))   # overlap: no credit, not a trial
+
+    def test_recompute_runs_only_when_the_hash_changes(self):
+        self.append_all(self.records[:2])
+        calls = []
+        self.assertTrue(R.recompute(self.dir, lambda h: calls.append(h)))
+        self.assertFalse(R.recompute(self.dir, lambda h: calls.append(h)))
+        self.append_all(self.records[2:3])
+        self.assertTrue(R.recompute(self.dir, lambda h: calls.append(h)))
+        self.assertEqual(len(calls), 2)
+
+    def test_A_version_change_triggers_recompute(self):
+        self.append_all(self.records)
+        R.recompute(self.dir, lambda h: None)
+        A2 = dict(self.A, version="A-v2")
+        dump(A2, os.path.join(self.dir, "A", "A-v2.json"))
+        self.assertTrue(R.recompute(self.dir, lambda h: None))
+
+
+if __name__ == "__main__":
+    unittest.main()

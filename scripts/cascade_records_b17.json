@@ -1,0 +1,61 @@
+{
+ "note": "B17's records o1-o7 (futon3c holes/missions/M-cascade-live-causal.md, cookie-jar case, read 2026-11-25 from GitHub's public API and futon1b history), the sentence types they use, and A-v1 (one placeholder row: R1DeepTemporalB17.traceChannel). Test fixture for test_cascade_records.py and the seed for ~/storage/cascade-live/records.",
+ "types": {
+  "agent opens artifact": {"subject-kind": "agent", "verb": "opens", "object-kind": "artifact", "channel": "source", "where": "GitHub issues API"},
+  "item builds product": {"subject-kind": "item", "verb": "builds", "object-kind": "product", "channel": "source", "where": "git log (commit trailers, mission doc)"},
+  "agent comments-on artifact": {"subject-kind": "agent", "verb": "comments-on", "object-kind": "artifact", "channel": "source", "where": "GitHub issue timeline API"},
+  "agent agrees-with product": {"subject-kind": "agent", "verb": "agrees-with", "object-kind": "product", "channel": "source", "where": "GitHub issue comments (a reading of their text)"},
+  "item publishes product": {"subject-kind": "item", "verb": "publishes", "object-kind": "product", "channel": "source", "where": "public repo and blog post"},
+  "agent uses product": {"subject-kind": "agent", "verb": "uses", "object-kind": "product", "channel": "source", "where": "GitHub: issue timeline, stars, forks, xtdb code search, issues mentioning the repo"},
+  "artifact changed-unseen source": {"subject-kind": "artifact", "verb": "changed-unseen", "object-kind": "source", "channel": "source", "where": "GitHub issue 'updated' time vs its timeline"},
+  "product made-under way": {"subject-kind": "product", "verb": "made-under", "object-kind": "way", "channel": "none", "channel-to-build": "a way-of-working field on the product's record (a commit trailer or a doc header naming the wow id)"}
+ },
+ "A": {
+  "version": "A-v1",
+  "note": "Likelihoods for records, keyed by sentence type. Only row: o6's trace channel, a placeholder for Joe to calibrate.",
+  "rows": [
+   {"type": "agent uses product", "benefit": "benefit:B17",
+    "seen-given-rung": {"none": "1/10", "available": "1/10", "used": "3/10", "witnessed": "4/10", "realised": "7/10"},
+    "reads": "P(a trace of use is seen | rung); an absent record has likelihood 1 - p",
+    "origin": "placeholder", "lean": "mathlib4 c14/cascade-outcome-type DarkTower/WarMachine/R1DeepTemporalB17.lean traceChannel"}
+  ]
+ },
+ "records": [
+  {"key": "o1", "at": "2026-05-23", "type": "agent opens artifact", "modality": "verified",
+   "sentence": {"subject": "agent:jarohen", "verb": "opens", "object": "artifact:github.com/xtdb/xtdb/issues/5637"},
+   "roles": {"about": ["benefit:B17"]},
+   "evidence": {"pin": "https://api.github.com/repos/xtdb/xtdb/issues/5637", "title": "Text indexing"}},
+  {"key": "o2", "at": "2026-07-11", "type": "item builds product", "modality": "verified",
+   "sentence": {"subject": "item:M-text-sidecar", "verb": "builds", "object": "product:futon1b@ea696ce..706f16d"},
+   "roles": {"about": ["benefit:B17"], "product": "product:futon1b@ea696ce..706f16d"},
+   "evidence": {"pin": "futon1b ea696ce..706f16d", "what": "FTS5 text-index sidecar (M-text-sidecar D1)"}},
+  {"key": "o3", "at": "2026-07-16", "type": "agent comments-on artifact", "modality": "verified",
+   "sentence": {"subject": "agent:joe", "verb": "comments-on", "object": "artifact:github.com/xtdb/xtdb/issues/5637"},
+   "roles": {"about": ["benefit:B17"], "product": "product:futon1b@ea696ce..706f16d"},
+   "evidence": {"pin": "https://api.github.com/repos/xtdb/xtdb/issues/5637/timeline", "what": "describes the sidecar design"}},
+  {"key": "o4", "at": "2026-07-20", "type": "agent comments-on artifact", "modality": "verified",
+   "sentence": {"subject": "agent:jarohen", "verb": "comments-on", "object": "artifact:github.com/xtdb/xtdb/issues/5637"},
+   "roles": {"about": ["benefit:B17"]},
+   "evidence": {"pin": "https://api.github.com/repos/xtdb/xtdb/issues/5637/timeline", "what": "reply to o3"}},
+  {"key": "o4-agrees", "at": "2026-07-20", "type": "agent agrees-with product", "modality": "argued",
+   "reliability": {"value": 0.9, "origin": "placeholder"},
+   "sentence": {"subject": "agent:jarohen", "verb": "agrees-with", "object": "product:futon1b@ea696ce..706f16d"},
+   "roles": {"about": ["benefit:B17"], "product": "product:futon1b@ea696ce..706f16d"},
+   "evidence": {"pin": "https://api.github.com/repos/xtdb/xtdb/issues/5637/timeline", "quote": "I broadly agree with the decisions you've made here"}},
+  {"key": "o5", "at": {"from": "2026-08-24", "to": "2026-09-03"}, "type": "item publishes product", "modality": "verified",
+   "sentence": {"subject": "item:E-mathse-xtdb-benchmark", "verb": "publishes", "object": "product:github.com/tothedarktowercame/mathse-xtdb-benchmark"},
+   "roles": {"about": ["benefit:B17"], "product": "product:github.com/tothedarktowercame/mathse-xtdb-benchmark"},
+   "evidence": {"pin": "https://github.com/tothedarktowercame/mathse-xtdb-benchmark", "what": "blog post 08-24; linked on #5637 09-03"}},
+  {"key": "o6", "at": {"from": "2026-09-03", "to": "2026-11-25"}, "type": "agent uses product", "modality": "verified",
+   "polarity": "absent",
+   "sentence": {"subject": "agent:xtdb-maintainers", "verb": "uses", "object": "product:github.com/tothedarktowercame/mathse-xtdb-benchmark"},
+   "roles": {"about": ["benefit:B17"], "product": "product:github.com/tothedarktowercame/mathse-xtdb-benchmark"},
+   "absence": {"source": "source:api.github.com", "searched": {"from": "2026-09-03", "to": "2026-11-25"},
+               "looked-at": ["#5637 timeline", "repo stars/forks/issues", "xtdb/xtdb code search", "xtdb issues mentioning the repo"]},
+   "evidence": {"pin": "https://api.github.com/repos/tothedarktowercame/mathse-xtdb-benchmark", "what": "0 stars, 0 forks, 0 issues; no comment on #5637 after 09-03"}},
+  {"key": "o7", "at": "2026-11-24", "type": "artifact changed-unseen source", "modality": "verified",
+   "sentence": {"subject": "artifact:github.com/xtdb/xtdb/issues/5637", "verb": "changed-unseen", "object": "source:api.github.com"},
+   "roles": {"about": ["benefit:B17"]},
+   "evidence": {"pin": "https://api.github.com/repos/xtdb/xtdb/issues/5637", "what": "updated_at 2026-11-24; timeline has no event after 09-03"}}
+ ]
+}
