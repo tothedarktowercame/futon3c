@@ -301,8 +301,12 @@ causally downstream of the cascade?), inside G (P(want | do(cascade)) as the wan
 edges' θ from R1-cause), after the click (credit per edge; identification says when it cannot be
 assigned). First case run with existing DiagramProver code:
 `~/notes/claude-14/causal/tie-cascades-causal-check-2026-11-25.md`. The two tied cascades serve
-different want clauses and each is d-separated from the other's clause; no single pick and cascade
-makes both true, so the conjunction is a two-click design problem.
+different want clauses and each is d-separated from the other's clause. RETRACTED (Joe, 2026-11-25:
+"our cascades are not simple linear chains, and I don't think we need 2 clicks to achieve complex
+objectives"): the "two clicks" reading was an artefact of modelling each cascade as one pattern on
+a fixed pick. A cascade co-applies several patterns (CascadeCoApplyG: a join, not a chain), so one
+click whose cascade joins both patterns on a pick satisfying both guards meets both clauses; the
+causal check's question is whether such a pick exists in the field.
 
 ## Open research: EFE versus VFE, and composing G over cascades (2026-11-25)
 
