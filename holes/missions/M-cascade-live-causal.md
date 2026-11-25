@@ -371,3 +371,6 @@ Questions, each to be answered from sources before the machine relies on compose
   (`rankings_disagree`). Read as a distribution, a 9/10 preference asks for the clause to fail one
   time in ten; read as an effect, it asks for the clause to be met. Which one the WM's C means is a
   modelling decision to record before G changes.
+- **G′ in Lean (Joe: "develop the lean side fully"):** `WantFreeEnergy.lean` (da25e34581) and
+  `WantFreeEnergyBenefit.lean` (e7a0cf1f1c); proposal and open points in
+  `~/notes/claude-14/P-planning-objective-2026-11-25.md`.
