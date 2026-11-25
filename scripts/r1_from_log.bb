@@ -14,6 +14,7 @@
 ;;
 ;; usage: bb scripts/r1_from_log.bb [benefit:B17 ...]   (default: every benefit with an A row)
 (require '[babashka.classpath :as cp]
+         '[babashka.process :as process]
          '[cheshire.core :as json]
          '[clojure.java.io :as io]
          '[clojure.string :as str])
@@ -22,20 +23,24 @@
 
 (def root (io/file (System/getProperty "user.home") "storage/cascade-live/records"))
 
-(defn read-jsonl [f]
-  (with-open [r (io/reader f)]
-    (doall (keep #(when-not (str/blank? %) (json/parse-string % true)) (line-seq r)))))
+(def records-py
+  (str (System/getProperty "user.home") "/code/futon3c/scripts/cascade_records.py"))
 
-(defn union []
-  (let [rs (mapcat read-jsonl (filter #(str/ends-with? (.getName %) ".jsonl") (.listFiles root)))
-        retracted (set (keep :retracts rs))]
-    (->> rs (remove :retracts) (remove #(retracted (:id %)))
-         (reduce (fn [m r] (if (contains? m (:id r)) m (assoc m (:id r) r))) {})
-         vals (sort-by (fn [r] (str (or (get-in r [:at :from]) (:at r))))))))
+(defn union
+  "The ONE union: cascade_records.py `list` (de-duplicated by id, retractions dropped,
+  ordered by event time). Not reimplemented here (claude-5 review of fa68dc16a, point 4)."
+  []
+  (let [{:keys [exit out err]} (process/shell {:out :string :err :string}
+                                              "python3" records-py "--dir" (str root) "list")]
+    (when-not (zero? exit)
+      (throw (ex-info "cascade_records.py list failed" {:exit exit :err err})))
+    (keep #(when-not (str/blank? %) (json/parse-string % true)) (str/split-lines out))))
 
 (defn latest-A []
-  (let [fs (sort-by #(.getName %) (filter #(re-matches #"A-v\d+\.json" (.getName %))
-                                         (.listFiles (io/file root "A"))))]
+  ;; Numeric version order: A-v10 is later than A-v9 (claude-5 review, point 1).
+  (let [fs (sort-by #(parse-long (second (re-matches #"A-v(\d+)\.json" (.getName %))))
+                    (filter #(re-matches #"A-v\d+\.json" (.getName %))
+                            (.listFiles (io/file root "A"))))]
     (json/parse-string (slurp (last fs)) true)))
 
 (defn ratio [s] (let [[n d] (str/split (str s) #"/")] (if d (/ (parse-long n) (parse-long d)) (parse-long n))))
@@ -66,8 +71,9 @@
                  (prior-for benefit))]
     {:benefit benefit :A-version (:version A)
      :belief (into (sorted-map) (map (fn [[k v]] [k (str v)])) belief)
-     :moved-by (mapv :key moving)
-     :no-channel (mapv :key (remove (set moving) about))}))
+     ;; :key is an optional label; fall back to the content id (claude-5 review, point 2).
+     :moved-by (mapv #(or (:key %) (:id %)) moving)
+     :no-channel (mapv #(or (:key %) (:id %)) (remove (set moving) about))}))
 
 (let [records (union) A (latest-A)
       benefits (or (seq *command-line-args*) (distinct (map :benefit (:rows A))))]
