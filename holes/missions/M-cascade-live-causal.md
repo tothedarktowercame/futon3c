@@ -374,3 +374,11 @@ Questions, each to be answered from sources before the machine relies on compose
 - **G′ in Lean (Joe: "develop the lean side fully"):** `WantFreeEnergy.lean` (da25e34581) and
   `WantFreeEnergyBenefit.lean` (e7a0cf1f1c); proposal and open points in
   `~/notes/claude-14/P-planning-objective-2026-11-25.md`.
+- **G′ wired (2026-11-25):** futon2 b53f7ec88 (inside compare-at-horizon, both lanes; risk reported, not
+  ranked; :g-law :want-free-energy/v1; exact chance and log-bounds enclosure in the certificate),
+  ee81aebf4 (pins, hard-want refusal, risk-ranking mutant), 4145d2ed2 (readback runs production
+  compare-at-horizon: 41/50 and 9/10 exact; point-prediction agreement with old G, delta −5.6e-17),
+  e6f238c1b (report, registry live sites), 1056896c6 (two stale fixtures repaired against deliberate
+  Oct-29 commits; reviewed). Reviewed by claude-14 (cascade-coapply-g-test re-run: 19/109 green).
+  With θ = 1 the live predictions are points, so G′ ranks exactly as G did until reliabilities are
+  learned (R1 port handoffs 2-3).
