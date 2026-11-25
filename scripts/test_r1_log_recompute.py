@@ -1,6 +1,6 @@
 """Planted cases for r1_log_recompute.py; a fake compute stands in for r1_from_log.bb, and
 everything is under a temp dir."""
-import json, os, sys, tempfile, unittest
+import io, json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cascade_records as R
@@ -19,7 +19,7 @@ def belief(realised, moved, nochan, A="A-v1"):
              "belief": {"realised": realised}}]
 
 
-class Recompute(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         t = self.tmp.name
@@ -36,6 +36,9 @@ class Recompute(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+
+
+class Recompute(Base):
     def step(self, out_beliefs):
         calls = []
         def compute():
@@ -119,6 +122,47 @@ class Recompute(unittest.TestCase):
         for v in ("A-v9", "A-v10"):
             dump({"version": v, "rows": []}, os.path.join(self.d, "A", v + ".json"))
         self.assertEqual(R.load_A(self.d)["version"], "A-v10")
+
+
+class Trigger(Base):
+    """append's CLI path calls r1_log_recompute.step on the live log (here: a temp dir standing
+    in for it), not on any other dir; a refused record triggers nothing; a failed recompute
+    keeps the record and exits 3."""
+    def cli(self, rec, d=None, step=None):
+        calls, real = [], (R.DIR, L.step, sys.stdin, sys.stdout)
+        R.DIR = self.d
+        L.step = step or (lambda: calls.append(1) or {"changed": True})
+        sys.stdin, sys.stdout = io.StringIO(json.dumps(rec)), io.StringIO()
+        try:
+            rc = R.main(["append", "--writer", "claude-5", "--dir", d or self.d])
+            out = json.loads(sys.stdout.getvalue())
+        finally:
+            R.DIR, L.step, sys.stdin, sys.stdout = real
+        return rc, out, len(calls)
+
+    def test_append_to_the_live_log_recomputes(self):
+        rc, out, n = self.cli(self.recs[7])
+        self.assertEqual((rc, out["status"], n), (0, "appended", 1))
+
+    def test_append_elsewhere_does_not(self):
+        other = os.path.join(self.tmp.name, "other")
+        os.makedirs(os.path.join(other, "A"))
+        dump(R._jload(B17)["types"], os.path.join(other, "types.json"))
+        rc, out, n = self.cli(self.recs[7], d=other)
+        self.assertEqual((rc, n), (0, 0))
+
+    def test_refused_record_triggers_nothing(self):
+        bad = dict(self.recs[7], modality="guessed")
+        rc, out, n = self.cli(bad)
+        self.assertEqual((rc, out["status"], n), (2, "refused", 0))
+
+    def test_failed_recompute_keeps_the_record_and_exits_3(self):
+        def boom():
+            raise RuntimeError("bb failed")
+        rc, out, _ = self.cli(self.recs[7], step=boom)
+        self.assertEqual((rc, out["status"]), (3, "appended"))
+        self.assertIn("bb failed", out["r1-error"])
+        self.assertIn(out["id"], [r["id"] for r in R.load(self.d)])
 
 
 if __name__ == "__main__":

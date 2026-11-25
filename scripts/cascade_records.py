@@ -249,18 +249,23 @@ def load_A(d=DIR, version=None):
     for row in A["rows"]:
         if not row.get("origin"):
             raise Refused(f"A row without an origin: {row.get('type')}")
+        if not (isinstance(row.get("benefit"), str) and row["benefit"].startswith("benefit:")):
+            # a likelihood is about one benefit's rung; a benefit-less row is a defect, not a
+            # wildcard (claude-14, 2026-11-25), so partition, bpw and r1_from_log.bb agree
+            raise Refused(f"A row without a benefit: {row.get('type')}")
     return A
 
 
 def A_row(A, rec):
     return next((row for row in A["rows"] if row["type"] == rec["type"]
-                 and (row.get("benefit") is None or about(rec, row["benefit"]))), None)
+                 and about(rec, row["benefit"])), None)
 
 
 def partition(records, A, benefit):
-    """A benefit's records: (those with an A row, which move R1; those without)."""
+    """A benefit's records: (those with an A row for this benefit, which move R1; the rest)."""
     mine = [r for r in records if about(r, benefit)]
-    return [r for r in mine if A_row(A, r)], [r for r in mine if not A_row(A, r)]
+    moves = [r for r in mine if bears_on(r, A, benefit) and r["type"] not in DELIVERS]
+    return moves, [r for r in mine if r not in moves]
 
 
 def cause_before(cause, effect):
@@ -304,8 +309,8 @@ def bears_on(rec, A, benefit):
     'relevant to' (context), not 'moved it' (claude-14, review of c4467fa1f)."""
     if rec["type"] in DELIVERS:
         return rec["sentence"]["object"] == benefit
-    row = A_row(A, rec)
-    return bool(row) and row.get("benefit") in (None, benefit) and about(rec, benefit)
+    return any(row["type"] == rec["type"] and row["benefit"] == benefit for row in A["rows"]) \
+        and about(rec, benefit)
 
 
 def _product_of(rec):
@@ -355,11 +360,23 @@ def main(argv):
     a = ap.parse_args(argv)
     if a.cmd == "append":
         try:
-            print(json.dumps(append(json.load(sys.stdin), a.writer, a.dir,
-                                    load_types(a.dir, CATALOGUE))))
+            res = append(json.load(sys.stdin), a.writer, a.dir, load_types(a.dir, CATALOGUE))
         except Refused as e:
             print(json.dumps({"status": "refused", "why": str(e)}))
             return 2
+        rc = 0
+        if os.path.realpath(a.dir) == os.path.realpath(DIR):
+            # the trigger: recompute R1 after every append to the live log. Idempotent (it
+            # runs only when the log hash moved); a failure leaves the hash where it was, so
+            # the next append or a manual run retries. The record is appended either way.
+            import r1_log_recompute
+            try:
+                res["r1"] = r1_log_recompute.step()
+            except Exception as e:   # noqa: BLE001 - report, keep the record
+                res["r1-error"] = f"{type(e).__name__}: {e}"
+                rc = 3
+        print(json.dumps(res))
+        return rc
     elif a.cmd == "list":
         for r in load(a.dir):
             if not a.about or about(r, a.about):

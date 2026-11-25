@@ -148,15 +148,33 @@ class Acceptance(Base):
         self.assertEqual(out["context"], [])
 
     def test_6c_a_record_about_another_benefit_does_not_move_this_one(self):
-        # planted: a benefit-free A row, and an o6-like absence that is about B99 only
-        A = {"version": "A-x", "rows": [dict(self.A["rows"][0], benefit=None)]}
+        # planted: an o6-like absence about B99 only, under B17's row and under a B99 row
         o6 = self.rec("o6")
         o6["roles"] = dict(o6["roles"], about=["benefit:B99"])
         R.append(o6, "claude-5", self.dir)
-        out = R.bpw(R.load(self.dir), self.types, A, "benefit:B17")
-        self.assertEqual(out["products"], [])
-        out = R.bpw(R.load(self.dir), self.types, A, "benefit:B99")
-        self.assertEqual(len(out["products"]), 1)
+        A = {"version": "A-x", "rows": [self.A["rows"][0],
+                                        dict(self.A["rows"][0], benefit="benefit:B99")]}
+        recs = [r for r in R.load(self.dir)]
+        self.assertEqual(R.bpw(recs, self.types, A, "benefit:B17")["products"], [])
+        self.assertEqual(R.partition(recs, A, "benefit:B17"), ([], []))
+        self.assertEqual(len(R.bpw(recs, self.types, A, "benefit:B99")["products"]), 1)
+        self.assertEqual(len(R.partition(recs, A, "benefit:B99")[0]), 1)
+        # a record about both benefits, with a row for B99 only, moves B99 and not B17
+        both = self.rec("o6")
+        both["roles"] = dict(both["roles"], about=["benefit:B17", "benefit:B99"])
+        both["note"] = "about both"
+        R.append(both, "claude-5", self.dir)
+        A99 = {"version": "A-y", "rows": [dict(self.A["rows"][0], benefit="benefit:B99")]}
+        recs = R.load(self.dir)
+        self.assertEqual(R.bpw(recs, self.types, A99, "benefit:B17")["products"], [])
+        self.assertEqual(R.partition(recs, A99, "benefit:B17")[0], [])
+
+    def test_6d_an_A_row_without_a_benefit_is_refused(self):
+        row = dict(self.A["rows"][0])
+        del row["benefit"]
+        dump({"version": "A-v2", "rows": [row]}, os.path.join(self.dir, "A", "A-v2.json"))
+        with self.assertRaisesRegex(R.Refused, "without a benefit"):
+            R.load_A(self.dir)
 
 
 class Format(Base):
