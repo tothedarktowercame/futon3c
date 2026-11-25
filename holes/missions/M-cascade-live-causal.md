@@ -147,3 +147,26 @@ DOCUMENT/PAR. Measured: kernel links 86% correct but 12% recall of labelled clos
 **Lesson carried in.** Mechanisms in every prior model were authored from prose, never mined; the
 backfill (D4) will be the first attempt to draft them from mission records, and its falsification
 samples are what will say whether drafting holds.
+
+## DERIVE — R1 inside G first (Joe, 2026-11-25)
+
+Joe: "before we go off building an elaborate causal model, I want to make sure that we
+understand how R1 is actually used in the war machine and whether that needs any upgrades,
+and whether those upgrades can be supplied in an AIF-compliant way"; then "there is only one
+AIF-compliant implementation that's just given two different tasks so R1 for beliefs, if it's
+relevant to Selection, R1, should also be relevant to action in the inner loop"; and the
+liability: "we haven't deleted the old outer loop or stuff related just to selection code we
+would want to go about that carefully".
+
+- Survey: `~/notes/claude-14/causal/R1-usage-in-WM-2026-11-25.md`. Two things are called R1:
+  the carried, updated belief (`futon2.aif.belief`, 417 stack sections) never reaches G; the
+  belief G uses is a point mass rebuilt from facts each click, never carried or updated.
+- Lean first (mathlib4 `c14/cascade-outcome-type` c680593f8a,
+  `DarkTower/WarMachine/BenefitBelief.lean`): R1 as Dirichlet counts over benefit rungs, a
+  modality any lane joins (`withRung`, `risk_with_rung`), a policy-dependent prediction
+  (`serving_raises_realised`), carry and update (`observe_raises`, `total_observe`,
+  `observe_other`), and the control `belief_ne_point`.
+- Next in Lean: the rung as a factor of `CandidateN`'s hidden state, so B acts on tokens and
+  rungs jointly and both lanes' G start from R1; then the Clojure port.
+- Retirement, done carefully and only after the port: the strategic belief (`futon2.aif.belief`)
+  as a selection input, `outer_score`, and selection-only code paths that duplicate the shared G.
