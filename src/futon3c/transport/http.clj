@@ -146,6 +146,7 @@
             [futon3c.mission-control.service :as mcs]
             [futon3c.peripheral.mission-control-backend :as mcb]
             [futon3c.portfolio.core :as portfolio]
+            [futon3c.cascade.live-r1 :as live-r1]
             [futon3c.agents.zai-api :as zai-api]
             [futon3c.agents.kimi-api :as kimi-api]
             [futon3c.agents.claude-platform :as claude-platform]
@@ -9394,6 +9395,39 @@
                           :message (.getMessage e)}))))
 
 ;; =============================================================================
+;; Cascade Live R1 (M-cascade-live-causal E2)
+;; =============================================================================
+
+(defn- handle-cascade-live-r1
+  "GET /api/alpha/cascade-live/r1 — R1's belief over the three axes for every
+  seed benefit, computed from the record log. Typed :no-A-table when A.edn is
+  missing (never a default table)."
+  [_request _config]
+  (try
+    (let [result (live-r1/answers-json (live-r1/cached-answers))]
+      (json-response (if (= :ok (:status result)) 200 503)
+                     (assoc result :ok (= :ok (:status result)))))
+    (catch Exception e
+      (json-response 500 {:ok false :error "cascade-live-r1-failed"
+                          :message (.getMessage e)}))))
+
+(defn- handle-cascade-live-r1-benefit
+  "GET /api/alpha/cascade-live/r1/:benefit — one benefit's answer; 404 typed
+  for an unknown benefit id."
+  [_request _config benefit-id]
+  (try
+    (let [result (live-r1/answers-json (live-r1/cached-answers))]
+      (if (= :ok (:status result))
+        (if-let [answer (get (:benefits result) benefit-id)]
+          (json-response 200 (assoc answer :ok true :log-hash (:log-hash result)))
+          (json-response 404 {:ok false :error :unknown-benefit
+                              :benefit benefit-id}))
+        (json-response 503 (assoc result :ok false))))
+    (catch Exception e
+      (json-response 500 {:ok false :error "cascade-live-r1-failed"
+                          :message (.getMessage e)}))))
+
+;; =============================================================================
 ;; Concept Graph (meme store)
 ;; =============================================================================
 
@@ -14076,6 +14110,15 @@
 
           (and (= :get method) (= "/api/alpha/invariants" uri))
           (handle-invariants request config)
+
+          ;; Cascade Live R1 (M-cascade-live-causal E2)
+          (and (= :get method) (= "/api/alpha/cascade-live/r1" uri))
+          (handle-cascade-live-r1 request config)
+
+          (and (= :get method) (re-matches #"/api/alpha/cascade-live/r1/([^/]+)" uri))
+          (let [[_ raw-id] (re-find #"/api/alpha/cascade-live/r1/([^/]+)" uri)]
+            (handle-cascade-live-r1-benefit request config
+                                            (enc/decode-uri-component raw-id)))
 
           ;; War Machine — strategic synthesis snapshot for the CLJS viewer
           (and (= :get method) (= "/api/alpha/war-machine" uri))

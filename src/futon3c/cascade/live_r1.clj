@@ -1,0 +1,289 @@
+(ns futon3c.cascade.live-r1
+  "Cascade Live E2 (M-cascade-live-causal, \"Evidence bar\"): serve R1's belief
+  over the benefit ladder's three axes for every benefit, computed in process
+  from the Cascade Live record log. No log file is read by a script; no
+  numbers are hand-entered.
+
+  Inputs (all paths overridable for tests; never written here):
+  - benefits  ~/storage/cascade-live/benefits-v1/seed.edn (:cards, ids B01...)
+  - records   ~/storage/cascade-live/records/*.jsonl EXCEPT deduced.jsonl
+              (R1's own output is never read back). One JSON object per line;
+              fields as in scripts/cascade_records.py RECORD_FIELDS.
+  - channel   ~/storage/cascade-live/A.edn: record-type -> {:axis :avail|
+              :reach|:habit :value <axis value> :r <ratio> :calibration
+              :placeholder|:joe :note \"...\"}. If the file is missing, every
+              benefit's answer says so (typed :no-A-table); there is never a
+              default table.
+
+  The math is futon2.aif.r1-three-axes (the Lean R1ThreeAxes port): uniform
+  prior over the 15 states, one Pearl axis-reading per readable record,
+  update-belief; update_cons means record order does not matter.
+
+  A record bears on benefit B when roles.about contains \"benefit:B\". A
+  record with \"retracts\" removes the record with the retracted id (and is
+  itself log maintenance, not a reading). A record whose type has no A row is
+  listed under :unread with reason :no-A-row; modality \"argued\" without a
+  reliability field is unread with reason :argued-without-reliability (the
+  reading channel requires an explicit r). A record's own \"reliability\"
+  overrides the A row's r. Polarity \"negative\", or a truthy \"absence\",
+  reads :says-false; otherwise :says-true.
+
+  Answers carry exact ratios; the HTTP layer emits each ratio as a string
+  \"3/7\" plus a double, so nothing is rounded silently. :log-hash is a
+  SHA-256 over the bytes of the record files read, so an answer names what it
+  was computed from.
+
+  Caching: one atom keyed on (name, size, mtime) of every records file, A.edn
+  and seed.edn; any change recomputes on the next request. No background
+  thread."
+  (:require [cheshire.core :as json]
+            [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [futon2.aif.r1-three-axes :as r1t])
+  (:import (java.security MessageDigest)))
+
+(def home (System/getProperty "user.home"))
+(def default-seed-path (str home "/storage/cascade-live/benefits-v1/seed.edn"))
+(def default-records-dir (str home "/storage/cascade-live/records"))
+(def default-a-path (str home "/storage/cascade-live/A.edn"))
+
+(def deduced-file "deduced.jsonl")
+
+;; ---------------------------------------------------------------- inputs
+
+(defn read-benefit-ids
+  "The benefit ids (B01, ...) from the seed's :cards, in card order."
+  [seed-path]
+  (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))]
+    (mapv #(name (:id %)) (:cards seed))))
+
+(defn- record-files
+  "Every *.jsonl in the records dir except deduced.jsonl, sorted by name."
+  [records-dir]
+  (->> (or (.listFiles (io/file records-dir)) [])
+       (filter #(and (.isFile ^java.io.File %)
+                     (re-matches #".*\.jsonl" (.getName ^java.io.File %))
+                     (not= deduced-file (.getName ^java.io.File %))))
+       (sort-by #(.getName ^java.io.File %))
+       vec))
+
+(defn- parse-record-line
+  "One JSONL line -> a record map (keyword keys), or nil for a blank line."
+  [line]
+  (when-not (empty? line)
+    (json/parse-string line true)))
+
+(defn read-records
+  "All records from the records files (deduced.jsonl excluded). Returns
+  {:records [...] :log-hash <sha-256 hex over the file bytes read>}."
+  [records-dir]
+  (let [files (record-files records-dir)
+        digest (MessageDigest/getInstance "SHA-256")
+        records (into []
+                      (comp
+                       (mapcat (fn [^java.io.File f]
+                                 (let [bytes (.getBytes (slurp f) "UTF-8")]
+                                   (.update digest bytes)
+                                   (str/split-lines (slurp f)))))
+                       (keep parse-record-line))
+                      files)]
+    {:records records
+     :log-hash (format "%064x" (BigInteger. 1 (.digest digest)))}))
+
+(defn load-A
+  "The likelihood table A.edn, or nil when the file is missing. Never a
+  default table."
+  [a-path]
+  (when (.isFile (io/file a-path))
+    (edn/read-string (slurp a-path))))
+
+;; ---------------------------------------------------------------- readings
+
+(defn- retracted-ids
+  "Ids removed by retraction records."
+  [records]
+  (into #{} (keep :retracts) records))
+
+(defn live-records
+  "Retractions applied: the retracted records and the retraction records
+  themselves (log maintenance, not readings) are out."
+  [records]
+  (let [retracted (retracted-ids records)]
+    (vec (remove #(or (contains? retracted (:id %)) (:retracts %)) records))))
+
+(defn- about-benefit?
+  "A record bears on benefit id when roles.about contains \"benefit:<id>\"."
+  [record benefit-id]
+  (let [about (get-in record [:roles :about])]
+    (and (sequential? about)
+         (boolean (some #(= (str "benefit:" benefit-id) (str %)) about)))))
+
+(defn- exact-number
+  "Coerce a JSON number (or EDN ratio) to an exact rational."
+  [x]
+  (cond
+    (ratio? x) x
+    (integer? x) x
+    (number? x) (rationalize x)
+    (string? x) (let [n (edn/read-string x)]
+                  (when (number? n) (exact-number n)))
+    :else nil))
+
+(defn- record-reading
+  "Classify one record against the A table:
+  {:status :reading :row <A row> :r <ratio> :polarity :says-true|:says-false}
+  or {:status :unread :reason :no-A-row|:argued-without-reliability}."
+  [A record]
+  (let [row (get A (:type record))]
+    (cond
+      (nil? row)
+      {:status :unread :reason :no-A-row}
+
+      (and (= "argued" (:modality record)) (nil? (:reliability record)))
+      {:status :unread :reason :argued-without-reliability}
+
+      :else
+      (let [r (exact-number (or (:reliability record) (:r row)))]
+        (if (and (number? r) (<= 0 r 1))
+          {:status :reading :row row :r r
+           :polarity (if (or (= "negative" (:polarity record)) (:absence record))
+                       :says-false :says-true)}
+          {:status :unread :reason :invalid-reliability})))))
+
+;; ---------------------------------------------------------------- answers
+
+(defn- marginals
+  "Exact marginals over every value of each axis."
+  [belief]
+  {:avail (into {} (map (fn [a] [a (r1t/avail-marginal belief a)]) r1t/avail-values))
+   :reach (into {} (map (fn [r] [r (r1t/reach-marginal belief r)]) r1t/reach-values))
+   :habit (into {} (map (fn [h] [h (r1t/habit-marginal belief h)]) [false true]))})
+
+(defn answer-for
+  "R1's answer for one benefit, from the given records and A table:
+  {:benefit \"B17\" :marginals {...exact ratios...} :used [ids] :unread
+  [{:id :reason}] :calibration #{...} :log-hash ...}. Deterministic: records
+  are read in recorded-at order (the math is order-free by update_cons)."
+  [benefit-id records A log-hash]
+  (let [bearing (->> (live-records records)
+                     (filter #(about-benefit? % benefit-id))
+                     (sort-by #(str (:recorded-at %) (:id %))))
+        classified (map (fn [rec] [rec (record-reading A rec)]) bearing)
+        readings (into [] (comp (filter #(= :reading (:status (second %))))
+                                (map first))
+                       classified)
+        ;; one update per record, with that record's channel
+        belief (reduce (fn [b [_ {:keys [status] :as c}]]
+                         (if (= :reading status)
+                           (r1t/update-belief b
+                                              (r1t/axis-reading (:axis (:row c))
+                                                                (:value (:row c))
+                                                                (:r c))
+                                              [(:polarity c)])
+                           b))
+                       (r1t/uniform-belief)
+                       classified)
+        used (mapv :id readings)
+        unread (into [] (comp (filter #(= :unread (:status (second %))))
+                              (map (fn [[rec c]] {:id (:id rec) :reason (:reason c)})))
+                     classified)
+        calibrations (into #{}
+                           (keep (fn [[_ c]] (when (= :reading (:status c))
+                                               (:calibration (:row c)))))
+                           classified)]
+    {:benefit benefit-id
+     :marginals (marginals belief)
+     :used used
+     :unread unread
+     :calibration calibrations
+     :log-hash log-hash}))
+
+(defn answers
+  "All benefits' answers. {:status :ok :log-hash ... :benefits {id answer}}
+  or {:status :no-A-table :a-path ...} when A.edn is missing (typed, never a
+  default table)."
+  ([] (answers {}))
+  ([{:keys [seed-path records-dir a-path]
+     :or {seed-path default-seed-path
+          records-dir default-records-dir
+          a-path default-a-path}}]
+   (let [A (load-A a-path)]
+     (if (nil? A)
+       {:status :no-A-table :a-path a-path}
+       (let [benefit-ids (read-benefit-ids seed-path)
+             {:keys [records log-hash]} (read-records records-dir)]
+         {:status :ok
+          :log-hash log-hash
+          :benefits (into {}
+                          (map (fn [id] [id (answer-for id records A log-hash)]))
+                          benefit-ids)})))))
+
+;; ---------------------------------------------------------------- cache
+
+(def ^:private !cache (atom {:key nil :value nil}))
+
+(defn reset-cache!
+  "Clear the recompute cache (tests)."
+  []
+  (reset! !cache {:key nil :value nil}))
+
+(defn- file-stamp
+  "(name, size, mtime) for one file; nil entries when the file is absent so a
+  missing A.edn is part of the cache key too."
+  [^java.io.File f]
+  (when (.isFile f)
+    [(.getName f) (.length f) (.lastModified f)]))
+
+(defn- cache-key
+  [seed-path records-dir a-path]
+  {:seed (file-stamp (io/file seed-path))
+   :a (file-stamp (io/file a-path))
+   :records (mapv file-stamp
+                  (sort-by #(.getName ^java.io.File %)
+                           (or (.listFiles (io/file records-dir)) [])))})
+
+(defn cached-answers
+  "answers, recomputed only when any records file, A.edn, or seed.edn changed
+  (name, size, mtime). No background thread: the check happens on request."
+  ([] (cached-answers {}))
+  ([opts]
+   (let [key (cache-key (:seed-path opts default-seed-path)
+                        (:records-dir opts default-records-dir)
+                        (:a-path opts default-a-path))]
+     (if (= key (:key @!cache))
+       (:value @!cache)
+       (let [value (answers opts)]
+         (reset! !cache {:key key :value value})
+         value)))))
+
+;; ---------------------------------------------------------------- JSON
+
+(defn ratio-json
+  "An exact ratio as {:ratio \"3/7\" :value 0.428...}: the string carries the
+  exact value, the double is a convenience, so nothing is rounded silently."
+  [x]
+  {:ratio (str x) :value (double x)})
+
+(defn- marginal-json [m]
+  (into {} (map (fn [[k v]] [(if (keyword? k) (name k) (str k)) (ratio-json v)])) m))
+
+(defn answer-json
+  "One answer with marginals in the ratio-plus-double JSON form."
+  [answer]
+  (-> answer
+      (update-in [:marginals :avail] marginal-json)
+      (update-in [:marginals :reach] marginal-json)
+      (update :calibration #(vec (sort (map name %))))
+      (update-in [:marginals :habit] marginal-json)))
+
+(defn answers-json
+  "The full answers map in JSON form (no-A-table passes through typed)."
+  [result]
+  (if (= :ok (:status result))
+    (-> result
+        (dissoc :benefits)
+        (assoc :benefits (into {}
+                               (map (fn [[id a]] [id (answer-json a)]))
+                               (:benefits result))))
+    result))
