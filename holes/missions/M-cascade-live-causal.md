@@ -348,3 +348,9 @@ Questions, each to be answered from sources before the machine relies on compose
 - **Q3 in Lean:** `R1ArguedRecords.lean` (mathlib4 7c791330a9): a reader with reliability r as
   Pearl virtual evidence; `coin_reader_moves_nothing` (r = 1/2), `perfect_reader_pins` (r = 1),
   `reading_raises_claimed` (r > 1/2). Tull et al. §7.1 also give a third rule (VFE updating), not used.
+- **Example in Lean:** `PreferenceSurprise.lean` (mathlib4 25cae6ac5a). The surprise of preferences
+  composes over independent parts (`prefSurprise_prod`); on the 11-23 tie as two Boolean want
+  clauses, the matched options tie exactly when the clauses are weighted equally
+  (`matched_options_tie`, `asymmetric_preference_breaks_tie`) and both beat a mismatched option
+  (`matched_beats_mismatched`); control: correlated clauses do not compose
+  (`correlated_surprise_ne_sum`).
