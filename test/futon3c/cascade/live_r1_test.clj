@@ -278,3 +278,19 @@
         (is (= #{:record-placeholder} (get-in res [:benefits "B17" :calibration])))
         (is (= [{:id "m2" :reason :argued-without-reliability}]
                (get-in res [:benefits "B42" :unread])))))))
+
+(deftest record-view-traverses
+  (testing "E3: a used record id leads to the record and to each benefit it bears on,
+  with how R1 reads it there; an unread one names its reason; an unknown id is typed"
+    (let [opts (write-fixture!)]
+      (spit-jsonl (:records-dir opts) "test.jsonl"
+                  [(update (record "v1" "reader says pending" "B17") :roles
+                           assoc :about ["benefit:B17" "benefit:B42"])
+                   (record "v2" "no such type" "B17")])
+      (let [v (live-r1/record-view "v1" opts)]
+        (is (= :ok (:status v)))
+        (is (= ["B17" "B42"] (mapv :benefit (:bears-on v))))
+        (is (= :pending (get-in v [:bears-on 0 :reading :value])))
+        (is (= "3/4" (get-in v [:bears-on 0 :reading :r :ratio]))))
+      (is (= :no-A-row (get-in (live-r1/record-view "v2" opts) [:bears-on 0 :unread])))
+      (is (= :unknown-record (:status (live-r1/record-view "nope" opts)))))))

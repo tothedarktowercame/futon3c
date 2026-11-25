@@ -304,3 +304,35 @@
                                (map (fn [[id a]] [id (answer-json a)]))
                                (:benefits result))))
     result))
+
+;; ---------------------------------------------------------------- one record (E3 traversal)
+
+(defn record-view
+  "One record by id, for traversal from a benefit's :used / :unread list to the
+  record and on to every benefit it bears on (E3). {:status :ok :record {...}
+  :retracted? bool :bears-on [{:benefit \"B17\" :reading {:axis :value :r :polarity
+  :calibration} | :unread <reason>}]}, or {:status :unknown-record :id id}.
+  Read from the same records dir and A table as answers; deduced.jsonl is not a
+  records file, so R1's own output is never returned here."
+  ([id] (record-view id {}))
+  ([id {:keys [records-dir a-path]
+        :or {records-dir default-records-dir a-path default-a-path}}]
+   (let [{:keys [records]} (read-records records-dir)
+         rec (some #(when (= id (:id %)) %) records)]
+     (if-not rec
+       {:status :unknown-record :id id}
+       (let [A (or (load-A a-path) {})
+             c (record-reading A rec)
+             benefits (->> (get-in rec [:roles :about])
+                           (keep #(second (re-matches #"benefit:(.+)" (str %)))))]
+         {:status :ok
+          :record rec
+          :retracted? (contains? (retracted-ids records) id)
+          :bears-on (vec (for [b benefits]
+                           (cond-> {:benefit b}
+                             (= :reading (:status c))
+                             (assoc :reading {:axis (:axis (:row c)) :value (:value (:row c))
+                                              :r (ratio-json (:r c)) :polarity (:polarity c)
+                                              :calibration (:calibration (:row c))})
+                             (= :unread (:status c))
+                             (assoc :unread (:reason c)))))})))))
