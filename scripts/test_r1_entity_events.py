@@ -52,9 +52,26 @@ class Events(unittest.TestCase):
                  WAY.replace("2026-11-24T17:42", "2026-11-24T18:00")]
         self.assertEqual(diff([B01, WAY], later), [])
 
-    def test_evidence_or_pin_text_only_is_no_event(self):
+    def test_evidence_or_pin_text_only_is_one_evidence_event_and_no_state_event(self):
         new = B02.replace("demo-reel@37a559a2", "demo-reel@deadbeef").replace("org@602ba33b", "org@11111111")
-        self.assertEqual(diff([B02], [new]), [])
+        ev = diff([B01, B02], [B01, new])
+        self.assertEqual([(e["kind"], e["entity"]) for e in ev], [("evidence", "benefit:B02")])
+        self.assertEqual(ev[0]["from"], {"evidence": "claim in demo-reel@37a559a2", "pin": "org@602ba33b"})
+        self.assertEqual(ev[0]["to"], {"evidence": "claim in demo-reel@deadbeef", "pin": "org@11111111"})
+        self.assertEqual(ev[0]["belief"]["state"], "availability:PROMISED")
+
+    def test_pin_only_change_is_an_evidence_event(self):
+        ev = diff([B02], [B02.replace("org@602ba33b", "org@11111111")])
+        self.assertEqual([e["kind"] for e in ev], ["evidence"])
+
+    def test_state_move_with_new_evidence_is_one_state_event_only(self):
+        moved = B02.replace("PROMISED", "PENDING").replace("demo-reel@37a559a2", "demo-reel@deadbeef")
+        self.assertEqual([e["kind"] for e in diff([B02], [moved])], ["state"])
+
+    def test_state_key_unchanged_by_kind_field(self):
+        moved = B02.replace("PROMISED", "PENDING")
+        ev = diff([B02], [moved])[0]
+        self.assertEqual(ev["key"], E.event_key("benefit:B02", ev["from"], ev["to"], SRC))
 
     def test_warrant_in_modality_parenthetical_is_no_event(self):
         self.assertEqual(diff([B01], [B01.replace("test-registry-aaaa", "test-registry-bbbb")]), [])
@@ -112,6 +129,12 @@ class Main(unittest.TestCase):
         # Re-present the old snapshot (as after a restore): the same change, same sources, is not logged twice.
         json.dump(E.parse_r1(HEAD + B01 + "\n" + B02 + "\n"), open(self.snap, "w"))
         self.assertEqual(len(self.run_with(B01, moved)), 1)
+
+    def test_planted_evidence_only_change_logs_one_evidence_event_zero_state(self):
+        self.run_with(B01, B02)
+        log = self.run_with(B01, B02.replace("demo-reel@37a559a2", "demo-reel@deadbeef"))
+        self.assertEqual([(e["kind"], e["entity"]) for e in log], [("evidence", "benefit:B02")])
+        self.assertEqual(len(self.run_with(B01, B02.replace("demo-reel@37a559a2", "demo-reel@deadbeef"))), 1)
 
     def test_missing_source_is_none_not_an_error(self):
         self.run_with(B02)

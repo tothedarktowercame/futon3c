@@ -8,9 +8,16 @@ the evidence and pin that moved it (from the new line; from the old line if it d
 and the sha256 of every R1 input file, so it can be traced back to the sources it was
 generated from.
 
-Not events: a change only to the evidence or pin text, or to the trailing reader/date
-fields (these move on every run), or to the parenthetical in a modality (it names the
-warrant; re-registering the same test is not a change of belief).
+Two kinds of event, told apart by "kind":
+- "state": the belief moved (state or modality, or the entity appeared or disappeared).
+- "evidence": the belief is unchanged but its evidence or pin text moved (residual 9,
+  claude-14 2026-11-25). Carries the old and new evidence and pin; it is not a state event,
+  and a belief move that also changes the evidence is one state event, not two.
+Events logged before 2026-11-25 have no "kind"; all of them are state events.
+
+Not events at all: a change only to the trailing reader/date fields (these move on every
+run), or to the parenthetical in a modality (it names the warrant; re-registering the same
+test is not a change of belief).
 
 Row 6 acceptance: changing one card's evidence so that its reading moves yields exactly one
 event, and a run that changes nothing appends nothing (events are keyed, and a key already
@@ -80,8 +87,10 @@ def belief(rec):
     return None if rec is None else {"state": rec["state"], "modality": modality_key(rec["modality"])}
 
 
-def event_key(entity, frm, to, sources):
-    blob = json.dumps([entity, frm, to, sorted(sources.items())], sort_keys=True)
+def event_key(entity, frm, to, sources, kind="state"):
+    # State keys keep their pre-2026-11-25 form, so events already in the log still dedupe.
+    parts = [entity, frm, to, sorted(sources.items())] + ([] if kind == "state" else [kind])
+    blob = json.dumps(parts, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -90,9 +99,18 @@ def diff_entities(old, new, sources, at):
     for e in sorted(set(old) | set(new)):
         frm, to = belief(old.get(e)), belief(new.get(e))
         if frm == to:
+            if frm is None:
+                continue
+            o, n = old[e], new[e]
+            was, now = {"evidence": o["evidence"], "pin": o["pin"]}, {"evidence": n["evidence"], "pin": n["pin"]}
+            if was != now:
+                events.append({"kind": "evidence", "entity": e, "belief": to,
+                               "from": was, "to": now, "modality-text": n["modality"],
+                               "sources": sources, "at": at,
+                               "key": event_key(e, was, now, sources, "evidence")})
             continue
         rec = new.get(e) or old.get(e)
-        events.append({"entity": e, "from": frm, "to": to,
+        events.append({"kind": "state", "entity": e, "from": frm, "to": to,
                        "evidence": rec["evidence"], "pin": rec["pin"],
                        "modality-text": rec["modality"],
                        "sources": sources, "at": at,
@@ -132,7 +150,8 @@ def main(r1=R1, snapshot=SNAPSHOT, events=EVENTS, sources=SOURCES, at=None):
         for ev in fresh:
             f.write(json.dumps(ev, sort_keys=True) + "\n")
     write_atomic(snapshot, new)
-    print(f"r1 entity events: {len(new)} entities, {len(fresh)} new events")
+    n_ev = sum(ev["kind"] == "evidence" for ev in fresh)
+    print(f"r1 entity events: {len(new)} entities, {len(fresh) - n_ev} new events, {n_ev} evidence events")
     return 0
 
 
