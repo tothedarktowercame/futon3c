@@ -114,9 +114,13 @@ maintainer-reruns`), and this mission's own R1 work (`k7-stable-ids`, `r1-curren
 Surveys: `~/notes/claude-14/causal/MAP-diagramprover-survey-2026-11-25.md` and
 `MAP-daxiang-survey-2026-11-25.md` (read-only surveys; citations spot-checked).
 
-**Q1 (backfill size).** 381 mission docs, 186 closed. 39 closed missions have both a closure or
-DOCUMENT section and three or more commit pins: the first backfill tranche. 45 more are closed with
-pins but no closure section; 102 closed with few pins (models there will mostly say "theorised").
+**Q1 (backfill size).** First count (claude-14, own regex): 381 mission docs, 186 closed, 39 with
+a closure section and commit pins. Superseded by claude-5's status census (2026-11-25,
+`~/storage/cascade-live/mission-status-census.{json,md}`), which calls futon2's mission-registry
+as the one parser: 364 missions in scope, 139 complete (163 with inactive), 182 live; 735 work
+items in all. The census also found 31 docs whose Status contradicts a verdict or closure check in
+the same doc, 43 Giraffe/registry disagreements, and 243 open items with no real change in 60+
+days. The backfill draws its tranche from the census's complete missions, not from the regex.
 
 **Prior DiagramProver models.** Eleven uses. Closest precedents: the Giraffe pass
 (`src/futon3c/giraffe/pass.clj`: work items as open theories, glued, evaluated under
