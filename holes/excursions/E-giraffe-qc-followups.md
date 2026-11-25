@@ -101,3 +101,36 @@ There are two answers. Close the delivered part and open the rest as a new item,
 document one true state. Or keep the mission open at its real phase, which needs the Status line
 moved on. Either way, the status proposal (part B) adds a check that fails when a closure
 paragraph contradicts the Status line; which of the two fixes it asks for is this question.
+
+## Work items held here (Joe, 2026-11-25): to be worked through interactively, not dispatched
+
+Joe, 2026-11-25: "I would rather not dispatch these as packets now ... it's a little bit too
+chaotic ... put these into the same giraffe residual cleanup excursion, and we'll work through
+that interactively, separately."
+
+Source: claude-5's status proposal (shadow), `~/notes/claude-5/cascade-live/status-census/PROPOSAL.md`
+(§1-§6), its checker `status_check.py` with 19 planted tests, and the shadow run
+`~/storage/cascade-live/status-check-shadow.{md,json}` (735 work items: open 373, done 292,
+retired 25, held 19, draft 13, standing 2, refused 11; 21 would fail outright).
+
+- [ ] **W1. One status table (futon2).** Missions, excursions and tickets read one table keyed on
+  the Status line's leading word (open+phase, gated, held, draft, done, retired, standing);
+  unknown words are refused, not guessed. Tests: the planted cases in `test_status_check.py`.
+  Closes the ticket vocabulary gap (COMPLETE, CANCELLED read as `:live`).
+- [ ] **W2. Exclusion reason (futon2 `live-ticket?`).** Record `:ticket-close-condition-unstated`
+  instead of copying status-class (the six T-fail tickets are excluded as `:live`); correct the
+  docstring on gating.
+- [ ] **W3. Giraffe groups (futon3c).** One group per state, plus refused; no non-live,
+  non-complete item filed as `:cancelled`; `:excluded` records the typed reason.
+- [ ] **W4. The status check as a repo script (futon3c scripts),** moved out of `~/notes` (not
+  backed up), run beside the census, its failures published on the live page.
+- [ ] **W5. Registry gate rules:** a closed Status outranks a Gate line; a Gate record of an
+  approval already given is not a gate (both decided above); the rest waits on Q1.
+- [ ] **W6. Same-commit fold:** a closure check or VERDICT updates the Status line in the same
+  commit and is marked `(folded into Status <date>)`; unfolded disagreement fails W4's check.
+  The 11 VERDICT and 9 closure-check contradictions are the first cases, and their content is Q3/Q4.
+- [ ] **W7. Unconfirmed stamps:** the 123 11-14 "set from Giraffe's latest reading" lines read as
+  `UNCONFIRMED`; confirming means a dated reading. Plus the 54 open missions with no phase and the
+  11 SUPERSEDED lines that name no successor.
+- [ ] **W8. Reload futon2 `mission-registry`** into the serving JVM so Giraffe sees 8dd87c520
+  (ABANDONED tickets) and later W1/W2.
