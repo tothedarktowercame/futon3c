@@ -292,20 +292,50 @@ def recompute(d, fn):
 
 # ---- ※ b p w (a first traversal; semantics are shared with claude-14) ------------------------
 
-def bpw(records, types, benefit):
-    """Benefit → products that records tie to it → ways recorded for each product. A step
-    with no record answers 'not recorded' with the way type's channel."""
+DELIVERS = ("product delivers benefit", "product serves benefit")
+
+
+def bears_on(rec, A, benefit):
+    """Does this record bear on the benefit's rung? Only through a row of A for the benefit,
+    or an explicit 'product delivers/serves benefit' sentence. roles.about alone means
+    'relevant to' (context), not 'moved it' (claude-14, review of c4467fa1f)."""
+    if rec["type"] in DELIVERS:
+        return rec["sentence"]["object"] == benefit
+    row = A_row(A, rec)
+    return bool(row) and row.get("benefit") in (None, benefit) and about(rec, benefit)
+
+
+def _product_of(rec):
+    if rec["type"] in DELIVERS:
+        return rec["sentence"]["subject"]
+    return (rec.get("roles") or {}).get("product")
+
+
+def bpw(records, types, A, benefit):
+    """※ b p w: benefit → products that bear on its rung → ways recorded for each product.
+    Products reached only through roles.about come back under "context" with the ids of the
+    records that link them. A step with no record answers 'not recorded' with the way
+    type's channel."""
     t = types.get(WAY_TYPE, {})
     why = ("no-channel" if t.get("channel") == "none" else
            f"not-yet-observed in {t.get('where')}" if t else "type not declared")
-    prods = sorted({(r.get("roles") or {}).get("product") for r in records
-                    if about(r, benefit) and (r.get("roles") or {}).get("product")})
-    out = []
-    for p in prods:
+    moving, context = {}, {}
+    for r in records:
+        p = _product_of(r)
+        if not p:
+            continue
+        if bears_on(r, A, benefit):
+            moving.setdefault(p, []).append(r["id"])
+        elif about(r, benefit):
+            context.setdefault(p, []).append(r["id"])
+    out = {"benefit": benefit, "A": A.get("version"), "products": [], "context": []}
+    for p in sorted(moving):
         ways = sorted({r["sentence"]["object"] for r in records
                        if r["type"] == WAY_TYPE and r["sentence"]["subject"] == p})
-        out.append({"product": p, "ways": ways,
-                    "way-verdict": "recorded" if ways else f"not recorded ({why})"})
+        out["products"].append({"product": p, "via": moving[p], "ways": ways,
+                                "way-verdict": "recorded" if ways else f"not recorded ({why})"})
+    for p in sorted(set(context) - set(moving)):
+        out["context"].append({"product": p, "via": context[p]})
     return out
 
 
@@ -334,7 +364,7 @@ def main(argv):
     elif a.cmd == "hash":
         print(log_hash(a.dir))
     elif a.cmd == "bpw":
-        print(json.dumps(bpw(load(a.dir), load_types(a.dir), a.arg), indent=1))
+        print(json.dumps(bpw(load(a.dir), load_types(a.dir), load_A(a.dir), a.arg), indent=1))
     return 0
 
 

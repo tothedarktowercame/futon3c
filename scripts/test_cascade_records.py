@@ -111,12 +111,52 @@ class Acceptance(Base):
 
     def test_6_bpw_returns_the_benchmark_and_way_not_recorded(self):
         self.append_all(self.records)
-        out = R.bpw(R.load(self.dir), self.types, "benefit:B17")
-        prods = {p["product"] for p in out}
-        self.assertIn("product:github.com/tothedarktowercame/mathse-xtdb-benchmark", prods)
-        for p in out:
-            self.assertEqual(p["ways"], [])
-            self.assertEqual(p["way-verdict"], "not recorded (no-channel)")
+        out = R.bpw(R.load(self.dir), self.types, R.load_A(self.dir), "benefit:B17")
+        bench = "product:github.com/tothedarktowercame/mathse-xtdb-benchmark"
+        self.assertEqual([p["product"] for p in out["products"]], [bench])
+        o6 = next(r["id"] for r in R.load(self.dir) if r["key"] == "o6")
+        self.assertEqual(out["products"][0]["via"], [o6])
+        self.assertEqual(out["products"][0]["ways"], [])
+        self.assertEqual(out["products"][0]["way-verdict"], "not recorded (no-channel)")
+        self.assertEqual(out["A"], "A-v1")
+
+    def test_6b_a_context_only_product_is_never_returned_as_a_product(self):
+        # planted: the sidecar is linked to B17 only through roles.about (o2, o3, o4-agrees)
+        self.append_all(self.records)
+        recs = R.load(self.dir)
+        out = R.bpw(recs, self.types, R.load_A(self.dir), "benefit:B17")
+        side = "product:futon1b@ea696ce..706f16d"
+        self.assertNotIn(side, [p["product"] for p in out["products"]])
+        ids = {r["key"]: r["id"] for r in recs}
+        self.assertEqual([c["product"] for c in out["context"]], [side])
+        self.assertEqual(sorted(out["context"][0]["via"]),
+                         sorted([ids["o2"], ids["o3"], ids["o4-agrees"]]))
+        # an explicit delivers sentence promotes it, and only for the benefit it names
+        types = dict(self.types, **{"product delivers benefit": {
+            "subject-kind": "product", "verb": "delivers", "object-kind": "benefit",
+            "channel": "none", "channel-to-build": "planted"}})
+        d = {"key": "d", "at": "2026-07-20", "type": "product delivers benefit", "modality": "argued",
+             "reliability": {"value": 0.5, "origin": "placeholder"},
+             "sentence": {"subject": side, "verb": "delivers", "object": "benefit:B99"},
+             "evidence": {"pin": "planted"}}
+        R.append(d, "claude-5", self.dir, types)
+        out = R.bpw(R.load(self.dir), types, R.load_A(self.dir), "benefit:B17")
+        self.assertNotIn(side, [p["product"] for p in out["products"]])
+        R.append(dict(d, sentence=dict(d["sentence"], object="benefit:B17")), "claude-5", self.dir, types)
+        out = R.bpw(R.load(self.dir), types, R.load_A(self.dir), "benefit:B17")
+        self.assertIn(side, [p["product"] for p in out["products"]])
+        self.assertEqual(out["context"], [])
+
+    def test_6c_a_record_about_another_benefit_does_not_move_this_one(self):
+        # planted: a benefit-free A row, and an o6-like absence that is about B99 only
+        A = {"version": "A-x", "rows": [dict(self.A["rows"][0], benefit=None)]}
+        o6 = self.rec("o6")
+        o6["roles"] = dict(o6["roles"], about=["benefit:B99"])
+        R.append(o6, "claude-5", self.dir)
+        out = R.bpw(R.load(self.dir), self.types, A, "benefit:B17")
+        self.assertEqual(out["products"], [])
+        out = R.bpw(R.load(self.dir), self.types, A, "benefit:B99")
+        self.assertEqual(len(out["products"]), 1)
 
 
 class Format(Base):
