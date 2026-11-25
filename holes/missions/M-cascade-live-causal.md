@@ -251,3 +251,16 @@ mathlib4 `c14/cascade-outcome-type`, three modules, no sorry, standard axioms on
   rung-seen rule is the special case); R1-cause as Beta counts per causal link,
   `creditLink_theta`; `effect_before_cause_no_credit` (the cookie-jar order).
 Next: B17's records o1–o7 as a concrete instance; several benefits at once; then the port.
+
+### Literature check and revision (2026-11-25)
+
+Joe: "we need to find literature sources that validate the lean that we've made". Check:
+`~/notes/claude-14/causal/R1-literature-alignment-2026-11-25.md` (Da Costa et al. 2020; Parr,
+Pezzulo & Friston 2022). Main divergence: Dirichlet counts are `d`, the prior over a trial's
+initial state, not the belief about where a benefit stands now. Revised in
+`R1DeepTemporal.lean` (mathlib4 af7b5758ad): R1-state is the slow level of a deep temporal model
+(Parr 2022 ch. 7), handed to each click as its empirical prior D; a click's records update it once
+by Bayes (`update_cons`: no record counts twice); R1-cause is learnt per source rung, one
+Dirichlet per column of B (Da Costa eq. 30, 32). `BenefitBelief` and `R1Records` are marked
+superseded in part. Still open from the check: when A is learnt, inference must use
+E[log A] (digamma), not log of the mean.
