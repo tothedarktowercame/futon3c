@@ -264,3 +264,30 @@ by Bayes (`update_cons`: no record counts twice); R1-cause is learnt per source 
 Dirichlet per column of B (Da Costa eq. 30, 32). `BenefitBelief` and `R1Records` are marked
 superseded in part. Still open from the check: when A is learnt, inference must use
 E[log A] (digamma), not log of the mean.
+
+## Wants as sentences (Joe, 2026-11-25)
+
+Joe: "when we write down the wants, the wants are basically statements of what should be true in
+the world ... if I want the war machine to run continuously in a loop that's one thing, but I don't
+just want that I want that subject to other constraints ... they all have to be true
+simultaneously". On the clauses below: "a good beginning ... as we work through this paper, for
+example, we can elaborate that, but those all are valid things to say".
+
+Today a mission's wants are its unchecked boxes and completion criteria
+(futon2 `aif/mission_hole_wants.clj`), and a want is met when its box is ticked: the author's
+claim, not an observation. Here a want is a conjunction of sentences over lexicon entities, all
+required to hold in one window; each clause has a source and a verdict (observed /
+not-yet-observed / no-channel); the want is met in the first window where every clause is
+supported. The conjunction is the effect node of the mission's causal model and what C is over.
+
+**Worked example: the War Machine loop.** In every window of N clicks:
+1. every click ends in a selection or a typed stop, none in silence (source: run records);
+2. every selection carries its reason and its G (source: the trace);
+3. no tie is broken except by G (source: selection records);
+4. a stop-the-line halts the loop until it is explained (source: stop records and their
+   explanations; channel for explanations to be checked);
+5. R1 is no older than the latest change to its inputs (source: entity events and input hashes;
+   channel to be built, contract item 5);
+6. spend stays within the guard (source: quota records).
+To be elaborated as the PLOP paper is reworked. Vocabulary and sources: claude-5's catalogue,
+`~/storage/cascade-live/observable-sentences.{json,md}` (in progress).
