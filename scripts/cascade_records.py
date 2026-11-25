@@ -237,7 +237,10 @@ def about(rec, endpoint):
 
 def load_A(d=DIR, version=None):
     """The A table: the named version, or the last by name."""
-    ps = sorted(glob.glob(os.path.join(d, "A", "*.json")))
+    def order(p):   # A-v10 after A-v9: compare the version number, not the string
+        m = re.search(r"-v(\d+)\.json$", p)
+        return (int(m.group(1)) if m else -1, p)
+    ps = sorted(glob.glob(os.path.join(d, "A", "*.json")), key=order)
     if version:
         ps = [p for p in ps if os.path.basename(p) == version + ".json"]
     if not ps:
