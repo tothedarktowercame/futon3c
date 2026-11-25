@@ -120,8 +120,17 @@
         (is (:ok (call cfg "intro-hou" :workplan/introduce
                        {:evidence/id "emacs-toy-hou" :text "testing [[猴]] now" :actor "joe"
                         :time "2026-11-16T18:20:00.000Z" :candidate/slugs []})))
-        (let [hv (:ok (call cfg "hou-view" :workplan/entity-backlinks {:entity/slug "猴"}))]
-          (is (seq (:introductions hv)))
+        (let [hv (:ok (call cfg "hou-view" :workplan/entity-backlinks {:entity/slug "猴"}))
+              ;; Since the lexicon lists 猴 as a form of hou-monkey (5a03e6599),
+              ;; resolve-slug sends Joe's [[猴]] there: the introduction belongs
+              ;; to hou-monkey, and the bare glyph slug gets none.
+              mv (:ok (call cfg "hou-monkey-view" :workplan/entity-backlinks {:entity/slug "hou-monkey"}))]
+          (is (= ["hou-monkey"] (mapv :entity/slug (:introductions (:ok (call cfg "intro-hou-again" :workplan/introduce
+                                                                              {:evidence/id "emacs-toy-hou" :text "testing [[猴]] now" :actor "joe"
+                                                                               :time "2026-11-16T18:20:00.000Z" :candidate/slugs []}))))))
+          (is (seq (:introductions mv)))
+          (is (empty? (:referents mv)))
+          (is (empty? (:introductions hv)))
           (is (empty? (:referents hv)))
           ;; 2026-11-24 (Joe go): the glyph form 猴 moved to the lexicon slug
           ;; hou-monkey; the glyph-slug rule's newer, dated attestation switches
