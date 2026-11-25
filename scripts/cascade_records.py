@@ -76,6 +76,12 @@ NOT_IN_ID = ("id", "recorded-at", "source", "key")
 WAY_TYPE = "product made-under way"
 DEDUCED = "deduced"                     # the writer file and kind of R1's deduced claims
 BELIEF_KEYS = ("belief", "posterior", "prior")
+# The fields a writer's record may carry (the list above). Closed, so a belief cannot ride in
+# under a key the denylist has not thought of (claude-14 review of 7f2ca57ad: "credence",
+# "estimate" were appended).
+RECORD_FIELDS = frozenset(("id", "recorded-at", "source", "key", "type", "sentence", "at", "roles",
+                           "modality", "reliability", "polarity", "absence", "evidence", "note",
+                           "retracts"))
 DATE = re.compile(r"^20\d\d-\d\d-\d\d(T[\d:.]+Z?)?$")
 
 
@@ -189,10 +195,11 @@ def belief_shaped(rec):
     """Why rec is a belief rather than a claim, or None."""
     def walk(x, path):
         if isinstance(x, dict):
-            if len(x) >= 2 and set(x) <= set(RUNGS):
+            # one rung is a point mass: still a belief (review of 7f2ca57ad); case-blind
+            if x and {str(k).lower() for k in x} <= set(RUNGS):
                 return f"a rung distribution at {path or 'top level'}"
             for k, v in x.items():
-                if k in BELIEF_KEYS:
+                if str(k).lower() in BELIEF_KEYS:
                     return f"a {k!r} key at {path + '.' + k if path else k}"
                 w = walk(v, f"{path}.{k}" if path else k)
                 if w:
@@ -207,7 +214,13 @@ def belief_shaped(rec):
         return f"a kind field ({rec['kind']!r}); writers append observed claims only"
     if "modality" in rec and rec["modality"] not in ("verified", "argued"):
         return f"modality {rec['modality']!r}; writers append verified or argued claims only"
-    return walk(rec, "")
+    named = walk(rec, "")            # the specific shapes first, for a clearer refusal
+    if named:
+        return named
+    extra = sorted(set(rec) - RECORD_FIELDS)
+    if extra:
+        return f"unknown field(s) {extra}; a record carries only {sorted(RECORD_FIELDS)}"
+    return None
 
 
 # ---- the log -------------------------------------------------------------------------------

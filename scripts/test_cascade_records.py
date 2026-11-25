@@ -235,6 +235,15 @@ class ClaimsNotBeliefs(Base):
         self.refused(dict(o6, kind="deduced"), why="kind field")
         self.refused(dict(o6, kind="observed"), why="kind field")
         self.refused(self.rec("o6"), writer="deduced", why="'deduced' is R1's")
+        # review of 7f2ca57ad: these were appended before the closed field list
+        self.refused(dict(o6, evidence=dict(o6["evidence"], r1={"realised": 1})),
+                     why="rung distribution")
+        self.refused(dict(o6, evidence=dict(o6["evidence"], r1={"REALISED": 0.9, "USED": 0.1})),
+                     why="rung distribution")
+        self.refused(dict(o6, evidence=dict(o6["evidence"], Belief="REALISED")), why="'Belief' key")
+        self.refused(dict(o6, credence=0.8), why="unknown field")
+        self.refused(dict(o6, estimate={"realised": 0.9, "used": 0.1, "note": "m"}),
+                     why="unknown field")
         # a retraction is no way round it
         self.refused({"retracts": "abc", "belief": {"none": 1, "realised": 0}}, why="'belief' key")
         # and the B17 records themselves are claims
