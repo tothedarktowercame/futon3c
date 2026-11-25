@@ -31,6 +31,7 @@
             [futon3c.file-change.shadow-consumer :as file-change-shadow]
             [futon3c.file-change.shadow-ledger :as shadow-ledger]
             [futon3c.file-change.settlement-consumer :as settlement-consumer]
+            [futon3c.cascade.giraffe-transitions :as giraffe-transitions]
             [futon3c.giraffe.run :as giraffe-run]
             [futon3c.transport.ws.invoke :as ws-invoke]
             [futon3c.watcher.commit-ingest :as commit-ingest]
@@ -1820,6 +1821,11 @@
                        :skipped-roots (vec (:skipped-roots result))
                        :last-cycle-at (str (Instant/now))}]
         (swap! !state #(if (map? %) (assoc % :inbox-zero readiness) %))))
+    ;; Cascade Live E1: a newer Giraffe field run -> one record per linked item whose
+    ;; state-group moved. One directory listing per cycle; the comparison and the append
+    ;; run on giraffe-transitions' own daemon thread, never on this one.
+    (mark-subtask! {:phase :cascade-giraffe-transitions :cycle-n n})
+    (giraffe-transitions/on-cycle!)
     (mark-subtask! {:phase :idle :cycle-n n})))
 
 ;; ---------- service ----------

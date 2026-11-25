@@ -43,7 +43,8 @@ and partition()/bears_on()/bpw() never see a deduced record, so R1 cannot read i
 load_deduced() reads them.
 
 Endpoints are prefixed: benefit: gap: capability: item: product: way: pattern: agent:
-entity: source: artifact: (artifact: = a thing outside our stack, e.g. an upstream issue).
+entity: source: artifact: state: (artifact: = a thing outside our stack, e.g. an upstream issue;
+state: = a work item's state-group as Giraffe reads it, e.g. state:completed).
 
 A record moves R1 only through a row of A, the likelihood table (<dir>/A/<version>.json):
 rows keyed by sentence type, each naming its origin ("placeholder", Joe to calibrate, or a
@@ -70,7 +71,7 @@ HOME = os.path.expanduser("~")
 DIR = f"{HOME}/storage/cascade-live/records"
 CATALOGUE = f"{HOME}/storage/cascade-live/observable-sentences.json"
 PREFIXES = ("benefit", "gap", "capability", "item", "product", "way", "pattern", "agent",
-            "entity", "source", "artifact")
+            "entity", "source", "artifact", "state")
 RUNGS = ("none", "available", "used", "witnessed", "realised")
 NOT_IN_ID = ("id", "recorded-at", "source", "key")
 WAY_TYPE = "product made-under way"

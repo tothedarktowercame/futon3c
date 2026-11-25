@@ -1,0 +1,132 @@
+{:note
+ "Linked items' rows (id, state-group, registry-status, file) and object shas from two real consecutive Giraffe field runs, extracted 2026-11-25 by claude-5 for giraffe_transitions_test. Not edited; the test edits one state-group in memory.",
+ :prev
+ {:run-id "20261125T064941.372Z-412638b5",
+  :items
+  [{:sha
+    "7a87131c2bd41522cc9b80542884d4a293790bae58b49c3963168db59d7d2e60",
+    :row
+    {:id :M-marks-to-labels,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon2/holes/M-marks-to-labels.md"}}
+   {:sha
+    "efb21ce2a31d53165426d0c6cb96a7184276ca586584c726dabf256266d78ea9",
+    :row
+    {:id :M-operational-vocabulary,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon2/holes/M-operational-vocabulary.md"}}
+   {:sha
+    "b78aabdc3623b62dea3512ec09691182f54af2789a33a64343ba75b009f59a63",
+    :row
+    {:id :M-post-mining-ingest,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon2/holes/M-post-mining-ingest.md"}}
+   {:sha
+    "e3cd028b9b47ee36f75a22fb5382554510889553cf076e80dbab3a60bc77e5d3",
+    :row
+    {:id :M-pattern-mining,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon3/holes/missions/M-pattern-mining.md"}}
+   {:sha
+    "6e5fc0354b8d7e3147610e21757d7a1436a434b2342fceafecd68b7888dda475",
+    :row
+    {:id :M-autoclock-in,
+     :state-group :completed,
+     :registry-status :complete,
+     :file "futon3c/holes/missions/M-autoclock-in.md"}}
+   {:sha
+    "e19c5eeac9ffe23b71a35c9a1b9ede8b322336e8ab60109e5878557d1c46bc06",
+    :row
+    {:id :M-giraffe,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon3c/holes/missions/M-giraffe.md"}}
+   {:sha
+    "800ca60049c377e2c2f029b3f73e0a66a2f01326ec1ad75de811bc1986f87e6d",
+    :row
+    {:id :M-turns-first,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon3c/holes/missions/M-turns-first.md"}}
+   {:sha
+    "25350ce7783144987bc766da4c7dc185a39e8377334ecded567816be41e1ee09",
+    :row
+    {:id :M-value-creation-loop,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon7/holes/missions/M-value-creation-loop.md"}}
+   {:sha
+    "805218aa19a590c410f80923c4cd52fa62425ca45f165500127ccfb73aa23299",
+    :row {:id :E-business-exotype-audit, :state-group :unstarted}}
+   {:sha
+    "24deca8decb161f10b3f6ef0ce1d423c3a301ede5ae3f6c1b64b1b03bc6d9fb5",
+    :row {:id :E-turn-dsl, :state-group :unstarted}}]},
+ :new
+ {:run-id "20261125T180533.492Z-412638b5",
+  :items
+  [{:sha
+    "7a87131c2bd41522cc9b80542884d4a293790bae58b49c3963168db59d7d2e60",
+    :row
+    {:id :M-marks-to-labels,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon2/holes/M-marks-to-labels.md"}}
+   {:sha
+    "efb21ce2a31d53165426d0c6cb96a7184276ca586584c726dabf256266d78ea9",
+    :row
+    {:id :M-operational-vocabulary,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon2/holes/M-operational-vocabulary.md"}}
+   {:sha
+    "b78aabdc3623b62dea3512ec09691182f54af2789a33a64343ba75b009f59a63",
+    :row
+    {:id :M-post-mining-ingest,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon2/holes/M-post-mining-ingest.md"}}
+   {:sha
+    "e3cd028b9b47ee36f75a22fb5382554510889553cf076e80dbab3a60bc77e5d3",
+    :row
+    {:id :M-pattern-mining,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon3/holes/missions/M-pattern-mining.md"}}
+   {:sha
+    "6e5fc0354b8d7e3147610e21757d7a1436a434b2342fceafecd68b7888dda475",
+    :row
+    {:id :M-autoclock-in,
+     :state-group :completed,
+     :registry-status :complete,
+     :file "futon3c/holes/missions/M-autoclock-in.md"}}
+   {:sha
+    "e19c5eeac9ffe23b71a35c9a1b9ede8b322336e8ab60109e5878557d1c46bc06",
+    :row
+    {:id :M-giraffe,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon3c/holes/missions/M-giraffe.md"}}
+   {:sha
+    "800ca60049c377e2c2f029b3f73e0a66a2f01326ec1ad75de811bc1986f87e6d",
+    :row
+    {:id :M-turns-first,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon3c/holes/missions/M-turns-first.md"}}
+   {:sha
+    "25350ce7783144987bc766da4c7dc185a39e8377334ecded567816be41e1ee09",
+    :row
+    {:id :M-value-creation-loop,
+     :state-group :started,
+     :registry-status :open,
+     :file "futon7/holes/missions/M-value-creation-loop.md"}}
+   {:sha
+    "805218aa19a590c410f80923c4cd52fa62425ca45f165500127ccfb73aa23299",
+    :row {:id :E-business-exotype-audit, :state-group :unstarted}}
+   {:sha
+    "24deca8decb161f10b3f6ef0ce1d423c3a301ede5ae3f6c1b64b1b03bc6d9fb5",
+    :row {:id :E-turn-dsl, :state-group :unstarted}}]}}

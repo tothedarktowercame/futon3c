@@ -1,0 +1,225 @@
+(ns futon3c.cascade.giraffe-transitions
+  "Cascade Live E1, first source (M-cascade-live-causal, Evidence bar; claude-5 2026-11-25):
+  when a newer Giraffe field run appears, compare the state-group of every item linked to a
+  benefit between the previous field run and the new one, and append one verified record per
+  change to the Cascade Live record log, through its one writer
+  (scripts/cascade_records.py append, run as a helper process).
+
+  Called from the multi watcher's cycle (futon3c.watcher.multi/run-cycle!) via on-cycle!,
+  which only lists the Giraffe root's top-level directories and, when the newest run name
+  has changed, hands the comparison to one daemon thread, so the watcher never waits on it.
+
+  The record (type \"item enters state\", declared in the log's types.json, channel source):
+    sentence  item:<id> enters state:<new state-group>   (state:not-in-run when it vanished)
+    roles     about: the benefits whose card links the item (benefits-v1/seed.edn :sources,
+              the PENDING rule's input); the link itself is not folded in
+    at        the new run's time (from its id)
+    evidence  pin giraffe:<new run id>, object-ref of the item's row, the previous run id and
+              the previous state-group
+  Unchanged items emit nothing. A comparison repeated for the same pair produces the same
+  content, so the log answers exists (content-hash ids). Items linked to no benefit emit
+  nothing. A run that cannot be read refuses with a typed reason; it is never reported as
+  'no changes'."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [cheshire.core :as json]
+            [futon3c.giraffe.run-data :as run-data])
+  (:import (java.util.concurrent Executors ExecutorService TimeUnit)))
+
+(def home (System/getProperty "user.home"))
+(def default-root (str home "/storage/giraffe"))
+(def default-seed (str home "/storage/cascade-live/benefits-v1/seed.edn"))
+(def records-script (str home "/code/futon3c/scripts/cascade_records.py"))
+(def writer "giraffe-watcher")
+(def record-type "item enters state")
+(def append-timeout-s 90)   ; append + the live log's R1 recompute (bb, 60 s cap)
+
+;; ---------------------------------------------------------------- runs
+
+(defn- field-run?
+  "Same filter as futon3c.giraffe.run/field-run? (private there): a manifest whose
+  :sources carries :tickets-index is a tickets-only run, not the missions field."
+  [manifest]
+  (not (contains? (:sources manifest) :tickets-index)))
+
+(defn- run-dirs-desc [root]
+  (->> (or (.listFiles (io/file root)) [])
+       (filter #(and (.isDirectory ^java.io.File %)
+                     (re-matches #"\d{8}T.*" (.getName ^java.io.File %))
+                     (.isFile (io/file % "manifest.edn"))))
+       (sort-by #(.getName ^java.io.File %) #(compare %2 %1))))
+
+(defn newest-run-name
+  "Name of the newest run directory with a manifest (cheap: one directory listing)."
+  [root]
+  (some-> (first (run-dirs-desc root)) .getName))
+
+(defn field-runs-desc
+  "The newest N field runs, newest first, as java.io.File dirs. A manifest that cannot be
+  read is skipped here (it is not a field run we can name); reading the items refuses."
+  [root n]
+  (->> (run-dirs-desc root)
+       (filter #(try (field-run? (edn/read-string (slurp (io/file % "manifest.edn"))))
+                     (catch Exception _ false)))
+       (take n)
+       vec))
+
+(defn run-time
+  "20261125T180533.492Z-412638b5 -> 2026-11-25T18:05:33.492Z"
+  [run-id]
+  (when-let [[_ y mo d h mi s] (re-matches #"(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d(?:\.\d+)?)Z.*"
+                                           (str run-id))]
+    (str y "-" mo "-" d "T" h ":" mi ":" s "Z")))
+
+(defn read-items
+  "{:status :ok :run-id :items {lower-case-id {:id :state-group :sha}}} or
+  {:status :refused :reason <keyword> :run-id :detail}. Never an empty :ok for a run
+  that could not be read."
+  [run-dir]
+  (let [run-id (.getName (io/file run-dir))
+        refuse (fn [reason detail] {:status :refused :reason reason :run-id run-id :detail detail})]
+    (try
+      (if-not (.isFile (io/file run-dir "input.edn"))
+        (refuse :input-missing (str run-dir "/input.edn"))
+        (let [rows (run-data/read-input-rows run-dir :items)]
+          (if (empty? rows)
+            (refuse :no-items "the run's input has no :items")
+            (let [bad (remove #(and (map? (:value %)) (:id (:value %))) rows)]
+              (if (seq bad)
+                (refuse :malformed-item (str (count bad) " item rows without :id"))
+                {:status :ok :run-id run-id
+                 :items (into {} (map (fn [{:keys [sha value]}]
+                                        [(str/lower-case (name (:id value)))
+                                         {:id (name (:id value))
+                                          :state-group (some-> (:state-group value) name)
+                                          :sha sha}]))
+                              rows)})))))
+      (catch clojure.lang.ExceptionInfo e
+        (refuse (if (:sha (ex-data e)) :object-missing :unreadable) (.getMessage e)))
+      (catch Exception e
+        (refuse :unreadable (str (.getName (class e)) ": " (.getMessage e)))))))
+
+;; ---------------------------------------------------------------- links
+
+(defn read-links
+  "{lower-case item id -> sorted [benefit:Bxx ...]} from the cards' :sources."
+  ([] (read-links default-seed))
+  ([seed-file]
+   (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-file))]
+     (reduce (fn [m card]
+               (reduce (fn [m item]
+                         (update m (str/lower-case (name item))
+                                 (fnil #(vec (sort (distinct (conj % (str "benefit:" (:id card))))))
+                                       [])))
+                       m (:sources card)))
+             {} (:cards seed)))))
+
+;; ---------------------------------------------------------------- the comparison
+
+(defn transitions
+  "Records for every linked item whose state-group differs between prev and new (both
+  read-items :ok results). Pure."
+  [prev new links]
+  (vec
+   (for [[k benefits] (sort-by key links)
+         :let [p (get-in prev [:items k]) n (get-in new [:items k])
+               from (:state-group p) to (:state-group n)]
+         :when (and (or p n) (not= from to))]
+     {"type" record-type
+      "sentence" {"subject" (str "item:" (:id (or n p)))
+                  "verb" "enters"
+                  "object" (str "state:" (or to (if n "none" "not-in-run")))}
+      "at" (run-time (:run-id new))
+      "modality" "verified"
+      "roles" {"about" benefits}
+      "evidence" (cond-> {"pin" (str "giraffe:" (:run-id new))
+                          "from-run" (:run-id prev)
+                          "from-state" (or from (if p "none" "not-in-run"))}
+                   (:sha n) (assoc "object-ref" (:sha n)))})))
+
+;; ---------------------------------------------------------------- the writer
+
+(defn append-via-script!
+  "Hand one record to the log's one writer. Returns the script's reply as a map, or
+  {\"status\" \"failed\" ...}."
+  ([record] (append-via-script! record nil))
+  ([record dir]
+   (let [args (cond-> ["timeout" (str append-timeout-s) "python3" records-script
+                       "append" "--writer" writer]
+                dir (into ["--dir" dir]))
+         pb (doto (ProcessBuilder. ^java.util.List args) (.redirectErrorStream false))
+         p (.start pb)]
+     (with-open [w (io/writer (.getOutputStream p))]
+       (.write w ^String (json/generate-string record)))
+     (let [out (slurp (.getInputStream p))
+           err (slurp (.getErrorStream p))
+           exit (.waitFor p)
+           last-line (last (remove str/blank? (str/split-lines out)))]
+       (or (try (some-> last-line json/parse-string (assoc "exit" exit))
+                (catch Exception _ nil))
+           {"status" "failed" "exit" exit "stderr" (subs err 0 (min 400 (count err)))})))))
+
+;; ---------------------------------------------------------------- one comparison
+
+(defn compare-newest!
+  "Compare the newest field run with the one before it and append the transitions.
+  Returns a summary map; :status :refused names which run and why."
+  [{:keys [root seed append!] :or {root default-root seed default-seed
+                                    append! append-via-script!}}]
+  (let [[new-dir prev-dir] (field-runs-desc root 2)]
+    (if-not prev-dir
+      {:status :refused :reason :fewer-than-two-field-runs :root root}
+      (let [new (read-items new-dir) prev (read-items prev-dir)]
+        (cond
+          (not= :ok (:status new)) new
+          (not= :ok (:status prev)) prev
+          :else
+          (let [recs (transitions prev new (read-links seed))
+                replies (mapv append! recs)]
+            {:status :ok :from-run (:run-id prev) :to-run (:run-id new)
+             :linked (count (read-links seed)) :changes (count recs)
+             :appended (count (filter #(= "appended" (get % "status")) replies))
+             :replies replies}))))))
+
+;; ---------------------------------------------------------------- the watcher hook
+
+(defonce ^:private !state (atom {:last-run nil :last-result nil :in-flight false}))
+(defonce ^:private ^ExecutorService executor
+  (Executors/newSingleThreadExecutor
+   (reify java.util.concurrent.ThreadFactory
+     (newThread [_ r] (doto (Thread. r "cascade-giraffe-transitions") (.setDaemon true))))))
+
+(defn status [] @!state)
+
+(defn on-cycle!
+  "Called once per multi-watcher cycle. Cheap when nothing changed (one directory listing).
+  When the newest run name differs from the last one handled, runs compare-newest! on the
+  daemon thread; one at a time."
+  ([] (on-cycle! {}))
+  ([opts]
+   (try
+     (let [root (:root opts default-root)
+           newest (newest-run-name root)
+           {:keys [last-run in-flight]} @!state]
+       (when (and newest (not= newest last-run) (not in-flight))
+         (swap! !state assoc :in-flight true)
+         (.submit executor
+                  ^Runnable
+                  (fn []
+                    (let [res (try (compare-newest! opts)
+                                   (catch Throwable t
+                                     {:status :refused :reason :exception :detail (str t)}))]
+                      (swap! !state assoc :last-run newest :in-flight false
+                             :last-result (assoc (dissoc res :replies)
+                                                 :records (mapv #(select-keys % ["status" "id" "why"])
+                                                                (:replies res)))
+                             :at (str (java.time.Instant/now)))
+                      (when (= :refused (:status res))
+                        (binding [*out* *err*]
+                          (println "[cascade-giraffe-transitions] refused:" (pr-str (dissoc res :replies))))))))))
+     (catch Throwable t
+       (swap! !state assoc :in-flight false)
+       (binding [*out* *err*] (println "[cascade-giraffe-transitions] on-cycle! failed:" (str t)))))))
+
+(defn shutdown! [] (.shutdown executor) (.awaitTermination executor 5 TimeUnit/SECONDS))

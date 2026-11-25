@@ -306,6 +306,29 @@
   [run-dir filename]
   (with-object-reader run-dir #(read-run-file* run-dir filename)))
 
+(defn read-input-rows
+  "The rows of one top-level input key (e.g. :items) of a run, each with the sha of its
+  own object: [{:sha <sha or nil for legacy runs> :value <resolved row>}]. Resolves only
+  that key, not the whole input. A missing object throws (ex-data {:sha ...})."
+  [run-dir k]
+  (with-object-reader
+    run-dir
+    (fn []
+      (let [value (edn/read-string (slurp (io/file run-dir "input.edn")))
+            root (.getParentFile (io/file run-dir))
+            cache (atom {})]
+        (when-not (map? value)
+          (throw (ex-info "input.edn is not a map" {:run-dir (str run-dir)})))
+        (if-not (index? value)
+          (mapv (fn [row] {:sha nil :value row}) (get value k))
+          (let [rows (resolve-value root (get-in value [:content k]) cache)
+                ;; resolve-value flattens the refs; read the list object for the row shas
+                list-ref (get-in value [:content k])
+                refs (when (object-ref? list-ref)
+                       (read-object root (get list-ref ref-key) cache))]
+            (mapv (fn [row ref] {:sha (when (object-ref? ref) (get ref ref-key)) :value row})
+                  rows (concat refs (repeat nil)))))))))
+
 (defn verify-index
   "Check all transitive object digests; missing/corrupt rows remain typed mismatches."
   [run-dir filename]
