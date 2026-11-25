@@ -177,6 +177,70 @@ class Acceptance(Base):
             R.load_A(self.dir)
 
 
+class ClaimsNotBeliefs(Base):
+    """claude-14 after R. S. Cox (2026-11-25): R1's output is a deduced claim, kept out of
+    what R1 reads; writers cannot append anything belief-shaped."""
+
+    def deduced_about_b17(self):
+        # a deduced record dressed as o6 would be: o6's type and about, with a belief
+        o6 = self.rec("o6")
+        return R.append_deduced({"benefit": "benefit:B17", "type": o6["type"],
+                                 "sentence": o6["sentence"], "roles": o6["roles"],
+                                 "polarity": "absent", "at": o6["at"],
+                                 "belief": {"realised": "1/2", "none": "1/2"},
+                                 "derivation": {"moved-by": [], "no-channel": [], "A-version": "A-v1",
+                                                "log-hash": "x", "programs": {}}}, self.dir)
+
+    def test_a_deduced_record_about_b17_moves_nothing(self):
+        self.append_all([r for r in self.records if r["key"] != "o6"])
+        h = R.log_hash(self.dir)
+        self.assertEqual(self.deduced_about_b17()["status"], "appended")
+        A = R.load_A(self.dir)
+        self.assertEqual(R.log_hash(self.dir), h)              # not in the hash: no recompute
+        self.assertNotIn("deduced", {r["source"] for r in R.load(self.dir)})
+        everything = R.load(self.dir) + R.load_deduced(self.dir)  # even if handed to them
+        moves, rest = R.partition(everything, A, "benefit:B17")
+        self.assertEqual(moves, [])
+        self.assertNotIn("deduced", {r.get("kind") for r in rest})   # not even as no-channel
+        self.assertFalse(any(R.bears_on(r, A, "benefit:B17") for r in R.load_deduced(self.dir)))
+        self.assertEqual(R.bpw(everything, self.types, A, "benefit:B17")["products"], [])
+        self.assertEqual(len(R.load_deduced(self.dir)), 1)
+        self.assertEqual(self.deduced_about_b17()["status"], "exists")
+
+    def test_cli_list_the_union_r1_reads_has_no_deduced_record(self):
+        import contextlib, io
+        self.deduced_about_b17()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            R.main(["list", "--dir", self.dir])
+        self.assertEqual(buf.getvalue(), "")
+
+    def refused(self, rec, writer="claude-5", why="belief-shaped"):
+        with self.assertRaisesRegex(R.Refused, why):
+            R.append(rec, writer, self.dir)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, writer + ".jsonl")))
+
+    def test_belief_shapes_are_refused(self):
+        o6 = self.rec("o6")
+        dist = {"none": "9/34", "available": "9/34", "used": "7/34", "witnessed": "3/17",
+                "realised": "3/34"}
+        self.refused(dict(o6, evidence=dict(o6["evidence"], r1=dist)), why="rung distribution")
+        self.refused(dict(o6, evidence=dict(o6["evidence"], r1={"used": 0.5, "realised": 0.5})),
+                     why="rung distribution")
+        self.refused(dict(o6, belief="REALISED"), why="'belief' key")
+        self.refused(dict(o6, evidence=dict(o6["evidence"], posterior=[0.1, 0.9])), why="'posterior' key")
+        self.refused(dict(o6, roles=dict(o6["roles"], extra=[{"prior": 0.2}])), why="'prior' key")
+        for m in ("deduced", "computed", "believed"):
+            self.refused(dict(o6, modality=m), why=f"modality '{m}'")
+        self.refused(dict(o6, kind="deduced"), why="kind field")
+        self.refused(dict(o6, kind="observed"), why="kind field")
+        self.refused(self.rec("o6"), writer="deduced", why="'deduced' is R1's")
+        # a retraction is no way round it
+        self.refused({"retracts": "abc", "belief": {"none": 1, "realised": 0}}, why="'belief' key")
+        # and the B17 records themselves are claims
+        self.assertEqual([R.belief_shaped(r) for r in self.records], [None] * len(self.records))
+
+
 class Format(Base):
     def test_unknown_type_or_prefix_is_refused(self):
         r = self.rec("o1")

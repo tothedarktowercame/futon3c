@@ -11,6 +11,11 @@ changed since the last run:
      ~/storage/cascade-live/r1-from-log-events.jsonl. A separate file from r1-entity-events.jsonl,
      which logs R1-draft.md's beliefs: both name benefit:B17, and one stream holding two R1s
      would read as one belief flipping between them.
+  4. append, for each benefit whose belief changed or appeared, a DEDUCED record
+     (cascade_records.append_deduced, records/deduced.jsonl) with its derivation: the ids of
+     the records that moved it and of those with no channel, the A version, the log hash, and
+     the commits of r1_from_log.bb and futon2.aif.r1-belief. R1's output is a deduced claim
+     (claude-14 after R. S. Cox, 2026-11-25); the log's union never feeds it back into R1.
 Event kinds as in r1_entity_events: "state" when a benefit's belief (its distribution over
 rungs) moved, appeared or disappeared; "evidence" when the belief is unchanged but the records
 that moved it, or the records with no channel, changed. The A version is checked: the output
@@ -28,6 +33,7 @@ HOME = os.path.expanduser("~")
 CL = os.path.join(HOME, "storage/cascade-live")
 OUT = os.path.join(CL, "r1-from-log.json")
 EVENTS = os.path.join(CL, "r1-from-log-events.jsonl")
+FUTON2 = os.path.join(HOME, "code/futon2")
 BB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "r1_from_log.bb")
 
 
@@ -36,6 +42,31 @@ def run_bb(timeout=60):
     if p.returncode != 0:
         raise RuntimeError(f"r1_from_log.bb failed ({p.returncode}): {p.stderr.strip()[-400:]}")
     return json.loads(p.stdout)
+
+
+def _last_commit(repo, path):
+    def git(*a):
+        return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True,
+                              timeout=20).stdout.strip()
+    sha = git("log", "-1", "--format=%H", "--", path)
+    return sha + ("+dirty" if git("status", "--porcelain", "--", path) else "") if sha else None
+
+
+def program_shas():
+    """The commits of the code that computed R1 (+dirty if the working file differs)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return {"scripts/r1_from_log.bb (futon3c)": _last_commit(os.path.dirname(here),
+                                                             "scripts/r1_from_log.bb"),
+            "futon2.aif.r1-belief": _last_commit(FUTON2, "src/futon2/aif/r1_belief.clj")}
+
+
+def _ids(names, records):
+    """r1_from_log.bb names records by key when they have one, else by id: map to ids."""
+    out = []
+    for n in names:
+        hit = [r["id"] for r in records if r.get("key") == n or r["id"] == n]
+        out += hit or [n]
+    return sorted(set(out))
 
 
 def as_entities(beliefs):
@@ -51,7 +82,7 @@ def as_entities(beliefs):
     return out
 
 
-def step(d=R.DIR, out=OUT, events=EVENTS, compute=run_bb, now=None):
+def step(d=R.DIR, out=OUT, events=EVENTS, compute=run_bb, now=None, programs=program_shas):
     """One recompute; returns a summary dict. compute() returns r1_from_log.bb's output."""
     summary = {"changed": False}
 
@@ -75,9 +106,23 @@ def step(d=R.DIR, out=OUT, events=EVENTS, compute=run_bb, now=None):
         with open(events, "a") as f:
             for ev in fresh:
                 f.write(json.dumps(ev, sort_keys=True, ensure_ascii=False) + "\n")
+        changed = [b for b in beliefs
+                   if old.get(b["benefit"], {}).get("state") != new[b["benefit"]]["state"]]
+        deduced = 0
+        if changed:
+            recs, progs = R.load(d), programs()
+            for b in changed:
+                r = R.append_deduced({
+                    "type": "r1 belief", "benefit": b["benefit"], "belief": b["belief"],
+                    "derivation": {"moved-by": _ids(b.get("moved-by", []), recs),
+                                   "no-channel": _ids(b.get("no-channel", []), recs),
+                                   "A-version": want, "log-hash": h, "programs": progs,
+                                   "rule": "futon2.aif.r1-belief via scripts/r1_from_log.bb"}},
+                    d, now=at)
+                deduced += r["status"] == "appended"
         E.write_atomic(out, {"log-hash": h, "A-version": want, "computed-at": at,
                              "beliefs": beliefs})
-        summary.update(changed=True, events=len(fresh), benefits=len(beliefs), hash=h[:12])
+        summary.update(changed=True, events=len(fresh), deduced=deduced, benefits=len(beliefs), hash=h[:12])
 
     R.recompute(d, fn)
     return summary

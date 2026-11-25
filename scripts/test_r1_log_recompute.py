@@ -44,7 +44,8 @@ class Recompute(Base):
         def compute():
             calls.append(1)
             return out_beliefs
-        s = L.step(self.d, self.out, self.ev, compute, now="2026-11-25T17:00:00+00:00")
+        s = L.step(self.d, self.out, self.ev, compute, now="2026-11-25T17:00:00+00:00",
+                   programs=lambda: {"r1_from_log.bb": "bbsha", "r1-belief": "f2sha"})
         return s, len(calls)
 
     def events(self):
@@ -60,6 +61,16 @@ class Recompute(Base):
         self.assertEqual((o["A-version"], o["log-hash"]), ("A-v1", R.log_hash(self.d)))
         ev = self.events()
         self.assertEqual([(e["kind"], e["entity"], e["from"]) for e in ev], [("state", "benefit:B17", None)])
+        [ded] = R.load_deduced(self.d)
+        ids = {r.get("key"): r["id"] for r in R.load(self.d)}
+        self.assertEqual((ded["kind"], ded["benefit"], ded["belief"]),
+                         ("deduced", "benefit:B17", {"realised": "3/34"}))
+        self.assertEqual(ded["derivation"]["moved-by"], [ids["o6"]])
+        self.assertEqual(ded["derivation"]["no-channel"], [ids["o1"]])
+        self.assertEqual((ded["derivation"]["A-version"], ded["derivation"]["log-hash"]),
+                         ("A-v1", o["log-hash"]))
+        self.assertEqual(ded["derivation"]["programs"], {"r1_from_log.bb": "bbsha", "r1-belief": "f2sha"})
+        self.assertEqual(R.log_hash(self.d), o["log-hash"])   # writing it did not move the log
 
     def test_unchanged_log_does_not_compute_or_log(self):
         self.step(belief("3/34", ["o6"], ["o1"]))
@@ -75,12 +86,15 @@ class Recompute(Base):
         self.assertEqual([e["kind"] for e in ev], ["state", "state"])
         self.assertIn("3/34", ev[1]["from"]["state"])
         self.assertIn("1/10", ev[1]["to"]["state"])
+        self.assertEqual(sorted(d["belief"]["realised"] for d in R.load_deduced(self.d)),
+                         ["1/10", "3/34"])
 
     def test_same_belief_new_no_channel_record_is_an_evidence_event(self):
         self.step(belief("3/34", ["o6"], ["o1"]))
         R.append(dict(self.recs[7]), "claude-5", self.d)
         self.step(belief("3/34", ["o6"], ["o1", "o7"]))
         self.assertEqual([e["kind"] for e in self.events()], ["state", "evidence"])
+        self.assertEqual(len(R.load_deduced(self.d)), 1)   # the belief did not change
 
     def test_a_log_change_that_moves_nothing_logs_nothing(self):
         self.step(belief("3/34", ["o6"], ["o1"]))
@@ -109,9 +123,11 @@ class Recompute(Base):
         finally:
             L.E.write_atomic = real
         self.assertEqual(len(self.events()), 1)
+        self.assertEqual(len(R.load_deduced(self.d)), 1)
         s, n = self.step(belief("3/34", ["o6"], ["o1"]))
         self.assertEqual((s["changed"], n), (True, 1))
         self.assertEqual(len(self.events()), 1)
+        self.assertEqual(len(R.load_deduced(self.d)), 1)   # same content, same id: not twice
 
     def test_output_naming_another_A_version_is_refused(self):
         with self.assertRaisesRegex(RuntimeError, "A-v0"):

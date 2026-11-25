@@ -32,6 +32,16 @@ Record (JSON, one per line in <dir>/<writer>.jsonl):
   retracts      a retraction is a record {retracts: <id>, note}. Nothing is edited; the
                 union drops the retracted record.
 
+Claims, not beliefs (claude-14, 2026-11-25, after R. S. Cox's axioms / claims / constraints):
+writers append observed claims. Anything belief-shaped is refused at append: a rung
+distribution (a map over none/available/used/witnessed/realised), a belief, posterior or prior
+key anywhere in the record, a kind field, a modality other than verified/argued, or the writer
+id "deduced". R1's output is a deduced claim: r1_log_recompute writes it, through
+append_deduced only, to <dir>/deduced.jsonl as {kind: deduced, benefit, belief, derivation
+{moved-by record ids, no-channel record ids, A-version, log-hash, programs}}. load(), the hash
+and partition()/bears_on()/bpw() never see a deduced record, so R1 cannot read its own output;
+load_deduced() reads them.
+
 Endpoints are prefixed: benefit: gap: capability: item: product: way: pattern: agent:
 entity: source: artifact: (artifact: = a thing outside our stack, e.g. an upstream issue).
 
@@ -64,6 +74,8 @@ PREFIXES = ("benefit", "gap", "capability", "item", "product", "way", "pattern",
 RUNGS = ("none", "available", "used", "witnessed", "realised")
 NOT_IN_ID = ("id", "recorded-at", "source", "key")
 WAY_TYPE = "product made-under way"
+DEDUCED = "deduced"                     # the writer file and kind of R1's deduced claims
+BELIEF_KEYS = ("belief", "posterior", "prior")
 DATE = re.compile(r"^20\d\d-\d\d-\d\d(T[\d:.]+Z?)?$")
 
 
@@ -173,6 +185,31 @@ def validate(rec, types):
             raise Refused("absence must name the window searched {from, to}")
 
 
+def belief_shaped(rec):
+    """Why rec is a belief rather than a claim, or None."""
+    def walk(x, path):
+        if isinstance(x, dict):
+            if len(x) >= 2 and set(x) <= set(RUNGS):
+                return f"a rung distribution at {path or 'top level'}"
+            for k, v in x.items():
+                if k in BELIEF_KEYS:
+                    return f"a {k!r} key at {path + '.' + k if path else k}"
+                w = walk(v, f"{path}.{k}" if path else k)
+                if w:
+                    return w
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                w = walk(v, f"{path}[{i}]")
+                if w:
+                    return w
+        return None
+    if "kind" in rec:
+        return f"a kind field ({rec['kind']!r}); writers append observed claims only"
+    if "modality" in rec and rec["modality"] not in ("verified", "argued"):
+        return f"modality {rec['modality']!r}; writers append verified or argued claims only"
+    return walk(rec, "")
+
+
 # ---- the log -------------------------------------------------------------------------------
 
 def _writer_file(d, writer):
@@ -191,6 +228,11 @@ def _raw(d):
 
 def append(rec, writer, d=DIR, types=None, now=None):
     """The one entry point for writers. Returns {status: appended|exists, id}."""
+    if writer == DEDUCED:
+        raise Refused("the writer id 'deduced' is R1's; writers append records, never beliefs")
+    why = belief_shaped(rec)
+    if why:
+        raise Refused(f"belief-shaped record: {why}; writers append records, never beliefs")
     types = types if types is not None else load_types(d)
     rec = {k: v for k, v in rec.items() if k not in ("id", "recorded-at", "source")}
     validate(rec, types)
@@ -212,11 +254,43 @@ def append(rec, writer, d=DIR, types=None, now=None):
     return {"status": "appended", "id": rid}
 
 
+def append_deduced(rec, d=DIR, now=None):
+    """R1's deduced claims (r1_log_recompute only). Returns {status: appended|exists, id}."""
+    for f in ("benefit", "belief", "derivation"):
+        if f not in rec:
+            raise Refused(f"deduced record missing {f}")
+    der = rec["derivation"]
+    for f in ("moved-by", "no-channel", "A-version", "log-hash", "programs"):
+        if f not in der:
+            raise Refused(f"derivation missing {f}")
+    rec = dict(rec, kind=DEDUCED)
+    rec = {k: v for k, v in rec.items() if k not in NOT_IN_ID}
+    rid = record_id(rec)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, ".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if rid in {r["id"] for r in _raw(d)}:
+            return {"status": "exists", "id": rid}
+        rec.update(id=rid, source=DEDUCED,
+                   **{"recorded-at": now or datetime.datetime.now(datetime.timezone.utc)
+                      .strftime("%Y-%m-%dT%H:%M:%SZ")})
+        with open(_writer_file(d, DEDUCED), "a") as f:
+            f.write(json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n")
+    return {"status": "appended", "id": rid}
+
+
+def load_deduced(d=DIR):
+    return [r for r in _raw(d) if r.get("kind") == DEDUCED]
+
+
 def load(d=DIR):
-    """The union of all writers' files: one record per id, retracted records and the
-    retractions themselves dropped, ordered by event time then id."""
+    """The union of all writers' claims: one record per id, retracted records and the
+    retractions themselves dropped, ordered by event time then id. Deduced records (R1's
+    output) are not in it."""
     seen, recs, gone = set(), [], set()
     for r in _raw(d):
+        if r.get("kind") == DEDUCED:
+            continue
         if r["id"] in seen:
             continue
         seen.add(r["id"])
@@ -263,7 +337,7 @@ def A_row(A, rec):
 
 def partition(records, A, benefit):
     """A benefit's records: (those with an A row for this benefit, which move R1; the rest)."""
-    mine = [r for r in records if about(r, benefit)]
+    mine = [r for r in records if about(r, benefit) and r.get("kind") != DEDUCED]
     moves = [r for r in mine if bears_on(r, A, benefit) and r["type"] not in DELIVERS]
     return moves, [r for r in mine if r not in moves]
 
@@ -307,6 +381,8 @@ def bears_on(rec, A, benefit):
     """Does this record bear on the benefit's rung? Only through a row of A for the benefit,
     or an explicit 'product delivers/serves benefit' sentence. roles.about alone means
     'relevant to' (context), not 'moved it' (claude-14, review of c4467fa1f)."""
+    if rec.get("kind") == DEDUCED:      # R1 never reads its own output
+        return False
     if rec["type"] in DELIVERS:
         return rec["sentence"]["object"] == benefit
     return any(row["type"] == rec["type"] and row["benefit"] == benefit for row in A["rows"]) \
@@ -329,6 +405,8 @@ def bpw(records, types, A, benefit):
            f"not-yet-observed in {t.get('where')}" if t else "type not declared")
     moving, context = {}, {}
     for r in records:
+        if r.get("kind") == DEDUCED:
+            continue
         p = _product_of(r)
         if not p:
             continue
