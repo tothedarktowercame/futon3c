@@ -236,3 +236,18 @@ B17's rung is a summary of these: received is WITNESS; used as tests is REALISED
 **5. What this asks of the Lean** (next): observations are records like o1–o7, not rungs; a
 rung or a causal link is never observed, only inferred through A and B; absence counts as weak
 evidence through A; R1 has a state part and a cause part, both updated from the same records.
+
+### Lean for the re-described R1 (2026-11-25)
+
+mathlib4 `c14/cascade-outcome-type`, three modules, no sorry, standard axioms only:
+- `BenefitBelief.lean` (c680593f8a): R1-state as Dirichlet counts over rungs; `belief_ne_point`
+  (today's point-mass start is not an R1 belief); `predictRung`; `withRung` / `risk_with_rung`.
+- `BenefitFactoredG.lean` (afeb477d36): the rung as a factor of the hidden state;
+  `initial_rung_marginal` (G starts from R1, any lane); `one_step_rung` (the benefit moves in
+  proportion to the predicted probability of delivery).
+- `R1Records.lean` (b11e6d46e0): observations are records read through A; `observeRecord`
+  adds the posterior (Da Costa eq. 21); `uninformative_keeps_mean` (agreement that would be seen
+  whatever the truth moves nothing but precision); `pinning_record_is_observe` (the old
+  rung-seen rule is the special case); R1-cause as Beta counts per causal link,
+  `creditLink_theta`; `effect_before_cause_no_credit` (the cookie-jar order).
+Next: B17's records o1–o7 as a concrete instance; several benefits at once; then the port.
