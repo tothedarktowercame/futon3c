@@ -401,11 +401,14 @@ source. A fixture, a hand-entered record, or one benefit does not meet it.
 Correction to "G′ wired" above: the commits are on futon2 main, but the serving JVM runs the code from
 before them. "Wired" meant in the repo, not in the running loop.
 
-Modelling gap E2 depends on: the benefit ladder has two axes, availability (PROMISED, PENDING,
-CAPABILITY ...) and reach (none, available, used, witnessed, realised). The licensing rules read
-availability; R1 models reach. All ten benefits the licensing pass reads today are on the
-availability axis. R1 must model both (Lean first, then r1-belief) before E2 can cover every benefit.
+Modelling gap E2 depends on (corrected the same hour, after reading the source): the benefit
+landscape (~/notes/claude-5/benefit-landscape-2026-11-23.org, `#+TODO:`) has ONE evidential ladder,
+PROMISED < PENDING < HABIT < CAPABILITY < WITNESS < REALISED (plus RETIRED), defined in its header
+("evidential, not a delivery workflow"); the 17 cards sit at 5 PROMISED, 7 PENDING, 1 HABIT,
+1 CAPABILITY, 1 WITNESS, 2 REALISED. R1's rungs (none, available, used, witnessed, realised) were
+claude-14's own and match none of it; "two axes" was a misreading. R1 must take its rungs from the
+landscape's ladder (Lean first, then r1-belief) before E2 can cover every benefit.
 
-Order: E1 (sources emit records; claude-5's licensing rules become channels) with the two-axis R1
-(claude-14, Lean then Clojure); then the JVM service (E1/E2 serving, one namespace, one endpoint);
+Order: E1 (sources emit records; claude-5's licensing rules become channels) with R1 on the landscape's ladder
+(claude-14: R1's rungs = the landscape ladder, Lean then Clojure); then the JVM service (E1/E2 serving, one namespace, one endpoint);
 then E3; then E4 with one stepper click on Joe's go.
