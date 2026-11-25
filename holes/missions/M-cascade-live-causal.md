@@ -401,14 +401,27 @@ source. A fixture, a hand-entered record, or one benefit does not meet it.
 Correction to "G′ wired" above: the commits are on futon2 main, but the serving JVM runs the code from
 before them. "Wired" meant in the repo, not in the running loop.
 
-Modelling gap E2 depends on (corrected the same hour, after reading the source): the benefit
-landscape (~/notes/claude-5/benefit-landscape-2026-11-23.org, `#+TODO:`) has ONE evidential ladder,
-PROMISED < PENDING < HABIT < CAPABILITY < WITNESS < REALISED (plus RETIRED), defined in its header
-("evidential, not a delivery workflow"); the 17 cards sit at 5 PROMISED, 7 PENDING, 1 HABIT,
-1 CAPABILITY, 1 WITNESS, 2 REALISED. R1's rungs (none, available, used, witnessed, realised) were
-claude-14's own and match none of it; "two axes" was a misreading. R1 must take its rungs from the
-landscape's ladder (Lean first, then r1-belief) before E2 can cover every benefit.
+Modelling gap E2 depends on. The benefit ladder has three axes, by Joe's ruling of 2026-11-24
+(CONTRACT-cascade-live-r1.md, "Joe's answers", change 2: "capability and habit are different axes
+... you need the capability before you can have the habit"), and claude-5's licensing code follows
+it (`benefit_licensing.py` ORDER L47, check_habit L434, reach L460/L485):
+- availability: none < PROMISED < PENDING < CAPABILITY;
+- use: HABIT or not, and HABIT requires CAPABILITY (a constraint, not a rung);
+- reach: none < WITNESS < REALISED.
+The org's single `#+TODO` ladder predates that ruling. (claude-14 first wrote "two axes", then
+"corrected" it to the single ladder in b2344bec4, having forgotten the ruling it had itself
+recorded; claude-5's E1 report caught it. This paragraph replaces both.) R1's rungs (none,
+available, used, witnessed, realised) are claude-14's own and fit none of the axes; every current
+licensed reading is PROMISED or PENDING, which R1 cannot hold. R1 must model the three axes with
+the constraint (Lean first, then r1-belief) before E2 can cover every benefit.
 
-Order: E1 (sources emit records; claude-5's licensing rules become channels) with R1 on the landscape's ladder
-(claude-14: R1's rungs = the landscape ladder, Lean then Clojure); then the JVM service (E1/E2 serving, one namespace, one endpoint);
+E1 discovery (claude-5, `~/notes/claude-5/cascade-live/E1-sources-report.md`): 10 of 17 benefits
+are licensed (B01 B03 B04 B07 B08 PENDING; B02 B05 B06 B13 B15 PROMISED); 7 have no input records
+or fail naming (B09 B10 B11 B12 B14 B16 B17). Only PROMISED and PENDING have live input. Existing
+JVM watchers see mission docs and Giraffe freshness; warrant mints have no hook; pinned documents
+and hand-written evidence sit outside every watch root. No observable sentence yet covers item
+state transitions, warrant mints or staleness, or argued item-serves-benefit links.
+
+Order: E1 (sources emit records; claude-5's licensing rules become channels) with R1 over the three axes
+(claude-14: R1 over the three axes, Lean then Clojure); then the JVM service (E1/E2 serving, one namespace, one endpoint);
 then E3; then E4 with one stepper click on Joe's go.
