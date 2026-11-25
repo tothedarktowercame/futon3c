@@ -13131,6 +13131,16 @@
   (let [method (:request-method request)
         uri    (:uri request)]
     (cond
+      ;; Cascade Live R1 (M-cascade-live-causal E2). Here rather than in
+      ;; make-handler's cond so a plain Drawbridge reload activates them.
+      (and (= :get method) (= "/api/alpha/cascade-live/r1" uri))
+      (handle-cascade-live-r1 request config)
+
+      (and (= :get method) (re-matches #"/api/alpha/cascade-live/r1/([^/]+)" uri))
+      (let [[_ raw-id] (re-find #"/api/alpha/cascade-live/r1/([^/]+)" uri)]
+        (handle-cascade-live-r1-benefit request config
+                                        (enc/decode-uri-component raw-id)))
+
       ;; ArSE multi-turn threads. Here rather than in make-handler's cond so a
       ;; plain Drawbridge reload activates them.
       (and (= :post method) (= "/api/alpha/arse/reply" uri))
@@ -14110,15 +14120,6 @@
 
           (and (= :get method) (= "/api/alpha/invariants" uri))
           (handle-invariants request config)
-
-          ;; Cascade Live R1 (M-cascade-live-causal E2)
-          (and (= :get method) (= "/api/alpha/cascade-live/r1" uri))
-          (handle-cascade-live-r1 request config)
-
-          (and (= :get method) (re-matches #"/api/alpha/cascade-live/r1/([^/]+)" uri))
-          (let [[_ raw-id] (re-find #"/api/alpha/cascade-live/r1/([^/]+)" uri)]
-            (handle-cascade-live-r1-benefit request config
-                                            (enc/decode-uri-component raw-id)))
 
           ;; War Machine — strategic synthesis snapshot for the CLJS viewer
           (and (= :get method) (= "/api/alpha/war-machine" uri))
