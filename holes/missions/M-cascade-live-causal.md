@@ -108,3 +108,38 @@ maintainer-reruns`), and this mission's own R1 work (`k7-stable-ids`, `r1-curren
 3. Which seed.edn foundation edges have a mechanism in some mission, and which have none?
 4. What does a War Machine run's end-of-run model contain (the click's predicted effect versus the
    observed one), and how does it glue to the mission models?
+
+## MAP — findings so far (2026-11-25)
+
+Surveys: `~/notes/claude-14/causal/MAP-diagramprover-survey-2026-11-25.md` and
+`MAP-daxiang-survey-2026-11-25.md` (read-only surveys; citations spot-checked).
+
+**Q1 (backfill size).** 381 mission docs, 186 closed. 39 closed missions have both a closure or
+DOCUMENT section and three or more commit pins: the first backfill tranche. 45 more are closed with
+pins but no closure section; 102 closed with few pins (models there will mostly say "theorised").
+
+**Prior DiagramProver models.** Eleven uses. Closest precedents: the Giraffe pass
+(`src/futon3c/giraffe/pass.clj`: work items as open theories, glued, evaluated under
+`{k-landed true}`; live) and daxiang_live §5–§8 (patterns as open theories, compiled from
+flexiarg links). Reuse, not reinvent: the warrant classes of `capability-proof-futon.edn`
+(mechanical, replicated, inductive, designed, registered, refused with species); the interchange
+JSON read by `dag/load-spec` (arrows with status, mechanism, evidence; checks; assumptions; sensors
+kept apart from causal arrows); the exotype rule that every registration names the arrow it tests
+and every arrow has a check that fails if it is wrong; model and receipt committed together.
+
+**A correction the template needs.** `scm/evaluate` reads a missing exogenous input as false
+(`causal/scm.clj:86-93`), so "no evidence" would read as "refuted". Giraffe added a three-valued
+`:undetermined` pass for this; benefit models need the same (B17's `maintainer-reruns` is unknown,
+not false).
+
+**大象 as the observed layer.** It already gives acts per turn, acceptances linked to the offers
+they accept, and commits linked by `:carries-out` to the offer they fulfil (`xiang/turn_acts.clj`
+`session-acts`, `turn-ports`; stored on turn records). Missing for "ruling → document → R1":
+no `:ruling` kind (rulings arrive as `:constrain`, `:accept`, `:approve`); commit acts carry sha and
+subject only, no paths; R1 reads nothing from turns; no 大象 run over a session has produced a
+DOCUMENT/PAR. Measured: kernel links 86% correct but 12% recall of labelled closes
+(M-象-2000.md:2927), so acts are evidence, not a complete record.
+
+**Lesson carried in.** Mechanisms in every prior model were authored from prose, never mined; the
+backfill (D4) will be the first attempt to draft them from mission records, and its falsification
+samples are what will say whether drafting holds.
