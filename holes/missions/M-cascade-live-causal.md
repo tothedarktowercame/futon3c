@@ -303,3 +303,23 @@ assigned). First case run with existing DiagramProver code:
 `~/notes/claude-14/causal/tie-cascades-causal-check-2026-11-25.md`. The two tied cascades serve
 different want clauses and each is d-separated from the other's clause; no single pick and cascade
 makes both true, so the conjunction is a two-click design problem.
+
+## Open research: EFE versus VFE, and composing G over cascades (2026-11-25)
+
+Joe: "We seem to have considerable background research still to do regarding EFE vs Variational FE."
+Reading so far: Tull, Kleiner & St Clere Smithe 2023 (indexed in futon2
+`holes/labs/wm-contract/refs/README.md`; notes `~/notes/claude-14/causal/tull2023-reading-2026-11-25.md`):
+VFE of composite open models is compositional (Thms 45-46); EFE "is not straightforwardly a component
+of the generative model" (fn. 9) and no composition result is given for it.
+
+Questions, each to be answered from sources before the machine relies on composed G:
+1. What is EFE's relation to VFE? (Millidge, Tschantz & Buckley 2021, "Whence the expected free
+   energy?", Neural Computation 33(2), arXiv:2004.08128: EFE is not the free energy of the future;
+   proposes FEEF. Also Parr & Friston on generalised free energy; Da Costa 2020 §§ on EFE.)
+2. Does G over a glued cascade decompose per pattern, and under what conditions? Our
+   `OutcomeModalities.risk_prod` covers only factorised predictions. (Smithe, "Compositional Active
+   Inference I/II", arXiv:2109.04461, 2212.12538, and thesis; Tull et al. 2023 §8.)
+3. Pearl vs Jeffrey updating for soft (argued) records (Tull et al. §4.2; Jacobs 2019): which update
+   R1 uses for an agent's reading.
+4. Policies as interventions and EFE as an interventional quantity: is that stated in the literature
+   in those terms, and does it bound what d-separation implies for pragmatic value?
