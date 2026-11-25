@@ -339,3 +339,12 @@ Questions, each to be answered from sources before the machine relies on compose
   wholesale, which "a second reader is not verification" rules out. Item 3's hold rates are first
   reliability estimates.
 - **Q4.** Open.
+- **Q2 checked (Tull et al. §7.3, §9):** Corollary 38 and Prop. 37 show e^{-G(π)} approximates the
+  policy-conditioned model updated by the preferences C taken as a soft observation of future
+  outcomes (EFE is bounded above by the surprise of the preferences). The compositionality theorems
+  (§9, Thms 45-46) hold for VFE with any soft observation, so they cover that quantity; EFE composes
+  only up to Prop. 37's approximation. The composable planning objective for glued cascades is the
+  free energy of the future model given C as an observation (generalised free energy's reading).
+- **Q3 in Lean:** `R1ArguedRecords.lean` (mathlib4 7c791330a9): a reader with reliability r as
+  Pearl virtual evidence; `coin_reader_moves_nothing` (r = 1/2), `perfect_reader_pins` (r = 1),
+  `reading_raises_claimed` (r > 1/2). Tull et al. §7.1 also give a third rule (VFE updating), not used.
