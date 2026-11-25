@@ -170,3 +170,69 @@ would want to go about that carefully".
   rungs jointly and both lanes' G start from R1; then the Clojure port.
 - Retirement, done carefully and only after the port: the strategic belief (`futon2.aif.belief`)
   as a selection input, `outer_score`, and selection-only code paths that duplicate the shared G.
+
+## Worked example: B17 as a cookie-jar case (plain language; Joe, 2026-11-25)
+
+Joe: "if I see someone with their hand in the cookie jar, and then I go over and I later see that
+there are no cookies in the cookie jar, I think I could probably start to make a theory that the
+previous person who had their hand in the cookie jar may have taken the last cookie ... I'm just
+feeling a bit confused about what we're mixing here, between what's observable and how it relates
+to causal R1 models ... it may be that R1 beliefs need to be teased apart a little bit further."
+
+Three things are kept apart: what was seen (observations), what is true but unseen (hidden
+states), and the model that links them (A: how a hidden state shows up in what we see; B: how one
+thing brings about another). R1 holds beliefs about hidden states only, in two parts: where things
+stand (R1-state) and how strongly we believe each causal link (R1-cause).
+
+**The benefit.** B17: "Maintainers of an outside project received a reproducible benchmark that
+turned design choices into tests they can rerun." Cascade Live says REALISED.
+
+**1. What was seen** (each dated and sourced; read 2026-11-25 from GitHub's public API, xtdb/xtdb
+issue #5637, and from futon1b's history):
+- o1. 2026-05-23: jarohen (XTDB) opens #5637, "Text indexing", with design notes.
+- o2. July 2026: an FTS5 text-index sidecar for futon1b is built and accepted (futon1b
+  `ea696ce`…`706f16d`; M-text-sidecar D1).
+- o3. 2026-07-16: Joe's account comments on #5637 describing the sidecar design.
+- o4. 2026-07-20: jarohen replies: "I broadly agree with the decisions you've made here".
+- o5. 2026-08-24 and 2026-09-03: the benchmark is published (hyperreal blog post; public repo
+  tothedarktowercame/mathse-xtdb-benchmark), and Joe's account links it on #5637.
+- o6. Since 2026-09-03: no further comment on #5637; the benchmark repo has 0 stars, 0 forks, 0
+  issues; no xtdb/xtdb code mentions it; the only xtdb issue that mentions it is #5637 itself.
+- o7. The issue's "updated" time is 2026-11-24, but its timeline shows no event after 09-03.
+  Something changed that we cannot see (an edit or a reaction, perhaps).
+
+**2. What is true but unseen** (hidden states):
+- s1. Did the maintainers *receive* the benchmark: did someone at XTDB read it?
+- s2. Did they *use* it: rerun it, or turn it into tests?
+- s3. Did it change a design decision?
+B17's rung is a summary of these: received is WITNESS; used as tests is REALISED.
+
+**3. The model.**
+- B (how things bring each other about): building the sidecar (o2) makes a design comment possible
+  (o3); posting on the maintainer's own issue makes the maintainer reading it likely (s1);
+  publishing a reproducible benchmark (o5) makes using it possible (s2), not certain; using it
+  makes a design change (s3) possible.
+- A (how the unseen shows up): if a maintainer read the post (s1), a reply is likely; o4 is such a
+  reply, to o3. If they used the benchmark (s2), we would expect traces: a reply to o5, a star or
+  fork, a test or commit that cites it, a mention in a later issue. None of these is seen (o6).
+  Absence is weak evidence, not proof: they could have run it without leaving a trace.
+
+**4. What follows** (the cookie-jar step):
+- s1 for the design comment: well supported. o3 then o4, in that order, on the same issue, and o4
+  answers o3's content. This is the hand in the jar and then the empty jar: the order in time and
+  the fit of the reply make "jarohen read our design and agreed" the best explanation.
+- s1 for the benchmark itself: not shown. o5 has no reply. That a maintainer read the
+  2026-09-03 comment is plausible (it is their issue) but unobserved.
+- s2 and s3: no support, and o6 counts slightly against. The belief stays near where it started,
+  with low precision.
+- R1-state for B17: WITNESS, for the design exchange; REALISED is not supported. Cascade Live's
+  REALISED should become WITNESS until something like o6's missing traces is seen.
+- R1-cause: the link "posting design on the maintainer's issue → maintainer engages" gains one
+  supporting case (o3 → o4). The link "publishing the benchmark → maintainers use it" gains no
+  support yet: one trial, no observed effect.
+- o7 is an observation with no explanation: worth one look at the issue page by a person; it is
+  not evidence either way until we know what changed.
+
+**5. What this asks of the Lean** (next): observations are records like o1–o7, not rungs; a
+rung or a causal link is never observed, only inferred through A and B; absence counts as weak
+evidence through A; R1 has a state part and a cause part, both updated from the same records.
