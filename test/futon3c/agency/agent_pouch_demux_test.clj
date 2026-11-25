@@ -191,6 +191,33 @@
     (.deleteOnExit order-file)
     [(.getAbsolutePath f) order-file]))
 
+(defn- notification-inside-open-turn-bin
+  "The claude-16 sequence (2026-11-25): an autonomous turn is open when the
+   operator waiter registers; a task_notification arrives INSIDE that turn,
+   after registration; the turn ends; only then is the prompt written."
+  []
+  (let [f (java.io.File/createTempFile "fake-claude-notify-in-turn-" ".py")]
+    (spit f
+          (str "#!/usr/bin/env python3\n"
+               "import json, sys, time\n"
+               "def emit(o): print(json.dumps(o), flush=True)\n"
+               "emit({'type':'system','subtype':'task_notification'})\n"
+               "emit({'type':'system','subtype':'init','session_id':'in-turn'})\n"
+               "emit({'type':'assistant','message':{'content':[{'type':'text','text':'AUTONOMOUS-LONG'}]}})\n"
+               "time.sleep(0.6)\n"
+               "emit({'type':'system','subtype':'task_notification'})\n"
+               "emit({'type':'system','subtype':'task_notification'})\n"
+               "emit({'type':'result','session_id':'in-turn','is_error':False})\n"
+               "line = sys.stdin.readline()\n"
+               "text = json.loads(line)['message']['content'][0]['text']\n"
+               "emit({'type':'system','subtype':'init','session_id':'in-turn'})\n"
+               "emit({'type':'assistant','message':{'content':[{'type':'text','text':'reply:' + text}]}})\n"
+               "emit({'type':'result','session_id':'in-turn','is_error':False})\n"
+               "time.sleep(1)\n"))
+    (.setExecutable f true)
+    (.deleteOnExit f)
+    (.getAbsolutePath f)))
+
 (defn- demux-on! [] (System/setProperty "FUTON3C_POUCH_DEMUX" "true"))
 
 (deftest demux-defaults-off
@@ -653,3 +680,32 @@
                                            :turn-id "turn-two"})]
       (is (= "reply:two" (:result second-result)))
       (is (= "turn-two" (:turn-id second-result))))))
+
+(deftest notifications-absorbed-while-a-waiter-queues-do-not-steal-its-turn
+  ;; Live claude-16 failure, 2026-11-25: a parked-resume waiter registered at
+  ;; notification count 5 behind an open autonomous turn; the count reached 20
+  ;; before its line was written, so its own reply went to the unsolicited sink
+  ;; and the invoke waited 38 minutes for a turn that had already finished.
+  (demux-on!)
+  (let [bin (notification-inside-open-turn-bin)
+        sink-turns (atom [])
+        pouch* (#'pouch/ensure-pouch! "demux-notify-in-turn" {:claude-bin bin})
+        _ (#'pouch/ensure-demux! pouch*)
+        open? (get-in pouch* [:demux :open?])
+        nseq (get-in pouch* [:demux :notification-seq])
+        deadline (+ (System/currentTimeMillis) 5000)]
+    (pouch/set-unsolicited-sink!
+     (fn [_agent-id turn] (swap! sink-turns conj turn)))
+    (while (and (not @open?) (< (System/currentTimeMillis) deadline))
+      (Thread/sleep 10))
+    (is @open? "the autonomous turn is open before the waiter registers")
+    (is (= 1 @nseq) "only the opening notification has been seen at registration")
+    (let [result (pouch/feed-turn! "demux-notify-in-turn" "joe-prompt"
+                                   {:claude-bin bin :timeout-ms 3000
+                                    :turn-id "parked-resume-turn"})]
+      (is (= 3 @nseq) "two notifications arrived after registration")
+      (is (= "reply:joe-prompt" (:result result))
+          "the reply to the written prompt completes its waiter")
+      (is (= "parked-resume-turn" (:turn-id result)))
+      (is (not-any? #(= "reply:joe-prompt" (:result %)) @sink-turns)
+          "the solicited reply is not filed as autonomous"))))

@@ -1008,16 +1008,25 @@
               ;; Bind at turn START, not at result, so a waiter's on-event
               ;; streams live and only ever sees its own turn's events.
               ;; A pending notification is not enough by itself: if the head
-              ;; waiter registered AFTER that notification was observed, its
-              ;; user input supersedes the notification and owns this init.
-              ;; If the notification was observed AFTER waiter registration,
+              ;; waiter's line was written AFTER that notification was
+              ;; observed, its user input supersedes the notification and owns
+              ;; this init. If the notification was observed AFTER the write,
               ;; the init may already have been buffered before the write, so
               ;; preserve it as autonomous (the original one-behind defect).
+              ;; The candidate's count is taken when its line is WRITTEN, not
+              ;; when it registers: a waiter that queued behind an open turn
+              ;; sees every notification that turn absorbed, and comparing
+              ;; against its registration count filed its own reply as
+              ;; autonomous (claude-16, 2026-11-25: registered at count 5,
+              ;; written at 20, waited 38 min). A waiter whose line is not yet
+              ;; written (nil) owns no turn at all: nothing it sent opened it.
               (let [candidate (.peek q)
-                    autonomous? (and @agent-initiated?
-                                     (or (nil? candidate)
-                                         (< (long (:notification-seq candidate -1))
-                                            (long @notification-seq))))]
+                    written-seq (some-> candidate :written-seq deref)
+                    autonomous? (or (and candidate (nil? written-seq))
+                                    (and @agent-initiated?
+                                         (or (nil? candidate)
+                                             (< (long written-seq)
+                                                (long @notification-seq)))))]
                 (reset! owner (when-not autonomous? (.poll q))))
               (vreset! turn-id
                        (if-let [w @owner]
@@ -1039,7 +1048,8 @@
               ;; the events can: only a compaction emits compaction events.
               (when (and (nil? @owner)
                          (compaction-event? event)
-                         (:compact? (.peek q)))
+                         (:compact? (.peek q))
+                         (some-> (.peek q) :written-seq deref))
                 (when-let [w (.poll q)]
                   (reset! owner w)
                   (vreset! turn-id (:turn-id w)))))
@@ -1252,7 +1262,11 @@
              :on-event on-event
              :turn-id turn-id
              :compact? (boolean compact?)
-             :notification-seq @(:notification-seq demux)}]
+             :notification-seq @(:notification-seq demux)
+             ;; Set just before the write below; see start-turn!. A separate
+             ;; key, so demux threads still running pre-reload code keep
+             ;; reading :notification-seq as the number they expect.
+             :written-seq (atom nil)}]
       ;; Pair with fail-demux-waiters!: close-and-drain and check-and-register
       ;; share one monitor, so a waiter can never appear after shutdown drained
       ;; the queue and the sole reader exited.
@@ -1277,6 +1291,7 @@
              "waiting for an earlier autonomous turn in this pouch to finish")
             (catch Throwable _ nil)))
         (await-demux-idle! demux timeout-ms)
+        (reset! (:written-seq w) @(:notification-seq demux))
         (.write ^BufferedWriter (:writer pouch) (str line "\n"))
         (.flush ^BufferedWriter (:writer pouch))
         (catch Throwable t
