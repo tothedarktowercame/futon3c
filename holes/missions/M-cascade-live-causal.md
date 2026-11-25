@@ -382,3 +382,30 @@ Questions, each to be answered from sources before the machine relies on compose
   Oct-29 commits; reviewed). Reviewed by claude-14 (cascade-coapply-g-test re-run: 19/109 green).
   With θ = 1 the live predictions are points, so G′ ranks exactly as G did until reliabilities are
   learned (R1 port handoffs 2-3).
+
+## Evidence bar (Joe, 2026-11-25): live, live, traversable, used
+
+> I refuse to be drawn into experiments with façades around B17. I need evidence that Cascade Live
+> is live and that R1 is live and that they are traversable and used by the WM.
+
+Each item is met only by evidence from the running system, observed after a real change in a real
+source. A fixture, a hand-entered record, or one benefit does not meet it.
+
+| # | Claim | Evidence that meets it | State 2026-11-25 17:xxZ |
+|---|---|---|---|
+| E1 | Cascade Live is live | The :7070 JVM serves the record union; a real source change (a mission closed, a warrant minted, a pinned quote edited) produces a record with no one running a script | NOT MET. Nothing in the JVM. 17 records, all hand-entered by claude-5, about B17 |
+| E2 | R1 is live | The JVM serves R1 for every benefit in the registry, computed in process by futon2.aif.r1-belief from E1's records; after E1's change, the affected benefit's R1 moves and names the record | NOT MET. r1_from_log.bb run by hand; one benefit (B17) through one placeholder A row. claude-5's r1-entities.json covers 10 benefits but on the availability axis only, which R1's rungs do not model |
+| E3 | Traversable | From Emacs or code-server, against the JVM: benefit → the records that moved it → their source pins, and back from a source or a WM click to the benefits it bears on | NOT MET. `cascade_records.py bpw` over files only |
+| E4 | Used by the WM | At `[:after :selection-world]` in a live stepper click, the belief G starts from is E2's R1; changing R1 changes a G value on the live path | NOT MET. selection_canonical_g.clj:217 starts from `{:cascade-belief {state 1}}`; the :7070 JVM has not loaded today's G′ (want-free-energy not loaded, r1-belief not resolvable; checked 17:xxZ) |
+
+Correction to "G′ wired" above: the commits are on futon2 main, but the serving JVM runs the code from
+before them. "Wired" meant in the repo, not in the running loop.
+
+Modelling gap E2 depends on: the benefit ladder has two axes, availability (PROMISED, PENDING,
+CAPABILITY ...) and reach (none, available, used, witnessed, realised). The licensing rules read
+availability; R1 models reach. All ten benefits the licensing pass reads today are on the
+availability axis. R1 must model both (Lean first, then r1-belief) before E2 can cover every benefit.
+
+Order: E1 (sources emit records; claude-5's licensing rules become channels) with the two-axis R1
+(claude-14, Lean then Clojure); then the JVM service (E1/E2 serving, one namespace, one endpoint);
+then E3; then E4 with one stepper click on Joe's go.
