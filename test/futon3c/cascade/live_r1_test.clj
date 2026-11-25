@@ -232,3 +232,34 @@
       (is (= "unknown-benefit" (str (:error json))))
       (is (= "B99" (:benefit json))))))
 
+
+(deftest type-object-row-wins
+  (testing "claude-14 review: an A row keyed [type object] reads the
+  axis value (item enters state:completed -> capability; 6 of 15 states, so 2/3), while another object of the
+  same type with no row of its own is unread :no-A-row"
+    (let [opts (write-fixture!)
+          a-path (:a-path opts)]
+      (spit a-path (pr-str {["item enters state" "state:completed"]
+                            {:axis :avail :value :capability :r 3/4 :calibration :placeholder}}))
+      (spit-jsonl (:records-dir opts) "test.jsonl"
+                  [(assoc (record "t1" "item enters state" "B17")
+                          :sentence {:subject "item:M-x" :verb "enters" :object "state:completed"})
+                   (assoc (record "t2" "item enters state" "B42")
+                          :sentence {:subject "item:M-y" :verb "enters" :object "state:started"})])
+      (let [res (live-r1/answers opts)]
+        (is (= 2/3 (get-in res [:benefits "B17" :marginals :avail :capability]))) ; 6 of 15 states: (6*3/4)/(6*3/4 + 9*1/4)
+        (is (= [{:id "t2" :reason :no-A-row}] (get-in res [:benefits "B42" :unread])))))))
+
+(deftest contradiction-refuses-one-benefit
+  (testing "claude-14 review: two certain readings (r = 1) that contradict leave zero
+  evidence; that benefit is refused :zero-evidence and the others are still answered"
+    (let [opts (write-fixture!)]
+      (spit (:a-path opts) (pr-str {"sure" {:axis :avail :value :pending :r 1 :calibration :placeholder}}))
+      (spit-jsonl (:records-dir opts) "test.jsonl"
+                  [(record "s1" "sure" "B17")
+                   (record "s2" "sure" "B17" :polarity "negative")])
+      (let [res (live-r1/answers opts)]
+        (is (= :ok (:status res)))
+        (is (= :zero-evidence (get-in res [:benefits "B17" :reason])))
+        ;; uniform prior: 3 of 15 states are :pending
+        (is (= 1/5 (get-in res [:benefits "B42" :marginals :avail :pending])))))))

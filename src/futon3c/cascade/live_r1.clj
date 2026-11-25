@@ -135,7 +135,10 @@
   {:status :reading :row <A row> :r <ratio> :polarity :says-true|:says-false}
   or {:status :unread :reason :no-A-row|:argued-without-reliability}."
   [A record]
-  (let [row (get A (:type record))]
+  ;; A row keyed by [type object] (e.g. ["item enters state" "state:completed"]) wins over
+  ;; one keyed by type alone: a state transition bears on a different axis value per state.
+  (let [row (or (get A [(:type record) (get-in record [:sentence :object])])
+                (get A (:type record)))]
     (cond
       (nil? row)
       {:status :unread :reason :no-A-row}
@@ -216,7 +219,15 @@
          {:status :ok
           :log-hash log-hash
           :benefits (into {}
-                          (map (fn [id] [id (answer-for id records A log-hash)]))
+                          (map (fn [id]
+                                 [id (try (answer-for id records A log-hash)
+                                          (catch clojure.lang.ExceptionInfo e
+                                            (if (= :zero-evidence (:type (ex-data e)))
+                                              ;; readings at r = 0 or 1 that contradict:
+                                              ;; refuse this benefit, not the whole answer
+                                              {:benefit id :status :refused
+                                               :reason :zero-evidence :log-hash log-hash}
+                                              (throw e))))]))
                           benefit-ids)})))))
 
 ;; ---------------------------------------------------------------- cache
