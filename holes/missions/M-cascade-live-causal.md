@@ -358,3 +358,10 @@ Questions, each to be answered from sources before the machine relies on compose
   (`matched_options_tie`, `asymmetric_preference_breaks_tie`) and both beat a mismatched option
   (`matched_beats_mismatched`); control: correlated clauses do not compose
   (`correlated_surprise_ne_sum`).
+- **Joins, not chains (Lean):** `PreferenceSurpriseJoin.lean` (mathlib4 29a2d3d5e1). Two patterns
+  co-applied in one click, each establishing its own clause, conditionally independent given the
+  task state: on a known state the join's surprise is the sum of the patterns' (`join_known_state`);
+  a pick satisfying both guards meets both clauses in one click (`join_meets_both_in_one_click`);
+  the 11-23 picks satisfy one guard each (`tie_picks_meet_one`); control: an uncertain shared state
+  couples the clauses through their common cause and the surprise does not split
+  (`uncertain_state_does_not_split`).
