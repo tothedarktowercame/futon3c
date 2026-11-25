@@ -291,3 +291,15 @@ supported. The conjunction is the effect node of the mission's causal model and 
 6. spend stays within the guard (source: quota records).
 To be elaborated as the PLOP paper is reworked. Vocabulary and sources: claude-5's catalogue,
 `~/storage/cascade-live/observable-sentences.{json,md}` (in progress).
+
+## Causal reasoning in the machine: first case, the 11-23 tie (2026-11-25)
+
+Joe: "what it doesn't yet really cover is that we haven't looped in the causal diagram prover into
+the way the machine works ... how we would bring in causal reasoning into the machine and how and
+where that would make sense." Three places: before scoring (glue + d-separation: is the want
+causally downstream of the cascade?), inside G (P(want | do(cascade)) as the want modality's B,
+edges' θ from R1-cause), after the click (credit per edge; identification says when it cannot be
+assigned). First case run with existing DiagramProver code:
+`~/notes/claude-14/causal/tie-cascades-causal-check-2026-11-25.md`. The two tied cascades serve
+different want clauses and each is d-separated from the other's clause; no single pick and cascade
+makes both true, so the conjunction is a two-click design problem.
