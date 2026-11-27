@@ -225,7 +225,10 @@
   it is deliberate: a refusal is logged once to stderr and kept in :last-result, and the
   next newer run retries from :last-field-run, which a refusal does not advance, so the
   next comparison bridges over the unreadable run. :last-field-run is not persisted: after
-  a JVM restart the first comparison is newest-vs-previous only."
+  a JVM restart the first comparison is newest-vs-previous only.
+
+  Each new run also runs futon3c.cascade.link-coverage/coverage; its result is kept under
+  :coverage, and open items with no link row (:unrowed) are printed to stderr."
   ([] (on-cycle! {}))
   ([opts]
    (try
@@ -246,6 +249,13 @@
                                                                                        (:replies res)))
                                                     :at (str (java.time.Instant/now)))
                                        (= :ok (:status res)) (assoc :last-field-run (:to-run res))))
+                      (let [cov (try ((requiring-resolve 'futon3c.cascade.link-coverage/coverage)
+                                      (select-keys opts [:root]))
+                                     (catch Throwable t {:status :refused :reason :exception :detail (str t)}))]
+                        (swap! !state assoc :coverage cov)
+                        (when (or (seq (:unrowed cov)) (not= :ok (:status cov)))
+                          (binding [*out* *err*]
+                            (println "[cascade-giraffe-transitions] open items with no link row:" (pr-str cov)))))
                       (when (= :refused (:status res))
                         (binding [*out* *err*]
                           (println "[cascade-giraffe-transitions] refused:" (pr-str (dissoc res :replies))))))))))
