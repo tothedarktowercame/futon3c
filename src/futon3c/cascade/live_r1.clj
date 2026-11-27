@@ -345,7 +345,26 @@
 (defn- read-json-if [path]
   (when (.isFile (io/file path)) (json/parse-string (slurp path))))
 
+(declare item-paths*)
+
+(def ^:private !paths-cache (atom {:key nil :value nil}))
+
 (defn item-paths
+  "item-paths*, cached on the (name, size, mtime) of the seed and the two link files, so
+  selection can ask for every field item in one click without re-reading them."
+  [opts]
+  (let [{:keys [seed-path decisions-path reasons-path]
+         :or {seed-path default-seed-path decisions-path default-decisions-path
+              reasons-path default-reasons-path}} opts
+        stamp (fn [p] (let [f (io/file p)] (when (.isFile f) [(.getPath f) (.length f) (.lastModified f)])))
+        k [(stamp seed-path) (stamp decisions-path) (stamp reasons-path)]]
+    (if (= k (:key @!paths-cache))
+      (:value @!paths-cache)
+      (let [v (item-paths* opts)]
+        (reset! !paths-cache {:key k :value v})
+        v))))
+
+(defn item-paths*
   "Every item's path to the benefits, from three sources (Joe 2026-11-27: \"clear assurances
   that work is linked to identified benefits\"):
     the seed cards' :sources                      -> {:via :seed :target \"benefit:Bxx\"}
