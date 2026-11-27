@@ -339,33 +339,74 @@
 
 ;; ---------------------------------------------------------------- one item (E4: selection reads R1)
 
-(defn- item-links
-  "{lower-case item id -> sorted [benefit ids]} from the seed cards' :sources."
-  [seed-path]
-  (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))]
-    (reduce (fn [m card]
-              (reduce (fn [m item]
-                        (update m (str/lower-case (name item))
-                                (fnil #(vec (sort (distinct (conj % (name (:id card)))))) [])))
-                      m (:sources card)))
-            {} (:cards seed))))
+(def default-decisions-path (str home "/storage/cascade-live/link-decisions.json"))
+(def default-reasons-path (str home "/storage/cascade-live/link-reasons.json"))
+
+(defn- read-json-if [path]
+  (when (.isFile (io/file path)) (json/parse-string (slurp path))))
+
+(defn item-paths
+  "Every item's path to the benefits, from three sources (Joe 2026-11-27: \"clear assurances
+  that work is linked to identified benefits\"):
+    the seed cards' :sources                      -> {:via :seed :target \"benefit:Bxx\"}
+    link-decisions.json, a benefit:Bxx link        -> {:via :link :target \"benefit:Bxx\"}
+    link-decisions.json, a capability:Kn link      -> every benefit whose card lists Kn in
+                                                      :foundations, {:via :capability :target \"capability:Kn\"}
+  and for items with none, why: link-reasons.json's typed reason, or the benefit-ambiguous /
+  shadow row. {lower-case item -> {:benefits [..] :via [..]} | {:reason r} | {:ambiguous t}}."
+  [{:keys [seed-path decisions-path reasons-path]
+    :or {seed-path default-seed-path decisions-path default-decisions-path
+         reasons-path default-reasons-path}}]
+  (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))
+        resting (fn [k] (vec (sort (keep #(when (some #{k} (map name (:foundations %))) (name (:id %)))
+                                         (:cards seed)))))
+        add (fn [m item b via]
+              (-> m
+                  (update-in [(str/lower-case (name item)) :benefits] (fnil #(vec (sort (distinct (conj % b)))) []))
+                  (update-in [(str/lower-case (name item)) :via] (fnil #(vec (distinct (conj % via))) []))))
+        m (reduce (fn [m card]
+                    (reduce #(add %1 %2 (name (:id card)) {:via :seed :target (str "benefit:" (name (:id card)))})
+                            m (:sources card)))
+                  {} (:cards seed))
+        decisions (read-json-if decisions-path)
+        m (reduce (fn [m [item row]]
+                    (let [t (get row "target") [kind id] (str/split t #":" 2)]
+                      (case kind
+                        "benefit" (add m item id {:via :link :target t})
+                        "capability" (reduce #(add %1 item %2 {:via :capability :target t}) m (resting id))
+                        m)))
+                  m (get decisions "links"))
+        m (reduce (fn [m [item row]]
+                    (let [k (str/lower-case item)]
+                      (if (get-in m [k :benefits]) m (assoc m k {:ambiguous (get row "target")}))))
+                  m (get decisions "benefit-ambiguous-or-shadow"))
+        reasons (read-json-if reasons-path)]
+    (reduce (fn [m [item row]]
+              (let [k (str/lower-case item)]
+                (if (get-in m [k :benefits]) m (assoc m k {:reason (get row "reason")}))))
+            m (get reasons "reasons"))))
 
 (defn item-r1
   "What selection reads for one task (mathlib4 DarkTower/WarMachine/SelectionR1.lean):
-  the benefits whose card links ITEM-ID, and :below, the probability that at least one
-  of them is below CAPABILITY, 1 - prod_b P_b(avail = capability) (benefits independent
-  under R1, which holds one belief per benefit). Exact ratio.
-  {:status :linked :item :benefits [..] :below q :log-hash h :calibration #{..}}
-  {:status :unlinked :item}  -- no card links the item; selection keeps its point mass
+  the benefits the item serves (item-paths: seed, accepted benefit links, and capability
+  links through the cards' :foundations), and :below, the probability that at least one of
+  them is below CAPABILITY, 1 - prod_b P_b(avail = capability) (benefits independent under
+  R1, which holds one belief per benefit). Exact ratio.
+  {:status :linked :item :benefits [..] :via [..] :below q :log-hash h :calibration #{..}}
+  {:status :unlinked :item :why {:reason r} | {:ambiguous t} | {:no-row true}}
+      -- the item serves no named benefit, and says why (or that no reader has looked)
   {:status :refused :item :reason ..}  -- a linked benefit has no answer (e.g. :no-A-table,
                                           :zero-evidence); never a default."
   ([item-id] (item-r1 item-id {}))
   ([item-id opts]
-   (let [seed-path (:seed-path opts default-seed-path)
-         benefits (get (item-links seed-path) (str/lower-case (str item-id)))
+   (let [path (get (item-paths opts) (str/lower-case (str item-id)))
+         benefits (:benefits path)
          result (cached-answers opts)]
      (cond
-       (empty? benefits) {:status :unlinked :item item-id}
+       (empty? benefits) {:status :unlinked :item item-id
+                          :why (cond (:reason path) {:reason (:reason path)}
+                                     (:ambiguous path) {:ambiguous (:ambiguous path)}
+                                     :else {:no-row true})}
        (not= :ok (:status result)) {:status :refused :item item-id :reason (:status result)}
        :else
        (let [answers (map #(get-in result [:benefits %]) benefits)
@@ -373,7 +414,7 @@
          (if bad
            {:status :refused :item item-id :reason (or (:reason bad) :no-answer)
             :benefits benefits}
-           {:status :linked :item item-id :benefits benefits
+           {:status :linked :item item-id :benefits benefits :via (:via path)
             :below (- 1 (reduce * 1 (map #(get-in % [:marginals :avail :capability]) answers)))
             :log-hash (:log-hash result)
             :calibration (into #{} (mapcat :calibration) answers)}))))))

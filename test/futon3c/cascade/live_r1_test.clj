@@ -316,3 +316,31 @@
       (live-r1/reset-cache!)
       (is (= {:status :refused :reason :zero-evidence}
              (select-keys (live-r1/item-r1 "M-one" opts) [:status :reason]))))))
+
+(deftest item-paths-from-accepted-links
+  (testing "claude-14 2026-11-27: an item reaches benefits by a seed source, an accepted
+  benefit link, or a capability link through the cards' :foundations; an item with none says
+  why (typed reason, benefit-ambiguous, or no row); a seed link outranks a reason"
+    (let [opts (write-fixture!)
+          dir (.getParent (io/file (:seed-path opts)))
+          dpath (str (io/file dir "link-decisions.json"))
+          rpath (str (io/file dir "link-reasons.json"))
+          opts (assoc opts :decisions-path dpath :reasons-path rpath)]
+      (spit (:seed-path opts)
+            (pr-str {:cards [{:id "B17" :sources ["M-seeded"] :foundations ["K7" "K4"]}
+                             {:id "B42" :sources [] :foundations ["K7"]}]}))
+      (spit dpath (json/generate-string
+                   {"links" {"M-direct" {"target" "benefit:B42"}
+                             "M-store" {"target" "capability:K7"}
+                             "M-proof" {"target" "capability:K4"}}
+                    "benefit-ambiguous-or-shadow" {"M-vague" {"target" "unclear"}}}))
+      (spit rpath (json/generate-string
+                   {"reasons" {"M-old" {"reason" "stale"} "M-seeded" {"reason" "stale"}}}))
+      (live-r1/reset-cache!)
+      (is (= ["B42"] (:benefits (live-r1/item-r1 "M-direct" opts))))
+      (is (= ["B17" "B42"] (:benefits (live-r1/item-r1 "M-store" opts))))
+      (is (= ["B17"] (:benefits (live-r1/item-r1 "M-proof" opts))))
+      (is (= :linked (:status (live-r1/item-r1 "M-seeded" opts))) "a seed link outranks a reason row")
+      (is (= {:reason "stale"} (:why (live-r1/item-r1 "M-old" opts))))
+      (is (= {:ambiguous "unclear"} (:why (live-r1/item-r1 "M-vague" opts))))
+      (is (= {:no-row true} (:why (live-r1/item-r1 "M-new" opts)))))))
