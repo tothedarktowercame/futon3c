@@ -373,7 +373,12 @@
                     (let [t (get row "target") [kind id] (str/split t #":" 2)]
                       (case kind
                         "benefit" (add m item id {:via :link :target t})
-                        "capability" (reduce #(add %1 item %2 {:via :capability :target t}) m (resting id))
+                        "capability" (let [bs (resting id)]
+                                       (if (seq bs)
+                                         (reduce #(add %1 item %2 {:via :capability :target t}) m bs)
+                                         ;; a capability no card rests on: say so, never drop it
+                                         (update m (str/lower-case item)
+                                                 #(if (:benefits %) % (assoc % :capability-without-benefit t)))))
                         m)))
                   m (get decisions "links"))
         m (reduce (fn [m [item row]]
@@ -404,7 +409,9 @@
          result (cached-answers opts)]
      (cond
        (empty? benefits) {:status :unlinked :item item-id
-                          :why (cond (:reason path) {:reason (:reason path)}
+                          :why (cond (:capability-without-benefit path)
+                                     {:capability-without-benefit (:capability-without-benefit path)}
+                                     (:reason path) {:reason (:reason path)}
                                      (:ambiguous path) {:ambiguous (:ambiguous path)}
                                      :else {:no-row true})}
        (not= :ok (:status result)) {:status :refused :item item-id :reason (:status result)}

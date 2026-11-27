@@ -343,4 +343,7 @@
       (is (= :linked (:status (live-r1/item-r1 "M-seeded" opts))) "a seed link outranks a reason row")
       (is (= {:reason "stale"} (:why (live-r1/item-r1 "M-old" opts))))
       (is (= {:ambiguous "unclear"} (:why (live-r1/item-r1 "M-vague" opts))))
-      (is (= {:no-row true} (:why (live-r1/item-r1 "M-new" opts)))))))
+      (is (= {:no-row true} (:why (live-r1/item-r1 "M-new" opts))))
+      (spit dpath (json/generate-string {"links" {"M-measure" {"target" "capability:K12"}}}))
+      (is (= {:capability-without-benefit "capability:K12"} (:why (live-r1/item-r1 "M-measure" opts)))
+          "a capability no card rests on is reported, not dropped"))))
