@@ -6,6 +6,10 @@
 ;; could not read is a button to the record (GET /api/alpha/cascade-live/record/:id),
 ;; and each benefit the record bears on is a button back to that benefit's R1.
 ;; Read only.  Appending records stays with cascade-records.el.
+;; Names: the mode, its map and the refresh command are cascade-live-r1-*, so this file and
+;; claude-5's Org view (~/notes/claude-5/cascade-live/cascade-live.el, M-x cascade-live, which
+;; also defines cascade-live-mode and cascade-live-refresh) can be loaded together (claude-14,
+;; 2026-11-29: loading both made one overwrite the other).
 
 ;;; Code:
 
@@ -55,12 +59,12 @@ Signals an error naming the status when the JVM refuses."
 (defun cascade-live--buffer (name thunk)
   "Show buffer NAME drawn by THUNK; `g' redraws from the JVM."
   (with-current-buffer (get-buffer-create name)
-    (cascade-live-mode)
+    (cascade-live-r1-mode)
     (setq cascade-live--refresh thunk)
-    (cascade-live-refresh)
+    (cascade-live-r1-refresh)
     (pop-to-buffer (current-buffer))))
 
-(defun cascade-live-refresh ()
+(defun cascade-live-r1-refresh ()
   "Redraw this buffer from the JVM."
   (interactive)
   (let ((inhibit-read-only t) (pt (point)))
@@ -139,17 +143,17 @@ Signals an error naming the status when the JVM refuses."
        (insert (json-encode r))
        (insert "\n")))))
 
-(defvar cascade-live-mode-map
+(defvar cascade-live-r1-mode-map
   (let ((m (make-sparse-keymap)))
     (set-keymap-parent m button-buffer-map)
-    (define-key m "g" #'cascade-live-refresh)
+    (define-key m "g" #'cascade-live-r1-refresh)
     (define-key m "b" #'cascade-live-r1)
     (define-key m "q" #'quit-window)
     m))
 
-(define-derived-mode cascade-live-mode special-mode "Cascade-Live"
+(define-derived-mode cascade-live-r1-mode special-mode "Cascade-Live"
   "Read-only views of R1 and records served by the futon3c JVM.
-\\{cascade-live-mode-map}")
+\\{cascade-live-r1-mode-map}")
 
-(provide 'cascade-live)
+(provide 'cascade-live-r1)
 ;;; cascade-live.el ends here
