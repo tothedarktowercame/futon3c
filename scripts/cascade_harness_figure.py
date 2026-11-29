@@ -26,6 +26,11 @@ BUNDLE = os.environ.get("CASCADE_BUNDLE_DIR", f"{HOME}/storage/cascade-live/bund
 GREEK = {"mu": "μ", "pi": "π", "eps": "ε", "Pi": "Π", "tau": "τ", "zeta": "ζ"}
 COL = {"R": "#0f6e56", "P": "#a8741a", "-": "#b3ada2"}
 FILL = {"R": "#e3f1ec", "P": "#f7ecd8", "-": "#f1efea"}
+# the stage ranks in the xiaoxiang colours (futon3c packages/xiang-client/chat/style.css), Joe 2026-11-29;
+# a wire takes the colour of the stage it leaves, and its status is drawn by width and dash
+STAGE_COL = {"PERCEIVE": "#2a78d6", "BELIEVE": "#eb6834", "EVALUATE": "#1baf7a", "SELECT": "#eda100", "ACT": "#e87ba4"}
+WIDTH = {"R": 11, "P": 6, "-": 2.5}
+BOX_DASH = {"R": "", "P": ' stroke-dasharray="7 4"', "-": ' stroke-dasharray="2 4"'}
 
 
 def edn(path):
@@ -91,7 +96,7 @@ def main(out_path):
         return f"{wid} {mark}{n if mark == '✗' else ''}", w
 
     # ---- layout: one column per stage; loop band above, assurance band below
-    M, BW, BH, GAP, RP, TOP = 30, 196, 50, 92, 74, 64
+    M, BW, BH, GAP, RP, TOP = 30, 210, 54, 170, 104, 84
     pitch = BW + GAP
     col = {}
     for band in ("loop", "assurance"):
@@ -107,7 +112,7 @@ def main(out_path):
         for c, s in enumerate(stages):
             for r, n in enumerate(col[(band, s)]):
                 pos[n["node"]] = (M + c * pitch, top + r * RP)
-    W = M * 2 + len(stages) * BW + (len(stages) - 1) * GAP
+    W = M * 2 + len(stages) * BW + (len(stages) - 1) * GAP + 50  # room for the last column's capability lines
 
     # ---- Cascade Live overlay: capabilities per stage, with item counts
     nd, ed = rel["nodes"], rel["edges"]
@@ -128,15 +133,22 @@ def main(out_path):
     cap_rows = max(len(v) for v in cap_lines.values()) + 1
     H = cap_top + 24 + cap_rows * 16 + 40 + 16 * (len(cap_lines["assurance"]) and 2)
 
-    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="100%" '
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="100%" style="min-width:1700px" '
          f'font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">',
          '<style>.e{fill:none;stroke-linecap:round;opacity:.5}.e:hover{opacity:.95}'
          '.lab{font-size:10px;paint-order:stroke;stroke:#fffdf7;stroke-width:3px}'
          '.b:hover rect{stroke-width:3}</style>',
-         f'<rect x="0" y="0" width="{W}" height="{H}" fill="#fffdf7"/>']
+         f'<rect x="0" y="0" width="{W}" height="{H}" fill="#fffdf7"/>',
+         f'<text x="{M}" y="18" font-size="11" fill="#5f5b52">A wire takes the colour of the stage it leaves. '
+         'Width and dash give our process: thick = realised, thinner = partly, dotted = not yet; '
+         'boxes: solid green edge = realised, dashed amber = partly, dotted grey = not yet. Hover for terms, Lean status and process.</text>']
     for c, s in enumerate(stages):
         x = M + c * pitch
-        o.append(f'<text x="{x + BW / 2}" y="{TOP - 26}" text-anchor="middle" font-weight="700" '
+        sc = STAGE_COL.get(s, "#5f5b52")
+        o.append(f'<rect x="{x - 14}" y="{TOP - 50}" width="{BW + 28}" height="{cap_top - TOP + 30}" rx="10" '
+                 f'fill="{sc}" fill-opacity=".07"/>')
+        o.append(f'<rect x="{x}" y="{TOP - 44}" width="{BW}" height="24" rx="5" fill="{sc}"/>'
+                 f'<text x="{x + BW / 2}" y="{TOP - 27}" text-anchor="middle" font-weight="700" fill="#fff" '
                  f'letter-spacing="1">{esc(s)}</text>')
     o.append(f'<line x1="{M}" x2="{W - M}" y1="{ass_top - 20}" y2="{ass_top - 20}" stroke="#d8d3c8" '
              f'stroke-dasharray="4 4"/><text x="{M}" y="{ass_top - 26}" fill="#5f5b52" font-size="11">'
@@ -181,14 +193,15 @@ def main(out_path):
         tip = (f"{key}: carries {', '.join(e['terms'])} · Lean: {e['lean']} · our process ({st}): "
                f"{m['process']}" + (f" · ways: {'; '.join(wtags)}" if wtags else ""))
         dash = ' stroke-dasharray="1 7"' if st == "-" else ""
-        o.append(f'<path class="e" d="{d}" stroke="{COL[st]}" stroke-width="{12 if st != "-" else 4}"{dash}>'
+        wc = STAGE_COL.get(nodes[f]["stage"], "#7a756c")
+        o.append(f'<path class="e" d="{d}" stroke="{wc}" stroke-width="{WIDTH[st]}"{dash}>'
                  f'<title>{esc(tip)}</title></path>')
         mx, my = cubic(p0, p1, p2, p3)
         if st == "-" and not wtags:
             continue  # absent wires: drawn thin and dotted, their terms on hover only
-        labels.append((mx, my, " ".join(e["terms"]) + ("  " + " · ".join(wtags) if wtags else ""), st, tip))
-    for mx, my, text, st, tip in labels:
-        o.append(f'<text class="lab" x="{mx:.0f}" y="{my + 3:.0f}" text-anchor="middle" fill="{COL[st] if st != "-" else "#7a756c"}">'
+        labels.append((mx, my, " ".join(e["terms"]) + ("  " + " · ".join(wtags) if wtags else ""), wc, tip))
+    for mx, my, text, wc, tip in labels:
+        o.append(f'<text class="lab" x="{mx:.0f}" y="{my + 3:.0f}" text-anchor="middle" fill="{wc}" font-weight="600">'
                  f'<title>{esc(tip)}</title>{esc(text)}</text>')
 
     # ---- boxes
@@ -201,9 +214,9 @@ def main(out_path):
               (f" · governed by {', '.join(governs[n])}" if governs.get(n) else "") + \
               (f" · ways: {'; '.join(wtags)}" if wtags else "")
         o.append(f'<g class="b"><title>{esc(tip)}</title>'
-                 f'<rect x="{x}" y="{y}" width="{BW}" height="{BH}" rx="6" fill="{FILL[st]}" stroke="{COL[st]}" stroke-width="2"/>'
-                 f'<text x="{x + 8}" y="{y + 18}" font-weight="600">{esc(n)} <tspan font-weight="400">{esc(lab[:26])}</tspan></text>'
-                 f'<text x="{x + 8}" y="{y + 36}" font-size="10" fill="#5f5b52">{esc(b["process"][:34] + ("…" if len(b["process"]) > 34 else ""))}</text>')
+                 f'<rect x="{x}" y="{y}" width="{BW}" height="{BH}" rx="6" fill="{FILL[st]}" stroke="{COL[st]}" stroke-width="2"{BOX_DASH[st]}/>'
+                 f'<text x="{x + 8}" y="{y + 18}" font-weight="600">{esc(n)} <tspan font-weight="400">{esc(lab[:28])}</tspan></text>'
+                 f'<text x="{x + 8}" y="{y + 36}" font-size="10" fill="#5f5b52">{esc(b["process"][:37] + ("…" if len(b["process"]) > 37 else ""))}</text>')
         if wtags:
             o.append(f'<text x="{x + BW - 6}" y="{y - 4}" text-anchor="end" font-size="10" fill="#9a382f">{esc(" · ".join(wtags))}</text>')
         if governs.get(n):
@@ -218,7 +231,7 @@ def main(out_path):
     for c, s in enumerate(stages):
         x = M + c * pitch
         for i, line in enumerate(cap_lines[s]):
-            o.append(f'<text x="{x}" y="{cap_top + 22 + i * 16}" font-size="11">{esc(line[:44])}</text>')
+            o.append(f'<text x="{x}" y="{cap_top + 22 + i * 16}" font-size="11">{esc(line[:48])}</text>')
     y = cap_top + 22 + cap_rows * 16 + 8
     if cap_lines["assurance"]:
         o.append(f'<text x="{M}" y="{y}" font-size="11"><tspan font-weight="600">assurance: </tspan>'

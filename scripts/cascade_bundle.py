@@ -449,12 +449,14 @@ else:
                     + '</p>')
     log("harness figure FAILED: " + (hr.stderr or hr.stdout)[-400:])
 harness_section = (
-    '<section class="panel" id="harness-thick" style="margin:18px auto;max-width:1500px;padding:12px">'
+    '<section class="panel" id="harness-thick" style="margin:18px auto;max-width:2100px;padding:12px;overflow-x:auto">'
     '<h2>Cascade Live on the harness</h2>'
     '<p class="sub">The War Machine harness of <a href="https://hyperreal.enterprises/about.html">the about page</a> '
     '(the same boxes and wires, from p4ng/empirics-futon), redrawn as our process: each box and wire says what '
-    'realises it when Joe and the agents work on FUTON items toward benefits. Thick green: realised; thick amber: '
-    'partly (by hand, or for some items); thin dotted grey: no concrete realisation yet. Labels on a wire: the terms it '
+    'realises it when Joe and the agents work on FUTON items toward benefits. The stages wear the xiaoxiang colours (perceive blue, '
+    'believe orange, evaluate green, select yellow, act pink), and a wire takes the colour of the stage it leaves. '
+    'Its width says how far our process realises it: thick, realised; thinner, partly (by hand, or for some items); '
+    'thin dotted, no concrete realisation yet. Box edges say the same: solid green, dashed amber, dotted grey. Labels on a wire: the terms it '
     'carries, and any way of working that watches it (&#10003; holding, &#10007;n violations). Hover a box or a wire '
     'for the detail. Underneath, the capabilities placed in each stage and how many items build each. The mapping is a '
     'draft (work-grammar/harness-map.json, stage-placement.json) for Joe to correct.</p>'
