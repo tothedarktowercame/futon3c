@@ -380,6 +380,26 @@ The post-choice refusal register (claude-3) lands before step 10's first enactin
 
 **Exit criterion** (lifecycle §6): each row's tripwire and test box green, the map's `:expected-findings` reduced to the standing two, N0 holding once a flight run's closure includes the wired files, and the first flight's record accepted whether it succeeded or failed.
 
+## Debt measured 2026-11-29 (claude-14, at Joe's request: "if there's debt on that we should note it in the mission")
+
+Completeness condition (2) above, and Joe's 2026-09-25 12:29Z priority (2) "WIRES, and at the Lean level too", are
+still open. `p4ng/empirics-futon/gen_lean_dag.bb` re-run on 2026-11-29 against mathlib4 darktower 73f8fb4f54 (384
+modules) and aif-equations.edn (futon2 6ea410a28), output to scratch only (p4ng's committed aif-lean-dag.edn is still
+the 2026-09-26 run): 44 registry edges, **23 imported, 7 term present but not imported, 13 absent, 1 consumer
+unplaced**. The 2026-09-26 run had 23 / 7 / 12 / 1 of 43; the new edge is R1 -> R5 (q0), from the G' row
+(:want-free-energy). So no Lean wiring has closed since September.
+- absent (13): R4 -> R1, R2, R3, R3a, R5, R8 (A, B: six of the thirteen are the forward model's outputs); R2 -> R7
+  (ref-label, o); R2 -> SCAN (o); R3a -> R7 (eps); R7 -> R3 (Pi); R8 -> R3 (F-pi); CTAU-TOKEN -> R5 (C-tau);
+  R1 -> R5 (q0).
+- term present, not imported (7): R1 -> R3, R1 -> R17 (mu); R16 -> R2 (world, u); R19 -> R5 (C, U-t); R2 -> R17 (o);
+  R4 -> R7 (A); R7 -> R17 (wc).
+- unplaced (1): R13 -> CTAU-CLASS (T).
+Every equation has Lean (`:equations-lean-absent 0`); the debt is the joins between them. Also fixed on the way: the
+:want-free-energy row named its Lean as free text, which stopped the generator (futon2 6ea410a28), and the Cascade
+Live Lean (SelectionR1, WantFreeEnergy, R1ArguedRecords, PreferenceSurprise, R1ThreeAxes; 20 commits) was
+fast-forwarded into darktower so the generator can see it. Cascade Live's view of the same wires, as realised in
+our own process, is the thick harness on /wip/pipeline-pattern-cascade.html (futon3c b36593de8).
+
 ## DOCUMENT (note, ahead of its phase)
 
 The mission's working page uses the M-futon-seams presentation (Joe, 2026-09-25: zone/wip/seams.html is the style for a wiring-focused mission): the mission text as the main column, margin notes anchored to exact spans at a recorded sha, a phase table read from each exit criterion against evidence, figures in their own lane. The generator `scripts/seams_mission_page.py` takes `--mission` and `--lab` since futon3c dc86c962 (claude-1; the M-futon-seams page byte-identical before and after, sha256 7be3b52d…; a non-mission refused with nothing written). `holes/labs/M-wm-wiring/` holds only a README: `annotations.edn` and `lifecycle.edn` are the owner's to write as the rows are worked, and until then the page states both absences (empty margin; every phase "not read" with its criterion quoted, "exit met" nowhere). Suggested annotation columns for this mission: (a) the component the row calls, with sha and warrant; (b) the PROOF-2a clause the row exercises. The margin is sized for two columns; if the mission stays annotation-light the measure is worth revisiting (claude-1).
