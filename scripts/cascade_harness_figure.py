@@ -53,6 +53,14 @@ def main(out_path):
     rel = json.load(open(f"{WG}/relation.json"))
     sp = json.load(open(f"{WG}/stage-placement.json"))
     wow = json.load(open(f"{BUNDLE}/ways-of-working-live.json"))
+    # the war-room constraint that governs each mechanism (futon-2026's factoring, WR-8: generated data)
+    fac = edn(f"{P4NG}/empirics-futon/r-wr-factoring.edn")
+    governs = {}
+    for e in fac.get("edges", []):
+        r = str(e.get("r", "")).lstrip(":").rstrip("′″‴")
+        w = str(e.get("wr", "")).lstrip(":")
+        if w and w not in governs.setdefault(r, []):
+            governs[r].append(w)
     ways = {w["id"]: w for w in wow["ways"]}
 
     stages = cs["stages"]
@@ -190,6 +198,7 @@ def main(out_path):
         lab = (nodes[n].get("label") or "").split(" (")[0]
         wtags = [way_tag(w)[0] for w in on.get(n, [])]
         tip = f"{n} {nodes[n].get('label', '')} · our process ({st}): {b['process']}" + \
+              (f" · governed by {', '.join(governs[n])}" if governs.get(n) else "") + \
               (f" · ways: {'; '.join(wtags)}" if wtags else "")
         o.append(f'<g class="b"><title>{esc(tip)}</title>'
                  f'<rect x="{x}" y="{y}" width="{BW}" height="{BH}" rx="6" fill="{FILL[st]}" stroke="{COL[st]}" stroke-width="2"/>'
@@ -197,6 +206,10 @@ def main(out_path):
                  f'<text x="{x + 8}" y="{y + 36}" font-size="10" fill="#5f5b52">{esc(b["process"][:34] + ("…" if len(b["process"]) > 34 else ""))}</text>')
         if wtags:
             o.append(f'<text x="{x + BW - 6}" y="{y - 4}" text-anchor="end" font-size="10" fill="#9a382f">{esc(" · ".join(wtags))}</text>')
+        if governs.get(n):
+            o.append(f'<text x="{x + 4}" y="{y - 4}" font-size="10" font-weight="700" fill="#5e4b9a">'
+                     f'<title>{esc("governed by " + ", ".join(governs[n]) + " (futon-2026 factoring, p4ng empirics-futon/r-wr-factoring.edn)")}</title>'
+                     f'{esc(" ".join(governs[n]))}</text>')
         o.append('</g>')
 
     # ---- the Cascade Live overlay
