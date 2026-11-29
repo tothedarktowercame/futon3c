@@ -192,6 +192,48 @@
         (is (= [:ok 1 1] [(:status res) (:linked res) (:changes res)]) (pr-str (dissoc res :replies)))
         (is (= ["benefit:BT"] (get-in (first @calls) ["roles" "about"])))))))
 
+(defn- rows-without [id] (vec (remove #(= id (name (:id %))) (rows-with :started))))
+
+(deftest a-one-run-absence-is-a-flicker-not-two-records
+  (testing "claude-14 2026-11-29: A started, B absent, C started -> no record, one flicker"
+    (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]
+      (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+      (write-run! root "20261125T020000.000Z-B" (rows-without "M-turns-first"))
+      (write-run! root "20261125T030000.000Z-C" (rows-with :started))
+      (let [res (gt/compare-newest! {:root root :seed seed :append! (counting-append calls)
+                                     :since "20261125T010000.000Z-A"})]
+        (is (= [0 1 {}] [(:changes res) (:flickers res) (:held res)]) (pr-str (dissoc res :replies)))))))
+
+(deftest a-return-in-another-state-is-one-record
+  (testing "A started, B absent, C completed -> one record, from started, pinned to C"
+    (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]
+      (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+      (write-run! root "20261125T020000.000Z-B" (rows-without "M-turns-first"))
+      (write-run! root "20261125T030000.000Z-C" (rows-with :completed))
+      (gt/compare-newest! {:root root :seed seed :append! (counting-append calls) :since "20261125T010000.000Z-A"})
+      (is (= [["state:completed" "started" "giraffe:20261125T030000.000Z-C"]]
+             (mapv #(vector (get-in % ["sentence" "object"]) (get-in % ["evidence" "from-state"]) (get-in % ["evidence" "pin"])) @calls))))))
+
+(deftest a-tip-absence-is-held-then-confirmed-or-dropped
+  (testing "A started, B absent at the tip -> held, no record; the next call, as the watcher
+            makes it (since B, :held passed back): C absent -> one vanish record pinned to B,
+            confirmed by C; C present -> nothing"
+    (doseq [[c-rows expect] [[(rows-without "M-turns-first")
+                              [["state:not-in-run" "giraffe:20261125T020000.000Z-B" "20261125T030000.000Z-C" "started"]]]
+                             [(rows-with :started) []]]]
+      (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]
+        (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+        (write-run! root "20261125T020000.000Z-B" (rows-without "M-turns-first"))
+        (let [r1 (gt/compare-newest! {:root root :seed seed :append! (counting-append calls)
+                                      :since "20261125T010000.000Z-A"})]
+          (is (= [0 #{"m-turns-first"}] [(:changes r1) (set (keys (:held r1)))]))
+          (write-run! root "20261125T030000.000Z-C" c-rows)
+          (gt/compare-newest! {:root root :seed seed :append! (counting-append calls)
+                               :since (:to-run r1) :held (:held r1)})
+          (is (= expect (mapv #(vector (get-in % ["sentence" "object"]) (get-in % ["evidence" "pin"])
+                                       (get-in % ["evidence" "confirmed-by"]) (get-in % ["evidence" "from-state"]))
+                              @calls))))))))
+
 (deftest a-move-that-comes-back-is-two-records
   (testing "A started, B completed, C started: two records, not none"
     (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]

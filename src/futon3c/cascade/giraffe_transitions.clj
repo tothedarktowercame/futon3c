@@ -151,6 +151,70 @@
                           "from-state" (or from (if p "none" "not-in-run"))}
                    (:sha n) (assoc "object-ref" (:sha n)))})))
 
+(defn- move-record [id benefits to from new-run-id prev-run-id sha extra]
+  {"type" record-type
+   "sentence" {"subject" (str "item:" id) "verb" "enters" "object" (str "state:" to)}
+   "at" (run-time new-run-id)
+   "modality" "verified"
+   "roles" {"about" benefits}
+   "evidence" (cond-> (merge {"pin" (str "giraffe:" new-run-id) "from-run" prev-run-id "from-state" from} extra)
+                sha (assoc "object-ref" sha))})
+
+(defn chain-transitions
+  "Records over a chain of read-items :ok results (oldest first), with one-run absences
+  treated as what they measured to be (claude-14 2026-11-29: over 106 run pairs since
+  2026-11-20 most 'changes' were a document missing from one run and back in the next, a
+  read of a file mid-edit, not a move):
+    an absence bracketed by presence is a flicker: compared across as if the item kept its
+      state (counted in :flickers; a different state on return is one normal record);
+    an absence confirmed by the next run is the vanish record, pinned to the FIRST absent
+      run, evidence confirmed-by <next run>;
+    an absence at the tip is HELD (:held), and HELD, passed back in, carries it into the next
+      chain, whose first run is the run it was first missing from;
+    an item absent from the first run that appears later is recorded (from not-in-run).
+  Pure. {:recs [..] :held {item-key {..}} :flickers n}"
+  [reads links held]
+  (let [first-read (first reads)]
+    (reduce
+     (fn [acc [k benefits]]
+       (let [p0 (get-in first-read [:items k])
+             start {:cur (if p0 (or (:state-group p0) "none") (if (get held k) (get-in held [k :from-state]) "not-in-run"))
+                    :id (or (:id p0) (get-in held [k :id]))
+                    :prev-run (:run-id first-read)
+                    :pending (get held k)}
+             end (reduce
+                  (fn [{:keys [cur pending prev-run] :as st} r]
+                    (let [n (get-in r [:items k]) rid (:run-id r)
+                          st (assoc st :prev-run rid :id (or (:id n) (:id st)))]
+                      (cond
+                        (and n pending)
+                        (let [to (or (:state-group n) "none")]
+                          (if (= to (:from-state pending))
+                            (-> st (assoc :pending nil :cur to) (update :flickers (fnil inc 0)))
+                            (-> st (assoc :pending nil :cur to)
+                                (update :recs (fnil conj [])
+                                        (move-record (:id n) benefits to (:from-state pending) rid prev-run (:sha n) {})))))
+                        n
+                        (let [to (or (:state-group n) "none")]
+                          (if (= to cur) (assoc st :cur to)
+                              (-> st (assoc :cur to)
+                                  (update :recs (fnil conj [])
+                                          (move-record (:id n) benefits to cur rid prev-run (:sha n) {})))))
+                        pending
+                        (-> st (assoc :pending nil :cur "not-in-run")
+                            (update :recs (fnil conj [])
+                                    (move-record (:id pending) benefits "not-in-run" (:from-state pending)
+                                                 (:first-absent-run pending) (:from-run pending) nil
+                                                 {"confirmed-by" rid})))
+                        (not= cur "not-in-run")
+                        (assoc st :pending {:first-absent-run rid :from-run prev-run :from-state cur :id (:id st)})
+                        :else st)))
+                  start (rest reads))]
+         (cond-> (-> acc (update :recs into (:recs end)) (update :flickers + (or (:flickers end) 0)))
+           (:pending end) (assoc-in [:held k] (:pending end)))))
+     {:recs [] :held {} :flickers 0}
+     (sort-by key links))))
+
 ;; ---------------------------------------------------------------- the writer
 
 (defn append-via-script!
@@ -188,14 +252,15 @@
   and the run is listed under :unreadable with its typed reason. An unreadable newest run
   refuses the whole comparison (nothing appended), so it is never reported as no changes.
   Returns a summary map; :status :refused names which run and why."
-  [{:keys [root seed r1-paths append! since] :or {root default-root append! append-via-script!}}]
+  [{:keys [root seed r1-paths append! since held] :or {root default-root append! append-via-script!}}]
   (let [runs (vec (reverse (field-runs-desc root Integer/MAX_VALUE)))   ; oldest first
         idx (when since (first (keep-indexed #(when (= since (.getName ^java.io.File %2)) %1) runs)))
         chain (if idx (subvec runs idx) (subvec runs (max 0 (- (count runs) 2))))]
     (cond
       (and idx (= 1 (count chain)))
       {:status :ok :from-run since :to-run since :since-found true :pairs 0
-       :linked (count (links-for seed r1-paths)) :changes 0 :appended 0 :unreadable [] :replies []}
+       :linked (count (links-for seed r1-paths)) :changes 0 :appended 0 :unreadable [] :replies []
+       :held (or held {}) :flickers 0}
 
       (< (count chain) 2)
       {:status :refused :reason :fewer-than-two-field-runs :root root}
@@ -210,11 +275,15 @@
             (if (< (count ok) 2)
               (assoc (first bad) :status :refused)
               (let [links (links-for seed r1-paths)
-                    recs (vec (mapcat (fn [[p n]] (transitions p n links)) (partition 2 1 ok)))
+                    ;; held absences belong to the chain that starts at `since`; without it
+                    ;; (newest vs previous after a restart) they cannot be placed, so dropped
+                    ch (chain-transitions ok links (if idx (or held {}) {}))
+                    recs (:recs ch)
                     replies (mapv append! recs)]
                 {:status :ok :from-run (:run-id (first ok)) :to-run (:run-id newest)
                  :since-found (boolean idx) :pairs (dec (count ok)) :unreadable bad
                  :linked (count links) :changes (count recs)
+                 :held (:held ch) :flickers (:flickers ch)
                  :appended (count (filter #(= "appended" (get % "status")) replies))
                  :replies replies}))))))))
 
@@ -252,7 +321,8 @@
          (.submit executor
                   ^Runnable
                   (fn []
-                    (let [res (try (compare-newest! (assoc opts :since last-field-run))
+                    (let [res (try (compare-newest! (assoc opts :since last-field-run
+                                                           :held (:held @!state)))
                                    (catch Throwable t
                                      {:status :refused :reason :exception :detail (str t)}))]
                       (swap! !state #(cond-> (assoc % :last-run newest :in-flight false
@@ -260,7 +330,8 @@
                                                                         :records (mapv (fn [r] (select-keys r ["status" "id" "why"]))
                                                                                        (:replies res)))
                                                     :at (str (java.time.Instant/now)))
-                                       (= :ok (:status res)) (assoc :last-field-run (:to-run res))))
+                                       (= :ok (:status res)) (assoc :last-field-run (:to-run res)
+                                                                    :held (:held res))))
                       (let [cov (try ((requiring-resolve 'futon3c.cascade.link-coverage/coverage)
                                       (select-keys opts [:root]))
                                      (catch Throwable t {:status :refused :reason :exception :detail (str t)}))]
