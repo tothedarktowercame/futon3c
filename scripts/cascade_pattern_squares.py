@@ -79,6 +79,21 @@ def main(out):
         p = flexi(f)
         aif[re.sub(r"[^a-z]", "", p["title"].lower())] = dict(p, file=os.path.relpath(f, f"{HOME}/code"))
 
+    plop = {}
+    cat = f"{P4NG}/sec-catalog.tex"
+    if os.path.exists(cat):
+        def detex(s):
+            s = re.sub(r"\\(?:emph|textbf|textit|texttt)\{([^{}]*)\}", r"\1", s)
+            s = re.sub(r"\\(?:cite|ref|label|hypertarget|srcref)\{[^{}]*\}(\{\})?", "", s)
+            s = re.sub(r"\$[^$]*\$|\\[a-zA-Z]+\{?|[{}]", "", s).replace("---", "—").replace("``", "\"").replace("''", "\"")
+            return re.sub(r"\s+", " ", s).strip()
+        for m in re.finditer(r"\\paragraph\{(.*?) \(R[^{}]*?(?:\{[^{}]*\}[^{}]*?)*\)\.\}(.*?)(?=\\paragraph\{|\\subsection|\Z)",
+                             open(cat).read(), re.S):
+            then = re.search(r"\\textbf\{Then\}(.*?)\\textbf\{Because\}", m.group(2), re.S)
+            if then:
+                plop[re.sub(r"[^a-z]", "", m.group(1).lower())] = {
+                    "conclusion": "Then " + detex(then.group(1)), "file": "p4ng/sec-catalog.tex (plop-2026; no library file)"}
+
     def aif_for(title):
         k = re.sub(r"[^a-z]", "", title.lower())
         if k in aif:
@@ -88,8 +103,12 @@ def main(out):
         hit = words & set(re.findall(r"[a-z]{4,}", best["title"].lower()))
         if words and len(hit) / len(words) >= 0.6:
             return best
+        # no library file: the pattern may be written only in plop-2026's catalogue (Joe, 2026-11-29: R17′, R17″,
+        # R17‴ are); take its THEN from there
+        if k in plop:
+            return plop[k]
         # no confident match: say so, never show another pattern's text
-        return {"conclusion": "(no pattern file in futon3/library/aif carries this title)", "file": ""}
+        return {"conclusion": "(no pattern file in futon3/library/aif, and no catalogue paragraph in plop-2026, carries this title)", "file": ""}
 
     groups = {}
     for e in fac["edges"]:
