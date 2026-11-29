@@ -371,6 +371,9 @@
     link-decisions.json, a benefit:Bxx link        -> {:via :link :target \"benefit:Bxx\"}
     link-decisions.json, a capability:Kn link      -> every benefit whose card lists Kn in
                                                       :foundations, {:via :capability :target \"capability:Kn\"}
+    the seed gaps' :items, or a gap:Gn link        -> every benefit whose card lists Gn in
+                                                      :missing, {:via :gap :target \"gap:Gn\"}
+                                                      (claude-14 2026-11-29: these were dropped silently)
   and for items with none, why: link-reasons.json's typed reason, or the benefit-ambiguous /
   shadow row. {lower-case item -> {:benefits [..] :via [..]} | {:reason r} | {:ambiguous t}}."
   [{:keys [seed-path decisions-path reasons-path]
@@ -379,14 +382,25 @@
   (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))
         resting (fn [k] (vec (sort (keep #(when (some #{k} (map name (:foundations %))) (name (:id %)))
                                          (:cards seed)))))
+        blocked (fn [g] (vec (sort (keep #(when (some #{g} (map name (:missing %))) (name (:id %)))
+                                         (:cards seed)))))
         add (fn [m item b via]
               (-> m
                   (update-in [(str/lower-case (name item)) :benefits] (fnil #(vec (sort (distinct (conj % b)))) []))
                   (update-in [(str/lower-case (name item)) :via] (fnil #(vec (distinct (conj % via))) []))))
+        add-gap (fn [m item t g]
+                  (let [bs (blocked g)]
+                    (if (seq bs)
+                      (reduce #(add %1 item %2 {:via :gap :target t}) m bs)
+                      (update m (str/lower-case (name item))
+                              #(if (:benefits %) % (assoc % :gap-without-benefit t))))))
         m (reduce (fn [m card]
                     (reduce #(add %1 %2 (name (:id card)) {:via :seed :target (str "benefit:" (name (:id card)))})
                             m (:sources card)))
                   {} (:cards seed))
+        m (reduce (fn [m gap]
+                    (reduce #(add-gap %1 %2 (str "gap:" (name (:id gap))) (name (:id gap))) m (:items gap)))
+                  m (:gaps seed))
         decisions (read-json-if decisions-path)
         m (reduce (fn [m [item row]]
                     (let [t (get row "target") [kind id] (str/split t #":" 2)]
@@ -398,6 +412,7 @@
                                          ;; a capability no card rests on: say so, never drop it
                                          (update m (str/lower-case item)
                                                  #(if (:benefits %) % (assoc % :capability-without-benefit t)))))
+                        "gap" (add-gap m item t id)
                         m)))
                   m (get decisions "links"))
         m (reduce (fn [m [item row]]
@@ -430,6 +445,8 @@
        (empty? benefits) {:status :unlinked :item item-id
                           :why (cond (:capability-without-benefit path)
                                      {:capability-without-benefit (:capability-without-benefit path)}
+                                     (:gap-without-benefit path)
+                                     {:gap-without-benefit (:gap-without-benefit path)}
                                      (:reason path) {:reason (:reason path)}
                                      (:ambiguous path) {:ambiguous (:ambiguous path)}
                                      :else {:no-row true})}

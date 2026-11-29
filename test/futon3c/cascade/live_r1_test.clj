@@ -346,4 +346,15 @@
       (is (= {:no-row true} (:why (live-r1/item-r1 "M-new" opts))))
       (spit dpath (json/generate-string {"links" {"M-measure" {"target" "capability:K12"}}}))
       (is (= {:capability-without-benefit "capability:K12"} (:why (live-r1/item-r1 "M-measure" opts)))
-          "a capability no card rests on is reported, not dropped"))))
+          "a capability no card rests on is reported, not dropped")
+      (testing "claude-14 2026-11-29: a gap link, or a seed gap's :items, reaches every benefit the gap blocks"
+        (spit (:seed-path opts)
+              (pr-str {:cards [{:id "B17" :sources [] :foundations ["K7"] :missing ["G5"]}
+                               {:id "B42" :sources [] :foundations ["K7"] :missing ["G5" "G1"]}]
+                       :gaps [{:id "G1" :items ["M-intake"]} {:id "G9" :items ["M-orphan-gap"]}]}))
+        (spit dpath (json/generate-string {"links" {"M-host" {"target" "gap:G5"}}}))
+        (is (= ["B17" "B42"] (:benefits (live-r1/item-r1 "M-host" opts))))
+        (is (= [{:via :gap :target "gap:G5"}] (:via (live-r1/item-r1 "M-host" opts))))
+        (is (= ["B42"] (:benefits (live-r1/item-r1 "M-intake" opts))) "seed gap :items count")
+        (is (= {:gap-without-benefit "gap:G9"} (:why (live-r1/item-r1 "M-orphan-gap" opts)))
+            "a gap no card lists is reported, not dropped")))))
