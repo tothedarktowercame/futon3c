@@ -459,7 +459,16 @@ harness_section = (
     'for the detail. Underneath, the capabilities placed in each stage and how many items build each. The mapping is a '
     'draft (work-grammar/harness-map.json, stage-placement.json) for Joe to correct.</p>'
     + harness_body + '</section>')
-html = html.replace("</header>", "</header>\n" + harness_section, 1)
+# ---- FUTON as one pattern: the harness as a cascade of squares (claude-14, 2026-11-29) ----------
+sq = subprocess.run(["python3", str(pathlib.Path(SCRIPTS_DIR) / "cascade_pattern_squares.py"), str(BUNDLE / "futon-one-pattern.html")],
+                    capture_output=True, text=True, timeout=180)
+if sq.returncode == 0:
+    squares_section = (BUNDLE / "futon-one-pattern.html").read_text()
+    log("pattern squares: " + sq.stdout.strip())
+else:
+    squares_section = '<p><b>Pattern squares not drawn:</b> ' + html_escape((sq.stderr or sq.stdout)[-400:]) + '</p>'
+    log("pattern squares FAILED: " + (sq.stderr or sq.stdout)[-400:])
+html = html.replace("</header>", "</header>\n" + harness_section + "\n" + squares_section, 1)
 
 # atomic publish: never let a reader see a half-written page
 out_path = pathlib.Path(OUT)
