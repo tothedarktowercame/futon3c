@@ -173,6 +173,25 @@
         (is (= "giraffe:20261125T020000.000Z-B" (get-in (first @calls) ["evidence" "pin"])))
         (is (= "20261125T010000.000Z-A" (get-in (first @calls) ["evidence" "from-run"])))))))
 
+(deftest without-a-seed-every-r1-linked-item-is-watched
+  (testing "claude-14 2026-11-29: with no :seed the links are live-r1's item-paths, so an item
+            linked only through a capability (no seed :sources) is watched and its move recorded"
+    (let [root (tmp-dir) calls (atom [])
+          seed (str (io/file root "r1-seed.edn"))
+          dec (str (io/file root "link-decisions.json"))
+          rea (str (io/file root "link-reasons.json"))]
+      (spit seed (pr-str {:cards [{:id "BT" :sources [] :foundations ["K1"]}]}))
+      (spit dec (json/generate-string {"links" {"M-turns-first" {"target" "capability:K1"}}}))
+      (spit rea (json/generate-string {"reasons" {}}))
+      ((requiring-resolve 'futon3c.cascade.live-r1/reset-cache!))
+      (write-run! root "20261125T010000.000Z-A" (rows-with :started))
+      (write-run! root "20261125T020000.000Z-B" (rows-with :completed))
+      (let [res (gt/compare-newest! {:root root :append! (counting-append calls)
+                                     :r1-paths {:seed-path seed :decisions-path dec :reasons-path rea}})]
+        ((requiring-resolve 'futon3c.cascade.live-r1/reset-cache!))
+        (is (= [:ok 1 1] [(:status res) (:linked res) (:changes res)]) (pr-str (dissoc res :replies)))
+        (is (= ["benefit:BT"] (get-in (first @calls) ["roles" "about"])))))))
+
 (deftest a-move-that-comes-back-is-two-records
   (testing "A started, B completed, C started: two records, not none"
     (let [root (tmp-dir) seed (write-seed! root) calls (atom [])]

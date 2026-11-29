@@ -11,8 +11,10 @@
 
   The record (type \"item enters state\", declared in the log's types.json, channel source):
     sentence  item:<id> enters state:<new state-group>   (state:not-in-run when it vanished)
-    roles     about: the benefits whose card links the item (benefits-v1/seed.edn :sources,
-              the PENDING rule's input); the link itself is not folded in
+    roles     about: the benefits the item reaches (futon3c.cascade.live-r1/item-paths: seed
+              :sources, accepted benefit, capability and gap links; claude-14 2026-11-29: until
+              then only the seed's 10 items were watched, so no real move could be seen);
+              the link itself is not folded in. Tests pass :seed to use the seed alone.
     at        the new run's time (from its id)
     evidence  pin giraffe:<new run id>, object-ref of the item's row, the previous run id and
               the previous state-group
@@ -115,6 +117,17 @@
                        m (:sources card)))
              {} (:cards seed)))))
 
+(defn item-links
+  "{lower-case item id -> sorted [benefit:Bxx ...]} for every item R1 links to a benefit
+  (futon3c.cascade.live-r1/item-paths, which caches on its files' stamps)."
+  ([] (item-links {}))
+  ([opts]
+   (into {} (for [[k p] ((requiring-resolve 'futon3c.cascade.live-r1/item-paths) opts)
+                  :when (seq (:benefits p))]
+              [k (mapv #(str "benefit:" %) (:benefits p))]))))
+
+(defn- links-for [seed r1-paths] (if seed (read-links seed) (item-links (or r1-paths {}))))
+
 ;; ---------------------------------------------------------------- the comparison
 
 (defn transitions
@@ -175,15 +188,14 @@
   and the run is listed under :unreadable with its typed reason. An unreadable newest run
   refuses the whole comparison (nothing appended), so it is never reported as no changes.
   Returns a summary map; :status :refused names which run and why."
-  [{:keys [root seed append! since] :or {root default-root seed default-seed
-                                          append! append-via-script!}}]
+  [{:keys [root seed r1-paths append! since] :or {root default-root append! append-via-script!}}]
   (let [runs (vec (reverse (field-runs-desc root Integer/MAX_VALUE)))   ; oldest first
         idx (when since (first (keep-indexed #(when (= since (.getName ^java.io.File %2)) %1) runs)))
         chain (if idx (subvec runs idx) (subvec runs (max 0 (- (count runs) 2))))]
     (cond
       (and idx (= 1 (count chain)))
       {:status :ok :from-run since :to-run since :since-found true :pairs 0
-       :linked (count (read-links seed)) :changes 0 :appended 0 :unreadable [] :replies []}
+       :linked (count (links-for seed r1-paths)) :changes 0 :appended 0 :unreadable [] :replies []}
 
       (< (count chain) 2)
       {:status :refused :reason :fewer-than-two-field-runs :root root}
@@ -197,7 +209,7 @@
                 bad (mapv #(dissoc % :status) (remove #(= :ok (:status %)) reads))]
             (if (< (count ok) 2)
               (assoc (first bad) :status :refused)
-              (let [links (read-links seed)
+              (let [links (links-for seed r1-paths)
                     recs (vec (mapcat (fn [[p n]] (transitions p n links)) (partition 2 1 ok)))
                     replies (mapv append! recs)]
                 {:status :ok :from-run (:run-id (first ok)) :to-run (:run-id newest)
