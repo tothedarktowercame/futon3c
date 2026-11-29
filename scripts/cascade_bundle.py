@@ -59,6 +59,11 @@ NOW = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 PID = str(os.getpid())
 
 
+def html_escape(t: str) -> str:
+    import html as _h
+    return _h.escape(t, quote=True)
+
+
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -428,6 +433,33 @@ html = html.replace("</header>",
                     '<div class="sub">Static snapshot of the live cascade, generated '
                     + stamp + ' from <code>' + BASE + '</code>. '
                     + 'Regenerate: <code>futon3c/scripts/publish-cascade-snapshot.sh</code></div></header>', 1)
+
+# ---- Cascade Live drawn on the harness, thick edges (claude-14, 2026-11-29) --------------
+# Joe: rebuild the about page's harness figure "with thick edges as Cascade Live" on this page.
+# The figure is drawn at publish time by cascade_harness_figure.py; if it cannot be drawn the
+# page says so in its place (an honest hole), and the rest of the page is published as before.
+harness_svg = BUNDLE / "harness-thick.svg"
+hr = subprocess.run(["python3", str(pathlib.Path(SCRIPTS_DIR) / "cascade_harness_figure.py"), str(harness_svg)],
+                    capture_output=True, text=True, timeout=180)
+if hr.returncode == 0 and harness_svg.exists():
+    harness_body = harness_svg.read_text()
+    log("harness figure: " + hr.stdout.strip())
+else:
+    harness_body = ('<p><b>Harness figure not drawn:</b> ' + html_escape((hr.stderr or hr.stdout)[-400:])
+                    + '</p>')
+    log("harness figure FAILED: " + (hr.stderr or hr.stdout)[-400:])
+harness_section = (
+    '<section class="panel" id="harness-thick" style="margin:18px auto;max-width:1500px;padding:12px">'
+    '<h2>Cascade Live on the harness</h2>'
+    '<p class="sub">The War Machine harness of <a href="https://hyperreal.enterprises/about.html">the about page</a> '
+    '(the same boxes and wires, from p4ng/empirics-futon), redrawn as our process: each box and wire says what '
+    'realises it when Joe and the agents work on FUTON items toward benefits. Thick green: realised; thick amber: '
+    'partly (by hand, or for some items); thin dotted grey: no concrete realisation yet. Labels on a wire: the terms it '
+    'carries, and any way of working that watches it (&#10003; holding, &#10007;n violations). Hover a box or a wire '
+    'for the detail. Underneath, the capabilities placed in each stage and how many items build each. The mapping is a '
+    'draft (work-grammar/harness-map.json, stage-placement.json) for Joe to correct.</p>'
+    + harness_body + '</section>')
+html = html.replace("</header>", "</header>\n" + harness_section, 1)
 
 # atomic publish: never let a reader see a half-written page
 out_path = pathlib.Path(OUT)
