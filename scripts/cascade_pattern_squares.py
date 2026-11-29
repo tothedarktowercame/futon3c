@@ -29,6 +29,9 @@ BUNDLE = os.environ.get("CASCADE_BUNDLE_DIR", f"{HOME}/storage/cascade-live/bund
 _fresh = f"{HOME}/storage/cascade-live/lean-dag/aif-lean-dag.edn"
 DAG = os.environ.get("CASCADE_LEAN_DAG", _fresh if os.path.exists(_fresh) else f"{P4NG}/empirics-futon/aif-lean-dag.edn")
 COL = {"R": "#0f6e56", "P": "#a8741a", "-": "#8d877c"}
+NOT_AIF = {"R17′": "a naming rule (a quantity is named for what it computes)",
+           "R17″": "a generator outside the control loop (embeddings are inessential to acting)",
+           "R18": "an audit of the model, not a mechanism in it"}
 WORD = {"R": "realised", "P": "partly", "-": "not yet"}
 
 
@@ -58,7 +61,7 @@ def flexi(path):
 
 def first(s, n=260):
     s = s.strip()
-    m = re.match(r"(.{40,%d}?[.;:])(\s|$)" % n, s)
+    m = re.match(r"(.{40,%d}?[.;])(\s|$)" % n, s)
     return m.group(1) if m else (s[:n] + ("…" if len(s) > n else ""))
 
 
@@ -110,8 +113,11 @@ def main(out):
         # no confident match: say so, never show another pattern's text
         return {"conclusion": "(no pattern file in futon3/library/aif, and no catalogue paragraph in plop-2026, carries this title)", "file": ""}
 
+    # Joe, 2026-11-29: Cascade Live follows our current best understanding of AIF, not the plop-2026 draft;
+    # rows of the factoring that are not AIF mechanisms are left out of the squares and named once below
+    left = [e for e in fac["edges"] if str(e["r"]) in NOT_AIF]
     groups = {}
-    for e in fac["edges"]:
+    for e in [e for e in fac["edges"] if str(e["r"]) not in NOT_AIF]:
         groups.setdefault(e["wr"], []).append(e)
     order = sorted(groups, key=lambda w: int(w.split("-")[1]))
     if "WR-0" in order:
@@ -164,6 +170,10 @@ def main(out):
                      f'<td style="padding:4px 0 4px 8px;color:{COL[b["status"]]}"><b>{WORD[b["status"]]}</b>: {esc(b["process"])}</td></tr>')
         o.append('</table></details>')
 
+    if left:
+        o.append('<p class="sub">Left out as not AIF mechanisms (Joe, 2026-11-29: Cascade Live follows our current best '
+                 'understanding of AIF, not the plop-2026 draft): ' + "; ".join(
+                     f'{esc(e["r"])} {esc(e.get("title", ""))}, {esc(NOT_AIF[str(e["r"])])}' for e in left) + '.</p>')
     un = fac.get("unmapped", [])
     if un:
         o.append('<h3>Open squares: boxes no war-room pattern governs yet</h3><ul>')
@@ -185,7 +195,7 @@ def main(out):
         o.append(f'<p><b>Open pastings not drawn:</b> {esc(err)}</p>')
     o.append('</section>')
     open(out, "w").write("\n".join(o))
-    print(json.dumps({"out": out, "squares": len(fac["edges"]), "war-room-groups": len(groups),
+    print(json.dumps({"out": out, "squares": sum(map(len, groups.values())), "left-out": len(left), "war-room-groups": len(groups),
                       "open-squares": len(un)}))
 
 
