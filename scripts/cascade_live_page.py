@@ -34,6 +34,7 @@ Checks the generator refuses to publish on, each with a constructed bad case:
 import collections
 import copy
 import html
+import json
 import os
 import re
 import sys
@@ -78,6 +79,7 @@ GAP_KINDS = collections.OrderedDict([
     ("named", "Named gaps: what a benefit needs that is not built"),
     ("gloss", "Terms with no plain-words gloss"),
     ("against", "Evidence against something this page states as a belief"),
+    ("probe", "Named things nothing asks whether they are running"),
     ("backlog", "Open work items that reach no benefit, by the reason recorded"),
     ("lean", "Joins between parts that the Lean model does not make yet"),
     ("maths", "Terms not yet stated in symbols from the Lean source"),
@@ -280,6 +282,7 @@ class Card:
         self.id, self.kind, self.title, self.parent = cid, kind, title, parent
         self.tag, self.does, self.state = tag, does, state
         self.ins, self.outs, self.contains, self.notes = [], [], [], []
+        self.src_named = self.src_found = 0  # source files a named thing's lexicon entry names / that exist
         self.sections = []  # (label, rows): lists shown in full, e.g. evidence for and against
         self.named = []  # named-thing cards this card's text mentions
         self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
@@ -707,6 +710,113 @@ CENSUS = os.path.join(HOME, "storage/cascade-live/substrate2-census.json")
 ALWAYS_NAMED = ["substrate-2", "xiang-elephant", "agency", "giraffe", "inbox-zero", "evidence-store", "cascade-live", "war-machine"]
 
 
+EXTRA_SOURCES = []  # (label, path, kind, what) for files found at writing time
+
+
+def _ago(seconds):
+    m = int(seconds // 60)
+    return "%d min" % m if m < 120 else "%d h" % (m // 60) if m < 96 * 60 else "%d days" % (m // 1440)
+
+
+def _http(url, timeout=3):
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.read().decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return None
+
+
+def _stamp_age(stamp):
+    """Seconds since an ISO time such as 2026-11-30T02:22:15.05Z, or None."""
+    import calendar
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)", str(stamp or ""))
+    return time.time() - calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)) if m else None
+
+
+def giraffe_runs():
+    """[(epoch, directory)] of Giraffe's runs, newest first."""
+    import calendar
+    root, out = os.path.join(HOME, "storage/giraffe"), []
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return out
+    for n in names:
+        m = re.match(r"(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)", n)
+        if m and os.path.exists(os.path.join(root, n, "priority.edn")):
+            out.append((calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)), os.path.join(root, n)))
+    return sorted(out, reverse=True)
+
+
+def live_probes():
+    """{lexicon slug: what was seen of it when this page was written}. Joe, 2026-11-30: "in order to
+    qualify as 'Cascade Live' we need to make it 'live' not a static .json dump". Each probe asks
+    the running thing, or reads the newest thing it wrote; a thing with no probe gets none, and
+    is listed as missing one."""
+    seen = {}
+    agents = _http("http://localhost:7070/api/alpha/agents")
+    if agents is not None:
+        try:
+            roster = json.loads(agents)
+            roster = roster.get("agents", roster)
+            busy = sum(1 for v in roster.values() if isinstance(v, dict) and v.get("status") == "invoking")
+            seen["agency"] = "answering; %d agents on its roster, %d at work" % (len(roster), busy)
+        except (ValueError, AttributeError):
+            seen["agency"] = "answering, but its roster could not be read"
+    else:
+        seen["agency"] = "NOT answering"
+    jobs = _http("http://localhost:7070/api/alpha/invoke/jobs?limit=1")
+    age = _stamp_age((re.search(r'"started-at":"([^"]+)"', jobs or "") or [None, None])[1])
+    if age is not None:
+        seen["invoke-job"] = seen["bell"] = "the newest job in Agency's ledger started %s ago" % _ago(age)
+    ev = _http("http://localhost:7073/api/alpha/evidence?limit=1")
+    age = _stamp_age((re.search(r':recorded-at "([^"]+)"', ev or "") or [None, None])[1])
+    if ev is None:
+        seen["evidence-store"] = seen["evidence-landscape"] = "the store is NOT answering"
+    elif age is not None:
+        seen["evidence-store"] = seen["evidence-landscape"] = "the newest entry was written %s ago" % _ago(age)
+    try:
+        turns = os.path.join(HOME, ".emacs-graph/session-turn-analysis")
+        newest = max(os.path.getmtime(os.path.join(turns, f)) for f in os.listdir(turns))
+        seen["xiang-elephant"] = seen["operator-turn"] = "the newest stored reading of an operator turn is %s old" % _ago(time.time() - newest)
+    except (OSError, ValueError):
+        pass
+    runs = giraffe_runs()
+    if runs:
+        seen["giraffe"] = "its newest run is %s old" % _ago(time.time() - runs[0][0])
+    try:
+        traces = sorted(f for f in os.listdir(os.path.join(HOME, "code/futon2/data/wm-trace")) if f.startswith("wm-trace-"))
+        day = re.search(r"\d{4}-\d\d-\d\d", traces[-1]).group(0)
+        seen["war-machine"] = seen["wm-trace"] = "its newest trace file is dated %s (%s ago)" % (day, _ago(_stamp_age(day + "T00:00:00")))
+    except (OSError, IndexError, AttributeError):
+        pass
+    try:
+        env = open(os.path.join(HOME, "code/futon3c/scripts/dev-zone-env"), encoding="utf-8").read()
+        m = re.search(r'FUTON3C_INBOX_ZERO_ENABLED="\$\{FUTON3C_INBOX_ZERO_ENABLED:-(\w+)\}"', env)
+        if m:
+            seen["inbox-zero"] = "the server's start-up file turns its sweeper %s by default (the running setting was not asked)" % (
+                "on" if m.group(1) == "true" else "OFF")
+    except OSError:
+        pass
+    census = G._read_json(CENSUS) or {}
+    age = _stamp_age(census.get("read-at"))
+    if census.get("status") == "ok" and age is not None:
+        seen["substrate-2"] = "answering; counted %s ago, at its record number %s" % (_ago(age), format(census.get("watermark", 0), ","))
+    seen["cascade-live"] = "this page; written just now, and rewritten every five minutes"
+    return seen
+
+
+def fresh_census():
+    """Count substrate-2 now (about 0.1 s) so the card shows a count from this writing; the stored
+    count is kept when the store does not answer."""
+    try:
+        import substrate2_census
+        substrate2_census.main()
+    except Exception:  # noqa: BLE001 - any failure leaves the older file, whose own read time is shown
+        pass
+
+
 def build_things(cards, add, index):
     """A card for each lexicon entity the page's own text mentions, plus the few a reader of FUTON
     must meet. What each is, where it lives and how alive it is are the lexicon's, not retyped."""
@@ -735,17 +845,29 @@ def build_things(cards, add, index):
         for slug, fs in forms.items():
             if any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(f), text, flags=re.I) for f in fs):
                 used.setdefault(slug, []).append(card.id)
+    fresh_census()
     census = G._read_json(CENSUS) or {}
+    seen = live_probes()
     for slug, where in used.items():
         e = entities[slug]
         level = (levels.get(str(e.get("level"))) or {}).get("label")
         card = add(Card("thing-" + slug, "thing", e.get("name") or slug, "things", "", public(e.get("what") or ""),
                         G.State(level, LEXICON_VOCAB) if level else G.State(G.NOT_MEASURED, None)))
         group.contains.append(card.id)
+        if seen.get(slug):
+            card.notes.append("Seen when this page was written: " + seen[slug])
+        else:
+            card.notes.append(Gap("nothing asks this thing whether it is running; its state above is the lexicon's, last judged 2026-11-08"))
+            index["probe"].append((card.id, "%s: no live probe" % card.title, "cascade_live_page.py live_probes: ask it, or read the newest thing it wrote"))
         if e.get("path"):
             card.folds.append(("Where it lives", e["path"]))
+            # a path may be a file, or a directory followed by a pattern ({a,b}.clj, *.clj)
+            names = [re.sub(r"/[^/]*[{*].*$", "", n) for n in
+                     re.findall(r"(?<![\w/.-])((?:futon\w*|p4ng|minus40)/[\w./{},*-]+)", e["path"])]
+            names = [n.rstrip(".,") for n in names if "/" in n]
+            card.src_named, card.src_found = len(names), sum(1 for n in names if os.path.exists(os.path.join(HOME, "code", n)))
         if slug == "substrate-2" and census.get("stored"):
-            card.folds.append(("What is stored in it (census read %s; refreshed when someone reads it, not on a timer)" % census.get("read-at"),
+            card.folds.append(("What is stored in it (counted %s)" % census.get("read-at"),
                                "\n".join("%s  %s" % (format(x.get("count", 0), ","), x.get("text", "")) for x in census["stored"])))
         card.ins = [("named on: " + cards[w].title, w) for w in where] or [("named here because a reader of FUTON meets it at once", None)]
         card.outs = [("its full entry is in the project lexicon (futon-lexicon.html), under " + slug, None)]
@@ -893,11 +1015,66 @@ def build_beliefs(cards, add, index, boxes):
         if ":truncated? true" in listing:
             against.append(("asked to list all its lexicon entries, the store returns %d and says the list is cut short; "
                             "a lookup that works from that list misses the rest" % n_list, "thing-substrate-2"))
-    belief("lexicon", "The lexicon defines the named things this page uses, and substrate-2 holds the lexicon.",
-           "Every named thing on this page should have one entry in the project lexicon saying what it is and where it "
-           "lives, and that entry should be findable in the store.",
+    named, there = sum(c.src_named for c in things), sum(c.src_found for c in things)
+    no_src = [c.title for c in things if not c.src_named]
+    if named:
+        for_rows.append(("their entries name %d source files by path, and %d of those files exist" % (named, there), "things"))
+        if there < named:
+            against.append(("%d source files named by lexicon entries do not exist at the path given" % (named - there), "things"))
+    if no_src:
+        against.append(("no source file is named by the entry for: " + ", ".join(no_src), "things"))
+    against.append(("the entries point at source files only as text; none is a link, and nothing shows the definition itself", "things"))
+    belief("lexicon", "substrate-2 defines FUTON's key features in an easy-to-read lexicon, and links each to the source code that defines it in full.",
+           "Joe's wording of the invariant, 2026-11-30. Every named thing on this page should have one lexicon entry saying "
+           "what it is, findable in the store, and leading to the code that gives its full definition.",
            G.State("Partly", LEXICON_VOCAB) if against else G.State("Working", LEXICON_VOCAB), ["things", "thing-substrate-2"],
            for_rows, against, [("the list of named things", "things")])
+    build_priorities(cards, add, index, boxes, belief)
+
+
+def build_priorities(cards, add, index, boxes, belief_card):
+    """What Giraffe says should be worked on, and whether that is current. Joe, 2026-11-30: there is
+    no "obvious reading of priority from Giraffe nor any obvious guarantee 'priorities are always
+    and continuously up to date' (which is something I keep insisting on even though I keep seeing
+    reports of a 30 minute cron job)"."""
+    runs = giraffe_runs()
+    backlog = cards.get("backlog")
+    if not runs or not backlog:
+        if backlog:
+            backlog.notes.append(Gap("Giraffe's order of work could not be read"))
+        return
+    when, path = runs[0]
+    ppath = os.path.join(path, "priority.edn")
+    EXTRA_SOURCES.append(("priority.edn (Giraffe's newest run)", ppath, "generated by Giraffe", "the order of work and its focus bands"))
+    text = open(ppath, encoding="utf-8").read()
+    rows = [(int(r), band, target) for r, band, target in
+            re.findall(r":pass-rank (\d+),\s*:priority-band :([\w-]+),.*?:target :([^\s}]+)\}", text, flags=re.S)]
+    bands = collections.Counter(b for _r, b, _t in rows)
+    focus = [t for _r, b, t in rows if b == "focus"]
+    nxt = [t for _r, _b, t in sorted(rows)[:5]]
+    backlog.sections.append(("Priority, as Giraffe's newest run gives it (%s ago)" % _ago(time.time() - when), [
+        ("in focus: " + (", ".join(focus) or "nothing"), None),
+        ("first by Giraffe's order (ready, then by what each unblocks): " + ", ".join(nxt), None),
+        ("%d of %d items have no priority band, because nothing relates them to the focus" % (bands.get("unknown", 0), len(rows)), None)]))
+    import glob
+    changed = [p for pat in ("holes/missions/*.md", "holes/excursions/*.md", "holes/*.md", "holes/tickets/*.md")
+               for p in glob.glob(os.path.join(HOME, "code/futon*", pat)) if os.path.getmtime(p) > when]
+    gaps = [runs[k][0] - runs[k + 1][0] for k in range(min(len(runs) - 1, 8))]
+    last_day = sum(1 for t, _p in runs if time.time() - t < 86400)
+    for_rows = [("Giraffe ran %d times in the last 24 hours; its newest run is %s old and ranks %d items" % (last_day, _ago(time.time() - when), len(rows)), "thing-giraffe")]
+    if not changed:
+        for_rows.append(("no mission, excursion or ticket file has changed since that run", "thing-giraffe"))
+    against = [("%d mission, excursion or ticket files have changed since its newest run, %s ago" % (len(changed), _ago(time.time() - when)), "thing-giraffe") if changed else None,
+               ("priorities are recomputed when Giraffe runs, not when an item changes, so they are current only until the next change", "thing-giraffe"),
+               ("its last %d runs were between %s and %s apart" % (len(gaps) + 1, _ago(min(gaps)), _ago(max(gaps))), "thing-giraffe") if gaps else None,
+               ("the part that should start it is described as: %s" % (boxes.get("R10") or {}).get("process", ""), "part-R10"),
+               ("%d of %d items have no priority band" % (bands.get("unknown", 0), len(rows)), "backlog")]
+    belief_card("priority", "Priorities are always and continuously up to date.",
+                "Joe's wording, 2026-11-30. The order in which work should be taken up is Giraffe's: it reads every mission, "
+                "excursion and ticket, works out which are ready, and ranks them. The claim is that this order reflects the "
+                "items as they are now, not as they were at some earlier run.",
+                G.State("Not yet" if changed else "Partly", ppath), ["thing-giraffe", "backlog", "part-R10"],
+                for_rows, [a for a in against if a], [("the step it serves: Choose", "step-SELECT")])
 
 
 def build_backlog(cards, add, index, redges):
@@ -1190,7 +1367,7 @@ def render_sources(facts):
     rows = []
     lean_rows = [(os.path.relpath(p, LEAN_ROOT), p, "the Lean source", "a declaration's own comment, shown on a term card")
                  for p in sorted(LEAN_FILES_READ)]
-    for label, path, kind, what in SOURCES + lean_rows:
+    for label, path, kind, what in SOURCES + EXTRA_SOURCES + lean_rows:
         path = path or facts.get("dag")
         try:
             sha, when = _sha(path), time.strftime("%Y-%m-%d %H:%M", time.gmtime(os.path.getmtime(path)))
