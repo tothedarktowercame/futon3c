@@ -356,6 +356,12 @@ def _git(*args):
     return r.stdout if r.returncode == 0 else None
 
 
+def _dirty():
+    """True when this file has uncommitted changes, or git cannot say (an empty answer is clean)."""
+    out = _git("status", "--porcelain", "--", VERIFIER)
+    return out is None or bool(out.strip())
+
+
 def commits_since(commit, paths):
     """Commits to paths after commit, or None when git cannot say (an unknown commit included).
     None is never read as zero."""
@@ -406,7 +412,7 @@ def outside_read(rows):
             notes.append(who + "; git does not know that commit, so the read is not counted")
         elif since:
             notes.append(who + "; it has changed in %d commit%s since" % (since, "" if since == 1 else "s"))
-        elif (_git("status", "--porcelain", "--", VERIFIER) or "?").strip():
+        elif _dirty():
             notes.append(who + "; the copy now running has changes that are not committed, so the read does not cover it")
         else:
             notes.append(who + "; it has not changed since")
@@ -494,7 +500,7 @@ def selftest(page_path):
     head = (_git("rev-parse", "--short=9", "HEAD") or "").strip()
     authors = sorted(authors_of([VERIFIER]) or [])
     good = {"by": "nobody-who-wrote-it", "at": "now", "commit": head, "read": "cascade_live_verify.py"}
-    dirty = bool((_git("status", "--porcelain", "--", VERIFIER) or "?").strip())
+    dirty = _dirty()
     last = (_git("log", "-1", "--format=%h", "--", VERIFIER) or "").strip()
     before = (_git("rev-parse", "--short=9", last + "~1") or "").strip() if last else ""
     rows = [
