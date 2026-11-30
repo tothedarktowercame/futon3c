@@ -242,7 +242,7 @@ def tabs():
          "body": [
             ("h", "FUTON does the work. The organisation says what the work is for."),
             ("label", "What an adopter adds"),
-            ("p", "FUTON's outer layer is where it meets the organisation using it. The "
+            ("p", "FUTON's outer layer meets the organisation using it. The "
                   "organisation fills it in: who should gain, how value returns, and what counts "
                   "as outside proof. It decides what to publish and what to keep private, as can "
                   "each of its clients."),
