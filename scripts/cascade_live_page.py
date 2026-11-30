@@ -41,6 +41,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cascade_store  # noqa: E402
 import futon_guide as G  # noqa: E402
 
 HOME = os.path.expanduser("~")
@@ -76,7 +77,7 @@ GAP_KINDS = collections.OrderedDict([
     ("io", "Parts with no recorded input or output"),
     ("draft", "Draft links to confirm"),
     ("notyet", "Parts nothing realises yet"),
-    ("named", "Named gaps: what a benefit needs that is not built"),
+    ("named", "Capabilities claimed or lacking, with no recorded instance of anyone doing them"),
     ("gloss", "Terms with no plain-words gloss"),
     ("against", "Evidence against something this page states as a belief"),
     ("probe", "Named things nothing asks whether they are running"),
@@ -517,49 +518,89 @@ def build():
             cards[src].outs.append([("to %s" % cards[dst].title, dst), (": ", None)] + segs)
             cards[dst].ins.append([("from %s" % cards[src].title, src), (": ", None)] + segs)
 
-    # Capabilities, benefits, gaps (relation.json).
-    counts = collections.Counter((e[1], e[2]) for e in redges if str(e[0]).startswith("item:"))
-    gaps_card = add(Card("gaps", "group", "What is not built", ENTRY,
-                         does="The named gaps: things a benefit needs that nothing yet provides."))
+    # Capabilities of named things and of populations: read from the store, not from a file
+    # (cascade_store.py; the records were written 2026-11-30). A benefit is a capability of a
+    # population; a link is drawn only where the store holds one, each with what it rests on.
+    S = cascade_store.cascade()
+    CASCADE_SEEN.update({k: S[k] for k in ("read-at", "watermark", "counts", "complete", "how")})
+    caps, links = S["capabilities"], S["links"]
+    stage_of = {str(e[0]).split(":", 1)[1]: e[2] for e in redges
+                if e[1] == "sits-in" and str(e[0]).startswith("capability:")}
+    builds_n = collections.Counter(l["capability"] for l in links["builds"])
+    builds_all = S["complete"].get("cascade/builds")
+
+    def card_id(c):
+        return ("run-" + c[2:]) if c.startswith("R-") else {"B": "ben-", "K": "cap-", "G": "gap-"}[c[0]] + c
+
+    def built_by(c):
+        n = builds_n[c]
+        if not n:
+            return ("no open work item is recorded as building this", None)
+        more = "" if builds_all else " (at least: the store returned %d of its %s links)" % (
+            len(links["builds"]), S["counts"].get("cascade/builds"))
+        return ("%d open work items build this, each with a line quoted from its own document%s" % (n, more), None)
+
+    gaps_card = add(Card("gaps", "group", "What nobody can do yet", ENTRY,
+                         does="Capabilities a benefit was said to lack. Nothing holds them yet."))
     entry.contains.append("gaps")
-    for key, node in rnodes.items():
-        kind, _, short = key.partition(":")
-        if kind == "capability":
-            stage = next((e[2] for e in redges if e[0] == key and e[1] == "sits-in"), None)
+    run_card = add(Card("run", "group", "For the people who run it", ENTRY,
+                        does="What the stack can do for someone running it: one statement for each capability, "
+                             "each with one recorded instance of it in use. An instance shows it worked once. "
+                             "It is not a claim of regular use, nor of benefit to any particular person."))
+    entry.contains.append("run")
+    run_card.ins = [("each statement and its instance are records in the store", None)]
+    run_card.outs = [("the statements, under Inside", None)]
+    for c, row in sorted(caps.items()):
+        title = str(row.get("title") or c)
+        if c.startswith("R-"):
+            short = title.replace("People who run the stack can ", "")
+            card = add(Card(card_id(c), "benefit", short[:1].upper() + short[1:], "run", c, title + "."))
+            run_card.contains.append(card.id)
+            card.outs = [("for the people who run the stack", "run")]
+            for w in row.get("witnesses") or []:
+                card.sections.append(("One recorded instance (%s)" % w.get("on", "undated"),
+                                      [(str(w.get("shows", "")), None), ("the record: " + str(w.get("record", "")), None),
+                                       (str(w.get("scope", "")), None), ("read by: " + str(w.get("read-by", "nobody yet")), None)]))
+        elif c.startswith("K"):
+            stage = stage_of.get(c)
             parent = ("band-assurance" if stage == "stage:assurance" else "step-" + stage.split(":")[1]) \
                 if stage and ("step-" + stage.split(":")[1] in cards or stage == "stage:assurance") else ENTRY
-            card = add(Card("cap-" + short, "capability", node.get("title", short), parent, short,
-                            node.get("note", "")))
+            card = add(Card(card_id(c), "capability", title, parent, c, str(row.get("note") or "")))
             cards[parent].contains.append(card.id)
-            n = counts[("builds", key)]
-            card.ins = [("%d open work items build this (item cards are coming)" % n, None)] if n \
-                else [Gap("no open work item builds this")]
-        elif kind == "benefit":
-            card = add(Card("ben-" + short, "benefit", node.get("title", short), "step-EVALUATE", short,
-                            "A benefit the work is weighed against."))
+            card.ins = [built_by(c)]
+        elif c.startswith("B"):
+            card = add(Card(card_id(c), "benefit", str(row.get("card-title") or title), "step-EVALUATE", c, title + "."))
             cards["step-EVALUATE"].contains.append(card.id)
-            n = counts[("serves", key)]
-            if n:
-                card.ins.append(("%d open work items serve this directly" % n, None))
+            if builds_n[c]:
+                card.ins.append(built_by(c))
             card.outs = [("to the organisation the work is for", None)]  # replaced by build_org
-        elif kind == "gap":
-            card = add(Card("gap-" + short, "gap", node.get("title", short), "gaps", short,
-                            node.get("note", "")))
+            if row.get("operator-reading"):
+                card.notes.append("The operator's reading, " + str(row["operator-reading"]))
+            if not row.get("witnesses"):
+                card.notes.append("Claimed for this population. No instance of a member doing this is recorded yet.")
+        else:
+            card = add(Card(card_id(c), "gap", title, "gaps", c, str(row.get("note") or "")))
             gaps_card.contains.append(card.id)
-            n = counts[("closes", key)]
-            card.ins = [("%d open work items would close this" % n, None)] if n \
-                else [Gap("no open work item closes this")]
-    for a, relation, b, *_ in redges:
-        ka, _, sa = str(a).partition(":")
-        kb, _, sb = str(b).partition(":")
-        if relation == "rests-on" and "ben-" + sa in cards and "cap-" + sb in cards:
-            cards["ben-" + sa].ins.append(("rests on: " + cards["cap-" + sb].title, "cap-" + sb))
-            cards["cap-" + sb].outs.append(("supports the benefit: " + cards["ben-" + sa].title, "ben-" + sa))
-        elif relation == "blocks" and "gap-" + sa in cards and "ben-" + sb in cards:
-            cards["gap-" + sa].outs.append(("blocks the benefit: " + cards["ben-" + sb].title, "ben-" + sb))
-            cards["ben-" + sb].ins.append(("blocked by: " + cards["gap-" + sa].title, "gap-" + sa))
-    gaps_card.ins = [("the gaps below", None)]
-    gaps_card.outs = [("each gap names the benefits it blocks", None)]
+            card.ins = [built_by(c)]
+    for l in links["enlarges"]:
+        a, b = card_id(l["from"]), card_id(l["to"])
+        if a not in cards or b not in cards:
+            continue
+        src = l.get("source") or {}
+        how = "a witness" if str(src.get("basis", "")).startswith("the witness") else "a quoted line" if src.get("quote") else "unsourced"
+        verb = "would enlarge" if cards[a].kind == "gap" else "enlarges"
+        cards[a].outs.append(("%s: %s (rests on %s)" % (verb, cards[b].title, how), b))
+        cards[b].ins.append(("%s: %s" % ("lacks" if cards[a].kind == "gap" else "enlarged by", cards[a].title), a))
+        if src.get("quote"):
+            cards[b].folds.append(("Why %s: the line this rests on" % cards[a].title,
+                                   "\u201c%s\u201d (%s%s). %s" % (src["quote"], src.get("document", ""),
+                                                                 ", commit " + src["document-commit"] if src.get("document-commit") else "",
+                                                                 src.get("why", ""))))
+    OF_PENDING.clear()
+    OF_PENDING.extend((card_id(l["capability"]), l.get("of"), l.get("of-kind")) for l in links["of"]
+                      if l.get("of-kind") == "lexicon/entity" and card_id(l["capability"]) in cards)
+    gaps_card.ins = [("the capabilities below", None)]
+    gaps_card.outs = [("where a document says which benefit lacks one, the card says so", None)]
 
     # No blank In or Out anywhere: a marked gap where the data records nothing.
     for card in cards.values():
@@ -577,18 +618,23 @@ def build():
                 if isinstance(r, Gap):
                     how = PLUMBING_FILL if card.tag in plumbing or card.kind != "part" else WIRE_FILL
                     if card.kind == "capability":
-                        how = "relation.json: a rests-on edge from a benefit, or an item that builds it"
+                        how = "the store: a builds link from a work item, or an enlarges link to what it enlarges"
                     index["io"].append((card.id, "%s: no %s recorded" % (card.title, side), how))
         if card.kind == "part" and card.state and card.state.label == "Not yet":
             index["notyet"].append((card.id, "%s: nothing in our process realises it" % card.title,
                                     "harness-map.json: the part's process and status, once something does"))
         if card.kind == "gap":
-            n = counts[("closes", "gap:" + card.tag)]
-            index["named"].append((card.id, "%s (%s)" % (card.title, "%d open items would close it" % n
-                                                         if n else "no open item closes it"),
-                                   "build it; then relation.json drops the blocks edges"))
+            index["named"].append((card.id, "%s: nobody can do this yet" % card.title,
+                                   "a witness: a record of someone doing it, as an attestation on the capability in the store"))
+        if card.kind == "benefit" and card.id.startswith("ben-") and not (caps.get(card.tag) or {}).get("witnesses"):
+            index["named"].append((card.id, "%s: claimed, no instance recorded" % card.title,
+                                   "a witness: a record of a member of the population doing it"))
     build_backlog(cards, add, index, redges)
     build_things(cards, add, index)
+    for cid_, slug, _kind in OF_PENDING:
+        target = "thing-" + str(slug) if "thing-" + str(slug) in cards else None
+        name = cards[target].title if target else str(slug)
+        cards[cid_].ins.append(("a capability of: " + name, target))
     build_beliefs(cards, add, index, boxes)
     if "part-R1" in cards:
         cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
@@ -871,6 +917,8 @@ def edn_read(text):
         return None
 
 
+CASCADE_SEEN = {}  # what cascade_store.cascade() said: read-at, watermark, counts, complete, how
+OF_PENDING = []  # (card id, lexicon slug, kind): of-links drawn once the named-thing cards exist
 STORE_SEEN = {}  # what the store said when asked: {"watermark": n, "asked": k, "answered": k}
 
 
@@ -1471,6 +1519,19 @@ def _sha(path):
     return h.hexdigest()
 
 
+def cascade_note():
+    """How the capability records were got for this writing: read or reused, when, and how complete."""
+    c = CASCADE_SEEN
+    if not c:
+        return "not read"
+    n = c.get("counts") or {}
+    short = [t.split("/")[1] for t, ok in (c.get("complete") or {}).items() if not ok]
+    return "%s from the store at %s: %s capabilities, %s populations, %s + %s + %s links%s; kept for reuse while those counts stay the same, for at most 30 minutes" % (
+        "read" if c.get("how") == "read" else "reused, as read", c.get("read-at"), n.get("cascade/capability"), n.get("cascade/population"),
+        n.get("cascade/of"), n.get("cascade/enlarges"), n.get("cascade/builds"),
+        "; the store returned only part of: " + ", ".join(short) if short else "")
+
+
 def render_sources(facts):
     rows = []
     lean_rows = [(os.path.relpath(p, LEAN_ROOT), p, "the Lean source", "a declaration's own comment, shown on a term card")
@@ -1489,9 +1550,10 @@ def render_sources(facts):
             html.escape(shown), sha, html.escape(label), html.escape(what), html.escape(kind), when))
     if STORE_SEEN.get("answered"):
         rows.insert(0, '<tr data-store="substrate-2" data-watermark="%d"><td>substrate-2 (the store, asked directly)</td>'
-                       "<td>the named things: each entry's name, description, where it lives and status; and the count of what it holds</td>"
+                       "<td>the named things: each entry's name, description, where it lives and status; the count of what it holds; "
+                       "and the capabilities, the populations, and the links between them and from work items (%s)</td>"
                        "<td>live: asked when this page was written</td><td>%d of %d questions answered; its record number was %s</td></tr>"
-                    % (STORE_SEEN.get("watermark", 0), STORE_SEEN["answered"], STORE_SEEN.get("asked", 0), format(STORE_SEEN.get("watermark", 0), ",")))
+                    % (STORE_SEEN.get("watermark", 0), html.escape(cascade_note()), STORE_SEEN["answered"], STORE_SEEN.get("asked", 0), format(STORE_SEEN.get("watermark", 0), ",")))
     return ('<details id="page-sources"><summary>What this page was read from</summary><table>'
             "<tr><th>file</th><th>gives</th><th>is</th><th>last changed (UTC), and its age when this page was written</th></tr>%s</table>"
             '<p class="lead">A file marked as a person\'s reading or as a draft holds judgments '

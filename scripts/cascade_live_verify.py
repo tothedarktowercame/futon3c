@@ -169,7 +169,7 @@ def recount(page):
             fails.append("%s cannot be read" % name)
             return None
 
-    hmap, rel, proc, dag = load("harness-map.json"), load("relation.json"), load("process-edges.json"), load("aif-lean-dag.edn")
+    hmap, proc, dag = load("harness-map.json"), load("process-edges.json"), load("aif-lean-dag.edn")
     cards = cards_of(page)
     parts = sorted(c for c in cards if c.startswith("part-"))
     steps = sorted(c for c in cards if c.startswith("step-") or c.startswith("band-"))
@@ -226,24 +226,7 @@ def recount(page):
                 if gap != (not want):
                     fails.append("%s %s %s a gap mark and the files give %d links" % (c, side, "has" if gap else "has no", len(want)))
 
-    # 3. a benefit's capabilities and blocking gaps are relation.json's.
-    if rel:
-        want = {}
-        for a, relation, b, *_ in json.loads(rel).get("edges") or []:
-            if relation == "rests-on" and a.startswith("benefit:") and b.startswith("capability:"):
-                want.setdefault("ben-" + a[8:], set()).add("cap-" + b[11:])
-            elif relation == "blocks" and a.startswith("gap:") and b.startswith("benefit:"):
-                want.setdefault("ben-" + b[8:], set()).add("gap-" + a[4:])
-        bens = sorted(c for c in cards if c.startswith("ben-"))
-        if not bens:
-            fails.append("no benefit cards to recount")
-        for c in bens:
-            ul = re.search(r"<b>In</b><ul>(.*?)</ul>", card_body(page, c), flags=re.S)
-            got = set(re.findall(r'href="#((?:cap|gap)-[^"]+)"', ul.group(1))) if ul else set()
-            if got != want.get(c, set()):
-                fails.append("%s links %s, relation.json gives %s" % (c, sorted(got), sorted(want.get(c, set()))))
-        missing = sorted(set(want) - set(bens))
-        fails += ["relation.json has %s, the page has no card for it" % c for c in missing]
+    # 3. (moved) what a benefit card links is recounted from the store: cascade_recount.
     return fails
 
 
@@ -295,6 +278,8 @@ def _edn(text):
                 items.append(value())
             if c == "[":
                 return items
+            if len(items) % 2:
+                raise ValueError("a map with a key and no value")
             return {(tuple(k) if isinstance(k, list) else k): val for k, val in zip(items[0::2], items[1::2])}
         if c == '"':
             j = i[0] + 1
@@ -303,10 +288,37 @@ def _edn(text):
             raw = text[i[0]:j + 1]
             i[0] = j + 1
             return json.loads(raw)
+        if c == "#":
+            # The store prints a namespaced map as #:ns{:k v}; a set as #{...}; a tagged value as
+            # #tag value. Each is read as what it holds. (claude-14, 2026-11-30: these were read
+            # as bare tokens, which shifted every later key and value in the map by one.)
+            if text.startswith("#{", i[0]):
+                i[0] += 2
+                items = []
+                while True:
+                    ws()
+                    if text[i[0]] == "}":
+                        i[0] += 1
+                        return items
+                    items.append(value())
+            j = i[0] + 1
+            while j < n and not text[j].isspace() and text[j] not in ',{}[]"':
+                j += 1
+            tag = text[i[0] + 1:j]
+            i[0] = j
+            inner = value()
+            if tag.startswith(":") and isinstance(inner, dict):
+                return {(":%s/%s" % (tag[1:], k[1:]) if isinstance(k, str) and k.startswith(":") and "/" not in k else k): v
+                        for k, v in inner.items()}
+            return inner
+        if c in "}])":
+            raise ValueError("unbalanced")
         j = i[0]
         while j < n and not text[j].isspace() and text[j] not in ",{}[]":
             j += 1
         tok = text[i[0]:j]
+        if not tok:
+            raise ValueError("empty token")
         i[0] = j
         if tok in ("nil", "true", "false"):
             return {"nil": None, "true": True, "false": False}[tok]
@@ -345,6 +357,8 @@ def store_recount(page):
             fails.append("thing-%s: its heading names neither a listed store nor a listed file" % slug)
             continue
         if named.group(1) not in stores:
+            # claude-14, 2026-11-30: a thing card read from a file was skipped by every recount.
+            fails.append("thing-%s says it was read from the file %s; a named thing is read from the store, or it is not recounted by anything" % (slug, named.group(1)))
             continue
         asked += 1
         label, title = states[0][0], text_of(re.sub(r"<span\b.*$", "", head.group(1), flags=re.S))
@@ -366,7 +380,15 @@ def store_recount(page):
         if not own:
             fails.append("thing-%s: the store holds no attestation by the lexicon about it" % slug)
             continue
-        content = own[0].get(":content") or {}
+        # The lexicon has been loaded more than once, so an entity can carry several of its
+        # attestations. The newest by :event-time is the one the page must match; if two share
+        # the newest time and differ, there is no single answer and that is a failure.
+        newest = max(str(r.get(":event-time") or "") for r in own)
+        latest = [r.get(":content") or {} for r in own if str(r.get(":event-time") or "") == newest]
+        if any((c.get(":name"), c.get(":status"), c.get(":live")) != (latest[0].get(":name"), latest[0].get(":status"), latest[0].get(":live")) for c in latest):
+            fails.append("thing-%s: the lexicon's newest attestations in the store disagree with each other" % slug)
+            continue
+        content = latest[0]
         if content.get(":name") != title:
             fails.append("thing-%s is titled %r; the lexicon's attestation in the store names it %r" % (slug, title, content.get(":name")))
         want = " · ".join(w for w in (content.get(":status"), content.get(":live")) if w)
@@ -374,6 +396,69 @@ def store_recount(page):
             fails.append("thing-%s shows %r; the store gives %r" % (slug, label, want))
     if stores and not asked and not fails:
         fails.append("the page lists a store as a source but no card says it was read from it")
+    return fails
+
+
+def _all_records(type_id):
+    """Every record of a type as the store lists them, following :next-after while the answer
+    is cut short. Returns (records, complete?) or (None, False) when the store does not answer."""
+    out, seen, after = [], set(), None
+    while True:
+        text = _store("{:query/type :records-by-type :type-revision [:%s 1] :limit 200%s}" % (type_id, ' :after "%s"' % after if after else ""))
+        if text is None:
+            return None, False
+        d = _edn(text) or {}
+        recs = d.get(":records")
+        if not isinstance(recs, list):
+            return None, False
+        new = [r for r in recs if r.get(":id") not in seen]
+        seen.update(r.get(":id") for r in new)
+        out += new
+        if d.get(":truncated?") is False:
+            return out, True
+        if not new or not d.get(":next-after"):
+            return out, False
+        after = d[":next-after"]
+
+
+def cascade_recount(page):
+    """Failures where a benefit card, or a card under "For the people who run it", links other
+    capabilities than the store's enlarges records give it. The store is asked here, with this
+    file's own reader: every [:cascade/capability 1] record for its id, every [:cascade/enlarges 1]
+    record for its two ends. A card id is the capability id with a prefix: B.. -> ben-B..,
+    K.. -> cap-K.., G.. -> gap-G.., R-K.. -> run-K... A cut-short list is a failure that says so."""
+    caps, ok1 = _all_records("cascade/capability")
+    links, ok2 = _all_records("cascade/enlarges")
+    if caps is None or links is None:
+        return [NO_ANSWER + " at %s, so the benefit cards could not be recounted" % time.strftime("%H:%M UTC", time.gmtime())]
+    if not (ok1 and ok2):
+        return ["the store's list of capabilities or of enlarges links was cut short, so the benefit cards were not recounted"]
+
+    def cid(c):
+        c = str(c)
+        return "run-" + c[2:] if c.startswith("R-") else {"B": "ben-", "K": "cap-", "G": "gap-"}.get(c[:1], "?-") + c
+
+    name = {r.get(":id"): (r.get(":asserted-content") or {}).get(":capability/id") for r in caps}
+    if None in name.values() or not name:
+        return ["the store's capability records could not be read (%d records, some with no id)" % len(caps)]
+    want = {}
+    for r in links:
+        ends = {e.get(":role"): (e.get(":target") or {}).get(":clusion/id") for e in r.get(":endpoints") or []}
+        a, b = name.get(ends.get(":from")), name.get(ends.get(":to"))
+        if not a or not b:
+            return ["an enlarges link in the store points at something that is not a capability record"]
+        want.setdefault(cid(b), set()).add(cid(a))
+    cards = cards_of(page)
+    mine = sorted(c for c in cards if c.startswith("ben-") or c.startswith("run-"))
+    fails = [] if mine else ["no benefit cards to recount"]
+    for c in mine:
+        ul = re.search(r"<b>In</b><ul>(.*?)</ul>", card_body(page, c), flags=re.S)
+        got = set(re.findall(r'href="#((?:cap|gap)-[^"]+)"', ul.group(1))) if ul else set()
+        if got != want.get(c, set()):
+            fails.append("%s links %s, the store's enlarges records give %s" % (c, sorted(got), sorted(want.get(c, set()))))
+    expected = {cid(v) for v in name.values() if str(v)[:1] == "B" or str(v).startswith("R-")}
+    fails += ["the store has the capability behind %s, and the page has no card for it" % c for c in sorted(expected - set(mine))]
+    fails += ["the page has %s, and the store has no capability behind it" % c for c in sorted(set(mine) - expected)]
     return fails
 
 
@@ -466,10 +551,11 @@ def judge(page, check_files=True, check_store=True):
         elif not named and label != "not yet measured":
             fails.append("state %r names no source" % label)
     add("sources", "every state label names a file in the page's source table, or says it is not measured", fails)
-    add("sources", "states, gap marks and benefit links recounted from the source files agree with the page",
+    add("sources", "states and gap marks recounted from the source files agree with the page",
         recount(page) if check_files else [])
     if re.search(r'<tr\b[^>]*\bdata-store="', page):
         add("sources", "the named things read from the store are what the store says now", store_recount(page) if check_files and check_store else [])
+        add("sources", "what each benefit card links is what the store's records link", cascade_recount(page) if check_files and check_store else [])
     rows = re.findall(r'<tr data-path="([^"]+)" data-sha="([^"]+)"', page)
     fails = [] if rows else ["the page lists no source files"]
     if check_files:
@@ -729,7 +815,7 @@ def selftest(page_path):
     C_TOP = "each top screen is at most %d words and shows no registry id" % MAX_WORDS
     C_QUOTE = "every quoted Triangle Cubed sentence is on their pages word for word"
     C_STATE = "every state label names a file in the page's source table, or says it is not measured"
-    C_RECOUNT = "states, gap marks and benefit links recounted from the source files agree with the page"
+    C_RECOUNT = "states and gap marks recounted from the source files agree with the page"
     C_SHA = "every file the page was read from is unchanged since it was written (else the page is stale)"
     C_STATIC = "the page is one static file with no outside resources"
     quote = re.search(r"<q>(\w+)", page)
@@ -755,7 +841,6 @@ def selftest(page_path):
         ("a top-screen count no step card has", page.replace('title="0 of 3 parts working', 'title="3 of 3 parts working', 1), C_RECOUNT),
         ("a gap mark where the files record an input", re.sub(r'(id="part-R6">.*?<b>In</b><ul>).*?</ul>', r'\1<li class="gapmark">[gap: no input recorded]</li></ul>', page, count=1, flags=re.S), C_RECOUNT),
         ("an input link no file records", re.sub(r'(id="part-R15">.*?<b>In</b><ul>).*?</ul>', r'\1<li><a href="#part-R6">from somewhere</a></li></ul>', page, count=1, flags=re.S), C_RECOUNT),
-        ("a benefit resting on a capability relation.json does not give it", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K12">rests on: x</a></li>', page, count=1, flags=re.S), C_RECOUNT),
     ]
     C_STORE = "the named things read from the store are what the store says now"
     if 'data-store="' in page:
@@ -772,10 +857,18 @@ def selftest(page_path):
                 r'(<article\b[^>]*\bid="thing-agency"[^>]*>.*?)title="read from substrate-2"', r'\1title="trust me"', page, count=1, flags=re.S), C_STORE),
             ("a state read from a store the page does not list", page.replace('data-store="substrate-2"', 'data-store="elsewhere"', 1), C_STATE),
         ]
+    C_CASCADE = "what each benefit card links is what the store's records link"
+    if 'data-store="' in page:
+        damaged += [
+            ("a benefit enlarged by a capability the store does not give it", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K12">enlarged by: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
+            ("a benefit with a link the store gives it removed", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>.*?)<li><a href="#cap-K5">.*?</li>', r"\1", page, count=1, flags=re.S), C_CASCADE),
+            ("a benefit card the store has no capability for", page.replace('id="ben-B01"', 'id="ben-B99"', 1), C_CASCADE),
+            ("an operator card linked to a capability the store does not give it", re.sub(r'(id="run-K4">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K7">enlarged by: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
+        ]
     missed = 0
     for what, text, check in damaged:
         # the store is asked only for the cases about the store (each asking is ~50 queries)
-        hit = [r for r in judge(text, check_store=(check == C_STORE)) if r[1] == check and not r[2]] if text != page else []
+        hit = [r for r in judge(text, check_store=(check in (C_STORE, C_CASCADE))) if r[1] == check and not r[2]] if text != page else []
         print("%s  %s -> %s" % ("refused" if hit else "MISSED ", what, hit[0][3][:90] if hit else "the check passed"))
         missed += not hit
 
