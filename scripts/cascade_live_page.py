@@ -443,6 +443,11 @@ main { max-width:52rem; }
 .io ul { margin:.1rem 0 .2rem; padding-left:1.05rem; } .io li { margin:.1rem 0; }
 .contains { font-size:.92rem; margin:.35rem 0 0; }
 .gapmark { color:#a33; font-style:italic; }
+.pagepromises { margin-top:2rem; border:1px solid var(--line); border-radius:8px; background:#f6f8fb; padding:.3rem .9rem .5rem; font-size:.92rem; }
+.pagepromises ol { margin:.2rem 0 .3rem; padding-left:1.3rem; } .pagepromises li { margin:.1rem 0; }
+.pagepromises table { border-collapse:collapse; font-size:.85rem; width:100%; } .pagepromises td, .pagepromises th { border-top:1px solid var(--line); padding:.15rem .4rem; text-align:left; vertical-align:top; }
+.pagepromises summary { cursor:pointer; font:600 13px/1.6 system-ui, sans-serif; }
+.state.kept { color:#1d6b2f; border-color:#9ccba6; } .state.partly { color:#8a5a00; border-color:#e3c770; } .state.broken, .bad { color:#b00020; border-color:#e0a0a8; font-weight:600; }
 .gapindex { margin-top:1.6rem; border:2px solid #d9b46a; border-radius:8px; background:#fffaf0; padding:.5rem .9rem .7rem; }
 .gapindex h2 { font:600 1.15rem/1.3 system-ui, sans-serif; margin:.2rem 0; }
 .gapindex .lead { color:var(--dim); font-size:.92rem; margin:.1rem 0 .5rem; }
@@ -539,15 +544,111 @@ def render_page(tab_list, cards, facts):
         if t["key"] == "futon":
             body += render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
         panels += '<section id="p-%s">%s</section>' % (t["key"], body)
-    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    built = int(time.time())
+    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built))
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             "<title>Cascade Live: a guide to FUTON</title><style>%s%s</style></head><body><main>"
-            "<header>Cascade Live · a guide to FUTON</header>%s%s%s"
+            "<header>Cascade Live · a guide to FUTON</header>%s%s%s%s"
             "<footer>Generated %s by futon3c/scripts/cascade_live_page.py from the project's own "
             "data (%d cards, %d wires). State labels and every In and Out row are read at that "
             "time. Quoted Triangle Cubed sentences are from trianglecubed.co.</footer>"
-            "</main></body></html>\n" % (G.CSS, CSS, radios, nav, panels, stamp, len(cards), facts["wires"]))
+            "</main><script>%s</script></body></html>\n" % (
+                G.CSS, CSS, radios, nav, panels, render_promises(facts, built), stamp, len(cards),
+                facts["wires"], SCRIPT))
+
+
+# ---------------------------------------------------------------------------------------------
+# The page's promises about itself (Joe, 2026-11-30: "we have no guarantees *that the page
+# itself* is working ... the page itself is our 'trimtab'").  The generator states the promises
+# and lists what it read; it does not judge them.  cascade_live_verify.py reads the published
+# file and writes cascade-live.verdict.json, which the script below loads into the strip.  A page
+# older than STALE_AFTER_S says so itself, so a stopped publisher cannot pass for a current page.
+
+STALE_AFTER_S = 20 * 60
+SOURCES = [
+    ("harness-map.json", os.path.join(G.GRAMMAR, "harness-map.json"), "a person's reading", "what realises each part in our process, and its state"),
+    ("relation.json", os.path.join(G.GRAMMAR, "relation.json"), "a person's reading", "benefits, capabilities, gaps and the items that serve them"),
+    ("process-edges.json", PROCESS_EDGES, "a draft", "process links for parts that run no equation"),
+    ("aif3-placement.json", os.path.join(G.GRAMMAR, "aif3-placement.json"), "a draft", "which benefits rest on Triangle Cubed's own words"),
+    ("control-stages.edn", G.STAGES_EDN, "generated from the harness drawing", "the step each part belongs to"),
+    ("aif-lean-dag.edn", None, "generated from the Lean sources", "the wires between parts and whether each join is proved"),
+    ("aif-equations.edn", EQUATIONS, "a maintained registry", "which parts run no equation"),
+    ("Triangle Cubed's pages (cached copy)", os.path.join(G.TC_CACHE, "raw-about.html"), "fetched once", "the sentences quoted on the third tab"),
+    ("cascade_live_page.py", os.path.abspath(__file__), "typed", "the plain names of the steps and the glossary of terms"),
+    ("futon_guide.py", os.path.abspath(G.__file__), "typed", "the sentences of the three top screens"),
+]
+
+
+def _sha(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def render_sources(facts):
+    rows = []
+    for label, path, kind, what in SOURCES:
+        path = path or facts.get("dag")
+        try:
+            sha, when = _sha(path), time.strftime("%Y-%m-%d %H:%M", time.gmtime(os.path.getmtime(path)))
+        except (OSError, TypeError):
+            rows.append('<tr><td>%s</td><td colspan="3" class="gapmark">[gap: could not be read]</td></tr>' % html.escape(label))
+            continue
+        shown = path.replace(HOME, "~")
+        rows.append('<tr data-path="%s" data-sha="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
+            html.escape(shown), sha, html.escape(label), html.escape(what), html.escape(kind), when))
+    return ('<details id="page-sources"><summary>What this page was read from</summary><table>'
+            "<tr><th>file</th><th>gives</th><th>is</th><th>last changed (UTC)</th></tr>%s</table>"
+            '<p class="lead">A file marked as a person\'s reading or as a draft holds judgments '
+            "someone wrote down, not measurements. A state such as Partly is as good as the file "
+            "it was read from.</p></details>" % "".join(rows))
+
+
+PAGE_PROMISES = [
+    ("sources", "It says where everything came from.", "Each state names its file; the files are listed below."),
+    ("checkable", "You can check it without us.", "One static file, no outside resources; the checker runs on a saved copy."),
+    ("outside", "It does not vouch for itself.", "A separate program reads the published page and writes the verdict shown here."),
+]
+
+SCRIPT = """
+(function () {
+  var strip = document.getElementById('page-promises'); if (!strip) return;
+  var built = Number(strip.getAttribute('data-built')), limit = Number(strip.getAttribute('data-stale-after'));
+  var age = Math.floor(Date.now() / 1000 - built), el = document.getElementById('page-age');
+  function span(s) { var m = Math.floor(s / 60); return m < 120 ? m + ' min' : Math.floor(m / 60) + ' h'; }
+  if (age > limit) { el.textContent = 'STALE: written ' + span(age) + ' ago; its publisher may have stopped.'; el.className = 'bad'; }
+  else { el.textContent = 'Written ' + span(age) + ' ago.'; }
+  fetch('cascade-live.verdict.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+    var mine = v.build === strip.getAttribute('data-build');
+    ['sources', 'checkable', 'outside'].forEach(function (k) {
+      var s = document.getElementById('pp-' + k); if (!s) return;
+      s.textContent = mine ? v.promises[k] : 'not yet checked';
+      s.className = 'state ' + (mine ? v.promises[k] : 'unmeasured');
+    });
+    var bad = v.checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.check + ': ' + c.detail; });
+    document.getElementById('page-verdict').textContent = mine
+      ? 'Checked from outside at ' + v.checked_at + ': ' + (v.checks.length - bad.length) + ' of ' + v.checks.length + ' checks hold. ' + bad.join(' | ') + ' ' + v.outside_read + '.'
+      : 'The verdict on file is for an earlier writing of this page.';
+  }).catch(function () { document.getElementById('page-verdict').textContent = 'No outside verdict could be loaded.'; });
+})();
+"""
+
+
+def render_promises(facts, built):
+    items = "".join('<li><b>%s</b> %s <span class="state unmeasured" title="read from cascade-live.verdict.json" id="pp-%s">not yet checked</span></li>'
+                    % (html.escape(claim), html.escape(how), key) for key, claim, how in PAGE_PROMISES)
+    return ('<div class="pagepromises" id="page-promises" data-built="%d" data-build="%d" data-stale-after="%d">'
+            '<p class="label">Three promises about this page</p><ol>%s</ol>'
+            '<p class="note"><span id="page-age">Written %s. Without JavaScript this page cannot tell '
+            "you its age: if that time is more than %d minutes ago, treat it as stale.</span> "
+            '<span id="page-verdict">The outside verdict is in <a href="cascade-live.verdict.json">'
+            "cascade-live.verdict.json</a>.</span></p>%s</div>"
+            % (built, built, STALE_AFTER_S, items, time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built)),
+               STALE_AFTER_S // 60, render_sources(facts)))
 
 
 def tabs_for_page():
