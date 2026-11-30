@@ -175,7 +175,13 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                 lean.append(eq["lean"])
                 card.notes.append("The equations registry lists this as a symbol and says the equation %s defines it "
                                   "at the grain the machine runs; the statement below is that equation's." % eq_id)
-        if not lean:
+        given = [r["lean-absent"] for r in rows if r.get("lean-absent")]
+        if not lean and given:
+            reason, site = given[0]
+            stated = True   # not a gap: the registry says the model does not state it
+            card.notes.append("The Lean model does not define this. The equations registry records it as %s%s"
+                              % (reason.replace("-", " "), ": it appears only in %s." % site if site else "."))
+        elif not lean:
             card.notes.append(Gap("the equations registry lists this as a symbol (%s) and names no Lean declaration for it; "
                                   "that is a missing pointer in the registry, not a finding that the Lean model lacks it"
                                   % (rows[0].get("class") or "class not given") if rows else
@@ -411,6 +417,10 @@ def read_registry():
         kw = lambda key: (re.search(r":%s :([\w-]+)" % key, chunk) or [None, None])[1]
         row = {"lean": get("lean"), "formal": get("formal"), "meaning": get("meaning"),
                "superseded-by": kw("superseded-by"), "class": kw("class")}
+        # a typed absence: the registry says the Lean model does not state this, and where it appears
+        absent = re.search(r':lean \{:status :absent :reason :([\w-]+)(?: :site "((?:[^"\\]|\\.)*)")?', chunk)
+        if absent:
+            row["lean-absent"] = (absent.group(1), absent.group(2))
         out.setdefault(sym.group(1), []).append(row)
         rid = re.match(r"\{:id :([\w-]+)", chunk)
         if rid:
