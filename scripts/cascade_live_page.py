@@ -1185,12 +1185,16 @@ def signed_commits(days=7):
 
 
 def build_beliefs(cards, add, index, boxes):
+    import subprocess
     group = add(Card("beliefs", "group", "What we believe about FUTON, and the evidence", ENTRY, "",
                      "Each card states one claim in a full sentence, says what in FUTON it refers to, and "
-                     "lists the evidence for and against. A claim with evidence against it is not withdrawn "
-                     "here; it is shown as not yet holding."))
+                     "lists the evidence for and against. A row of evidence is a count or reading taken when "
+                     "this page is written, or a line quoted from a dated document. A label someone typed, a "
+                     "description of how things are meant to work, and a conclusion are not evidence and are "
+                     "not listed as such. A claim's state is worked out from its rows: Working when there is "
+                     "evidence for and none against, Partly when there is both, Not yet when there is none for."))
     cards[ENTRY].contains.insert(0, "beliefs")
-    group.ins = [("each row of evidence is read or measured when the page is written, or is marked as one person's observation", None)]
+    group.ins = [("each row of evidence is counted or read when the page is written, or quoted from a dated document", None)]
     group.outs = [("every row of evidence against is listed under what is missing", None)]
     hpath = os.path.join(G.GRAMMAR, "harness-map.json")
     census = census_now()
@@ -1208,27 +1212,31 @@ def build_beliefs(cards, add, index, boxes):
     def link(cid):
         return cid if cid in cards else None
 
-    def belief(key, claim, means, st, refers, rows_for, rows_against, shows):
-        card = add(Card("belief-" + key, "belief", claim, "beliefs", "", means, st))
+    def belief(key, claim, means, source, refers, rows_for, rows_against, shows, reported=()):
+        # The state is worked out from the rows, never read from a label (Joe, 2026-11-30: "it is
+        # marked Partly, not Working" is not evidence "outside of Wonderland").
+        word = "Not yet" if not rows_for else "Partly" if rows_against else "Working"
+        card = add(Card("belief-" + key, "belief", claim, "beliefs", "", means, G.State(word, source)))
         group.contains.append(card.id)
-        card.sections = [("Evidence for", [(t, link(c)) for t, c in rows_for]),
-                         ("Evidence against", [(t, link(c)) for t, c in rows_against] or [("none recorded", None)])]
+        card.sections = [("Evidence for", [(t, link(c)) for t, c in rows_for] or [("none measured", None)]),
+                         ("Evidence against", [(t, link(c)) for t, c in rows_against] or [("none measured", None)])]
+        if reported:
+            card.sections.append(("Reported, not checked (not counted as evidence)", [(t, link(c)) for t, c in reported]))
         card.ins = [pre("refers to", cards[c].title if c in cards else c, link(c)) for c in refers]
-        card.outs = [(t, link(c)) for t, c in shows]
+        card.outs = [r if isinstance(r, list) else (r[0], link(r[1])) for r in shows]
         for t, _c in rows_against:
             index["against"].append((card.id, "%s \u2014 against: %s" % (claim, t), "fix what the row describes, or correct the claim"))
         return card
 
     # 1. "leaves a record"
     commits = signed_commits()
-    for_rows = [("the part that keeps the record is marked %s in harness-map.json (%s)" % (
-                    status("TRACE"), (boxes.get("TRACE") or {}).get("process", "")), "part-TRACE")]
+    for_rows = []
     if stored.get("attestations"):
         for_rows.append(("substrate-2 held %s attestations and %s mentions of work items in operator turns when last counted (%s)" % (
             format(stored["attestations"], ","), format(stored.get("operator-turn mentions", 0), ","), census.get("read-at")), "thing-substrate-2"))
-    against = [("the part that reads the record back is marked %s (%s)" % (status("R2"), (boxes.get("R2") or {}).get("process", "")), "part-R2"),
-               ("a turn an agent starts inside its own session, not from a bell, is not in Agency's job ledger "
-                "(one person's observation: claude-27, 2026-11-30; not written up, not fixed)", "thing-invoke-job")]
+    against = []
+    reported = [("a turn an agent starts inside its own session, not from a bell, is not in Agency's job ledger "
+                 "(claude-27, 2026-11-30; no count has been made)", "thing-invoke-job")]
     if commits:
         for_rows.append(("%d of the %d commits to futon3c in the last 7 days name the agent and job that made them" % (
             commits[0], sum(commits)), None))
@@ -1239,8 +1247,9 @@ def build_beliefs(cards, add, index, boxes):
            "agent did and why goes to the evidence store; each operator turn is read and stored by \u8c61; code "
            "changes are git commits that name the agent and job; and substrate-2 holds the items, benefits and the "
            "links between them.",
-           state(["TRACE", "R2"]), ["thing-invoke-job", "thing-evidence-store", "thing-xiang-elephant", "thing-substrate-2", "part-TRACE", "part-R2"],
-           for_rows, against, [("the step it belongs to: Notice", "step-PERCEIVE"), ("the step that writes the record: Act", "step-ACT")])
+           "substrate-2", ["thing-invoke-job", "thing-evidence-store", "thing-xiang-elephant", "thing-substrate-2", "part-TRACE", "part-R2"],
+           for_rows, against, [pre("the step it belongs to", "Notice", "step-PERCEIVE"), pre("the step that writes the record", "Act", "step-ACT")],
+           reported=reported)
 
     # 2. "cannot mark its own homework"
     reviews = (G._read_json(REVIEWS) or {}).get("reviews") or []
@@ -1248,21 +1257,35 @@ def build_beliefs(cards, add, index, boxes):
         wr0 = open(WR0, encoding="utf-8").read()
     except OSError:
         wr0 = ""
-    against = [("it is marked %s, not Working" % status("R9"), "part-R9"),
-               ("the part that stops the line when a way of working is broken: %s" % (boxes.get("R20") or {}).get("process", ""), "part-R20"),
-               ("so \u201ccannot\u201d says too much: the system is built not to accept work on its author's word, and is partly prevented from doing so", None)]
+    against = []
+    # This page's own generator: commits to it since someone other than its author last read it.
+    EXTRA_SOURCES.append(("page-reviews.json", REVIEWS, "written by the reader after each outside read",
+                          "who read this page's programs, at which commit, under which Agency job"))
+    gen_reads = [r for r in reviews if r.get("commit") and
+                 (str(r.get("read", "")).startswith("cascade-live.html") or "cascade_live_page.py" in str(r.get("read", "")))]
+    if gen_reads:
+        last = gen_reads[-1]
+        try:
+            n_since = int(subprocess.run(["git", "-C", os.path.join(HOME, "code/futon3c"), "rev-list", "--count",
+                                          "%s..HEAD" % last["commit"], "--", "scripts/cascade_live_page.py"],
+                                         capture_output=True, text=True, timeout=20).stdout.strip() or 0)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            n_since = 0
+        if n_since:
+            against.append(("the program that writes this page has had %d commit%s since someone other than its author last read it "
+                            "(%s, at commit %s, %s); what those commits put on the page is on its author's word"
+                            % (n_since, "" if n_since == 1 else "s", last.get("by"), last["commit"], last.get("at")), None))
     if "lost property (c) in four places at once" in re.sub(r"\s+", " ", wr0):
-        against.insert(2, ("the ruling that states this property (WR-0, recorded 2026-08-22) says it was written down only "
-                           "after the stack \u201chad already lost property (c) in four places at once\u201d", None))
+        against.append(("a dated document says it has failed before: the ruling that states this property (WR-0, recorded 2026-08-22) "
+                        "says it was written down only after the stack \u201chad already lost property (c) in four places at once\u201d", None))
     belief("outside", "No piece of work counts as done on the word of whoever did it.",
            "This is what \u201ccannot mark its own homework\u201d means. It is about every result, not only missions: "
            "code is reviewed by an agent that did not write it, a test run is kept as a warrant anyone can check, "
            "and a claim is checked by a different method from the one that produced it.",
-           state(["R9"]), ["part-R9", "cap-K4", "band-assurance"],
-           [("in our process it is realised as: %s" % (boxes.get("R9") or {}).get("process", ""), "part-R9"),
-            ("this page is one instance: its checking programs count only once someone who wrote none of them has read them, "
-             "and Agency's ledger confirms who did; %d reads of this page or its programs by someone other than their author are on file" % len(reviews), None)],
-           against, [("the promise it stands behind: No marking its own work", "band-assurance")])
+           REVIEWS, ["part-R9", "cap-K4", "band-assurance"],
+           [("%d reads of this page or its programs by someone other than their author are on file, each with the Agency job "
+             "that ran it; the page's checking programs count only from the commit such a read covered" % len(reviews), None)] if reviews else [],
+           against, [pre("the promise it stands behind", "No marking its own work", "band-assurance")])
 
     # 3. the lexicon
     vocab = G._read_json(LEXICON_VOCAB) or {}
@@ -1299,7 +1322,7 @@ def build_beliefs(cards, add, index, boxes):
     belief("lexicon", "substrate-2 defines FUTON's key features in an easy-to-read lexicon, and links each to the source code that defines it in full.",
            "Joe's wording of the invariant, 2026-11-30. Every named thing on this page should have one lexicon entry saying "
            "what it is, findable in the store, and leading to the code that gives its full definition.",
-           G.State("Partly", LEXICON_VOCAB) if against else G.State("Working", LEXICON_VOCAB), ["things", "thing-substrate-2"],
+           LEXICON_VOCAB, ["things", "thing-substrate-2"],
            for_rows, against, [("the list of named things", "things")])
     build_priorities(cards, add, index, boxes, belief)
 
@@ -1337,16 +1360,14 @@ def build_priorities(cards, add, index, boxes, belief_card):
     if not changed:
         for_rows.append(("no mission, excursion or ticket file has changed since that run", "thing-giraffe"))
     against = [("%d mission, excursion or ticket files have changed since its newest run, %s ago" % (len(changed), _ago(time.time() - when)), "thing-giraffe") if changed else None,
-               ("priorities are recomputed when Giraffe runs, not when an item changes, so they are current only until the next change", "thing-giraffe"),
                ("its last %d runs were between %s and %s apart" % (len(gaps) + 1, _ago(min(gaps)), _ago(max(gaps))), "thing-giraffe") if gaps else None,
-               ("the part that should start it is described as: %s" % (boxes.get("R10") or {}).get("process", ""), "part-R10"),
                ("%d of %d items have no priority band" % (bands.get("unknown", 0), len(rows)), "backlog")]
     belief_card("priority", "Priorities are always and continuously up to date.",
                 "Joe's wording, 2026-11-30. The order in which work should be taken up is Giraffe's: it reads every mission, "
                 "excursion and ticket, works out which are ready, and ranks them. The claim is that this order reflects the "
                 "items as they are now, not as they were at some earlier run.",
-                G.State("Not yet" if changed else "Partly", ppath), ["thing-giraffe", "backlog", "part-R10"],
-                for_rows, [a for a in against if a], [("the step it serves: Choose", "step-SELECT")])
+                ppath, ["thing-giraffe", "backlog", "part-R10"],
+                for_rows, [a for a in against if a], [pre("the step it serves", "Choose", "step-SELECT")])
 
 
 R1_URL = "http://localhost:7070/api/alpha/cascade-live/r1"
