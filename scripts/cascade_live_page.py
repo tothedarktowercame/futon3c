@@ -249,7 +249,7 @@ def build_org(cards, add, index):
                         G.State("their words", path) if row.get("site") else G.State(G.NOT_MEASURED, None)))
         org.contains.append(card.id)
         target = step_of(row.get("stage"))
-        card.outs = [("read as FUTON's step: " + cards[target].title, target)] if target \
+        card.outs = [pre("read as FUTON's step", cards[target].title, target)] if target \
             else [Gap("not placed on a FUTON step")]
         if target:
             cards[target].notes.append("Triangle Cubed's step read onto this one: " + name)
@@ -258,7 +258,7 @@ def build_org(cards, add, index):
     org.contains.append(want.id)
     target = step_of(pref.get("stage"))
     want.ins = [("the organisation's own choice; FUTON does not set it", None)]
-    want.outs = [("read as FUTON's step: " + cards[target].title, target)] if target else [Gap("not placed on a FUTON step")]
+    want.outs = [pre("read as FUTON's step", cards[target].title, target)] if target else [Gap("not placed on a FUTON step")]
 
     for b, row in sorted(benefits.items()):
         ben = cards.get("ben-" + b)
@@ -318,6 +318,27 @@ def segments(row):
     (Joe, 2026-11-30: a wire row's source part, its terms, and its standing in the Lean model
     "are clearly not all the same semantic target")."""
     return row if isinstance(row, list) else [row]
+
+
+class Pre(str):
+    """The words before a link that say how the two cards are related ("a capability of",
+    "enlarges"). Shown in italics and never part of the link (Joe, 2026-11-30: "links should say
+    what the link is about"; "any link-text prefixes like 'a capability of' to be in italics")."""
+
+
+def pre(words, title, target, tail=""):
+    """A row: the relation in italics, then the name of the card as the link, then plain words."""
+    return [(Pre(words), None), (title, target)] + ([(tail, None)] if tail else [])
+
+
+def link_ids(text, cards):
+    """Card text from the store names other capabilities by id ("Foundation for B01, B04").
+    Each id that has a card becomes a link whose text is that card's title."""
+    def one(m):
+        c = m.group(0)
+        cid = ("run-" + c[2:]) if c.startswith("R-") else {"B": "ben-", "K": "cap-", "G": "gap-", "T": "tc-"}[c[0]] + c
+        return '<a href="#%s">%s</a>' % (cid, html.escape(cards[cid].title)) if cid in cards else c
+    return re.sub(r"(?<![\w-])(?:R-K\d+[a-z]?|[BT]\d\d|K\d+[a-z]?|G\d)(?![\w-])", one, html.escape(text, quote=False))
 
 
 class Card:
@@ -639,8 +660,8 @@ def build():
         src = l.get("source") or {}
         how = "a witness" if str(src.get("basis", "")).startswith("the witness") else "a quoted line" if src.get("quote") else "unsourced"
         verb = "would enlarge" if cards[a].kind == "gap" else "enlarges"
-        cards[a].outs.append(("%s: %s (rests on %s)" % (verb, cards[b].title, how), b))
-        cards[b].ins.append(("%s: %s" % ("lacks" if cards[a].kind == "gap" else "enlarged by", cards[a].title), a))
+        cards[a].outs.append(pre(verb, cards[b].title, b, " (rests on %s)" % how))
+        cards[b].ins.append(pre("lacks" if cards[a].kind == "gap" else "enlarged by", cards[a].title, a))
         if src.get("quote"):
             cards[b].folds.append(("Why %s: the line this rests on" % cards[a].title,
                                    "\u201c%s\u201d (%s%s). %s" % (src["quote"], src.get("document", ""),
@@ -684,7 +705,7 @@ def build():
     for cid_, slug, _kind in OF_PENDING:
         target = "thing-" + str(slug) if "thing-" + str(slug) in cards else None
         name = cards[target].title if target else str(slug)
-        cards[cid_].ins.append(("a capability of: " + name, target))
+        cards[cid_].ins.append(pre("a capability of", name, target))
     build_beliefs(cards, add, index, boxes)
     if "part-R1" in cards:
         cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
@@ -787,6 +808,7 @@ def _rows(rows, cards):
         else:
             out.append("<li>%s</li>" % "".join(
                 '<a href="#%s">%s</a>' % (target, html.escape(text, quote=False)) if target
+                else "<i>%s</i> " % html.escape(text, quote=False) if isinstance(text, Pre)
                 else html.escape(text, quote=False) for text, target in segments(row)))
     return "<ul>%s</ul>" % "".join(out)
 
@@ -1077,6 +1099,11 @@ def build_things(cards, add, index):
         for slug, fs in forms.items():
             if any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(f), text, flags=re.I) for f in fs):
                 used.setdefault(slug, []).append(card.id)
+    # A thing a capability on this page belongs to gets a card too, so that every "a capability
+    # of" row is a link (Joe, 2026-11-30: futon1b had no link where substrate-2 had one).
+    for cid_, slug, _kind in OF_PENDING:
+        if slug in entities and cid_ not in used.setdefault(slug, []):
+            used[slug].append(cid_)
     census = census_now()
     seen = live_probes()
     for slug, where in used.items():
@@ -1111,7 +1138,7 @@ def build_things(cards, add, index):
         if slug == "substrate-2" and census.get("stored"):
             card.folds.append(("What is stored in it (counted %s)" % census.get("read-at"),
                                "\n".join("%s  %s" % (format(x.get("count", 0), ","), x.get("text", "")) for x in census["stored"])))
-        card.ins = [("named on: " + cards[w].title, w) for w in where] or [("named here because a reader of FUTON meets it at once", None)]
+        card.ins = [pre("named on", cards[w].title, w) for w in where] or [("named here because a reader of FUTON meets it at once", None)]
         card.outs = [("its full entry is in the project lexicon (futon-lexicon.html), under " + slug, None)]
         for w in where:
             cards[w].named.append(card.id)
@@ -1186,7 +1213,7 @@ def build_beliefs(cards, add, index, boxes):
         group.contains.append(card.id)
         card.sections = [("Evidence for", [(t, link(c)) for t, c in rows_for]),
                          ("Evidence against", [(t, link(c)) for t, c in rows_against] or [("none recorded", None)])]
-        card.ins = [("refers to: " + (cards[c].title if c in cards else c), link(c)) for c in refers]
+        card.ins = [pre("refers to", cards[c].title if c in cards else c, link(c)) for c in refers]
         card.outs = [(t, link(c)) for t, c in shows]
         for t, _c in rows_against:
             index["against"].append((card.id, "%s \u2014 against: %s" % (claim, t), "fix what the row describes, or correct the claim"))
@@ -1449,7 +1476,7 @@ def render_card(card, cards):
              '<p class="crumb">%s <span class="kind">%s</span></p>' % (_crumb(card, cards), KIND_WORD[card.kind]),
              "<h3>%s%s%s</h3>" % (html.escape(card.title), tag, state)]
     if card.does:
-        parts.append('<p class="does">%s</p>' % html.escape(card.does, quote=False))
+        parts.append('<p class="does">%s</p>' % link_ids(card.does, cards))
     for note in card.notes:
         parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text) if isinstance(note, Gap)
                      else '<p class="noteline">%s</p>' % html.escape(note))
