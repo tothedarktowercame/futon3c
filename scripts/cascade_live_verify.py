@@ -231,6 +231,25 @@ def recount(page):
                 if gap != (not want):
                     fails.append("%s %s %s a gap mark and the files give %d links" % (c, side, "has" if gap else "has no", len(want)))
 
+        # 2b. a step's In and Out are the steps that its parts' FUTON relations in
+        #     harness-map.json cross to or from, no more, no fewer. (The process links are
+        #     shown on parts only.) Which parts a step holds is read from the step's own card.
+        where = {}
+        for c in steps:
+            inside = re.search(r'<p class="contains">(.*?)</p>', card_body(page, c), flags=re.S)
+            for part in re.findall(r'href="#part-([^"]+)"', inside.group(1) if inside else ""):
+                where[part] = c
+        hw = {tuple(k.split("->", 1)) for k, v in (json.loads(hmap).get("wires") or {}).items()
+              if "->" in k and (v or {}).get("process")}
+        cross = {(where[a], where[b]) for a, b in hw if a in where and b in where and where[a] != where[b]}
+        for c in steps:
+            body = card_body(page, c)
+            for side, want in (("In", {a for a, b in cross if b == c}), ("Out", {b for a, b in cross if a == c})):
+                ul = re.search(r"<b>%s</b><ul>(.*?)</ul>" % side, body, flags=re.S)
+                got = set(re.findall(r'href="#((?:step|band)-[^"]+)"', ul.group(1))) if ul else set()
+                if got != want:
+                    fails.append("%s %s links %s, the files give %s" % (c, side, sorted(got), sorted(want)))
+
     # 3. (moved) what a benefit card links is recounted from the store: cascade_recount.
     return fails
 
