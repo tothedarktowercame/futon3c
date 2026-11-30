@@ -151,6 +151,7 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                 card.outs.append((text, "part-" + a))
                 if cls != "imported":
                     index["lean"].append(("part-" + b, text, "the Lean model: " + does[:1].lower() + does[1:]))
+                    card.map_gaps += 1  # every row of this card is a join the Lean model does not make
     terms_card = add(Card("wm-terms", "wm", "What the parts hand to each other", WM, "",
                           "Each join carries one or more of these. Every one is a quantity of the theory "
                           "the War Machine follows (active inference), with a name in the Lean model."))
@@ -382,6 +383,7 @@ class Card:
         self.sections = []  # (label, rows): lists shown in full, e.g. evidence for and against
         self.named = []  # named-thing cards this card's text mentions
         self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
+        self.map_gaps = 0  # things to fill in that this card lists as ordinary rows (the map counts them)
 
     def links(self):
         """Every card id this card links to."""
@@ -1771,7 +1773,7 @@ def gap_count(card):
             + sum(1 for _s, text in card.folds if not text))
 
 
-def render_map(tab_list, cards):
+def render_map(tab_list, cards, index):
     """The map beside the text (Joe, 2026-11-30: the two wide margins "would add up to enough
     space to display a 'game map' that would show where we are in a global map of the pages ...
     which nodes have gaps"). Every card is one square: a tab is a region, a card directly under
@@ -1786,11 +1788,16 @@ def render_map(tab_list, cards):
         else:
             roots[tab_of(c)] = c
 
+    # A card is marked when anything on it is to be filled in: a gap marked on the card, a row
+    # the index of things to fill in gives for it, or (the join cards) the joins it lists
+    # (Joe, 2026-11-30: the joins the Lean model does not have were "not marked as gaps in the map").
+    listed = collections.Counter(row[0] for rows in index.values() for row in rows)
+
     def cell(c, cls):
-        n = gap_count(c)
+        n = max(gap_count(c), listed.get(c.id, 0)) + c.map_gaps
         return '<a class="%s%s" href="#%s" title="%s%s" aria-label="%s"%s>%s</a>' % (
             cls, " hasgap" if n else "", c.id, html.escape(c.title),
-            " \u2014 %d gap%s marked" % (n, "" if n == 1 else "s") if n else "",
+            " \u2014 %d thing%s to fill in" % (n, "" if n == 1 else "s") if n else "",
             html.escape(c.title),
             ' data-t="%s"' % html.escape(c.title), html.escape(c.title) if cls != "mc" else "")
 
@@ -1820,7 +1827,7 @@ def render_map(tab_list, cards):
         raise SystemExit("the map places %d cards but the page has %d" % (placed, len(cards)))
     return ('<aside id="map" aria-label="Map of this page"><p class="mhead">Map <span id="map-here"></span></p>%s'
             '<p class="mkey"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
-            'has a marked gap. Each square is one card; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
+            'has something missing, unconfirmed or not built. Each square is one card; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
 
 
 def render_page(tab_list, cards, facts):
@@ -1847,7 +1854,7 @@ def render_page(tab_list, cards, facts):
             "data (%d cards, %d wires). State labels and every In and Out row are read at that "
             "time. Quoted Triangle Cubed sentences are from trianglecubed.co.</footer>"
             "</main><script>%s</script></body></html>\n" % (
-                G.CSS, CSS, render_map(tab_list, cards), radios, nav, panels, render_promises(facts, built), stamp, len(cards),
+                G.CSS, CSS, render_map(tab_list, cards, facts["index"]), radios, nav, panels, render_promises(facts, built), stamp, len(cards),
                 facts["wires"], SCRIPT))
 
 
