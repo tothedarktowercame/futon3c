@@ -35,6 +35,16 @@ this program is caught by nobody until it is read again. So the third promise is
 this file has a commit after its last outside read, the reader is one of its authors (Agent-Id
 trailers), or the commit the read names cannot be resolved.
 
+What that leaves uncaught (claude-14, 2026-11-30): the recount covers states, part links, gap
+marks and benefit links. A card's prose, and In/Out rows that are not links to parts, are not
+compared with any file, so a generator change to those is caught by nobody.
+
+A review row should carry "job": the Agency job in which the read was done. Agency's own ledger
+says which seat ran a job, so a row typed under another seat's name fails here: the job must
+exist, must have been run by the row's "by", and must have started after the commit it read.
+When Agency does not answer, the row is counted and the note says it was not confirmed (this
+part of the check needs zone; the rest runs on a saved copy).
+
 Every parser here counts what it failed to parse: an article, a state label or a tab that the
 patterns below do not match is a failure, not a card that silently drops out of the checks.
 
@@ -382,6 +392,44 @@ def authors_of(paths):
     return {line.strip() for line in out.splitlines() if line.strip()}
 
 
+AGENCY = "http://localhost:7070/api/alpha/invoke/jobs/"
+
+
+def fetch_job(job_id):
+    """The Agency job record, {} when Agency says there is no such job, None when it does not answer."""
+    import urllib.error
+    import urllib.request
+    if not re.fullmatch(r"[\w-]+", str(job_id or "")):
+        return {}
+    try:
+        with urllib.request.urlopen(AGENCY + job_id, timeout=5) as r:
+            return (json.load(r) or {}).get("job") or {}
+    except urllib.error.HTTPError:
+        return {}
+    except (OSError, ValueError):
+        return None
+
+
+def job_problem(row, job):
+    """Why the row's job does not back the row, '' when it does, None when Agency did not answer."""
+    if not row.get("job"):
+        return "it names no Agency job"
+    if job is None:
+        return None
+    if not job:
+        return "Agency has no job %s" % row.get("job")
+    if job.get("agent-id") != row.get("by"):
+        return "its job was run by %s" % job.get("agent-id")
+    when = _git("show", "-s", "--format=%cI", str(row.get("commit")))
+    try:
+        import datetime
+        committed = datetime.datetime.fromisoformat(when.strip())
+        started = datetime.datetime.fromisoformat(re.sub(r"(\.\d{6})\d*Z$", r"\1+00:00", str(job.get("started-at"))).replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return "its job's start cannot be compared with the commit"
+    return "its job started before the commit it says it read" if started < committed else ""
+
+
 def read_reviews(path=None):
     try:
         rows = json.load(open(path or REVIEWS, encoding="utf-8")).get("reviews") or []
@@ -390,7 +438,7 @@ def read_reviews(path=None):
     return [r for r in rows if isinstance(r, dict)]
 
 
-def outside_read(rows):
+def outside_read(rows, fetch=fetch_job):
     """(current, note). current is True only when the newest row that reads THIS program names a
     commit git resolves, has no commit to this file after it, and is signed by someone who is not
     an author of this file. The generators' last outside read is reported in the note; it does
@@ -415,10 +463,17 @@ def outside_read(rows):
         elif _dirty():
             notes.append(who + "; the copy now running has changes that are not committed, so the read does not cover it")
         else:
-            notes.append(who + "; it has not changed since")
-            current = True
-    if rows:
-        row = rows[-1]
+            problem = job_problem(row, fetch(row.get("job")) if row.get("job") else {})
+            if problem:
+                notes.append(who + "; %s, so the read is not counted" % problem)
+            else:
+                notes.append(who + "; it has not changed since" + (
+                    "; Agency did not answer, so who ran the read is not confirmed" if problem is None
+                    else "; Agency confirms %s ran that read" % row.get("by")))
+                current = True
+    gen = [r for r in rows if re.search(r"cascade_live_page|futon_guide|cascade-live\.html", str(r.get("read") or ""))]
+    if gen:
+        row = gen[-1]
         since = commits_since(row.get("commit"), GENERATORS)
         notes.append("the page's generator was last read by %s at commit %s; %s" % (
             row.get("by"), row.get("commit"),
@@ -499,7 +554,11 @@ def selftest(page_path):
     # The review record. A read counts only if all three hold; each bad row breaks one.
     head = (_git("rev-parse", "--short=9", "HEAD") or "").strip()
     authors = sorted(authors_of([VERIFIER]) or [])
-    good = {"by": "nobody-who-wrote-it", "at": "now", "commit": head, "read": "cascade_live_verify.py"}
+    good = {"by": "nobody-who-wrote-it", "at": "now", "commit": head, "read": "cascade_live_verify.py", "job": "j1"}
+    later = {"agent-id": "nobody-who-wrote-it", "started-at": "2999-01-01T00:00:00.123456789Z"}
+    jobs = {"j1": later, "j-other": dict(later, **{"agent-id": "someone-else"}),
+            "j-early": dict(later, **{"started-at": "2000-01-01T00:00:00Z"}), "j-down": None}
+    fetch = lambda j: jobs.get(j, {})
     dirty = _dirty()
     last = (_git("log", "-1", "--format=%h", "--", VERIFIER) or "").strip()
     before = (_git("rev-parse", "--short=9", last + "~1") or "").strip() if last else ""
@@ -512,11 +571,16 @@ def selftest(page_path):
         ("a read of this file from before its last change", [dict(good, commit=before)], False),
         ("an older read of this file, then a newer read of the page only", [dict(good, commit=before), dict(good, read="cascade-live.html")], False),
         ("no read of this file at all", [dict(good, read="cascade-live.html")], False),
+        ("a read with no Agency job", [dict(good, job="")], False),
+        ("a read naming a job Agency does not have", [dict(good, job="j-none")], False),
+        ("a read whose job another seat ran", [dict(good, job="j-other")], False),
+        ("a read whose job started before the commit", [dict(good, job="j-early")], False),
+        ("a read whose job cannot be confirmed because Agency is down (counted, and said so)", [dict(good, job="j-down")], not dirty),
     ]
     for what, rs, want in rows:
-        got = outside_read(rs)[0]
+        got = outside_read(rs, fetch)[0]
         ok = got == want
-        print("%s  review: %s -> %s" % (("counted" if got else "refused") if ok else "MISSED ", what, outside_read(rs)[1][:110]))
+        print("%s  review: %s -> %s" % (("counted" if got else "refused") if ok else "MISSED ", what, outside_read(rs, fetch)[1][:110]))
         missed += not ok
     if dirty:
         print("note: this file has uncommitted changes, which no review row can cover; commit before relying on the verdict")
