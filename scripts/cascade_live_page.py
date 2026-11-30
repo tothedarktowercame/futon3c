@@ -77,6 +77,7 @@ GAP_KINDS = collections.OrderedDict([
     ("notyet", "Parts nothing realises yet"),
     ("named", "Named gaps: what a benefit needs that is not built"),
     ("gloss", "Terms with no plain-words gloss"),
+    ("backlog", "Open work items that reach no benefit, by the reason recorded"),
     ("lean", "Joins between parts that the Lean model does not make yet"),
     ("maths", "Terms not yet stated in symbols from the Lean source"),
     ("ask", "Our readings of Triangle Cubed, to confirm with them"),
@@ -278,12 +279,13 @@ class Card:
         self.id, self.kind, self.title, self.parent = cid, kind, title, parent
         self.tag, self.does, self.state = tag, does, state
         self.ins, self.outs, self.contains, self.notes = [], [], [], []
+        self.named = []  # named-thing cards this card's text mentions
         self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
 
     def links(self):
         """Every card id this card links to."""
         out = [t for r in self.ins + self.outs if not isinstance(r, Gap) for _text, t in segments(r) if t] \
-            + list(self.contains)
+            + list(self.contains) + list(self.named)
         if self.parent:
             out.append(self.parent)
         return out
@@ -577,6 +579,10 @@ def build():
             index["named"].append((card.id, "%s (%s)" % (card.title, "%d open items would close it" % n
                                                          if n else "no open item closes it"),
                                    "build it; then relation.json drops the blocks edges"))
+    build_backlog(cards, add, index, redges)
+    build_things(cards, add, index)
+    if "part-R1" in cards:
+        cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
     build_wm(cards, add, index, wires, nodes, plumbing, dag_path)
     build_org(cards, add, index)
     for card in list(cards.values()):
@@ -597,6 +603,23 @@ def build():
                                "cascade_live_page.py TERMS, from the term's Lean declaration"))
     for what, how in UNBUILT:
         index["unbuilt"].append((None, what, how))
+    # The traversal guarantee in numbers, on the entry card: how far the farthest card is.
+    depth, frontier = {ENTRY: 0}, [ENTRY]
+    while frontier:
+        nxt = []
+        for c in frontier:
+            for t in cards[c].links():
+                if t in cards and t not in depth:
+                    depth[t] = depth[c] + 1
+                    nxt.append(t)
+        frontier = nxt
+    far = max(depth.values())
+    cards[ENTRY].notes.append(
+        "Getting around: every one of the %d cards on this page is reached from this card by following links; "
+        "the farthest is %d links away. Every card has an Up link to its parent, ending at its tab, and the "
+        "browser's back button returns you. Each time the page is written, a browser follows every Up link, "
+        "every link under Inside and every tab link, and the result is the fourth promise at the foot of the page."
+        % (len(cards), far))
     return cards, {"wires": len(wires), "dag": dag_path, "index": index}
 
 
@@ -647,7 +670,7 @@ def bad_cases(cards, index):
 # Rendering.
 
 KIND_WORD = {"entry": "start here", "step": "step", "part": "part", "capability": "capability",
-             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine", "term": "term"}
+             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine", "term": "term", "thing": "named thing"}
 
 
 def _rows(rows, cards):
@@ -668,6 +691,100 @@ def _crumb(card, cards):
         cur = cards[cur.parent]
         chain.append('<a href="#%s">%s</a>' % (cur.id, html.escape(cur.title)))
     return " › ".join(reversed(chain))
+
+
+# ---------------------------------------------------------------------------------------------
+# Named things (Joe, 2026-11-30: "the 'lexicon' work ... should be reused here because otherwise we
+# describe FUTON in generalities without actually referring to known things like '象' or 'Agency'";
+# "it is entirely unclear from the FUTON page that substrate-2 *exists* or what it is").
+LEXICON_VOCAB = os.path.join(HOME, "storage/lexicon/lexicon-vocab.json")
+CENSUS = os.path.join(HOME, "storage/cascade-live/substrate2-census.json")
+ALWAYS_NAMED = ["substrate-2", "xiang-elephant", "agency", "giraffe", "inbox-zero", "evidence-store", "cascade-live", "war-machine"]
+
+
+def build_things(cards, add, index):
+    """A card for each lexicon entity the page's own text mentions, plus the few a reader of FUTON
+    must meet. What each is, where it lives and how alive it is are the lexicon's, not retyped."""
+    vocab = G._read_json(LEXICON_VOCAB) or {}
+    entities, levels = vocab.get("entities") or {}, vocab.get("levels") or {}
+    group = add(Card("things", "group", "What FUTON is made of: the named things", ENTRY, "",
+                     "The systems and records this page refers to, by the names the people and agents "
+                     "working on FUTON use. Each entry is the project lexicon's."))
+    cards[ENTRY].contains.append("things")
+    group.ins = [("read from %s (generated %s)" % (os.path.basename(LEXICON_VOCAB), vocab.get("generated", "at an unknown time")), None)]
+    group.outs = [("each named thing, under Inside", None)]
+    if not entities:
+        group.outs = [Gap("the lexicon could not be read")]
+        index["io"].append(("things", "the named things: the lexicon could not be read", "scripts/lexicon_vocab.py"))
+        return
+    forms = collections.defaultdict(list)
+    for f in vocab.get("forms") or []:
+        e = entities.get(f.get("entity")) or {}
+        if e.get("level") is not None and not f.get("common") and len(f.get("form", "")) >= 3 or f.get("form") == "\u8c61":
+            forms[f["entity"]].append(f["form"])
+    used = collections.OrderedDict((slug, []) for slug in ALWAYS_NAMED if slug in entities)
+    for card in list(cards.values()):
+        if card.kind not in ("part", "capability", "step", "entry"):
+            continue
+        text = " ".join([card.title, card.does] + [n for n in card.notes if isinstance(n, str)])
+        for slug, fs in forms.items():
+            if any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(f), text, flags=re.I) for f in fs):
+                used.setdefault(slug, []).append(card.id)
+    census = G._read_json(CENSUS) or {}
+    for slug, where in used.items():
+        e = entities[slug]
+        level = (levels.get(str(e.get("level"))) or {}).get("label")
+        card = add(Card("thing-" + slug, "thing", e.get("name") or slug, "things", "", public(e.get("what") or ""),
+                        G.State(level, LEXICON_VOCAB) if level else G.State(G.NOT_MEASURED, None)))
+        group.contains.append(card.id)
+        if e.get("path"):
+            card.folds.append(("Where it lives", e["path"]))
+        if slug == "substrate-2" and census.get("stored"):
+            card.folds.append(("What is stored in it (census read %s; refreshed when someone reads it, not on a timer)" % census.get("read-at"),
+                               "\n".join("%s  %s" % (format(x.get("count", 0), ","), x.get("text", "")) for x in census["stored"])))
+        card.ins = [("named on: " + cards[w].title, w) for w in where] or [("named here because a reader of FUTON meets it at once", None)]
+        card.outs = [("its full entry is in the project lexicon (futon-lexicon.html), under " + slug, None)]
+        for w in where:
+            cards[w].named.append(card.id)
+
+
+def build_backlog(cards, add, index, redges):
+    """Does every open work item reach an identified benefit? (Joe, 2026-11-30: "'every part of the
+    backlog is linked to an identified benefit' isn't yet clear to me".) Counted from relation.json:
+    an item reaches a benefit when it serves one, builds a capability a benefit rests on, or closes
+    a gap that blocks one."""
+    rests, blocks, items = collections.defaultdict(set), collections.defaultdict(set), collections.defaultdict(lambda: collections.defaultdict(set))
+    for a, rel, b, *_ in redges:
+        if rel == "rests-on":
+            rests[b].add(a)
+        elif rel == "blocks":
+            blocks[a].add(b)
+        if str(a).startswith("item:"):
+            items[a][rel].add(b)
+    direct, through, none = [], [], collections.defaultdict(list)
+    for item, d in sorted(items.items()):
+        reach = set(d["serves"]) | {x for k in d["builds"] for x in rests[k]} | {x for g in d["closes"] for x in blocks[g]}
+        if d["serves"]:
+            direct.append(item)
+        elif reach:
+            through.append(item)
+        else:
+            why = sorted(d["marked"])[0].strip("[]") if d["marked"] else \
+                "builds %s, which no benefit rests on" % ", ".join(sorted(k.split(":")[1] for k in d["builds"])) if d["builds"] else "no link and no mark"
+            none[why].append(item.split(":", 1)[1])
+    total, n_none = len(items), sum(len(v) for v in none.values())
+    card = add(Card("backlog", "group", "The backlog: %d open work items" % total, "step-SELECT", "",
+                    "The work that could be chosen next. The aim is that every item reaches a named benefit. "
+                    "That is not yet so: %d of %d do." % (total - n_none, total)))
+    cards["step-SELECT"].contains.append("backlog")
+    card.ins = [("read from relation.json: each item's links to benefits, capabilities and gaps", None)]
+    card.outs = [("%d serve a benefit directly" % len(direct), "step-EVALUATE"),
+                 ("%d reach a benefit by building a capability it rests on, or by closing a gap that blocks it" % len(through), None),
+                 ("%d reach no benefit; each is listed below with the reason recorded" % n_none, None)]
+    for why, names in sorted(none.items(), key=lambda kv: -len(kv[1])):
+        card.folds.append(("%d: %s" % (len(names), why), ", ".join(names)))
+        index["backlog"].append(("backlog", "%d open items: %s" % (len(names), why),
+                                 "link-decisions.json: link each to a benefit, or retire it"))
 
 
 TAB_NAME = {"wm": "War Machine", "futon": "FUTON", "tc": "Triangle Cubed"}
@@ -705,6 +822,9 @@ def render_card(card, cards):
     if card.contains:
         parts.append('<p class="contains"><b>Inside</b> %s</p>' % " · ".join(
             '<a href="#%s">%s</a>' % (cid, html.escape(cards[cid].title)) for cid in card.contains))
+    if card.named:
+        parts.append('<p class="named"><b>Named things here</b> %s</p>' % " \u00b7 ".join(
+            '<a href="#%s">%s</a>' % (cid, html.escape(cards[cid].title)) for cid in card.named))
     parts.append("</article>")
     return "".join(parts)
 
@@ -760,6 +880,7 @@ section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { displa
 .way { font:13px/1.4 system-ui, sans-serif; margin:.1rem 0 .4rem; } .way .up { font-weight:600; text-decoration:none; }
 .way .hint { color:var(--dim); margin-left:.6rem; }
 .contains a { display:inline-block; }
+.named { font-size:.92rem; margin:.35rem 0 0; } .named b { font:600 11px/1.2 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
 /* The index is one line until it is what the address points at; then it is shown whole. */
 .gapindex > * { display:none; } .gapindex > .gapline { display:block; margin:0; font:600 14px/1.5 system-ui, sans-serif; }
 .gapindex:target > *, .gapindex:has(:target) > * { display:block; } .gapindex:target > .tiles, .gapindex:has(:target) > .tiles { display:grid; }
@@ -775,7 +896,7 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
 """
 
-SECTIONS = [("The steps", "step"), ("The parts of each step", "part"), ("What each step must be able to do", "capability"),
+SECTIONS = [("Named things", "thing"), ("The steps", "step"), ("The parts of each step", "part"), ("What each step must be able to do", "capability"),
             ("The benefits the work is weighed against", "benefit"), ("What is not built", "group"), ("", "gap")]
 
 
@@ -893,6 +1014,8 @@ SOURCES = [
     ("aif-equations.edn", EQUATIONS, "a maintained registry", "which parts run no equation"),
     ("Triangle Cubed's about page (cached copy)", os.path.join(G.TC_CACHE, "raw-about.html"), "fetched once", "the sentences quoted on the third tab"),
     ("Triangle Cubed's home page (cached copy)", os.path.join(G.TC_CACHE, "raw-home.html"), "fetched once", "the sentences quoted on the third tab"),
+    ("lexicon-vocab.json", LEXICON_VOCAB, "generated from the project lexicon", "the named things: what each is and how alive it is"),
+    ("substrate2-census.json", CENSUS, "a count read from the store when someone asks", "what substrate-2 holds"),
     ("cascade_live_page.py", os.path.abspath(__file__), "typed", "the plain names of the steps and the glossary of terms"),
     ("futon_guide.py", os.path.abspath(G.__file__), "typed", "the sentences of the three top screens"),
 ]
@@ -915,6 +1038,8 @@ def render_sources(facts):
         path = path or facts.get("dag")
         try:
             sha, when = _sha(path), time.strftime("%Y-%m-%d %H:%M", time.gmtime(os.path.getmtime(path)))
+            hours = (time.time() - os.path.getmtime(path)) / 3600
+            when += " \u00b7 %s old" % ("%d h" % hours if hours < 48 else "%d days" % (hours / 24))
         except (OSError, TypeError):
             rows.append('<tr><td>%s</td><td colspan="3" class="gapmark">[gap: could not be read]</td></tr>' % html.escape(label))
             continue
@@ -922,10 +1047,12 @@ def render_sources(facts):
         rows.append('<tr data-path="%s" data-sha="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
             html.escape(shown), sha, html.escape(label), html.escape(what), html.escape(kind), when))
     return ('<details id="page-sources"><summary>What this page was read from</summary><table>'
-            "<tr><th>file</th><th>gives</th><th>is</th><th>last changed (UTC)</th></tr>%s</table>"
+            "<tr><th>file</th><th>gives</th><th>is</th><th>last changed (UTC), and its age when this page was written</th></tr>%s</table>"
             '<p class="lead">A file marked as a person\'s reading or as a draft holds judgments '
             "someone wrote down, not measurements. A state such as Partly is as good as the file "
-            "it was read from.</p></details>" % "".join(rows))
+            "it was read from. Every file is read afresh each time the page is written (every five "
+            "minutes); none is regenerated by this page, so a file's age is how long since someone or "
+            "something last changed it.</p></details>" % "".join(rows))
 
 
 PAGE_PROMISES = [
@@ -988,9 +1115,19 @@ def tabs_for_page():
     tab_list = G.tabs()
     for t in tab_list:
         if t["key"] == "futon":
-            t["body"] = [("links", [("How each step works", "@" + ENTRY), ("What is missing", "@gap-index"),
-                                    ("Who gains", "@step-EVALUATE")]) if item[0] == "links" else item
-                         for item in t["body"]]
+            t["body"] = [("links", [("How each step works", "@" + ENTRY), ("Named parts", "@things"),
+                                    ("What is missing", "@gap-index"), ("Who gains", "@step-EVALUATE")])
+                         if item[0] == "links" else item for item in t["body"]]
+            # Name the known things on the top screen itself (Joe, 2026-11-30).
+            t["body"] = [
+                ("p", "FUTON is an open-source system for long-running work with AI agents. Every request, hand-off "
+                      "and result is recorded, so credit and the next decision rest on what happened, not "
+                      "say-so. Agency coordinates the agents, \u8c61 reads each operator turn, and "
+                      "substrate-2 holds the record. It is unfinished; this page shows where.")
+                if item[0] == "p" and item[1].startswith("FUTON is an open-source system") else
+                ("p", "The loop follows active inference, a theory of persisting by predicting, acting and correcting.")
+                if item[0] == "p" and item[1].startswith("The loop follows") else item
+                for item in t["body"]]
         if t["key"] == "wm":
             t["body"] = [("links", [("How much is checked", "@" + WM), ("The paper", "plop-2026-revised.html")])
                          if item[0] == "links" else item for item in t["body"]]
