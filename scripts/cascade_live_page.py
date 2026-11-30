@@ -639,6 +639,7 @@ def build():
     if "part-R1" in cards:
         cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
     build_wm(cards, add, index, wires, nodes, plumbing, dag_path)
+    build_r1(cards, add, index)
     build_org(cards, add, index)
     for card in list(cards.values()):
         if card.kind in ("org", "wm", "term"):
@@ -1232,6 +1233,58 @@ def build_priorities(cards, add, index, boxes, belief_card):
                 "items as they are now, not as they were at some earlier run.",
                 G.State("Not yet" if changed else "Partly", ppath), ["thing-giraffe", "backlog", "part-R10"],
                 for_rows, [a for a in against if a], [("the step it serves: Choose", "step-SELECT")])
+
+
+R1_URL = "http://localhost:7070/api/alpha/cascade-live/r1"
+R1_SEEN = {}  # what the War Machine's R1 answered at this writing
+
+
+def build_r1(cards, add, index):
+    """What the War Machine believes about each capability of a population, read from its own
+    answer (R1) and not recomputed here. Joe, 2026-11-30: the War Machine tab is a
+    'pre-registration' of our beliefs about it, 'assuming that R1 = cascade-live'. The numbers
+    come from a likelihood table whose rows are all placeholders, and the card says so."""
+    card = add(Card("wm-r1", "wm", "What it believes the work is for (R1)", WM, "R1",
+                    "The War Machine's own account, asked for when this page was written: for each thing a "
+                    "population could do, how likely it holds that this is already so. It reads the same "
+                    "records this page is written from. When it picks work, an item counts for more if "
+                    "something it serves is probably not yet so."))
+    cards[WM].contains.append(card.id)
+    text = _http(R1_URL, timeout=40)
+    try:
+        d = json.loads(text) if text else None
+    except ValueError:
+        d = None
+    if not d or d.get("status") != "ok" or not isinstance(d.get("benefits"), dict):
+        card.ins = [Gap("the War Machine did not answer when asked for R1")]
+        card.outs = [Gap("so no belief is shown")]
+        index["io"] += [(card.id, "R1: the War Machine did not answer", "GET /api/alpha/cascade-live/r1 on Agency")] * 2
+        return
+    R1_SEEN.update({"targets": len(d["benefits"]), "from": d.get("targets-from"), "hash": str(d.get("log-hash", ""))[:12]})
+    card.ins = [("asked of the War Machine's own code (Agency, /api/alpha/cascade-live/r1); it read its links and "
+                 "witnesses from the %s" % ("store" if d.get("targets-from") == "store" else "files"), "thing-agency" if "thing-agency" in cards else None)]
+    card.outs = [("to its choice of the next work", "step-SELECT")]
+    card.notes.append("Every number here comes from a table of how much each kind of record should count, and every row of "
+                      "that table is a placeholder nobody has yet measured. Read the numbers as the shape of the belief, not its size.")
+    card.notes.append("The War Machine's loop has been stopped since 2026-11-07, and no choice has yet been made with these beliefs.")
+    rows_run, rows_ben = [], []
+    for cid_, b in sorted(d["benefits"].items()):
+        target = ("run-" + cid_[2:]) if cid_.startswith("R-") else "ben-" + cid_
+        if target not in cards:
+            continue
+        m = b.get("marginals") or {}
+        cap = ((m.get("avail") or {}).get("capability") or {}).get("ratio", "?")
+        habit = ((m.get("habit") or {}).get("true") or {}).get("ratio", "?")
+        reach = m.get("reach") or {}
+        n = len(b.get("used") or [])
+        line = "%s: already so with chance %s, from %s" % (cards[target].title, cap, "%d record%s" % (n, "" if n == 1 else "s") if n else "no records")
+        (rows_run if cid_.startswith("R-") else rows_ben).append((line, target))
+        cards[target].sections.append(("What the War Machine believes about this (R1)", [
+            ("that it is already so: %s; that it is in regular use: %s; that it has reached someone: seen once %s, realised %s"
+             % (cap, habit, (reach.get("witness") or {}).get("ratio", "?"), (reach.get("realised") or {}).get("ratio", "?")), "wm-r1"),
+            ("from %s; the weights behind these numbers are placeholders" % ("%d record%s it read" % (n, "" if n == 1 else "s") if n else "no records: this is where it starts before any evidence"), None)]))
+    card.sections.append(("For the people who run the stack", rows_run))
+    card.sections.append(("For the populations the work is meant for", rows_ben))
 
 
 def build_backlog(cards, add, index, redges):
