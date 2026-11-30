@@ -1778,9 +1778,10 @@ def render_map(tab_list, cards):
 
     def cell(c, cls):
         n = gap_count(c)
-        return '<a class="%s%s" href="#%s" title="%s%s"%s>%s</a>' % (
+        return '<a class="%s%s" href="#%s" title="%s%s" aria-label="%s"%s>%s</a>' % (
             cls, " hasgap" if n else "", c.id, html.escape(c.title),
             " \u2014 %d gap%s marked" % (n, "" if n == 1 else "s") if n else "",
+            html.escape(c.title),
             ' data-t="%s"' % html.escape(c.title), html.escape(c.title) if cls != "mc" else "")
 
     def below(c):
@@ -1942,8 +1943,7 @@ SCRIPT = """
 })();
 (function () {
   var map = document.getElementById('map'); if (!map) return;
-  function mark() {
-    var id = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : 'p-futon';
+  function mark(id) {
     [].forEach.call(map.querySelectorAll('.here'), function (el) { if (!el.closest('.mkey')) el.classList.remove('here'); });
     var el = document.getElementById(id), sec = el && el.closest('section'), name = '';
     var a = null;
@@ -1953,7 +1953,28 @@ SCRIPT = """
     if (region) { region.classList.add('here'); if (!name) name = region.querySelector('.mtab a').textContent + ': top screen'; }
     document.getElementById('map-here').textContent = name ? '\u00b7 ' + name : '';
   }
-  window.addEventListener('hashchange', mark); mark();
+  function markHash() { mark(location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : 'p-futon'); }
+  window.addEventListener('hashchange', markHash); markHash();
+  // The map also follows scrolling: the card nearest the top of the screen is where you are,
+  // so reading down a room (e.g. the terms) moves the marker without any clicking.
+  function current() {
+    var els = document.querySelectorAll('main article.card, main section');
+    var best = null, bestTop = -Infinity;
+    for (var i = 0; i < els.length; i++) {
+      var top = els[i].getBoundingClientRect().top;
+      if (top <= 90 && top > bestTop) { bestTop = top; best = els[i]; }
+    }
+    if (!best) { for (var j = 0; j < els.length; j++) { if (els[j].getBoundingClientRect().top > 90) { best = els[j]; break; } } }
+    return best;
+  }
+  var ticking = false;
+  window.addEventListener('scroll', function () {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      var el = current(); if (el) mark(el.id);
+    });
+  }, { passive: true });
   // Pointing at (or tabbing to) a link in the text lights the square it leads to.
   function spot(id) {
     var hit = null;
