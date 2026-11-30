@@ -544,6 +544,8 @@ def build():
     caps, links = S["capabilities"], S["links"]
     CASCADE_CAPS.clear()
     CASCADE_CAPS.update(caps)
+    CASCADE_LINKS.clear()
+    CASCADE_LINKS.update(links)
     stage_of = {str(e[0]).split(":", 1)[1]: e[2] for e in redges
                 if e[1] == "sits-in" and str(e[0]).startswith("capability:")}
     builds_n = collections.Counter(l["capability"] for l in links["builds"])
@@ -940,6 +942,7 @@ def edn_read(text):
         return None
 
 
+CASCADE_LINKS = {}  # of, enlarges, builds, as cascade_store read them
 CASCADE_CAPS = {}  # capability id -> its card content, as cascade_store read it
 CASCADE_SEEN = {}  # what cascade_store.cascade() said: read-at, watermark, counts, complete, how
 OF_PENDING = []  # (card id, lexicon slug, kind): of-links drawn once the named-thing cards exist
@@ -1347,42 +1350,54 @@ def build_r1(cards, add, index):
 
 
 def build_backlog(cards, add, index, redges):
-    """Does every open work item reach an identified benefit? (Joe, 2026-11-30: "'every part of the
-    backlog is linked to an identified benefit' isn't yet clear to me".) Counted from relation.json:
-    an item reaches a benefit when it serves one, builds a capability a benefit rests on, or closes
-    a gap that blocks one."""
-    rests, blocks, items = collections.defaultdict(set), collections.defaultdict(set), collections.defaultdict(lambda: collections.defaultdict(set))
+    """Does every open work item reach something a population could do? (Joe, 2026-11-30: "'every
+    part of the backlog is linked to an identified benefit' isn't yet clear to me".) The links are
+    the store's: an item reaches a capability of a population when a builds link goes straight to
+    one, or to a capability that enlarges one (one step, plus links only: the same rule the War
+    Machine's R1 uses). Which items are open, and the reason recorded for an item nobody linked,
+    still come from relation.json."""
+    links = CASCADE_LINKS
+    builds, enl = collections.defaultdict(set), collections.defaultdict(set)
+    for l in links.get("builds") or []:
+        builds[str(l.get("item"))].add(str(l.get("capability")))
+    for l in links.get("enlarges") or []:
+        if l.get("sign") == "plus":
+            enl[str(l.get("from"))].add(str(l.get("to")))
+    of_pop = {str(l.get("capability")) for l in links.get("of") or [] if l.get("of-kind") == "population"}
+    items = collections.defaultdict(lambda: collections.defaultdict(set))
     for a, rel, b, *_ in redges:
-        if rel == "rests-on":
-            rests[b].add(a)
-        elif rel == "blocks":
-            blocks[a].add(b)
         if str(a).startswith("item:"):
             items[a][rel].add(b)
     direct, through, none = [], [], collections.defaultdict(list)
     for item, d in sorted(items.items()):
-        reach = set(d["serves"]) | {x for k in d["builds"] for x in rests[k]} | {x for g in d["closes"] for x in blocks[g]}
-        if d["serves"]:
+        name = item.split(":", 1)[1]
+        mine = builds.get(name, set())
+        straight = mine & of_pop
+        reach = straight | {t for c in mine for t in enl.get(c, ()) if t in of_pop}
+        if straight:
             direct.append(item)
         elif reach:
             through.append(item)
         else:
-            why = sorted(d["marked"])[0].strip("[]") if d["marked"] else \
-                "builds %s, which no benefit rests on" % ", ".join(sorted(k.split(":")[1] for k in d["builds"])) if d["builds"] else "no link and no mark"
-            none[why].append(item.split(":", 1)[1])
+            had = bool(d["serves"] or d["builds"] or d["closes"])
+            why = "builds %s, which is not recorded as enlarging anything" % ", ".join(sorted(mine)) if mine else \
+                sorted(d["marked"])[0].strip("[]") if d["marked"] else \
+                "was linked on a card, with no line in its own document to support the link" if had else "no link and no mark"
+            none[why].append(name)
     total, n_none = len(items), sum(len(v) for v in none.values())
     card = add(Card("backlog", "group", "The backlog: %d open work items" % total, "step-SELECT", "",
-                    "The work that could be chosen next. The aim is that every item reaches a named benefit. "
-                    "That is not yet so: %d of %d do." % (total - n_none, total)))
+                    "The work that could be chosen next. The aim is that every item reaches something a "
+                    "population could do. That is not yet so: %d of %d do." % (total - n_none, total)))
     cards["step-SELECT"].contains.append("backlog")
-    card.ins = [("read from relation.json: each item's links to benefits, capabilities and gaps", None)]
-    card.outs = [("%d serve a benefit directly" % len(direct), "step-EVALUATE"),
-                 ("%d reach a benefit by building a capability it rests on, or by closing a gap that blocks it" % len(through), None),
-                 ("%d reach no benefit; each is listed below with the reason recorded" % n_none, None)]
+    card.ins = [("each link is a record in the store, resting on a line quoted from the item's own document", "thing-substrate-2" if "thing-substrate-2" in cards else None),
+                ("which items are open, and the reason recorded for an item nobody linked, are read from relation.json", None)]
+    card.outs = [("%d build something a population could do, directly" % len(direct), "step-EVALUATE"),
+                 ("%d build a capability that enlarges one" % len(through), None),
+                 ("%d reach none; each is listed below with the reason" % n_none, None)]
     for why, names in sorted(none.items(), key=lambda kv: -len(kv[1])):
         card.folds.append(("%d: %s" % (len(names), why), ", ".join(names)))
         index["backlog"].append(("backlog", "%d open items: %s" % (len(names), why),
-                                 "link-decisions.json: link each to a benefit, or retire it"))
+                                 "a builds link in the store, with the line from the item's document it rests on; or retire the item"))
 
 
 TAB_NAME = {"wm": "War Machine", "futon": "FUTON", "tc": "Triangle Cubed"}
