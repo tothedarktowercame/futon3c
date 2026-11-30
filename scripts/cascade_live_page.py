@@ -131,15 +131,31 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                           "the War Machine follows (active inference), with a name in the Lean model."))
     wm.contains.append(terms_card.id)
     terms_card.ins = [("read from %s: the terms on its %d wires" % (name, len(wires)), None)]
+    registry = read_registry()
     for t in sorted({t for _a, _b, ts, _c in wires for t in ts}, key=str.lower):
         card = add(Card("term-" + t, "term", TERMS[t][:1].upper() + TERMS[t][1:] if t in TERMS else t, "wm-terms", t,
                         "" if t in TERMS else ""))
         terms_card.outs.append((card.title + (" (%s)" % t if t in TERMS else ""), card.id))
         if t not in TERMS:
             card.notes.append(Gap("no plain-words explanation yet"))
-        lean = sorted(LEAN_NAMES.get(t) or [])
-        card.notes.append("In the Lean model: " + ", ".join(lean) if lean
-                          else Gap("the Lean DAG names no declaration for this term"))
+        rows = registry.get(t) or []
+        lean = [r["lean"] for r in rows if r.get("lean")] or sorted(LEAN_NAMES.get(t) or [])
+        if not lean:
+            card.notes.append(Gap("neither the equations registry nor the Lean DAG names a declaration for this term"))
+        for name in lean:
+            found = lean_doc(name)
+            if not found:
+                card.notes.append(Gap("the Lean declaration %s was not found in the source" % name))
+                continue
+            doc, where, line = found
+            card.notes.append("In the Lean model: %s (%s, line %d)" % (name, where, line))
+            card.folds.append(("What the Lean source says about it (its own comment, unedited)", doc) if doc
+                              else ("What the Lean source says about it", None))
+        for row in rows:
+            if row.get("formal"):
+                card.folds.append(("The formula as the equations registry writes it (typed there, not generated from Lean)", row["formal"]))
+            elif row.get("meaning"):
+                card.folds.append(("How the equations registry describes it", row["meaning"]))
         card.notes.append(Gap("in symbols: not yet generated from the Lean source"))
         index["maths"].append((card.id, "%s (%s): its statement in symbols" % (card.title, t),
                                "generate it from the Lean declaration; do not retype it"))
@@ -262,6 +278,7 @@ class Card:
         self.id, self.kind, self.title, self.parent = cid, kind, title, parent
         self.tag, self.does, self.state = tag, does, state
         self.ins, self.outs, self.contains, self.notes = [], [], [], []
+        self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
 
     def links(self):
         """Every card id this card links to."""
@@ -274,6 +291,59 @@ class Card:
 
 # ---------------------------------------------------------------------------------------------
 # Reading.
+
+LEAN_ROOT = os.path.join(HOME, "code/mathlib4/DarkTower/WarMachine")
+LEAN_FILES_READ = {}  # path -> True, for the source table
+
+
+def read_registry():
+    """{term: [{"lean", "formal", "meaning"}]} from aif-equations.edn: every row that :defines the
+    term (G has two), or the exogenous :symbol row. The registry is where each term's Lean declaration is named."""
+    try:
+        text = open(EQUATIONS, encoding="utf-8").read()
+    except OSError:
+        return {}
+    out = {}
+    heads = list(re.finditer(r"\{:(?:id|symbol) :[\w-]+", text))
+    for k, h in enumerate(heads):
+        chunk = text[h.start(): heads[k + 1].start() if k + 1 < len(heads) else len(text)]
+        sym = re.match(r"\{:symbol :([\w-]+)", chunk) or re.search(r":defines :([\w-]+)", chunk)
+        if not sym:
+            continue
+        get = lambda key: (re.search(r':%s "((?:[^"\\]|\\.)*)"' % key, chunk) or [None, None])[1]
+        out.setdefault(sym.group(1), []).append({"lean": get("lean"), "formal": get("formal"), "meaning": get("meaning")})
+    return out
+
+
+def lean_doc(name):
+    """(the declaration's own doc-comment, file under DarkTower/WarMachine, line) read from the Lean
+    source at publish time, or None. Nothing is retyped: what the card shows is what the file says."""
+    parts = [p for p in name.split(".") if p not in ("DarkTower", "WarMachine")]
+    last = re.escape(parts[-1])
+    head = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:private |protected |noncomputable )*(?:def|theorem|lemma|structure|abbrev|inductive|class|instance)\s+(?:[\w.]+\.)?%s\b" % last, re.M)
+    guess = os.path.join(LEAN_ROOT, *parts[:-1]) + ".lean" if len(parts) > 1 else None
+    paths = [guess] if guess and os.path.exists(guess) else []
+    if not paths:
+        for root, _dirs, files in os.walk(LEAN_ROOT):
+            paths += [os.path.join(root, f) for f in sorted(files) if f.endswith(".lean")]
+    for path in sorted(paths):
+        try:
+            text = open(path, encoding="utf-8").read()
+        except OSError:
+            continue
+        m = head.search(text)
+        if not m:
+            continue
+        before = text[:m.start()].rstrip()
+        doc = None
+        if before.endswith("-/"):
+            start = before.rfind("/--")
+            if start >= 0 and "-/" not in before[start:-2]:
+                doc = re.sub(r"\s+", " ", before[start + 3:-2]).strip()
+        LEAN_FILES_READ[path] = True
+        return doc, os.path.relpath(path, os.path.dirname(os.path.dirname(LEAN_ROOT))), text.count("\n", 0, m.start()) + 1
+    return None
+
 
 LEAN_NAMES = {}  # term -> the Lean declarations the DAG names for it (filled by read_wires)
 
@@ -626,6 +696,10 @@ def render_card(card, cards):
     for note in card.notes:
         parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text) if isinstance(note, Gap)
                      else '<p class="noteline">%s</p>' % html.escape(note))
+    for summary, text in card.folds:
+        parts.append('<details class="fold"><summary>%s</summary><p>%s</p></details>' % (
+            html.escape(summary), html.escape(text, quote=False) if text
+            else '<span class="gapmark">[gap: the declaration has no comment]</span>'))
     parts.append('<div class="io"><div><b>In</b>%s</div><div><b>Out</b>%s</div></div>'
                  % (_rows(card.ins, cards), _rows(card.outs, cards)))
     if card.contains:
@@ -686,6 +760,7 @@ section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { displa
 .way { font:13px/1.4 system-ui, sans-serif; margin:.1rem 0 .4rem; } .way .up { font-weight:600; text-decoration:none; }
 .way .hint { color:var(--dim); margin-left:.6rem; }
 .contains a { display:inline-block; }
+.fold { font-size:.92rem; margin:.2rem 0; } .fold summary { cursor:pointer; color:#234a7a; } .fold p { margin:.2rem 0 .3rem 1rem; white-space:pre-wrap; }
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
 """
 
@@ -821,7 +896,9 @@ def _sha(path):
 
 def render_sources(facts):
     rows = []
-    for label, path, kind, what in SOURCES:
+    lean_rows = [(os.path.relpath(p, LEAN_ROOT), p, "the Lean source", "a declaration's own comment, shown on a term card")
+                 for p in sorted(LEAN_FILES_READ)]
+    for label, path, kind, what in SOURCES + lean_rows:
         path = path or facts.get("dag")
         try:
             sha, when = _sha(path), time.strftime("%Y-%m-%d %H:%M", time.gmtime(os.path.getmtime(path)))
