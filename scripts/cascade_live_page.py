@@ -178,12 +178,12 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     quiet.outs = [(nodes[n][2], "part-" + n) for n in sorted(plumbing) if n in nodes]
 
 
-# The organisation layer (third tab). Triangle Cubed's own loop, as aif3-placement.json places
+# The organisation layer (third tab). Triangle Cubed's own loop, as the store's placement records place
 # it on FUTON's steps. Step names are Triangle Cubed's; each summary is ours, of their about page.
 ORG = "org"
 ORG_STEPS = [("notice", "Notice"), ("build-together", "Build together"),
              ("prove-the-market", "Prove the market"), ("allocate-and-graduate", "Allocate and graduate")]
-BASIS_WORD = {"site": "rests on their site's words", "guess": "our reading; not on their site"}
+BASIS_WORD = {"site": "rests on their words, quoted", "guess": "the line is theirs; the link to this benefit is our reading"}
 # Named people do not go on the public page.
 PRIVATE = [("Murch's video, not the site", "a video of theirs, not the site")]
 
@@ -197,9 +197,20 @@ def public(text):
 def build_org(cards, add, index):
     """The organisation-layer cards. Reached from FUTON's benefit cards, whose Out is the step of
     Triangle Cubed's loop the benefit is placed on."""
-    path = os.path.join(G.GRAMMAR, "aif3-placement.json")
-    data = G._read_json(path) or {}
-    loop, benefits, pref = data.get("loop") or {}, data.get("benefits") or {}, data.get("preference") or {}
+    # Their loop and where each benefit sits in it are attestations in the store, each a line of
+    # theirs checked verbatim when it was loaded (2026-11-30; before that a draft file, five of
+    # whose eight "their words" anchors were paraphrases). Which FUTON step each of their steps
+    # is read as is our reading, and is stored beside their sentence.
+    path = "substrate-2"
+    their = (CASCADE_POPS.get("the-studio") or {}).get("loop") or {}
+    loop = {k: {"site": their.get(k), "stage": their.get(k + "-read-as")} for k, _n in ORG_STEPS if their.get(k)}
+    pref = {"site": their.get("motto"), "stage": their.get("motto-read-as")} if their.get("motto") else {}
+    benefits = {}
+    for cid_, row in CASCADE_CAPS.items():
+        pl = row.get("placement")
+        if cid_.startswith("B") and pl:
+            benefits[cid_] = {"loop": pl.get("their-step"), "basis": "site" if pl.get("basis") == "their words" else "guess",
+                              "anchor": "\u201c%s\u201d (%s)" % (pl.get("their-words", ""), pl.get("their-words-from", ""))}
     org = add(Card(ORG, "org", "The organisation layer", ENTRY, "",
                    "Where FUTON meets the organisation using it. FUTON does the work; the organisation "
                    "says what the work is for. Shown here with Triangle Cubed's own loop, as we read "
@@ -216,13 +227,12 @@ def build_org(cards, add, index):
         return "step-" + m.group(0) if m and "step-" + m.group(0) in cards else None
 
     def summary(text):
-        text = public(re.sub(r"^[^:]+:\s*", "", str(text or "")))
-        return text[:1].upper() + text[1:]
+        return "\u201c%s\u201d" % public(str(text)) if text else ""
 
     for key, name in ORG_STEPS:
         row = loop.get(key) or {}
         card = add(Card("org-" + key, "org", name, ORG, "their step", summary(row.get("site")),
-                        G.State("their site", path) if row.get("site") else G.State(G.NOT_MEASURED, None)))
+                        G.State("their words", path) if row.get("site") else G.State(G.NOT_MEASURED, None)))
         org.contains.append(card.id)
         target = step_of(row.get("stage"))
         card.outs = [("read as FUTON's step: " + cards[target].title, target)] if target \
@@ -230,7 +240,7 @@ def build_org(cards, add, index):
         if target:
             cards[target].notes.append("Triangle Cubed's step read onto this one: " + name)
     want = add(Card("org-preference", "org", "What the work is for", ORG, "their motto",
-                    summary(pref.get("site")), G.State("their site", path) if pref.get("site") else G.State(G.NOT_MEASURED, None)))
+                    summary(pref.get("site")), G.State("their words", path) if pref.get("site") else G.State(G.NOT_MEASURED, None)))
     org.contains.append(want.id)
     target = step_of(pref.get("stage"))
     want.ins = [("the organisation's own choice; FUTON does not set it", None)]
@@ -248,7 +258,7 @@ def build_org(cards, add, index):
             ben.outs = [("to Triangle Cubed's step %s: %s (%s)" % (cards[target].title, anchor, BASIS_WORD[basis]), target)]
             if basis == "guess":
                 index["ask"].append((ben.id, "%s \u2192 %s: %s" % (ben.title, cards[target].title, anchor),
-                                     "ask them; then aif3-placement.json: set the row's basis and anchor"))
+                                     "ask them; then a new placement on the capability in the store, with their answer"))
         else:
             ben.outs = [("to the organisation the work is for; nothing on Triangle Cubed's site corresponds to it", ORG)]
             org.ins.append(("a benefit of FUTON's own, with no counterpart on their site: " + ben.title, ben.id))
@@ -546,6 +556,8 @@ def build():
     CASCADE_CAPS.update(caps)
     CASCADE_LINKS.clear()
     CASCADE_LINKS.update(links)
+    CASCADE_POPS.clear()
+    CASCADE_POPS.update(S["populations"])
     stage_of = {str(e[0]).split(":", 1)[1]: e[2] for e in redges
                 if e[1] == "sits-in" and str(e[0]).startswith("capability:")}
     builds_n = collections.Counter(l["capability"] for l in links["builds"])
@@ -670,7 +682,7 @@ def build():
             for side, rows in (("input", card.ins), ("output", card.outs)):
                 if not rows:
                     rows.append(Gap("no %s recorded" % side))
-                index["io"] += [(card.id, "%s: no %s recorded" % (card.title, side), "aif3-placement.json")
+                index["io"] += [(card.id, "%s: no %s recorded" % (card.title, side), "a record in the store")
                                 for r in rows if isinstance(r, Gap)]
     for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
         a, b = edge.get("from"), edge.get("to")
@@ -943,6 +955,7 @@ def edn_read(text):
 
 
 CASCADE_LINKS = {}  # of, enlarges, builds, as cascade_store read them
+CASCADE_POPS = {}  # population id -> its card content
 CASCADE_CAPS = {}  # capability id -> its card content, as cascade_store read it
 CASCADE_SEEN = {}  # what cascade_store.cascade() said: read-at, watermark, counts, complete, how
 OF_PENDING = []  # (card id, lexicon slug, kind): of-links drawn once the named-thing cards exist
@@ -1623,9 +1636,9 @@ def render_page(tab_list, cards, facts):
 STALE_AFTER_S = 10 * 60  # cascade_live_serve.py writes the page again when it is asked for and is older than this
 SOURCES = [
     ("harness-map.json", os.path.join(G.GRAMMAR, "harness-map.json"), "a person's reading", "what realises each part in our process, and its state"),
+    ("aif3-placement.json", os.path.join(G.GRAMMAR, "aif3-placement.json"), "a draft", "only the \u2018their site\u2019 marks on the Triangle Cubed top screen; the cards below it no longer read this file"),
     ("relation.json", os.path.join(G.GRAMMAR, "relation.json"), "a person's reading", "the backlog card's links from work items, and which step each capability is shown under; the outside checker recounts neither"),
     ("process-edges.json", PROCESS_EDGES, "a draft", "process links for parts that run no equation"),
-    ("aif3-placement.json", os.path.join(G.GRAMMAR, "aif3-placement.json"), "a draft", "which benefits rest on Triangle Cubed's own words"),
     ("control-stages.edn", G.STAGES_EDN, "generated from the harness drawing", "the step each part belongs to"),
     ("aif-lean-dag.edn", None, "generated from the Lean sources", "the wires between parts and whether the Lean model makes each join"),
     ("aif-equations.edn", EQUATIONS, "a maintained registry", "which parts run no equation"),

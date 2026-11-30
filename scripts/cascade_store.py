@@ -188,11 +188,17 @@ def read_store():
     for r in raw["cascade/population"]:
         pid = _content(r).get("id"); id_of[r[":id"]] = ("population", pid)
         pops[pid] = dict(card(r[":id"], "cascade/population-card"), id=pid)
+        loop = card(r[":id"], "cascade/tc-loop")           # an organisation's own loop, in its words
+        if loop:
+            pops[pid]["loop"] = loop
     for r in raw["cascade/capability"]:
         cid = _content(r).get("id"); id_of[r[":id"]] = ("capability", cid)
         ws = [kw_map(a.get(":content"), None) for a in att.get(r[":id"], [])
               if (a.get(":method") or {}).get(":id") == "cascade/witness"]
         caps[cid] = dict(card(r[":id"], "cascade/capability-card"), id=cid, witnesses=ws)
+        placement = card(r[":id"], "cascade/tc-placement")  # where it sits in that loop, with the line it rests on
+        if placement:
+            caps[cid]["placement"] = placement
     # the names of the lexicon entries and work items that links point at
     targets = sorted({tid for t in ("cascade/of", "cascade/builds") for r in raw[t]
                       for tid in _ends(r).values() if tid and tid not in id_of})

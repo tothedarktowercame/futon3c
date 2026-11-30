@@ -163,3 +163,30 @@
                                      (assoc input :witnesses [row]))]
         (is (seq (:problems report)) label)
         (is (empty? @dispatched) label)))))
+
+;; :existing-* and :attest (claude-27, 2026-11-30): a further attestation under its own
+;; method on a record already in the store, without writing that record or its card again.
+(deftest attest-on-an-existing-capability-writes-one-attestation-and-no-node
+  (let [in {:as-of "2026-11-30T00:00:00.000Z" :producer "invented"
+            :existing-capabilities ["inv-existing"] :existing-populations ["inv-pop"]
+            :attest [{:capability "inv-existing" :method "invented/placement" :step "one"}
+                     {:population "inv-pop" :method "invented/loop" :motto "x"}]}
+        recs (:records (sut/plan in))]
+    (is (= [] (sut/check in)))
+    (is (= 2 (count recs)))
+    (is (every? #(= :attestation (:kind %)) recs))
+    (is (= #{"invented/placement" "invented/loop"} (set (map #(get-in % [:record :method :id]) recs))))
+    (is (= {:step "one"} (get-in (first (filter #(= "invented/placement" (get-in % [:record :method :id])) recs))
+                                 [:record :content])))))
+
+(deftest bad-attest-rows-are-reported
+  (doseq [[label row] [["unknown capability" {:capability "nope" :method "invented/m"}]
+                       ["no method" {:capability "inv-existing"}]
+                       ["no subject" {:method "invented/m"}]
+                       ["a card method, which would replace the record's card"
+                        {:capability "inv-existing" :method "cascade/capability-card" :title "x"}]]]
+    (let [dispatched (atom [])
+          report (sut/materialise! (fn [m] (swap! dispatched conj m) {:ok {:created? true}})
+                                   {:existing-capabilities ["inv-existing"] :attest [row]})]
+      (is (seq (:problems report)) label)
+      (is (empty? @dispatched) label))))

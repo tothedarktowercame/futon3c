@@ -11,7 +11,9 @@
      :of        [{:capability ... :population ...} {:capability ... :entity ...}]
      :enlarges  [{:from ... :to ... :sign :plus|:minus :note ...}]
      :builds    [{:item ... :capability ... :source ...}]
-     :witnesses [{:capability ... :record ... :on ... :shows ...}]}   ; optional
+     :witnesses [{:capability ... :record ... :on ... :shows ...}]   ; optional
+     :existing-capabilities [ids]  :existing-populations [ids]         ; optional: already stored
+     :attest [{:capability|:population id :method \"my/method\" ...}]}   ; optional
 
   A witness row becomes one attestation on its capability, method id
   cascade/witness: one recorded instance of the capability in use.
@@ -78,8 +80,10 @@
   [input]
   (let [populations (:populations input)
         capabilities (:capabilities input)
-        pop-ids (set (map :id populations))
-        cap-ids (set (map :id capabilities))
+        ;; :existing-populations / :existing-capabilities name records already in the
+        ;; store: they may be pointed at and attested on, and are not written again.
+        pop-ids (into (set (map :id populations)) (:existing-populations input))
+        cap-ids (into (set (map :id capabilities)) (:existing-capabilities input))
         missing (fn [rows k] (keep (fn [row] (when-not (k row)
                                                {:problem :missing-key :key k :row row}))
                                    rows))
@@ -122,7 +126,18 @@
       (mapcat (fn [row]
                 (concat (mapcat #(missing [row] %) [:capability :record :on])
                         (unknown [row] :capability cap-ids)))
-              (:witnesses input))))))
+              (:witnesses input))
+      ;; A further attestation, under its own method id, on a capability or a
+      ;; population. Its own method keeps it from replacing the record's card.
+      (mapcat (fn [row]
+                (concat (missing [row] :method)
+                        (when-not (or (:capability row) (:population row))
+                          [{:problem :missing-key :key :capability-or-population :row row}])
+                        (when (#{"cascade/capability-card" "cascade/population-card"} (:method row))
+                          [{:problem :card-method-not-allowed :row row}])
+                        (unknown [row] :capability cap-ids)
+                        (unknown [row] :population pop-ids)))
+              (:attest input))))))
 
 ;; ---------------------------------------------------------------------------
 ;; plan
@@ -162,12 +177,13 @@
   [input]
   (let [producer (:producer input)
         as-of (:as-of input)
-        cap-by-id (into {} (map (fn [row] [(:id row) (capability-record (:id row))])
-                                (:capabilities input)))
-        pop-by-id (into {} (map (fn [row] [(:id row) (population-record (:id row))])
-                                (:populations input)))
-        node-clusions (concat (map pop-by-id (sort (keys pop-by-id)))
-                              (map cap-by-id (sort (keys cap-by-id))))
+        cap-by-id (into {} (map (fn [id] [id (capability-record id)])
+                                (concat (map :id (:capabilities input)) (:existing-capabilities input))))
+        pop-by-id (into {} (map (fn [id] [id (population-record id)])
+                                (concat (map :id (:populations input)) (:existing-populations input))))
+        ;; only the nodes this file declares are written; existing ones are pointed at
+        node-clusions (concat (map pop-by-id (sort (map :id (:populations input))))
+                              (map cap-by-id (sort (map :id (:capabilities input)))))
         node-attestations (concat
                            (map (fn [row]
                                   (attestation (pop-by-id (:id row)) producer
@@ -196,7 +212,14 @@
                         (map (fn [r] {:kind :clusion :record r}) link-clusions)
                         (map (fn [r] {:kind :attestation :record r})
                              (concat node-attestations link-attestations
-                                     witness-attestations)))
+                                     witness-attestations
+                                     (map (fn [row]
+                                            (attestation (if (:capability row)
+                                                           (cap-by-id (:capability row))
+                                                           (pop-by-id (:population row)))
+                                                         producer (:method row) as-of
+                                                         (dissoc row :capability :population :method)))
+                                          (:attest input)))))
         priority (fn [{:keys [kind record]}]
                    (if (= kind :attestation) 2
                        (case (first (:type-revision record))
