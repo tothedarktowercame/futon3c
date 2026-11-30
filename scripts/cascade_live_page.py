@@ -1538,6 +1538,30 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 .top .promises p { margin:.05rem 0; } .top .links { margin-top:.4rem; } .top { line-height:1.5; } .gapindex:not(:target):not(:has(:target)) { margin-top:.6rem; }
 .fold { font-size:.92rem; margin:.2rem 0; } .fold summary { cursor:pointer; color:#234a7a; } .fold p { margin:.2rem 0 .3rem 1rem; white-space:pre-wrap; }
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
+/* The map sits beside the text when the screen is wide enough for both; otherwise it is not shown. */
+#map { display:none; }
+@media (min-width:1300px) {
+  body { display:grid; grid-template-columns:minmax(0, 30rem) minmax(0, 54.4rem); justify-content:center; align-items:start; }
+  main { margin:0; }
+  #map { display:block; position:sticky; top:0; max-height:100vh; overflow:auto; box-sizing:border-box; padding:1.2rem 0 1rem 1.2rem;
+         font:11px/1.25 system-ui, sans-serif; color:var(--dim); }
+}
+#map p { margin:0; } .mhead { font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); margin-bottom:.3rem; }
+#map-here { text-transform:none; letter-spacing:0; color:var(--fg); margin-left:.4rem; }
+.mregion { border:1px solid var(--line); border-radius:6px; background:#fff; padding:.25rem .35rem .3rem; margin:.3rem 0; display:flex; flex-wrap:wrap; gap:.25rem; }
+.mregion.here { border-color:var(--accent); }
+.mtab { flex:0 0 100%; } .mtab a { color:var(--dim); text-decoration:none; } .mtab > a:first-child { font-weight:600; color:var(--fg); margin-right:.4rem; }
+.mroom { border:1px solid var(--line); border-radius:4px; padding:.15rem .25rem .25rem; width:5.6rem; background:var(--bg); }
+.mroom.here { border-color:var(--accent); background:#fbf1e2; }
+.mr { display:block; color:var(--fg); text-decoration:none; min-height:2.5em; overflow:hidden; }
+.mcells { display:flex; flex-wrap:wrap; gap:3px; margin-top:.15rem; }
+.mc { display:inline-block; width:11px; height:11px; border:1px solid #b9b3a6; border-radius:2px; background:#fff; box-sizing:border-box; }
+a.mc:hover, a.mr:hover, a.mroot:hover { outline:2px solid var(--accent); }
+.mc.hasgap { border-color:#a33; background:linear-gradient(135deg, #fff 50%, #d98a8a 50%); }
+.mr.hasgap::after, .mroot.hasgap::after { content:" \\25E2"; color:#a33; }
+.mc.here { background:var(--accent); border-color:var(--accent); }
+.mr.here, .mroot.here { font-weight:700; color:var(--accent); }
+.mkey { margin-top:.3rem; } .mkey .mc { vertical-align:-1px; margin:0 .15rem 0 .5rem; } .mkey .mc:first-child { margin-left:0; }
 """
 
 SECTIONS = [("Beliefs", "belief"), ("Named things", "thing"), ("The steps", "step"), ("The parts of each step", "part"), ("What each step must be able to do", "capability"),
@@ -1612,6 +1636,63 @@ def render_detail(cards, facts):
     return '<div class="detail">%s</div>' % "".join(render_card(c, cards) for c in order)
 
 
+def gap_count(card):
+    """Marked gaps on one card: in its rows, its notes, and its folds."""
+    return (sum(1 for r in card.ins + card.outs + card.notes if isinstance(r, Gap))
+            + sum(1 for _s, text in card.folds if not text))
+
+
+def render_map(tab_list, cards):
+    """The map beside the text (Joe, 2026-11-30: the two wide margins "would add up to enough
+    space to display a 'game map' that would show where we are in a global map of the pages ...
+    which nodes have gaps"). Every card is one square: a tab is a region, a card directly under
+    the tab's top card is a room, and the cards under that are the squares in the room. A card is
+    placed by its parent, which is also where its Up link goes. The script marks the square the
+    address points at. Shown only on a screen wide enough to hold it beside the text."""
+    kids = collections.defaultdict(list)
+    roots = {}
+    for c in cards.values():
+        if c.parent and tab_of(cards[c.parent]) == tab_of(c):
+            kids[c.parent].append(c)
+        else:
+            roots[tab_of(c)] = c
+
+    def cell(c, cls):
+        n = gap_count(c)
+        return '<a class="%s%s" href="#%s" title="%s%s"%s>%s</a>' % (
+            cls, " hasgap" if n else "", c.id, html.escape(c.title),
+            " \u2014 %d gap%s marked" % (n, "" if n == 1 else "s") if n else "",
+            ' data-t="%s"' % html.escape(c.title), html.escape(c.title) if cls != "mc" else "")
+
+    def below(c):
+        """Every card under c, at any depth, in the order the cards list them."""
+        out = []
+        for k in kids.get(c.id, []):
+            out.append(k)
+            out.extend(below(k))
+        return out
+
+    regions, placed = "", 0
+    for t in tab_list:
+        root = roots.get(t["key"])
+        if root is None:
+            continue
+        rooms = ""
+        for room in kids.get(root.id, []):
+            inside = below(room)
+            placed += 1 + len(inside)
+            rooms += '<div class="mroom">%s<div class="mcells">%s</div></div>' % (
+                cell(room, "mr"), "".join(cell(c, "mc") for c in inside))
+        placed += 1
+        regions += '<div class="mregion" data-tab="p-%s"><p class="mtab"><a href="#p-%s">%s</a> %s</p>%s</div>' % (
+            t["key"], t["key"], html.escape(t["tab"]), cell(root, "mroot"), rooms)
+    if placed != len(cards):
+        raise SystemExit("the map places %d cards but the page has %d" % (placed, len(cards)))
+    return ('<aside id="map" aria-label="Map of this page"><p class="mhead">Map <span id="map-here"></span></p>%s'
+            '<p class="mkey"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
+            'has a marked gap. Each square is one card; point at one for its name.</p></aside>' % regions)
+
+
 def render_page(tab_list, cards, facts):
     radios = ""
     nav = "<nav>%s</nav>" % "".join('<a href="#p-%s">%s</a>' % (t["key"], html.escape(t["tab"])) for t in tab_list)
@@ -1630,13 +1711,13 @@ def render_page(tab_list, cards, facts):
     stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built))
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            "<title>Cascade Live: a guide to FUTON</title><style>%s%s</style></head><body><main>"
+            "<title>Cascade Live: a guide to FUTON</title><style>%s%s</style></head><body>%s<main>"
             "<header>Cascade Live · a guide to FUTON</header>%s%s%s%s"
             "<footer>Generated %s by futon3c/scripts/cascade_live_page.py from the project's own "
             "data (%d cards, %d wires). State labels and every In and Out row are read at that "
             "time. Quoted Triangle Cubed sentences are from trianglecubed.co.</footer>"
             "</main><script>%s</script></body></html>\n" % (
-                G.CSS, CSS, radios, nav, panels, render_promises(facts, built), stamp, len(cards),
+                G.CSS, CSS, render_map(tab_list, cards), radios, nav, panels, render_promises(facts, built), stamp, len(cards),
                 facts["wires"], SCRIPT))
 
 
@@ -1739,6 +1820,21 @@ SCRIPT = """
     if (el && el.tagName === 'DETAILS') el.open = true;
   }
   window.addEventListener('hashchange', show); show();
+})();
+(function () {
+  var map = document.getElementById('map'); if (!map) return;
+  function mark() {
+    var id = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : 'p-futon';
+    [].forEach.call(map.querySelectorAll('.here'), function (el) { if (!el.closest('.mkey')) el.classList.remove('here'); });
+    var el = document.getElementById(id), sec = el && el.closest('section'), name = '';
+    var a = null;
+    [].forEach.call(map.querySelectorAll('a[data-t]'), function (x) { if (x.getAttribute('href') === '#' + id) a = x; });
+    if (a) { a.classList.add('here'); name = a.getAttribute('data-t'); var room = a.closest('.mroom'); if (room) room.classList.add('here'); }
+    var region = sec && map.querySelector('.mregion[data-tab="' + sec.id + '"]');
+    if (region) { region.classList.add('here'); if (!name) name = region.querySelector('.mtab a').textContent + ': top screen'; }
+    document.getElementById('map-here').textContent = name ? '\u00b7 ' + name : '';
+  }
+  window.addEventListener('hashchange', mark); mark();
 })();
 (function () {
   var strip = document.getElementById('page-promises'); if (!strip) return;
