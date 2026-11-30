@@ -443,6 +443,9 @@ hr = subprocess.run(["python3", str(pathlib.Path(SCRIPTS_DIR) / "cascade_harness
                     capture_output=True, text=True, timeout=180)
 if hr.returncode == 0 and harness_svg.exists():
     harness_body = harness_svg.read_text()
+    side = harness_svg.with_suffix(".json")
+    if side.exists():  # the click-through data (box -> this page's sections); read by the clickpath script
+        harness_body += '\n<script>window.HARNESS = ' + side.read_text().replace("</", "<\\/") + ';</script>'
     log("harness figure: " + hr.stdout.strip())
 else:
     harness_body = ('<p><b>Harness figure not drawn:</b> ' + html_escape((hr.stderr or hr.stdout)[-400:])

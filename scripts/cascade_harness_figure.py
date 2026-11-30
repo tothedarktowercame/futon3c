@@ -137,7 +137,8 @@ def main(out_path):
          f'font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">',
          '<style>.e{fill:none;stroke-linecap:round;opacity:.5}.e:hover{opacity:.95}'
          '.lab{font-size:10px;paint-order:stroke;stroke:#fffdf7;stroke-width:3px}'
-         '.b:hover rect{stroke-width:3}</style>',
+         '.b{cursor:pointer}.b:hover rect{stroke-width:3}.b.on rect{stroke-width:4;filter:drop-shadow(0 0 5px #5e4b9a)}'
+         '.rv{cursor:pointer}.rv:hover circle{stroke-width:3}</style>',
          f'<rect x="0" y="0" width="{W}" height="{H}" fill="#fffdf7"/>',
          f'<text x="{M}" y="18" font-size="11" fill="#5f5b52">A wire takes the colour of the stage it leaves. '
          'Width and dash give our process: thick = realised, thinner = partly, dotted = not yet; '
@@ -213,7 +214,9 @@ def main(out_path):
         tip = f"{n} {nodes[n].get('label', '')} · our process ({st}): {b['process']}" + \
               (f" · governed by {', '.join(governs[n])}" if governs.get(n) else "") + \
               (f" · ways: {'; '.join(wtags)}" if wtags else "")
-        o.append(f'<g class="b"><title>{esc(tip)}</title>'
+        nmod = len(b.get("modules", []))
+        tip += f" · click: show the {nmod} section(s) of this page it stands on" if nmod else " · click: no section of this page shows it yet"
+        o.append(f'<g class="b" data-box="{esc(n)}" onclick="location.hash=\'box={esc(n)}\'"><title>{esc(tip)}</title>'
                  f'<rect x="{x}" y="{y}" width="{BW}" height="{BH}" rx="6" fill="{FILL[st]}" stroke="{COL[st]}" stroke-width="2"{BOX_DASH[st]}/>'
                  f'<text x="{x + 8}" y="{y + 18}" font-weight="600">{esc(n)} <tspan font-weight="400">{esc(lab[:28])}</tspan></text>'
                  f'<text x="{x + 8}" y="{y + 36}" font-size="10" fill="#5f5b52">{esc(b["process"][:37] + ("…" if len(b["process"]) > 37 else ""))}</text>')
@@ -236,8 +239,28 @@ def main(out_path):
     if cap_lines["assurance"]:
         o.append(f'<text x="{M}" y="{y}" font-size="11"><tspan font-weight="600">assurance: </tspan>'
                  f'{esc("   ".join(cap_lines["assurance"]))}</text>')
+    # ---- the renga (verses 2-7), folded in: a numbered badge on the box each verse stands on, joined in order
+    rv = [v for v in hm.get("renga", {}).get("verses", []) if v["box"] in pos]
+    pts = [(pos[v["box"]][0] + BW - 4, pos[v["box"]][1] + BH - 2) for v in rv]
+    if len(pts) > 1:
+        o.append('<path d="M' + " L".join(f"{x:.0f},{y:.0f}" for x, y in pts) + '" fill="none" stroke="#5e4b9a" '
+                 'stroke-width="2" stroke-dasharray="6 5" opacity=".55"/>')
+    RC = {"holding": "#0f6e56", "failing": "#a8741a", "hole": "#b3423a"}
+    for v, (x, y) in zip(rv, pts):
+        tipv = f"Renga verse {v['n']}: {v['title']} · way: {v['way']} · THEN: {v['then']}" + (f" · {v['break']}" if v.get("break") else "")
+        o.append(f'<g class="rv" onclick="location.hash=\'box={esc(v["box"])}\'"><title>{esc(tipv)}</title>'
+                 f'<circle cx="{x}" cy="{y}" r="11" fill="#fff" stroke="{RC.get(v["state"], "#5e4b9a")}" stroke-width="2"'
+                 f'{" stroke-dasharray=\"3 2\"" if v["state"] == "hole" else ""}/>'
+                 f'<text x="{x}" y="{y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#5e4b9a">{esc(v["n"])}</text></g>')
     o.append('</svg>')
     open(out_path, "w").write("\n".join(o))
+    # the data the page's click-through reads (box -> sections, the verse on it)
+    side = {"boxes": {n: {"title": f"{n} {nodes[n].get('label', '')}", "status": hm["boxes"].get(n, {}).get("status", "-"),
+                          "process": hm["boxes"].get(n, {}).get("process", "not mapped"),
+                          "modules": hm["boxes"].get(n, {}).get("modules", []),
+                          "governed": governs.get(n, []), "ways": [way_tag(w)[0] for w in on.get(n, [])]} for n in pos},
+            "verses": {v["box"]: v for v in rv}}
+    json.dump(side, open(os.path.splitext(out_path)[0] + ".json", "w"), ensure_ascii=False)
     counts = {}
     for e in edges:
         st = hm["wires"].get(f"{e['from']}->{e['to']}", {"status": "-"})["status"]
