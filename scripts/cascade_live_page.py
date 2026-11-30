@@ -101,9 +101,13 @@ UNBUILT = [("The Risk line on each part (how it goes wrong)", "from p4ng/empiric
 # The War Machine (first tab): how much of its design the Lean model joins up. The class of each
 # wire is gen_lean_dag.bb's; the words are ours.
 WM = "wm"
+NOT_A_GAP = ("imported", "given")  # join classes with nothing to fill in
 LEAN_CLASS = collections.OrderedDict([
     ("imported", ("Joins the Lean model makes",
                   "The receiving part's Lean module imports the module that declares what it receives.")),
+    ("given", ("Inputs the model takes as given",
+               "What is handed over comes from outside the model (the world the agents act in). The equations "
+               "registry records that the Lean model takes it as given and states nothing about it, so there is no join to make.")),
     ("term-present-not-imported", ("Joins half made: the term is in Lean, the import is not",
                                    "What is handed over has a Lean declaration, but the receiving part's module does not import it.")),
     ("absent", ("Joins the Lean model does not have",
@@ -149,8 +153,8 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
             if a in nodes and b in nodes:
                 text = "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], term_words(terms))
                 card.outs.append((text, "part-" + a))
-                card.map_rows.append((text, cls != "imported"))
-                if cls != "imported":
+                card.map_rows.append((text, cls not in NOT_A_GAP))
+                if cls not in NOT_A_GAP:
                     index["lean"].append(("part-" + b, text, "the Lean model: " + does[:1].lower() + does[1:]))
                     card.map_gaps += 1  # every row of this card is a join the Lean model does not make
     terms_card = add(Card("wm-terms", "wm", "What the parts hand to each other", WM, "",
@@ -618,7 +622,8 @@ def build():
         # "imported" means the receiving part's Lean module imports a module that declares the
         # term (gen_lean_dag.bb, registry join G1). That is a join made in the model, not a theorem
         # about it, so the page does not say "proved".
-        proved = "joined in the Lean model" if cls == "imported" else "not yet joined in the Lean model"
+        proved = ("joined in the Lean model" if cls == "imported" else "taken as given by the Lean model" if cls == "given"
+                  else "not yet joined in the Lean model")
         ours = "in our process: %s" % STATUS_WORD.get(hw.get("status"), "Not yet").lower()
         if hw.get("process"):
             ours += " (%s)" % hw["process"]
@@ -1825,7 +1830,8 @@ def render_map(tab_list, cards, index):
                     # a join is a row of its card, not a card: its square leads to that card
                     '<a class="mc mj%s" href="#%s" title="%s%s" aria-label="%s"></a>' % (
                         " hasgap" if gap else "", room.id, html.escape(words),
-                        " \u2014 the Lean model does not make this join" if gap else " \u2014 made in the Lean model",
+                        " \u2014 the Lean model does not make this join" if gap else
+                        " \u2014 an input the Lean model takes as given" if room.id == "wm-given" else " \u2014 made in the Lean model",
                         html.escape(words)) for words, gap in room.map_rows))
         placed += 1
         regions += '<div class="mregion" data-tab="p-%s"><p class="mtab"><a href="#p-%s">%s</a> %s</p>%s</div>' % (
