@@ -206,7 +206,7 @@ def tabs():
          "where": "contains the War Machine \u00b7 Triangle Cubed plans to adopt it", "body": [
             ("h", "Work with AI agents that leaves a record, and cannot mark its own homework."),
             ("label", "What it is"),
-            ("p", "FUTON is a system for long-running work with AI agents. Every request, hand-off "
+            ("p", "FUTON is an open-source system for long-running work with AI agents. Every request, hand-off "
                   "and result is recorded, so credit and the next decision rest on what happened, "
                   "not on anyone's say-so, its own included. It is unfinished; "
                   "this page shows where."),
@@ -225,7 +225,7 @@ def tabs():
             ("label", "Three promises"),
             ("promises", [
                 ("Open model.", "You can read what it believes and why it chose.", None),
-                ("A way out.", "Most of the code is published; the records are yours to take.", None),
+                ("A way out.", "The code is open source; the records are yours to take.", None),
                 ("No marking its own work.", "Nothing counts as done until something outside "
                                              "says so.", fs["assurance"])]),
             ("links", [("Why these three", "#futon-one-pattern"), ("How each step works", "#harness-thick"),
