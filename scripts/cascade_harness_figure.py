@@ -239,19 +239,9 @@ def main(out_path):
     if cap_lines["assurance"]:
         o.append(f'<text x="{M}" y="{y}" font-size="11"><tspan font-weight="600">assurance: </tspan>'
                  f'{esc("   ".join(cap_lines["assurance"]))}</text>')
-    # ---- the renga (verses 2-7), folded in: a numbered badge on the box each verse stands on, joined in order
+    # the renga verses are not drawn (Joe 2026-11-30: the badges added complexity without understanding);
+    # they stay in the click note of the box each stands on
     rv = [v for v in hm.get("renga", {}).get("verses", []) if v["box"] in pos]
-    pts = [(pos[v["box"]][0] + BW - 4, pos[v["box"]][1] + BH - 2) for v in rv]
-    if len(pts) > 1:
-        o.append('<path d="M' + " L".join(f"{x:.0f},{y:.0f}" for x, y in pts) + '" fill="none" stroke="#5e4b9a" '
-                 'stroke-width="2" stroke-dasharray="6 5" opacity=".55"/>')
-    RC = {"holding": "#0f6e56", "failing": "#a8741a", "hole": "#b3423a"}
-    for v, (x, y) in zip(rv, pts):
-        tipv = f"Renga verse {v['n']}: {v['title']} · way: {v['way']} · THEN: {v['then']}" + (f" · {v['break']}" if v.get("break") else "")
-        o.append(f'<g class="rv" onclick="location.hash=\'box={esc(v["box"])}\'"><title>{esc(tipv)}</title>'
-                 f'<circle cx="{x}" cy="{y}" r="11" fill="#fff" stroke="{RC.get(v["state"], "#5e4b9a")}" stroke-width="2"'
-                 f'{" stroke-dasharray=\"3 2\"" if v["state"] == "hole" else ""}/>'
-                 f'<text x="{x}" y="{y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#5e4b9a">{esc(v["n"])}</text></g>')
     o.append('</svg>')
     open(out_path, "w").write("\n".join(o))
     # the data the page's click-through reads (box -> sections, the verse on it)
