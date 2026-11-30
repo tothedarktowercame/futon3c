@@ -651,25 +651,47 @@ def build():
         # about it, so the page does not say "proved".
         proved = ("joined in the Lean model" if cls == "imported" else "taken as given by the Lean model" if cls == "given"
                   else "not yet joined in the Lean model")
-        futon_relation = hw.get("process") or "no FUTON process relationship is recorded yet"
+        # A wire the War Machine has, with no FUTON relation recorded for it, is not a
+        # FUTON input or output: it is shown only in the correspondence section, with
+        # the missing FUTON relation said there (Joe, 2026-11-30: a step read as its own
+        # input and output because the rows came from the reference subsystem's wires).
+        futon_relation = hw.get("process")
         futon_tail = [(": %s" % futon_relation, None)]
+        if not futon_relation:
+            proved += "; FUTON's own relation between these two is not recorded"
         wm_join = join_anchor(a, b)
         if b in nodes:
-            cards["part-" + b].ins.append([((nodes[a][2] if a in nodes else a),
-                                            "part-" + a if a in nodes else None)] + futon_tail)
+            if futon_relation:
+                cards["part-" + b].ins.append([((nodes[a][2] if a in nodes else a),
+                                                "part-" + a if a in nodes else None)] + futon_tail)
             add_section_row(cards["part-" + b],
                             "War Machine correspondence (reference subsystem; not FUTON's specification)",
                             ("%s → this part: %s; %s" %
                              (nodes[a][2] if a in nodes else a, term_words(terms), proved), wm_join))
         if a in nodes:
-            cards["part-" + a].outs.append([((nodes[b][2] if b in nodes else b),
-                                             "part-" + b if b in nodes else None)] + futon_tail)
+            if futon_relation:
+                cards["part-" + a].outs.append([((nodes[b][2] if b in nodes else b),
+                                                 "part-" + b if b in nodes else None)] + futon_tail)
             add_section_row(cards["part-" + a],
                             "War Machine correspondence (reference subsystem; not FUTON's specification)",
                             ("This part → %s: %s; %s" %
                              (nodes[b][2] if b in nodes else b, term_words(terms), proved), wm_join))
-        if a in nodes and b in nodes and place(a) != place(b):
+        if futon_relation and a in nodes and b in nodes and place(a) != place(b):
             between[place(a)][place(b)].append(futon_relation)
+    # FUTON relations in harness-map.json that the War Machine registry has no wire for.
+    # They are FUTON's own, so they are shown as inputs and outputs with no correspondence row.
+    wired = {(a, b) for a, b, _terms, _cls in wires}
+    for key, hw in sorted(hwires.items()):
+        if "->" not in key or not (hw or {}).get("process"):
+            continue
+        a, b = key.split("->", 1)
+        if (a, b) in wired or a not in nodes or b not in nodes:
+            continue
+        tail = [(": %s" % hw["process"], None)]
+        cards["part-" + b].ins.append([(nodes[a][2], "part-" + a)] + tail)
+        cards["part-" + a].outs.append([(nodes[b][2], "part-" + b)] + tail)
+        if place(a) != place(b):
+            between[place(a)][place(b)].append(hw["process"])
     plumbing = read_plumbing()
     for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
         a, b, what = edge.get("from"), edge.get("to"), edge.get("what", "")

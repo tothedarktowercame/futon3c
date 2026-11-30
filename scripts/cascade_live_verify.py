@@ -208,12 +208,17 @@ def recount(page):
             fails.append("the FUTON top screen shows no counted state")
         fails += ["the FUTON top screen shows %r, which no step card recounts to" % (s,) for s in counted if s not in step_states]
 
-    # 2. a part's In and Out are the registry wires and the draft process links, no more, no fewer;
-    #    a gap mark stands exactly where there are none.
-    if dag and proc:
-        wires, said = registry_wires(dag)
-        if said is None or len(wires) != said:
-            fails.append("read %d wires from aif-lean-dag.edn, the file says %s" % (len(wires), said))
+    # 2. a part's In and Out are FUTON's own relations, no more, no fewer: the wires in
+    #    harness-map.json that state a process, and the process links. A wire that only the War
+    #    Machine registry has is not a FUTON input or output (Joe, 2026-11-30: the War Machine is
+    #    a reference subsystem, FUTON has its own model). A gap mark stands exactly where there
+    #    are none.
+    if dag and proc and hmap:
+        reg, said = registry_wires(dag)
+        if said is None or len(reg) != said:
+            fails.append("read %d wires from aif-lean-dag.edn, the file says %s" % (len(reg), said))
+        wires = {tuple(k.split("->", 1)) for k, v in (json.loads(hmap).get("wires") or {}).items()
+                 if "->" in k and (v or {}).get("process")}
         wires |= {(e["from"], e["to"]) for e in json.loads(proc).get("edges") or []}
         for c in parts:
             node, body = c[5:], card_body(page, c)
