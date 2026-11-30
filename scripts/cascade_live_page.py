@@ -2000,19 +2000,29 @@ SCRIPT = """
   function span(s) { var m = Math.floor(s / 60); return m < 120 ? m + ' min' : Math.floor(m / 60) + ' h'; }
   if (age > limit) { el.textContent = 'Written ' + span(age) + ' ago. Reload the page to have it written again from its sources.'; el.className = 'bad'; }
   else { el.textContent = 'Written ' + span(age) + ' ago.'; }
+  // The outside check starts when the page is written and takes a minute or two. Until its verdict
+  // is for this writing, ask again every 20 s, for at most 6 minutes, and fill the strip in when
+  // it arrives (Joe, 2026-11-30: a reader kept landing on "not yet checked").
+  var tries = 0;
+  function ask() {
   fetch('cascade-live.verdict.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
     var mine = v.build === strip.getAttribute('data-build');
+    if (!mine && tries++ < 18) setTimeout(ask, 20000);
     ['sources', 'checkable', 'outside', 'navigable'].forEach(function (k) {
       var s = document.getElementById('pp-' + k); if (!s) return;
-      var p = mine && v.promises[k] ? v.promises[k] : 'not yet checked';
+      var p = mine && v.promises[k] ? v.promises[k] : 'being checked';
       s.textContent = p;
-      s.className = 'state ' + (p === 'not yet checked' ? 'unmeasured' : p);
+      s.className = 'state ' + (p === 'being checked' ? 'unmeasured' : p);
     });
     var bad = v.checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.check + ': ' + c.detail; });
     document.getElementById('page-verdict').textContent = mine
       ? 'Checked from outside at ' + v.checked_at + ': ' + (v.checks.length - bad.length) + ' of ' + v.checks.length + ' checks hold. ' + bad.join(' | ') + ' ' + v.outside_read + '.'
-      : 'This writing of the page has not been checked yet. The check starts when the page is written and takes about a minute; reload to see its result.';
+      : tries <= 18 ? 'This writing of the page is being checked now. The check started when the page was written and takes a minute or two; its result will appear here.'
+      : 'No check of this writing has arrived after 6 minutes. Reload the page; if this stays, the checker is not running.';
+    if (!mine && tries > 18) ['sources', 'checkable', 'outside', 'navigable'].forEach(function (k) { var s = document.getElementById('pp-' + k); if (s) { s.textContent = 'no check arrived'; s.className = 'state broken'; } });
   }).catch(function () { document.getElementById('page-verdict').textContent = 'No outside verdict could be loaded.'; });
+  }
+  ask();
 })();
 """
 
