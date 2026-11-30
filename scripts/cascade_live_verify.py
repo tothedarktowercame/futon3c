@@ -267,16 +267,16 @@ def _edn(text):
     def value():
         ws()
         c = text[i[0]]
-        if c in "{[":
+        if c in "{[(":
             i[0] += 1
             items = []
             while True:
                 ws()
-                if text[i[0]] in "}]":
+                if text[i[0]] in "}])":
                     i[0] += 1
                     break
                 items.append(value())
-            if c == "[":
+            if c in "[(":           # a list (a lazy sequence prints as one) reads as a vector
                 return items
             if len(items) % 2:
                 raise ValueError("a map with a key and no value")
@@ -292,6 +292,17 @@ def _edn(text):
             # The store prints a namespaced map as #:ns{:k v}; a set as #{...}; a tagged value as
             # #tag value. Each is read as what it holds. (claude-14, 2026-11-30: these were read
             # as bare tokens, which shifted every later key and value in the map by one.)
+            if text.startswith("#_", i[0]):      # discard the next value
+                i[0] += 2
+                value()
+                return value()
+            if text.startswith("##", i[0]):      # ##Inf, ##-Inf, ##NaN: kept as their own text
+                j = i[0]
+                while j < n and not text[j].isspace() and text[j] not in ",{}[]()":
+                    j += 1
+                tok = text[i[0]:j]
+                i[0] = j
+                return tok
             if text.startswith("#{", i[0]):
                 i[0] += 2
                 items = []
@@ -302,7 +313,7 @@ def _edn(text):
                         return items
                     items.append(value())
             j = i[0] + 1
-            while j < n and not text[j].isspace() and text[j] not in ',{}[]"':
+            while j < n and not text[j].isspace() and text[j] not in ',{}[]()"':
                 j += 1
             tag = text[i[0] + 1:j]
             i[0] = j
@@ -314,7 +325,7 @@ def _edn(text):
         if c in "}])":
             raise ValueError("unbalanced")
         j = i[0]
-        while j < n and not text[j].isspace() and text[j] not in ",{}[]":
+        while j < n and not text[j].isspace() and text[j] not in ",{}[]()":
             j += 1
         tok = text[i[0]:j]
         if not tok:
@@ -441,13 +452,19 @@ def cascade_recount(page):
     name = {r.get(":id"): (r.get(":asserted-content") or {}).get(":capability/id") for r in caps}
     if None in name.values() or not name:
         return ["the store's capability records could not be read (%d records, some with no id)" % len(caps)]
-    want = {}
+    want, want_out = {}, {}
     for r in links:
         ends = {e.get(":role"): (e.get(":target") or {}).get(":clusion/id") for e in r.get(":endpoints") or []}
         a, b = name.get(ends.get(":from")), name.get(ends.get(":to"))
         if not a or not b:
             return ["an enlarges link in the store points at something that is not a capability record"]
+        sign = (r.get(":asserted-content") or {}).get(":sign")
+        if sign != ":plus":
+            # The page draws every link as "enlarges"/"enlarged by". A minus link drawn that way
+            # would say the opposite of the record (claude-14, 2026-11-30).
+            return ["the store holds an enlarges link from %s to %s with sign %s; this checker only knows how a plus link is drawn, so the links were not recounted" % (a, b, sign)]
         want.setdefault(cid(b), set()).add(cid(a))
+        want_out.setdefault(cid(a), set()).add(cid(b))
     cards = cards_of(page)
     mine = sorted(c for c in cards if c.startswith("ben-") or c.startswith("run-"))
     fails = [] if mine else ["no benefit cards to recount"]
@@ -456,6 +473,14 @@ def cascade_recount(page):
         got = set(re.findall(r'href="#((?:cap|gap)-[^"]+)"', ul.group(1))) if ul else set()
         if got != want.get(c, set()):
             fails.append("%s links %s, the store's enlarges records give %s" % (c, sorted(got), sorted(want.get(c, set()))))
+    # The same links read from the other end: a card that enlarges something says so under Out,
+    # and that is where a reader goes from a capability to what it enlarges. (claude-14,
+    # 2026-11-30: a false Out row, and a true one deleted, both passed while only In was read.)
+    for c in sorted(x for x in cards if x.startswith(("cap-", "gap-", "run-"))):
+        ul = re.search(r"<b>Out</b><ul>(.*?)</ul>", card_body(page, c), flags=re.S)
+        got = set(re.findall(r'href="#((?:ben|run)-[^"]+)"', ul.group(1))) if ul else set()
+        if got != want_out.get(c, set()):
+            fails.append("%s says under Out that it enlarges %s, the store's enlarges records give %s" % (c, sorted(got), sorted(want_out.get(c, set()))))
     expected = {cid(v) for v in name.values() if str(v)[:1] == "B" or str(v).startswith("R-")}
     fails += ["the store has the capability behind %s, and the page has no card for it" % c for c in sorted(expected - set(mine))]
     fails += ["the page has %s, and the store has no capability behind it" % c for c in sorted(set(mine) - expected)]
@@ -555,7 +580,7 @@ def judge(page, check_files=True, check_store=True):
         recount(page) if check_files else [])
     if re.search(r'<tr\b[^>]*\bdata-store="', page):
         add("sources", "the named things read from the store are what the store says now", store_recount(page) if check_files and check_store else [])
-        add("sources", "what each benefit card links is what the store's records link", cascade_recount(page) if check_files and check_store else [])
+        add("sources", "the links between capabilities and what they enlarge are the store's, read from both ends (titles, 'a capability of' rows, counts of work items, witnesses and quoted lines are not recounted)", cascade_recount(page) if check_files and check_store else [])
     rows = re.findall(r'<tr data-path="([^"]+)" data-sha="([^"]+)"', page)
     fails = [] if rows else ["the page lists no source files"]
     if check_files:
@@ -857,12 +882,14 @@ def selftest(page_path):
                 r'(<article\b[^>]*\bid="thing-agency"[^>]*>.*?)title="read from substrate-2"', r'\1title="trust me"', page, count=1, flags=re.S), C_STORE),
             ("a state read from a store the page does not list", page.replace('data-store="substrate-2"', 'data-store="elsewhere"', 1), C_STATE),
         ]
-    C_CASCADE = "what each benefit card links is what the store's records link"
+    C_CASCADE = "the links between capabilities and what they enlarge are the store's, read from both ends (titles, 'a capability of' rows, counts of work items, witnesses and quoted lines are not recounted)"
     if 'data-store="' in page:
         damaged += [
             ("a benefit enlarged by a capability the store does not give it", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K12">enlarged by: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
             ("a benefit with a link the store gives it removed", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>.*?)<li><a href="#cap-K5">.*?</li>', r"\1", page, count=1, flags=re.S), C_CASCADE),
             ("a benefit card the store has no capability for", page.replace('id="ben-B01"', 'id="ben-B99"', 1), C_CASCADE),
+            ("a capability card saying under Out that it enlarges what the store does not give it (claude-14's case)", re.sub(r'(id="cap-K12">.*?<b>Out</b><ul>)', r'\1<li><a href="#ben-B01">enlarges: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
+            ("a capability card with an Out link the store gives it removed (claude-14's case)", re.sub(r'(id="cap-K5">.*?<b>Out</b><ul>.*?)<li><a href="#ben-B03">.*?</li>', r"\1", page, count=1, flags=re.S), C_CASCADE),
             ("an operator card linked to a capability the store does not give it", re.sub(r'(id="run-K4">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K7">enlarged by: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
         ]
     missed = 0

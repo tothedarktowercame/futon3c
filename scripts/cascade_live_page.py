@@ -1549,7 +1549,7 @@ def render_page(tab_list, cards, facts):
 STALE_AFTER_S = 20 * 60
 SOURCES = [
     ("harness-map.json", os.path.join(G.GRAMMAR, "harness-map.json"), "a person's reading", "what realises each part in our process, and its state"),
-    ("relation.json", os.path.join(G.GRAMMAR, "relation.json"), "a person's reading", "benefits, capabilities, gaps and the items that serve them"),
+    ("relation.json", os.path.join(G.GRAMMAR, "relation.json"), "a person's reading", "the backlog card's links from work items, and which step each capability is shown under; the outside checker recounts neither"),
     ("process-edges.json", PROCESS_EDGES, "a draft", "process links for parts that run no equation"),
     ("aif3-placement.json", os.path.join(G.GRAMMAR, "aif3-placement.json"), "a draft", "which benefits rest on Triangle Cubed's own words"),
     ("control-stages.edn", G.STAGES_EDN, "generated from the harness drawing", "the step each part belongs to"),
