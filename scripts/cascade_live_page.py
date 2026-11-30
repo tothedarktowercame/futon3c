@@ -77,13 +77,97 @@ GAP_KINDS = collections.OrderedDict([
     ("notyet", "Parts nothing realises yet"),
     ("named", "Named gaps: what a benefit needs that is not built"),
     ("gloss", "Terms with no plain-words gloss"),
+    ("ask", "Our readings of Triangle Cubed, to confirm with them"),
     ("unbuilt", "Sections of this page not built")])
 WIRE_FILL = "a wire in the Lean DAG (aif-lean-dag.edn), or a row in aif-equations.edn :holes saying it is absent"
 PLUMBING_FILL = "process-edges.json: a process link saying what reaches it or what it hands on"
 UNBUILT = [("The Risk line on each part (how it goes wrong)", "from p4ng/empirics-futon/r-wr-factoring.edn"),
            ("Work items as cards (381 open items, shown only as counts)", "from relation.json and batch-W*.p1.tsv"),
-           ("Detail under the War Machine tab", "one recorded cycle; the parts with the machine's own states"),
-           ("Detail under the Triangle Cubed tab", "the organisation layer's parts; aif3-placement.json")]
+           ("Detail under the War Machine tab", "one recorded cycle; the parts with the machine's own states")]
+
+# The organisation layer (third tab). Triangle Cubed's own loop, as aif3-placement.json places
+# it on FUTON's steps. Step names are Triangle Cubed's; each summary is ours, of their about page.
+ORG = "org"
+ORG_STEPS = [("notice", "Notice"), ("build-together", "Build together"),
+             ("prove-the-market", "Prove the market"), ("allocate-and-graduate", "Allocate and graduate")]
+BASIS_WORD = {"site": "rests on their site's words", "guess": "our reading; not on their site"}
+# Named people do not go on the public page.
+PRIVATE = [("Murch's video, not the site", "a video of theirs, not the site")]
+
+
+def public(text):
+    for a, b in PRIVATE:
+        text = text.replace(a, b)
+    return text
+
+
+def build_org(cards, add, index):
+    """The organisation-layer cards. Reached from FUTON's benefit cards, whose Out is the step of
+    Triangle Cubed's loop the benefit is placed on."""
+    path = os.path.join(G.GRAMMAR, "aif3-placement.json")
+    data = G._read_json(path) or {}
+    loop, benefits, pref = data.get("loop") or {}, data.get("benefits") or {}, data.get("preference") or {}
+    org = add(Card(ORG, "org", "The organisation layer", ENTRY, "",
+                   "Where FUTON meets the organisation using it. FUTON does the work; the organisation "
+                   "says what the work is for. Shown here with Triangle Cubed's own loop, as we read "
+                   "their about page."))
+    cards[ENTRY].contains.append(ORG)
+    org.ins = [("from FUTON: benefits delivered, each with the record behind it", "step-EVALUATE"),
+               ("from FUTON: a record anyone entitled can take away", "step-ACT")]
+    org.outs = [("to FUTON: what the work is for, as the benefits it is weighed against", "step-EVALUATE")]
+    org.notes.append("FUTON has its own stand-in for this layer, used until an organisation fills it in. "
+                     "It is not published; an adopter replaces it with their own answers.")
+
+    def step_of(text):
+        m = re.match(r"[A-Z]+", str(text or ""))
+        return "step-" + m.group(0) if m and "step-" + m.group(0) in cards else None
+
+    def summary(text):
+        text = public(re.sub(r"^[^:]+:\s*", "", str(text or "")))
+        return text[:1].upper() + text[1:]
+
+    for key, name in ORG_STEPS:
+        row = loop.get(key) or {}
+        card = add(Card("org-" + key, "org", name, ORG, "their step", summary(row.get("site")),
+                        G.State("their site", path) if row.get("site") else G.State(G.NOT_MEASURED, None)))
+        org.contains.append(card.id)
+        target = step_of(row.get("stage"))
+        card.outs = [("read as FUTON's step: " + cards[target].title, target)] if target \
+            else [Gap("not placed on a FUTON step")]
+        if target:
+            cards[target].notes.append("Triangle Cubed's step read onto this one: " + name)
+    want = add(Card("org-preference", "org", "What the work is for", ORG, "their motto",
+                    summary(pref.get("site")), G.State("their site", path) if pref.get("site") else G.State(G.NOT_MEASURED, None)))
+    org.contains.append(want.id)
+    target = step_of(pref.get("stage"))
+    want.ins = [("the organisation's own choice; FUTON does not set it", None)]
+    want.outs = [("read as FUTON's step: " + cards[target].title, target)] if target else [Gap("not placed on a FUTON step")]
+
+    for b, row in sorted(benefits.items()):
+        ben = cards.get("ben-" + b)
+        if not ben:
+            continue
+        target = "org-" + str(row.get("loop"))
+        basis = row.get("basis")
+        if target in cards and basis in BASIS_WORD:
+            anchor = public(str(row.get("anchor") or ""))
+            cards[target].ins.append(("serves it: %s (%s)" % (ben.title, BASIS_WORD[basis]), ben.id))
+            ben.outs = [("to Triangle Cubed's step %s: %s (%s)" % (cards[target].title, anchor, BASIS_WORD[basis]), target)]
+            if basis == "guess":
+                index["ask"].append((ben.id, "%s \u2192 %s: %s" % (ben.title, cards[target].title, anchor),
+                                     "ask them; then aif3-placement.json: set the row's basis and anchor"))
+        else:
+            ben.outs = [("to the organisation the work is for; nothing on Triangle Cubed's site corresponds to it", ORG)]
+            org.ins.append(("a benefit of FUTON's own, with no counterpart on their site: " + ben.title, ben.id))
+
+    private = add(Card("org-private", "org", "What stays private", ORG, "",
+                       "An organisation adopting FUTON decides what to publish and what to keep private, and "
+                       "may mix the two. Each of its own clients and users can decide differently again. "
+                       "FUTON supports all three."))
+    org.contains.append(private.id)
+    private.ins = [("the organisation's decision, and each client's", None)]
+    private.outs = [("what a public page like this one may show: here, only what Triangle Cubed has itself published", None)]
+
 HISTORY = os.path.join(HOME, "storage/cascade-live/gap-history.tsv")
 
 
@@ -276,7 +360,7 @@ def build():
             n = counts[("serves", key)]
             if n:
                 card.ins.append(("%d open work items serve this directly" % n, None))
-            card.outs = [("to the organisation the work is for (the third tab)", None)]
+            card.outs = [("to the organisation the work is for", None)]  # replaced by build_org
         elif kind == "gap":
             card = add(Card("gap-" + short, "gap", node.get("title", short), "gaps", short,
                             node.get("note", "")))
@@ -322,6 +406,14 @@ def build():
             index["named"].append((card.id, "%s (%s)" % (card.title, "%d open items would close it" % n
                                                          if n else "no open item closes it"),
                                    "build it; then relation.json drops the blocks edges"))
+    build_org(cards, add, index)
+    for card in cards.values():
+        if card.kind == "org":
+            for side, rows in (("input", card.ins), ("output", card.outs)):
+                if not rows:
+                    rows.append(Gap("no %s recorded" % side))
+                index["io"] += [(card.id, "%s: no %s recorded" % (card.title, side), "aif3-placement.json")
+                                for r in rows if isinstance(r, Gap)]
     for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
         a, b = edge.get("from"), edge.get("to")
         if a in nodes and b in nodes:
@@ -383,7 +475,7 @@ def bad_cases(cards, index):
 # Rendering.
 
 KIND_WORD = {"entry": "start here", "step": "step", "part": "part", "capability": "capability",
-             "benefit": "benefit", "gap": "gap", "group": "list"}
+             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer"}
 
 
 def _rows(rows, cards):
@@ -517,6 +609,15 @@ def check_index(cards, index):
     return fails
 
 
+def render_org(cards):
+    group = [c for c in cards.values() if c.kind == "org"]
+    return ('<div class="detail" id="detail-org"><p class="lead">Below: the organisation layer as %d cards. '
+            "Each step is Triangle Cubed's, named in their words and summarised in ours; each says which "
+            "of FUTON's benefits serve it and which of FUTON's steps it is read as. Rows marked as our "
+            'reading are listed under <a href="#gap-index">what is missing</a> as questions for them.</p>%s</div>'
+            % (len(group), "".join(render_card(c, cards) for c in group)))
+
+
 def render_detail(cards, facts):
     n_gap = sum(1 for c in cards.values() for r in c.ins + c.outs + c.notes if isinstance(r, Gap))
     out = ['<div class="detail" id="detail">',
@@ -543,6 +644,8 @@ def render_page(tab_list, cards, facts):
         body = G.render_tab(t, detail_ids=ids)
         if t["key"] == "futon":
             body += render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
+        elif t["key"] == "tc":
+            body += render_org(cards)
         panels += '<section id="p-%s">%s</section>' % (t["key"], body)
     built = int(time.time())
     stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built))
@@ -617,6 +720,19 @@ PAGE_PROMISES = [
 
 SCRIPT = """
 (function () {
+  function show() {
+    var el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    for (var p = el; p; p = p.parentElement) {
+      if (p.tagName === 'SECTION' && p.id.indexOf('p-') === 0) {
+        var r = document.getElementById('t-' + p.id.slice(2));
+        if (r && !r.checked) { r.checked = true; el.scrollIntoView(); }
+        return;
+      }
+    }
+  }
+  window.addEventListener('hashchange', show); show();
+})();
+(function () {
   var strip = document.getElementById('page-promises'); if (!strip) return;
   var built = Number(strip.getAttribute('data-built')), limit = Number(strip.getAttribute('data-stale-after'));
   var age = Math.floor(Date.now() / 1000 - built), el = document.getElementById('page-age');
@@ -659,6 +775,10 @@ def tabs_for_page():
         if t["key"] == "futon":
             t["body"] = [("links", [("How each step works", "@" + ENTRY), ("What is missing", "@gap-index"),
                                     ("Who gains", "@step-EVALUATE")]) if item[0] == "links" else item
+                         for item in t["body"]]
+        if t["key"] == "tc":
+            t["body"] = [("links", [("Their own page", "https://trianglecubed.co/about"), ("Their loop", "@" + ORG),
+                                    ("What stays private", "@org-private")]) if item[0] == "links" else item
                          for item in t["body"]]
     return tab_list
 
