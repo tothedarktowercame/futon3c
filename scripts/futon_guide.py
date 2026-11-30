@@ -109,6 +109,11 @@ def futon_states():
     for stage in ("PERCEIVE", "BELIEVE", "EVALUATE", "SELECT", "ACT"):
         out[stage] = rollup(nodes.get((stage, "loop")), boxes, path)
     band = [n for (stage, b), ns in nodes.items() if b == "assurance" for n in ns]
+    # SCAN is the one part the harness figure adds that control-stages.edn does not place; the
+    # page gives it a card under the assurance band, so the band's count includes it. (Found by
+    # cascade_live_verify.py's recount: the band said 2 of 6 over a card listing 7 parts.)
+    if "SCAN" in (boxes or {}) and "SCAN" not in band:
+        band.append("SCAN")
     out["assurance"] = rollup(band, boxes, path)
     return out
 

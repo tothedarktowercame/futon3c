@@ -2,7 +2,9 @@
 """Check the PUBLISHED Cascade Live page from outside its generator.
 
   cascade_live_verify.py [PAGE.html]     check, write PAGE's verdict file beside it, exit 1 on failure
-  cascade_live_verify.py --selftest      damage a copy of the page six ways; every one must fail
+  cascade_live_verify.py --selftest      damage a copy of the page (and a copy of the review
+                                         record) in the ways each check is named for; every one
+                                         must be refused
 
 Joe, 2026-11-30: "we have no guarantees *that the page itself* is working. Effectively the page
 itself is our 'trimtab' and if we can't guarantee that it is working then there are no guarantees
@@ -21,12 +23,25 @@ write that file. Three promises the page makes about itself are judged here:
              resources, so a saved copy is the whole page, and this program runs on a saved copy.
   outside    "It does not vouch for itself."  The structural claims hold on the published file
              (one entry, every card reachable from it, no dangling link, every card with an In
-             and an Out, the index agreeing with the cards, top screens within their limits,
-             quotations verbatim), and the page and its programs have been read by someone other
-             than their author (~/storage/cascade-live/page-reviews.json).
+             and an Out or a marked gap, the index agreeing with the cards, top screens within
+             their limits, quotations verbatim), the states, gap marks and benefit links on the
+             page are recounted here from the source files and agree, and THIS program has been
+             read by someone who wrote none of it, with no change to it since
+             (~/storage/cascade-live/page-reviews.json).
 
-This program was written by the page's author too. Until page-reviews.json records a read of it by
-someone else, the third promise is reported as partly kept, never kept.
+Why the read that counts is the read of this program: the generator's output is judged here on
+every publish, so a change to the generator is caught by this program or not at all. A change to
+this program is caught by nobody until it is read again. So the third promise is "partly" whenever
+this file has a commit after its last outside read, the reader is one of its authors (Agent-Id
+trailers), or the commit the read names cannot be resolved.
+
+Every parser here counts what it failed to parse: an article, a state label or a tab that the
+patterns below do not match is a failure, not a card that silently drops out of the checks.
+
+review 2026-11-30 (claude-14, of fcd62b349): an unresolvable review commit counted as current; a
+review row was not compared with the commits' authors; an old read of this file outlived changes
+to it; cards, state labels and tabs the patterns missed were exempt from every check; no row on
+the page was compared with its file. All fixed here, each with a bad case in --selftest.
 """
 import hashlib
 import html
@@ -42,7 +57,10 @@ PAGE = "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html"
 REVIEWS = os.path.join(HOME, "storage/cascade-live/page-reviews.json")
 TC_CACHE = os.path.join(HOME, "storage/cascade-live/tc-about")
 REPO = os.path.join(HOME, "code/futon3c")
-PROGRAMS = ["scripts/cascade_live_page.py", "scripts/futon_guide.py", "scripts/cascade_live_verify.py"]
+GENERATORS = ["scripts/cascade_live_page.py", "scripts/futon_guide.py"]
+VERIFIER = "scripts/cascade_live_verify.py"
+TABS = ("wm", "futon", "tc")
+STATUS_WORD = {"R": "Working", "P": "Partly", "-": "Not yet"}
 ENTRY = "futon"
 MAX_WORDS = 200
 ID_PATTERN = re.compile(r"\b(?:R\d|B\d\d|K\d|WR-\d|G\d)")
@@ -64,16 +82,154 @@ def sha_file(path):
 def cards_of(page):
     """{id: (links, in rows, out rows, marked gaps)} parsed from the article elements."""
     out = {}
-    for m in re.finditer(r'<article class="card[^"]*" id="([^"]+)">(.*?)</article>', page, flags=re.S):
+    for m in re.finditer(r"<article\b([^>]*)>(.*?)</article>", page, flags=re.S):
+        cid = re.search(r'\bid="([^"]+)"', m.group(1))
+        if not cid or not re.search(r'\bclass="[^"]*\bcard\b', m.group(1)):
+            continue
         body = m.group(2)
         ins = re.search(r"<b>In</b><ul>(.*?)</ul>", body, flags=re.S)
         outs = re.search(r"<b>Out</b><ul>(.*?)</ul>", body, flags=re.S)
         io = (ins.group(1) if ins else "") + (outs.group(1) if outs else "")
-        out[m.group(1)] = (set(re.findall(r'href="#([^"]+)"', body)),
+        out[cid.group(1)] = (set(re.findall(r'href="#([^"]+)"', body)),
                            len(re.findall(r"<li", ins.group(1))) if ins else 0,
                            len(re.findall(r"<li", outs.group(1))) if outs else 0,
                            len(re.findall(r'<li class="gapmark"', io)))
     return out
+
+
+def card_body(page, cid):
+    for m in re.finditer(r"<article\b([^>]*)>(.*?)</article>", page, flags=re.S):
+        if re.search(r'\bid="%s"' % re.escape(cid), m.group(1)):
+            return m.group(2)
+    return ""
+
+
+def states_of(fragment):
+    """[(label, title)] for every element whose class list has 'state', in any attribute order."""
+    out = []
+    for attrs, label in re.findall(r"<span\b([^>]*)>([^<]*)</span>", fragment):
+        cls = re.search(r'\bclass="([^"]*)"', attrs)
+        if cls and "state" in cls.group(1).split():
+            title = re.search(r'\btitle="([^"]*)"', attrs)
+            out.append((label.strip(), html.unescape(title.group(1)) if title else ""))
+    return out
+
+
+def source_paths(page):
+    return [html.unescape(p) for p in re.findall(r'<tr\b[^>]*\bdata-path="([^"]+)"', page)]
+
+
+def _source(page, basename):
+    for p in source_paths(page):
+        if os.path.basename(p) == basename:
+            return os.path.expanduser(p)
+    return None
+
+
+def registry_wires(dag_text):
+    """{(from, to)} of the :registry-vs-lean :edges in aif-lean-dag.edn, and the count the file
+    itself gives for them (a mismatch means this pattern has stopped reading the file)."""
+    start = dag_text.find(":registry-vs-lean")
+    section = dag_text[start:] if start >= 0 else ""
+    edges = section.find(":edges")
+    section = section[edges:] if edges >= 0 else ""
+    wires = set(re.findall(r"\{:from :([\w-]+),\s*:to :([\w-]+),", section))
+    said = re.search(r":registry-edges (\d+)", dag_text)
+    return wires, int(said.group(1)) if said else None
+
+
+def recount(page):
+    """Failures where a row on the page disagrees with the file it says it was read from. The
+    files are found through the page's own source table and read here, not through the generator."""
+    fails = []
+
+    def load(name):
+        path = _source(page, name)
+        if not path:
+            fails.append("%s is not in the page's source table, so nothing can be recounted from it" % name)
+            return None
+        try:
+            return open(path, encoding="utf-8").read()
+        except OSError:
+            fails.append("%s cannot be read" % name)
+            return None
+
+    hmap, rel, proc, dag = load("harness-map.json"), load("relation.json"), load("process-edges.json"), load("aif-lean-dag.edn")
+    cards = cards_of(page)
+    parts = sorted(c for c in cards if c.startswith("part-"))
+    steps = sorted(c for c in cards if c.startswith("step-") or c.startswith("band-"))
+    if not parts or not steps:
+        fails.append("no part or step cards to recount")
+
+    # 1. each part's state is its status in harness-map.json; each step's count is the count over
+    #    the parts its own card lists.
+    if hmap:
+        boxes = json.loads(hmap).get("boxes") or {}
+
+        def head_state(cid):
+            head = re.search(r"<h3>(.*?)</h3>", card_body(page, cid), flags=re.S)
+            got = states_of(head.group(1)) if head else []
+            return got[0] if len(got) == 1 else None
+
+        for c in parts:
+            want = STATUS_WORD.get((boxes.get(c[5:]) or {}).get("status"), "not yet measured")
+            got = head_state(c)
+            if not got or got[0] != want:
+                fails.append("%s shows %r, harness-map.json gives %r" % (c, got[0] if got else None, want))
+        step_states = []
+        for c in steps:
+            inside = re.search(r'<p class="contains">(.*?)</p>', card_body(page, c), flags=re.S)
+            marks = [(boxes.get(p) or {}).get("status") for p in re.findall(r'href="#part-([^"]+)"', inside.group(1) if inside else "")]
+            run = marks.count("R")
+            word = "Working" if marks and run == len(marks) else "Not yet" if marks and all(m == "-" for m in marks) else "Partly"
+            want = (word, "%d of %d parts working; read from harness-map.json" % (run, len(marks)))
+            got = head_state(c)
+            step_states.append(want)
+            if not marks or got != want:
+                fails.append("%s shows %r, its parts in harness-map.json give %r" % (c, got, want))
+        top = re.search(r'<section id="p-futon">(.*?)(?=<div class="gapindex"|<div class="detail")', page, flags=re.S)
+        counted = [s for s in states_of(top.group(1) if top else "") if " parts working" in s[1]]
+        if not counted:
+            fails.append("the FUTON top screen shows no counted state")
+        fails += ["the FUTON top screen shows %r, which no step card recounts to" % (s,) for s in counted if s not in step_states]
+
+    # 2. a part's In and Out are the registry wires and the draft process links, no more, no fewer;
+    #    a gap mark stands exactly where there are none.
+    if dag and proc:
+        wires, said = registry_wires(dag)
+        if said is None or len(wires) != said:
+            fails.append("read %d wires from aif-lean-dag.edn, the file says %s" % (len(wires), said))
+        wires |= {(e["from"], e["to"]) for e in json.loads(proc).get("edges") or []}
+        for c in parts:
+            node, body = c[5:], card_body(page, c)
+            for side, want in (("In", {a for a, b in wires if b == node}), ("Out", {b for a, b in wires if a == node})):
+                ul = re.search(r"<b>%s</b><ul>(.*?)</ul>" % side, body, flags=re.S)
+                got = set(re.findall(r'href="#part-([^"]+)"', ul.group(1))) if ul else set()
+                gap = bool(ul) and 'class="gapmark"' in ul.group(1)
+                if got != want:
+                    fails.append("%s %s links %s, the files give %s" % (c, side, sorted(got), sorted(want)))
+                if gap != (not want):
+                    fails.append("%s %s %s a gap mark and the files give %d links" % (c, side, "has" if gap else "has no", len(want)))
+
+    # 3. a benefit's capabilities and blocking gaps are relation.json's.
+    if rel:
+        want = {}
+        for a, relation, b, *_ in json.loads(rel).get("edges") or []:
+            if relation == "rests-on" and a.startswith("benefit:") and b.startswith("capability:"):
+                want.setdefault("ben-" + a[8:], set()).add("cap-" + b[11:])
+            elif relation == "blocks" and a.startswith("gap:") and b.startswith("benefit:"):
+                want.setdefault("ben-" + b[8:], set()).add("gap-" + a[4:])
+        bens = sorted(c for c in cards if c.startswith("ben-"))
+        if not bens:
+            fails.append("no benefit cards to recount")
+        for c in bens:
+            ul = re.search(r"<b>In</b><ul>(.*?)</ul>", card_body(page, c), flags=re.S)
+            got = set(re.findall(r'href="#((?:cap|gap)-[^"]+)"', ul.group(1))) if ul else set()
+            if got != want.get(c, set()):
+                fails.append("%s links %s, relation.json gives %s" % (c, sorted(got), sorted(want.get(c, set()))))
+        missing = sorted(set(want) - set(bens))
+        fails += ["relation.json has %s, the page has no card for it" % c for c in missing]
+    return fails
 
 
 def judge(page, check_files=True):
@@ -85,6 +241,9 @@ def judge(page, check_files=True):
 
     cards = cards_of(page)
     ids = set(re.findall(r'\bid="([^"]+)"', page))
+    articles = len(re.findall(r"<article\b", page))
+    add("outside", "every card on the page was parsed by this checker",
+        ["%d article elements, %d parsed as cards" % (articles, len(cards))] if articles != len(cards) or not cards else [])
 
     # outside: structure
     seen, todo = set(), [ENTRY]
@@ -99,7 +258,7 @@ def judge(page, check_files=True):
         ["%s is not reachable" % c for c in cards if c not in seen])
     add("outside", "no link on the page points at nothing",
         sorted({"#" + t for t in re.findall(r'href="#([^"]+)"', page) if t not in ids}))
-    add("outside", "every card has an In and an Out",
+    add("outside", "every card has an In and an Out, or a marked gap where the data records none",
         ["%s has no %s" % (c, side) for c, (_l, i, o, _g) in cards.items()
          for side, n in (("In", i), ("Out", o)) if n == 0] + (["no cards at all"] if not cards else []))
     index = re.search(r'<div class="gapindex".*?</div>\s*(?=<div class="detail")', page, flags=re.S)
@@ -117,34 +276,52 @@ def judge(page, check_files=True):
             fails.append("the index heading says %s, its tables hold %d" % (head.group(1) if head else "nothing", sum(blocks.values())))
     add("outside", "the index of things to fill in agrees with the cards", fails)
     fails = []
-    for key, body in re.findall(r'<section id="p-(\w+)">(.*?)</section>', page, flags=re.S):
+    tabs = dict(re.findall(r'<section\b[^>]*\bid="p-(\w+)"[^>]*>(.*?)</section>', page, flags=re.S))
+    fails += ["the %s tab is missing" % t for t in TABS if t not in tabs]
+    for key, body in tabs.items():
         top = text_of(re.split(r'<div class="gapindex"|<div class="detail"', body)[0])
         n = len(re.findall(r"[A-Za-z][A-Za-z0-9'’-]*", top))
         if n > MAX_WORDS:
             fails.append("%s top screen is %d words" % (key, n))
         fails += ["%s top screen shows the id %s" % (key, i) for i in sorted(set(ID_PATTERN.findall(top)))]
     add("outside", "each top screen is at most %d words and shows no registry id" % MAX_WORDS,
-        fails + ([] if "p-futon" in ids else ["no FUTON tab"]))
+        fails)
     fails = []
-    tc = re.search(r'<section id="p-tc">(.*?)</section>', page, flags=re.S)
-    if tc:
+    if "tc" not in tabs:
+        fails.append("no Triangle Cubed tab to check")
+    else:
         source = ""
-        for name in ("about", "home"):
+        for path in source_paths(page):
+            if os.path.dirname(os.path.expanduser(path)) != TC_CACHE:
+                continue
             try:
-                raw = open(os.path.join(TC_CACHE, "raw-%s.html" % name), encoding="utf-8", errors="replace").read()
+                raw = open(os.path.expanduser(path), encoding="utf-8", errors="replace").read()
             except OSError:
                 continue
             source += " " + _norm(text_of(re.sub(r"<!--.*?-->", "", raw, flags=re.S)))
-        fails = ["not on their pages: %r" % text_of(q)[:60] for q in re.findall(r"<q>(.*?)</q>", tc.group(1), flags=re.S)
-                 if _norm(text_of(q)) not in source]
+        quotes = re.findall(r"<q\b[^>]*>(.*?)</q>", tabs["tc"], flags=re.S)
+        if not quotes:
+            fails.append("the tab quotes nothing")
+        fails += ["not on their pages as listed in the source table: %r" % text_of(q)[:60] for q in quotes
+                  if _norm(text_of(q)) not in source]
     add("outside", "every quoted Triangle Cubed sentence is on their pages word for word", fails)
 
     # sources
     fails = []
-    for cls, title, label in re.findall(r'<span class="(state[^"]*)" title="([^"]*)">([^<]*)</span>', page):
-        if "read from " not in title and label.strip() != "not yet measured":
+    states = states_of(page)
+    spans = len(re.findall(r'class="state\b', page))
+    if spans != len(states) or not states:
+        fails.append("%d state labels on the page, %d parsed" % (spans, len(states)))
+    listed = {os.path.basename(p) for p in source_paths(page)} | {os.path.basename(PAGE)[:-5] + ".verdict.json"}
+    for label, title in states:
+        named = re.search(r"read from (\S+)", title)
+        if named and named.group(1) not in listed:
+            fails.append("state %r names %s, which the page's source table does not list" % (label, named.group(1)))
+        elif not named and label != "not yet measured":
             fails.append("state %r names no source" % label)
-    add("sources", "every state label names the file it was read from, or says it is not measured", fails)
+    add("sources", "every state label names a file in the page's source table, or says it is not measured", fails)
+    add("sources", "states, gap marks and benefit links recounted from the source files agree with the page",
+        recount(page) if check_files else [])
     rows = re.findall(r'<tr data-path="([^"]+)" data-sha="([^"]+)"', page)
     fails = [] if rows else ["the page lists no source files"]
     if check_files:
@@ -171,41 +348,90 @@ def _norm(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def last_review():
-    """(review row, commits to the page's programs since it) or (None, None)."""
+def _git(*args):
     try:
-        rows = json.load(open(REVIEWS, encoding="utf-8")).get("reviews") or []
+        r = subprocess.run(["git", "-C", REPO] + list(args), capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def commits_since(commit, paths):
+    """Commits to paths after commit, or None when git cannot say (an unknown commit included).
+    None is never read as zero."""
+    if not re.fullmatch(r"[0-9a-f]{7,40}", str(commit or "")):
+        return None
+    out = _git("rev-list", "--count", "%s..HEAD" % commit, "--", *paths)
+    try:
+        return int(out.strip()) if out is not None else None
+    except ValueError:
+        return None
+
+
+def authors_of(paths):
+    """The Agent-Id trailers of every commit to paths, or None when git cannot say."""
+    out = _git("log", "--format=%(trailers:key=Agent-Id,valueonly)", "--", *paths)
+    if out is None:
+        return None
+    return {line.strip() for line in out.splitlines() if line.strip()}
+
+
+def read_reviews(path=None):
+    try:
+        rows = json.load(open(path or REVIEWS, encoding="utf-8")).get("reviews") or []
     except (OSError, ValueError):
-        return None, None
-    if not rows:
-        return None, None
-    row = rows[-1]
-    try:
-        n = subprocess.run(["git", "-C", REPO, "rev-list", "--count", "%s..HEAD" % row["commit"], "--"] + PROGRAMS,
-                           capture_output=True, text=True, timeout=20)
-        return row, int(n.stdout.strip()) if n.returncode == 0 else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return row, None
+        return []
+    return [r for r in rows if isinstance(r, dict)]
 
 
-def verdict(page_path):
+def outside_read(rows):
+    """(current, note). current is True only when the newest row that reads THIS program names a
+    commit git resolves, has no commit to this file after it, and is signed by someone who is not
+    an author of this file. The generators' last outside read is reported in the note; it does
+    not decide the promise (see the header)."""
+    notes = []
+    current = False
+    mine = [r for r in rows if "cascade_live_verify" in str(r.get("read") or "")]
+    if not mine:
+        notes.append("this checking program has not been read by anyone but its author")
+    else:
+        row = mine[-1]
+        since, authors = commits_since(row.get("commit"), [VERIFIER]), authors_of([VERIFIER])
+        who = "this checking program was last read by %s at commit %s (%s)" % (row.get("by"), row.get("commit"), row.get("at"))
+        if authors is None or not authors:
+            notes.append(who + "; its authors cannot be read from git, so the read is not counted")
+        elif not row.get("by") or row.get("by") in authors:
+            notes.append(who + "; %s is one of its authors, so the read is not counted" % row.get("by"))
+        elif since is None:
+            notes.append(who + "; git does not know that commit, so the read is not counted")
+        elif since:
+            notes.append(who + "; it has changed in %d commit%s since" % (since, "" if since == 1 else "s"))
+        elif (_git("status", "--porcelain", "--", VERIFIER) or "?").strip():
+            notes.append(who + "; the copy now running has changes that are not committed, so the read does not cover it")
+        else:
+            notes.append(who + "; it has not changed since")
+            current = True
+    if rows:
+        row = rows[-1]
+        since = commits_since(row.get("commit"), GENERATORS)
+        notes.append("the page's generator was last read by %s at commit %s; %s" % (
+            row.get("by"), row.get("commit"),
+            "commits since unknown" if since is None else "%d commit%s to it since" % (since, "" if since == 1 else "s")))
+    else:
+        notes.append("the page has never been read by anyone but its author")
+    return current, "; ".join(notes)
+
+
+def verdict(page_path, reviews_path=None):
     page = open(page_path, encoding="utf-8").read()
     res = judge(page)
     build = re.search(r'data-build="([^"]+)"', page)
     promises = {}
     for key in ("sources", "checkable", "outside"):
         promises[key] = "kept" if all(ok for p, _n, ok, _d in res if p == key) else "broken"
-    row, since = last_review()
-    reviewed_verifier = bool(row) and any("cascade_live_verify" in (r.get("read") or "")
-                                          for r in json.load(open(REVIEWS)).get("reviews", [])) if row else False
-    if promises["outside"] == "kept" and (row is None or since or not reviewed_verifier):
+    current, note = outside_read(read_reviews(reviews_path))
+    if promises["outside"] == "kept" and not current:
         promises["outside"] = "partly"
-    note = "never read by anyone but its author" if row is None else \
-        "last read by someone other than its author: %s, at commit %s (%s)%s" % (
-            row.get("by"), row.get("commit"), row.get("at"),
-            "; %d commits to its programs since" % since if since else "" if since == 0 else "; commits since unknown")
-    if not reviewed_verifier:
-        note += "; this checking program has not been read by anyone but its author"
     return {"page": os.path.basename(page_path), "build": build.group(1) if build else None,
             "page_sha256": hashlib.sha256(page.encode("utf-8")).hexdigest(),
             "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checked_epoch": int(time.time()),
@@ -215,24 +441,79 @@ def verdict(page_path):
 
 
 def selftest(page_path):
-    """Damage the page six ways; each must fail the check named for it."""
+    """Damage the page, and the review record, in the way each check is named for. Returns the
+    number of damaged inputs that were NOT refused."""
     page = open(page_path, encoding="utf-8").read()
+    clean = [r for r in judge(page) if not r[2]]
+    if clean:
+        print("the undamaged page already fails (%s); the bad cases below prove less than they should" % clean[0][1])
     first = re.search(r'<article class="card[^"]*" id="(part-[^"]+)">.*?</article>', page, flags=re.S)
+    C_PARSED = "every card on the page was parsed by this checker"
+    C_REACH = "there is one entry card and every card is reachable from it"
+    C_LINK = "no link on the page points at nothing"
+    C_IO = "every card has an In and an Out, or a marked gap where the data records none"
+    C_INDEX = "the index of things to fill in agrees with the cards"
+    C_TOP = "each top screen is at most %d words and shows no registry id" % MAX_WORDS
+    C_QUOTE = "every quoted Triangle Cubed sentence is on their pages word for word"
+    C_STATE = "every state label names a file in the page's source table, or says it is not measured"
+    C_RECOUNT = "states, gap marks and benefit links recounted from the source files agree with the page"
+    C_SHA = "every file the page was read from is unchanged since it was written (else the page is stale)"
+    C_STATIC = "the page is one static file with no outside resources"
+    quote = re.search(r"<q>(\w+)", page)
+    part_state = re.search(r'(id="part-R6">.*?<span class="state" title="[^"]*">)Working', page, flags=re.S)
     damaged = [
-        ("a card removed (links to it dangle)", page.replace(first.group(0), "", 1), "no link on the page points at nothing"),
-        ("a card nothing links to", page.replace("</article>", '</article><article class="card k-part" id="orphan"><b>In</b><ul><li>x</li></ul><b>Out</b><ul><li>x</li></ul></article>', 1), "there is one entry card and every card is reachable from it"),
-        ("a card with an empty In", re.sub(r"<b>In</b><ul>.*?</ul>", "<b>In</b><ul></ul>", page, count=1, flags=re.S), "every card has an In and an Out"),
-        ("a gap marked on a card but not indexed", re.sub(r"(<b>Out</b><ul>)", r'\1<li class="gapmark">[gap: unlisted]</li>', page, count=1), "the index of things to fill in agrees with the cards"),
-        ("an outside resource", page.replace("</main>", '<img src="https://example.org/x.png"></main>', 1), "the page is one static file with no outside resources"),
-        ("a top screen padded past its limit", page.replace('<section id="p-futon">', '<section id="p-futon"><p>' + "word " * 210 + "</p>", 1), "each top screen is at most %d words and shows no registry id" % MAX_WORDS),
-        ("a source file recorded with another content hash", re.sub(r'(<tr data-path="[^"]+" data-sha=")[0-9a-f]{8}', r"\g<1>00000000", page, count=1), "every file the page was read from is unchanged since it was written (else the page is stale)"),
-        ("a state with no source", page.replace("</main>", '<span class="state" title="">Working</span></main>', 1), "every state label names the file it was read from, or says it is not measured"),
+        ("a card removed (links to it dangle)", page.replace(first.group(0), "", 1), C_LINK),
+        ("a card nothing links to", page.replace("</article>", '</article><article class="card k-part" id="orphan"><b>In</b><ul><li>x</li></ul><b>Out</b><ul><li>x</li></ul></article>', 1), C_REACH),
+        ("a card with an empty In", re.sub(r"<b>In</b><ul>.*?</ul>", "<b>In</b><ul></ul>", page, count=1, flags=re.S), C_IO),
+        ("a gap marked on a card but not indexed", re.sub(r"(<b>Out</b><ul>)", r'\1<li class="gapmark">[gap: unlisted]</li>', page, count=1), C_INDEX),
+        ("an outside resource", page.replace("</main>", '<img src="https://example.org/x.png"></main>', 1), C_STATIC),
+        ("a top screen padded past its limit", page.replace('<section id="p-futon">', '<section id="p-futon"><p>' + "word " * 210 + "</p>", 1), C_TOP),
+        ("a registry id on a top screen", page.replace('<section id="p-wm">', '<section id="p-wm"><p>see R9</p>', 1), C_TOP),
+        ("the Triangle Cubed tab renamed", page.replace('<section id="p-tc">', '<section id="p-tcx">', 1), C_TOP),
+        ("the Triangle Cubed tab renamed (quotes unchecked)", page.replace('<section id="p-tc">', '<section id="p-tcx">', 1), C_QUOTE),
+        ("a changed word inside a quotation", page.replace(quote.group(0), "<q>Zzyzx", 1) if quote else page, C_QUOTE),
+        ("a card whose tag this checker cannot parse", page.replace('<article class="card k-part" id="part-R6">', '<article data-x="1" id="part-R6" class="k-part">', 1), C_PARSED),
+        ("a source file recorded with another content hash", re.sub(r'(<tr data-path="[^"]+" data-sha=")[0-9a-f]{8}', r"\g<1>00000000", page, count=1), C_SHA),
+        ("a state with no source", page.replace("</main>", '<span class="state" title="">Working</span></main>', 1), C_STATE),
+        ("a state with no source, attributes reordered", page.replace("</main>", '<span id="x" title="" class="state">Working</span></main>', 1), C_STATE),
+        ("a state naming a file the page does not list", page.replace("</main>", '<span class="state" title="read from elsewhere.json">Working</span></main>', 1), C_STATE),
+        ("a part shown as Working that its file calls otherwise", re.sub(r'(id="part-R15">.*?<span class="state" title="[^"]*">)Partly', r"\1Working", page, count=1, flags=re.S), C_RECOUNT),
+        ("a step whose count is one too high", page.replace('<h3>Notice <span class="tag">perceive</span> <span class="state" title="0 of 3', '<h3>Notice <span class="tag">perceive</span> <span class="state" title="1 of 3', 1), C_RECOUNT),
+        ("a top-screen count no step card has", page.replace('title="0 of 3 parts working', 'title="3 of 3 parts working', 1), C_RECOUNT),
+        ("a gap mark where the files record an input", re.sub(r'(id="part-R6">.*?<b>In</b><ul>).*?</ul>', r'\1<li class="gapmark">[gap: no input recorded]</li></ul>', page, count=1, flags=re.S), C_RECOUNT),
+        ("an input link no file records", re.sub(r'(id="part-R15">.*?<b>In</b><ul>).*?</ul>', r'\1<li><a href="#part-R6">from somewhere</a></li></ul>', page, count=1, flags=re.S), C_RECOUNT),
+        ("a benefit resting on a capability relation.json does not give it", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K12">rests on: x</a></li>', page, count=1, flags=re.S), C_RECOUNT),
     ]
     missed = 0
     for what, text, check in damaged:
-        hit = [r for r in judge(text) if r[1] == check and not r[2]]
+        hit = [r for r in judge(text) if r[1] == check and not r[2]] if text != page else []
         print("%s  %s -> %s" % ("refused" if hit else "MISSED ", what, hit[0][3][:90] if hit else "the check passed"))
         missed += not hit
+
+    # The review record. A read counts only if all three hold; each bad row breaks one.
+    head = (_git("rev-parse", "--short=9", "HEAD") or "").strip()
+    authors = sorted(authors_of([VERIFIER]) or [])
+    good = {"by": "nobody-who-wrote-it", "at": "now", "commit": head, "read": "cascade_live_verify.py"}
+    dirty = bool((_git("status", "--porcelain", "--", VERIFIER) or "?").strip())
+    last = (_git("log", "-1", "--format=%h", "--", VERIFIER) or "").strip()
+    before = (_git("rev-parse", "--short=9", last + "~1") or "").strip() if last else ""
+    rows = [
+        ("a read by a non-author at HEAD (the one case that should count)", [good], not dirty),
+        ("a read naming a commit git does not know", [dict(good, commit="deadbeef")], False),
+        ("a read naming something that is not a commit", [dict(good, commit="HEAD")], False),
+        ("a read signed by an author of this file", [dict(good, by=authors[0] if authors else None)], False),
+        ("a read with no name on it", [dict(good, by="")], False),
+        ("a read of this file from before its last change", [dict(good, commit=before)], False),
+        ("an older read of this file, then a newer read of the page only", [dict(good, commit=before), dict(good, read="cascade-live.html")], False),
+        ("no read of this file at all", [dict(good, read="cascade-live.html")], False),
+    ]
+    for what, rs, want in rows:
+        got = outside_read(rs)[0]
+        ok = got == want
+        print("%s  review: %s -> %s" % (("counted" if got else "refused") if ok else "MISSED ", what, outside_read(rs)[1][:110]))
+        missed += not ok
+    if dirty:
+        print("note: this file has uncommitted changes, which no review row can cover; commit before relying on the verdict")
     return missed
 
 

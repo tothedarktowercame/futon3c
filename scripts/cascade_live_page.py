@@ -574,7 +574,8 @@ SOURCES = [
     ("control-stages.edn", G.STAGES_EDN, "generated from the harness drawing", "the step each part belongs to"),
     ("aif-lean-dag.edn", None, "generated from the Lean sources", "the wires between parts and whether each join is proved"),
     ("aif-equations.edn", EQUATIONS, "a maintained registry", "which parts run no equation"),
-    ("Triangle Cubed's pages (cached copy)", os.path.join(G.TC_CACHE, "raw-about.html"), "fetched once", "the sentences quoted on the third tab"),
+    ("Triangle Cubed's about page (cached copy)", os.path.join(G.TC_CACHE, "raw-about.html"), "fetched once", "the sentences quoted on the third tab"),
+    ("Triangle Cubed's home page (cached copy)", os.path.join(G.TC_CACHE, "raw-home.html"), "fetched once", "the sentences quoted on the third tab"),
     ("cascade_live_page.py", os.path.abspath(__file__), "typed", "the plain names of the steps and the glossary of terms"),
     ("futon_guide.py", os.path.abspath(G.__file__), "typed", "the sentences of the three top screens"),
 ]
