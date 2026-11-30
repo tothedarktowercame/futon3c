@@ -113,8 +113,8 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                   "model in Lean, a language in which a computer checks each step, so the page can say "
                   "which joins between its parts the model makes and which it does not."))
     cards[ENTRY].contains.append(WM)
-    wm.ins = [("from FUTON: its records and the open work", "step-PERCEIVE")]
-    wm.outs = [("to FUTON: a choice of the next work, with the reasons recorded", "step-SELECT")]
+    wm.ins = [[(PLAIN["PERCEIVE"][0], "step-PERCEIVE"), (": FUTON's records and the open work", None)]]
+    wm.outs = [[(PLAIN["SELECT"][0], "step-SELECT"), (": a choice of the next work, with the reasons recorded", None)]]
     wm.notes.append("Its parts are the same 25 parts shown under FUTON; there each says what realises it in our own process.")
     # Is the generated diagram at least as new as the Lean source it was generated from?
     try:
@@ -180,8 +180,8 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                                "generate it from the Lean declaration; do not retype it"))
         for a, b, ts, _c in sorted(wires):
             if t in ts and a in nodes and b in nodes:
-                card.ins.append((("sent by %s" % nodes[a][2]), "part-" + a))
-                card.outs.append((("received by %s" % nodes[b][2]), "part-" + b))
+                card.ins.append((nodes[a][2], "part-" + a))
+                card.outs.append((nodes[b][2], "part-" + b))
         card.ins = sorted(set(card.ins))
         card.outs = sorted(set(card.outs))
     quiet = add(Card("wm-plumbing", "wm", "Parts that run no equation", WM, "%d of %d" % (len(plumbing), len(nodes)),
@@ -230,9 +230,9 @@ def build_org(cards, add, index):
                    "says what the work is for. Shown here with Triangle Cubed's own loop, as we read "
                    "their about page."))
     cards[ENTRY].contains.append(ORG)
-    org.ins = [("from FUTON: benefits delivered, each with the record behind it", "step-EVALUATE"),
-               ("from FUTON: a record anyone entitled can take away", "step-ACT")]
-    org.outs = [("to FUTON: what the work is for, as the benefits it is weighed against", "step-EVALUATE")]
+    org.ins = [[(PLAIN["EVALUATE"][0], "step-EVALUATE"), (": benefits delivered, each with the record behind it", None)],
+               [(PLAIN["ACT"][0], "step-ACT"), (": a record anyone entitled can take away", None)]]
+    org.outs = [[(PLAIN["EVALUATE"][0], "step-EVALUATE"), (": what the work is for, as the benefits it is weighed against", None)]]
     org.notes.append("FUTON has its own stand-in for this layer, used until an organisation fills it in. "
                      "It is not published; an adopter replaces it with their own answers.")
 
@@ -268,14 +268,14 @@ def build_org(cards, add, index):
         basis = row.get("basis")
         if target in cards and basis in BASIS_WORD:
             anchor = public(str(row.get("anchor") or ""))
-            cards[target].ins.append(("serves it: %s (%s)" % (ben.title, BASIS_WORD[basis]), ben.id))
-            ben.outs = [("to Triangle Cubed's step %s: %s (%s)" % (cards[target].title, anchor, BASIS_WORD[basis]), target)]
+            cards[target].ins.append([(ben.title, ben.id), (" (%s)" % BASIS_WORD[basis], None)])
+            ben.outs = [[(cards[target].title, target), (", a step of Triangle Cubed's: %s (%s)" % (anchor, BASIS_WORD[basis]), None)]]
             if basis == "guess":
                 index["ask"].append((ben.id, "%s \u2192 %s: %s" % (ben.title, cards[target].title, anchor),
                                      "ask them; then a new placement on the capability in the store, with their answer"))
         else:
-            ben.outs = [("to the organisation the work is for; nothing on Triangle Cubed's site corresponds to it", ORG)]
-            org.ins.append(("a benefit of FUTON's own, with no counterpart on their site: " + ben.title, ben.id))
+            ben.outs = [[(cards[ORG].title, ORG), ("; nothing on Triangle Cubed's site corresponds to it", None)]]
+            org.ins.append([(ben.title, ben.id), (": a benefit of FUTON's own, with no counterpart on their site", None)])
 
     private = add(Card("org-private", "org", "What stays private", ORG, "",
                        "An organisation adopting FUTON decides what to publish and what to keep private, and "
@@ -535,10 +535,10 @@ def build():
         tail = term_segments(terms) + [("; %s; " % ours, None),
                                        (proved, "wm-" + (cls if cls in LEAN_CLASS else "other").split("-")[0])]
         if b in nodes:
-            cards["part-" + b].ins.append([("from %s" % (nodes[a][2] if a in nodes else a),
+            cards["part-" + b].ins.append([((nodes[a][2] if a in nodes else a),
                                             "part-" + a if a in nodes else None), (": ", None)] + tail)
         if a in nodes:
-            cards["part-" + a].outs.append([("to %s" % (nodes[b][2] if b in nodes else b),
+            cards["part-" + a].outs.append([((nodes[b][2] if b in nodes else b),
                                              "part-" + b if b in nodes else None), (": ", None)] + tail)
         if a in nodes and b in nodes and place(a) != place(b):
             between[place(a)][place(b)] += terms
@@ -547,8 +547,8 @@ def build():
         a, b, what = edge.get("from"), edge.get("to"), edge.get("what", "")
         if a in nodes and b in nodes:
             row = "%s (draft process link, placed by hand; no source records it)" % what
-            cards["part-" + b].ins.append([("from %s" % nodes[a][2], "part-" + a), (": " + row, None)])
-            cards["part-" + a].outs.append([("to %s" % nodes[b][2], "part-" + b), (": " + row, None)])
+            cards["part-" + b].ins.append([(nodes[a][2], "part-" + a), (": " + row, None)])
+            cards["part-" + a].outs.append([(nodes[b][2], "part-" + b), (": " + row, None)])
     for node in plumbing:
         if "part-" + node in cards:
             cards["part-" + node].notes.append(
@@ -557,8 +557,8 @@ def build():
     for src, dests in between.items():
         for dst, terms in dests.items():
             segs = term_segments(sorted(set(terms)))
-            cards[src].outs.append([("to %s" % cards[dst].title, dst), (": ", None)] + segs)
-            cards[dst].ins.append([("from %s" % cards[src].title, src), (": ", None)] + segs)
+            cards[src].outs.append([(cards[dst].title, dst), (": ", None)] + segs)
+            cards[dst].ins.append([(cards[src].title, src), (": ", None)] + segs)
 
     # Capabilities of named things and of populations: read from the store, not from a file
     # (cascade_store.py; the records were written 2026-11-30). A benefit is a capability of a
@@ -623,7 +623,7 @@ def build():
             cards["step-EVALUATE"].contains.append(card.id)
             if builds_n[c]:
                 card.ins.append(built_by(c))
-            card.outs = [("to the organisation the work is for", None)]  # replaced by build_org
+            card.outs = [("The organisation layer", ORG)]  # replaced by build_org
             if row.get("operator-reading"):
                 card.notes.append("The operator's reading, " + str(row["operator-reading"]))
             if not row.get("witnesses"):
@@ -1350,7 +1350,7 @@ def build_r1(cards, add, index):
     R1_SEEN.update({"targets": len(d["benefits"]), "from": d.get("targets-from"), "hash": str(d.get("log-hash", ""))[:12]})
     card.ins = [("asked of the War Machine's own code (Agency, /api/alpha/cascade-live/r1); it read its links and "
                  "witnesses from the %s" % ("store" if d.get("targets-from") == "store" else "files"), "thing-agency" if "thing-agency" in cards else None)]
-    card.outs = [("to its choice of the next work", "step-SELECT")]
+    card.outs = [[(PLAIN["SELECT"][0], "step-SELECT"), (": its choice of the next work", None)]]
     card.notes.append("Every number here comes from a table of how much each kind of record should count, and every row of "
                       "that table is a placeholder nobody has yet measured. Read the numbers as the shape of the belief, not its size.")
     card.notes.append("The War Machine's loop has been stopped since 2026-11-07, and no choice has yet been made with these beliefs.")
