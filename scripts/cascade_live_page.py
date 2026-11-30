@@ -167,7 +167,19 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
         stated = False
         lean = [r["lean"] for r in rows if r.get("lean")] or sorted(LEAN_NAMES.get(t) or [])
         if not lean:
-            card.notes.append(Gap("neither the equations registry nor the Lean DAG names a declaration for this term"))
+            # The registry lists some terms as symbols an equation takes as given, and for those it
+            # may say which equation defines the term at the grain the machine runs (:superseded-by).
+            via = [(r["superseded-by"], REGISTRY_BY_ID[r["superseded-by"]]) for r in rows
+                   if r.get("superseded-by") in REGISTRY_BY_ID and REGISTRY_BY_ID[r["superseded-by"]].get("lean")]
+            for eq_id, eq in via:
+                lean.append(eq["lean"])
+                card.notes.append("The equations registry lists this as a symbol and says the equation %s defines it "
+                                  "at the grain the machine runs; the statement below is that equation's." % eq_id)
+        if not lean:
+            card.notes.append(Gap("the equations registry lists this as a symbol (%s) and names no Lean declaration for it; "
+                                  "that is a missing pointer in the registry, not a finding that the Lean model lacks it"
+                                  % (rows[0].get("class") or "class not given") if rows else
+                                  "neither the equations registry nor the Lean DAG names a declaration for this term"))
         for name in lean:
             found = lean_doc(name)
             if not found:
@@ -396,8 +408,17 @@ def read_registry():
         if not sym:
             continue
         get = lambda key: (re.search(r':%s "((?:[^"\\]|\\.)*)"' % key, chunk) or [None, None])[1]
-        out.setdefault(sym.group(1), []).append({"lean": get("lean"), "formal": get("formal"), "meaning": get("meaning")})
+        kw = lambda key: (re.search(r":%s :([\w-]+)" % key, chunk) or [None, None])[1]
+        row = {"lean": get("lean"), "formal": get("formal"), "meaning": get("meaning"),
+               "superseded-by": kw("superseded-by"), "class": kw("class")}
+        out.setdefault(sym.group(1), []).append(row)
+        rid = re.match(r"\{:id :([\w-]+)", chunk)
+        if rid:
+            REGISTRY_BY_ID[rid.group(1)] = row
     return out
+
+
+REGISTRY_BY_ID = {}  # equation id -> its row, so a symbol row's :superseded-by can be followed
 
 
 def lean_doc(name):
@@ -1525,6 +1546,14 @@ def render_card(card, cards):
     up = cards[card.parent] if card.parent and tab_of(cards[card.parent]) == tab_of(card) else None
     way = ('<a class="up" href="#%s">\u2191 Up: %s</a>' % (up.id, html.escape(up.title)) if up
            else '<a class="up" href="#p-%s">\u2191 Up: the %s tab</a>' % (tab_of(card), html.escape(TAB_NAME[tab_of(card)])))
+    # Siblings: cards with the same parent on the same tab, in the page's own order. Prev and Next
+    # let you walk one room (the terms, the parts of a step) without going Up and down again.
+    sibs = [c for c in cards.values() if c.parent == card.parent and tab_of(c) == tab_of(card)]
+    here = next((i for i, c in enumerate(sibs) if c.id == card.id), None)
+    if here is not None and len(sibs) > 1:
+        prevl = ('<a class="pn" href="#%s">\u2190 %s</a>' % (sibs[here - 1].id, html.escape(sibs[here - 1].title))) if here > 0 else ""
+        nextl = ('<a class="pn" href="#%s">%s \u2192</a>' % (sibs[here + 1].id, html.escape(sibs[here + 1].title))) if here < len(sibs) - 1 else ""
+        way += ' <span class="siblings">%s%s%s</span>' % (prevl, " \u00b7 " if prevl and nextl else "", nextl)
     parts = ['<article class="card k-%s" id="%s">' % (card.kind, card.id),
              '<p class="way">%s <span class="hint">Back: your browser\'s back button.%s</span></p>' % (
                  way, " Down: the links under Inside." if card.contains else ""),
@@ -1606,6 +1635,7 @@ section:has(.detail :target) .top, section:has(.detail :target) .gapindex { disp
 section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { display:none; }
 .detail .card { display:none; } .detail .card:target { display:block; }
 .way { font:13px/1.4 system-ui, sans-serif; margin:.1rem 0 .4rem; } .way .up { font-weight:600; text-decoration:none; }
+.way .siblings { margin-left:.6rem; } .way .pn { color:var(--dim); text-decoration:none; } .way .pn:hover { color:var(--accent); }
 .way .hint { color:var(--dim); margin-left:.6rem; }
 .contains a { display:inline-block; }
 .ev { font-size:.92rem; margin:.3rem 0; } .ev b { font:600 11px/1.2 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
