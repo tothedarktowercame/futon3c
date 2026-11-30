@@ -134,3 +134,32 @@
             [:cascade/of 1] 2 [:cascade/enlarges 1] 2 [:cascade/builds 1] 1
             :attestations 7}
            (get-in report [:counts :planned-by-type])))))
+
+;; Witnesses (added by claude-27 after review): one attestation per row on the
+;; capability, refused before dispatch when it names no record, no date, or an
+;; unknown capability.
+(deftest witnesses-become-attestations-on-their-capability
+  (let [cap-id (:id (first (:capabilities input)))
+        with (assoc input :witnesses [{:capability cap-id :record "job invented-1"
+                                       :on "2026-11-30" :shows "invented"}])
+        added (remove (set (map #(get-in % [:record :id]) (:records (sut/plan input))))
+                      (map #(get-in % [:record :id]) (:records (sut/plan with))))
+        witness (first (filter #(= "cascade/witness" (get-in % [:record :method :id]))
+                               (:records (sut/plan with))))]
+    (is (= [] (sut/check with)))
+    (is (= 1 (count added)))
+    (is (= {:record "job invented-1" :on "2026-11-30" :shows "invented"}
+           (get-in witness [:record :content])))
+    (is (= :attestation (:kind witness)))))
+
+(deftest bad-witnesses-are-reported-and-nothing-is-dispatched
+  (let [cap-id (:id (first (:capabilities input)))]
+    (doseq [[label row] [["no record" {:capability cap-id :on "2026-11-30"}]
+                         ["no date" {:capability cap-id :record "job invented-1"}]
+                         ["unknown capability" {:capability "no-such-capability"
+                                                :record "job invented-1" :on "2026-11-30"}]]]
+      (let [dispatched (atom [])
+            report (sut/materialise! (fn [m] (swap! dispatched conj m) {:ok {:created? true}})
+                                     (assoc input :witnesses [row]))]
+        (is (seq (:problems report)) label)
+        (is (empty? @dispatched) label)))))

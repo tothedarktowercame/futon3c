@@ -10,7 +10,11 @@
      :capabilities [{:id ... :title ... :statement ... :kind ...}]
      :of        [{:capability ... :population ...} {:capability ... :entity ...}]
      :enlarges  [{:from ... :to ... :sign :plus|:minus :note ...}]
-     :builds    [{:item ... :capability ... :source ...}]}
+     :builds    [{:item ... :capability ... :source ...}]
+     :witnesses [{:capability ... :record ... :on ... :shows ...}]}   ; optional
+
+  A witness row becomes one attestation on its capability, method id
+  cascade/witness: one recorded instance of the capability in use.
 
   Nodes are written before links because the link types refuse an endpoint
   that is not yet stored (futon3c.arxana.write/validate-composite!).  Lexicon
@@ -112,7 +116,13 @@
                 (concat (missing [row] :item)
                         (missing [row] :capability)
                         (unknown [row] :capability cap-ids)))
-              (:builds input))))))
+              (:builds input))
+      ;; A witness is one recorded instance of a capability in use: it must say
+      ;; which capability, where the record is, and when.
+      (mapcat (fn [row]
+                (concat (mapcat #(missing [row] %) [:capability :record :on])
+                        (unknown [row] :capability cap-ids)))
+              (:witnesses input))))))
 
 ;; ---------------------------------------------------------------------------
 ;; plan
@@ -177,10 +187,16 @@
                                     (attestation link producer "cascade/link-source"
                                                  as-of extras)))
                                 links)
+        witness-attestations (map (fn [row]
+                                    (attestation (cap-by-id (:capability row)) producer
+                                                 "cascade/witness" as-of
+                                                 (dissoc row :capability)))
+                                  (:witnesses input))
         records (concat (map (fn [r] {:kind :clusion :record r}) node-clusions)
                         (map (fn [r] {:kind :clusion :record r}) link-clusions)
                         (map (fn [r] {:kind :attestation :record r})
-                             (concat node-attestations link-attestations)))
+                             (concat node-attestations link-attestations
+                                     witness-attestations)))
         priority (fn [{:keys [kind record]}]
                    (if (= kind :attestation) 2
                        (case (first (:type-revision record))
