@@ -14,10 +14,11 @@
     attestations with method cascade/witness on a capability (a witness: one
     recorded instance of a member doing the thing)
 
-  How, given the store's limits on 2026-11-30: records-by-type answers at most
-  200 and ignores :after on the sidecar path, so the 249 builds links are read
-  per capability with :role-reverse (exact :total per capability) and then by
-  id. Every type's count is checked against :type-census; a read that holds
+  How: records-by-type answers at most 200 per page. When this was written
+  (2026-11-30) it ignored :after; since futon1b baa2fc7 it takes :after and a
+  truncated answer carries :next-after, but this reader does not page: the 249
+  builds links are read per capability with :role-reverse (exact :total per
+  capability) and then by id, and the other types fit in one page. Every type's count is checked against :type-census; a read that holds
   fewer records than the census, or a per-capability total above the page, is
   {:status :incomplete}, never a partial answer passed off as whole.
 
