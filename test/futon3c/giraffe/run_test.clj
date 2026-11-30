@@ -690,6 +690,32 @@
         "fixture ordering: the tickets run has the newer directory name")
     (is (= (:run-id field) (:run-id (gr/newest-field-run root))))))
 
+;; The watcher asks for the newest field run every 5 s; re-hashing the input
+;; each time kept a core busy in pprint (2026-11-30).
+(deftest newest-field-run-is-cached-until-the-run-changes
+  (let [root (temp-root "cached-newest")
+        field (field-run! root)
+        hashes (atom 0)
+        real-logical-sha run-data/logical-sha]
+    (with-redefs [run-data/logical-sha (fn [x] (swap! hashes inc) (real-logical-sha x))]
+      (let [first-answer (gr/newest-field-run root)]
+        (is (= (:run-id field) (:run-id first-answer)))
+        (is (= 1 @hashes))
+        (dotimes [_ 3]
+          (is (= first-answer (gr/newest-field-run root))))
+        (is (= 1 @hashes) "repeat calls on an unchanged run do not re-hash the input")))
+    ;; The bad case a cache could hide: a run file edited after the write.
+    (let [dir (io/file root (:run-id field))
+          manifest-file (io/file dir "manifest.edn")
+          m (edn/read-string (slurp manifest-file))]
+      (spit manifest-file (run-data/canonical-edn
+                           (update m :files
+                                   (fn [fs] (mapv #(if (= "input.edn" (:file %))
+                                                     (assoc % :sha256 "bad") %) fs)))))
+      (is (false? (:ok? (gr/verify-run dir))))
+      (is (nil? (gr/newest-field-run root))
+          "an edited run no longer verifies, cached answer or not"))))
+
 (deftest combined-invocation-is-the-single-adapter-construction-path
   (let [reading-root (temp-root "readings")
         _ (spit (io/file reading-root "batch-00.jsonl") "{}\n")

@@ -671,12 +671,70 @@
   [manifest]
   (not (contains? (:sources manifest) :tickets-index)))
 
+(defn- file-stamp [^java.io.File f]
+  [(.getName f) (.length f) (.lastModified f)])
+
+(defn- run-fingerprint
+  "What newest-field-run's answer for DIR depends on: every file in the run
+  directory, the shared object store under ROOT (objects.sqlite, its WAL,
+  and the legacy objects/ tree), and the focus schema verify-run checks.  Any write, including a planted or edited
+  file, changes a size or an mtime, and the cached answer is dropped."
+  [root dir]
+  [focus-schema
+   (->> (or (.listFiles (io/file dir)) []) (map file-stamp) sort vec)
+   (mapv #(file-stamp (io/file root %))
+         ["objects.sqlite" "objects.sqlite-wal" "objects"])])
+
+;; dir path -> {:fingerprint fp :result <newest-field-run entry or nil>}
+(defonce ^:private field-run-cache (atom {}))
+;; [dir path, sha256 of input.edn's bytes] -> logical sha of the input.
+;; input.edn indexes content-addressed objects, so once verify-run has
+;; passed its logical value is fixed by its bytes; this survives the object
+;; store changing under a new mint, which only forces verify-run again.
+(defonce ^:private input-sha-cache (atom {}))
+
+(defn- input-logical-sha [dir]
+  (let [k [(.getAbsolutePath (io/file dir))
+           (sha256 (java.nio.file.Files/readAllBytes
+                    (.toPath (io/file dir "input.edn"))))]]
+    (or (get @input-sha-cache k)
+        (let [v (run-data/logical-sha (run-data/read-run-file dir "input.edn"))]
+          (swap! input-sha-cache assoc k v)
+          v))))
+
+(defn- field-run-entry
+  "newest-field-run's answer for one run directory, or nil.  Uncached."
+  [dir]
+  (try
+    (let [manifest (edn/read-string (slurp (io/file dir "manifest.edn")))]
+      (when (and (field-run? manifest)
+                 (:ok? (verify-run dir)))
+        {:run-id (.getName ^java.io.File dir)
+         :focus-sha256 (get-in manifest [:focus-relation-input :content-sha256])
+         :input-sha256 (input-logical-sha dir)}))
+    (catch Exception _ nil)))
+
+(defn- cached-field-run-entry [root dir]
+  (let [path (.getAbsolutePath ^java.io.File dir)
+        fp (run-fingerprint root dir)
+        hit (get @field-run-cache path)]
+    (if (= fp (:fingerprint hit))
+      (:result hit)
+      (let [result (field-run-entry dir)]
+        (swap! field-run-cache assoc path {:fingerprint fp :result result})
+        result))))
+
 (defn newest-field-run
   "The newest verified run under ROOT whose manifest describes the
   missions field (runs are ordered by directory name, the same
   newest-first order futon2's find-giraffe-run uses).  Returns
   {:run-id ... :input-sha256 ...} for the first run that verifies
-  under verify-run, or nil when none does.  Read-only."
+  under verify-run, or nil when none does.  Read-only.
+
+  Each directory's answer is cached against a fingerprint of its files and
+  of the object store (run-fingerprint), so repeated calls -- the watcher
+  asks every cycle -- do not re-verify the run or re-hash its input, which
+  took ~25 s of pprint per call on a 3 MB input (2026-11-30)."
   [root]
   ;; Top-level run directories only: file-seq walked objects/ (tens of
   ;; thousands of shared run-data files) on every mint.
@@ -684,17 +742,7 @@
        (filter #(.isDirectory ^java.io.File %))
        (remove #(= "objects" (.getName ^java.io.File %)))
        (sort-by #(.getName ^java.io.File %) #(compare %2 %1))
-       (some (fn [dir]
-               (try
-                 (let [manifest (edn/read-string
-                                 (slurp (io/file dir "manifest.edn")))]
-                   (when (and (field-run? manifest)
-                              (:ok? (verify-run dir)))
-                     {:run-id (.getName ^java.io.File dir)
-                      :focus-sha256 (get-in manifest [:focus-relation-input :content-sha256])
-                      :input-sha256 (run-data/logical-sha
-                                     (run-data/read-run-file dir "input.edn"))}))
-                 (catch Exception _ nil))))))
+       (some #(cached-field-run-entry root %))))
 
 (defn check-freshness
   "Compare the adapter input freshly computed from the same sources the
