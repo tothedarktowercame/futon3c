@@ -174,34 +174,39 @@ def tabs():
     fs, ts, n = futon_states(), tc_states(), benefit_count()
     benefits = "%d named benefits" % n if n else "its named benefits"
     return [
+        # Joe, 2026-11-30: the War Machine tab "should *start with* the Deleuze quote and perhaps
+        # some explanation of why he chose that name, the fact that it has nothing to do with
+        # 'war'". The heading is the epigraph of war-room/wr-0 as that file gives it. "does not
+        # necessarily have war as its object" is A Thousand Plateaus, plateau 12, Proposition IX
+        # (Massumi's translation).
         {"key": "wm", "tab": "War Machine", "where": "a component of FUTON", "body": [
-            ("h", "A project manager and a cautious junior engineer, wrapped around AI coding agents."),
+            ("h", "\u201cWe want a war-machine that would not recreate a State apparatus.\u201d "
+                  "Gilles Deleuze"),
+            ("label", "Why the name"),
+            ("p", "Nothing here is about war. Deleuze and Guattari call a \u201cwar machine\u201d "
+                  "any way of organising that stays outside the state's chain of command; it "
+                  "\u201cdoes not necessarily have war as its object\u201d. We mean it in "
+                  "that sense: organised, not an authority."),
             ("label", "What it is"),
-            ("p", "The War Machine is the part of FUTON that runs the loop without a person at each "
-                  "step. Each cycle it recommends what to do next; when armed, it acts. "
-                  "It does not replace the coding agents: it decides what they "
-                  "are asked and checks the result."),
+            ("p", "The War Machine is the part of FUTON that runs the loop unattended. "
+                  "It recommends what to do next; when armed, it acts. It decides "
+                  "what the coding agents are asked and checks the result."),
             ("label", "One cycle"),
             ("steps", [
-                ("Notice.", "It reads the state of the work.", None),
+                ("Notice.", "It reads the work's state.", None),
                 ("Keep an account.", "It updates what it believes.", None),
-                ("Weigh.", "It scores the candidate next actions.", None),
+                ("Weigh.", "It scores the candidate actions.", None),
                 ("Choose.", "It picks one, records why, and checks it may act.", None),
-                ("Act.", "It writes a real file, test result or code change, then looks at what "
-                         "changed.", None)]),
-            ("statenote", "State of each step:", State(NOT_MEASURED, None)),
+                ("Act.", "It writes a real file or test, then looks at what changed.", None)]),
+            ("statenote", "Step states:", State(NOT_MEASURED, None)),
             ("label", "Three promises"),
             ("promises", [
-                ("Open model.", "Its parts and connections are published and are being "
-                                "checked in a proof assistant.", None),
+                ("Open model.", "Its parts and connections are published and being checked "
+                                "in a proof assistant.", None),
                 ("A way out.", "Unarmed, it only recommends.", None),
-                ("No marking its own work.", "Its own report is never the evidence that work was "
-                                             "done. If it stops running this loop, it "
-                                             "halts.", None)]),
-            ("note", "The name is Deleuze's: \u201ca war-machine that would not recreate a State "
-                     "apparatus\u201d."),
-            ("links", [("The parts", "#harness-thick"), ("The paper", "plop-2026-revised.html"),
-                       ("Watch one cycle", None)])]},
+                ("No marking its own work.", "Its own report is never evidence that work was "
+                                             "done.", None)]),
+            ("links", [("The parts", "#harness-thick"), ("The paper", "plop-2026-revised.html")])]},
         {"key": "futon", "tab": "FUTON",
          "where": "contains the War Machine \u00b7 Triangle Cubed plans to adopt it", "body": [
             ("h", "Work with AI agents that leaves a record, and cannot mark its own homework."),

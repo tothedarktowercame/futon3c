@@ -70,6 +70,23 @@ TERMS = {"o": "what was observed", "mu": "the current belief", "pi": "the chosen
 STATUS_WORD = {"R": "Working", "P": "Partly", "-": "Not yet"}
 
 
+#: The kinds of thing to fill, in the order the index shows them.
+GAP_KINDS = collections.OrderedDict([
+    ("io", "Parts with no recorded input or output"),
+    ("draft", "Draft links to confirm"),
+    ("notyet", "Parts nothing realises yet"),
+    ("named", "Named gaps: what a benefit needs that is not built"),
+    ("gloss", "Terms with no plain-words gloss"),
+    ("unbuilt", "Sections of this page not built")])
+WIRE_FILL = "a wire in the Lean DAG (aif-lean-dag.edn), or a row in aif-equations.edn :holes saying it is absent"
+PLUMBING_FILL = "process-edges.json: a process link saying what reaches it or what it hands on"
+UNBUILT = [("The Risk line on each part (how it goes wrong)", "from p4ng/empirics-futon/r-wr-factoring.edn"),
+           ("Work items as cards (381 open items, shown only as counts)", "from relation.json and batch-W*.p1.tsv"),
+           ("Detail under the War Machine tab", "one recorded cycle; the parts with the machine's own states"),
+           ("Detail under the Triangle Cubed tab", "the organisation layer's parts; aif3-placement.json")]
+HISTORY = os.path.join(HOME, "storage/cascade-live/gap-history.tsv")
+
+
 class Gap:
     """A marked gap: the data records nothing here. Printed, counted, never left blank."""
 
@@ -285,7 +302,38 @@ def build():
             card.ins = [Gap("no input recorded")]
         if not card.outs:
             card.outs = [Gap("no output recorded")]
-    return cards, {"wires": len(wires), "dag": dag_path}
+
+    # The gap index (Joe, 2026-11-30: the gaps "should be indexed somewhere prominent so we can
+    # fill them in"). One row per thing to fill: where it is, what is missing, how to fill it.
+    index = collections.OrderedDict((k, []) for k in GAP_KINDS)
+    for card in cards.values():
+        for side, rows in (("input", card.ins), ("output", card.outs)):
+            for r in rows:
+                if isinstance(r, Gap):
+                    how = PLUMBING_FILL if card.tag in plumbing or card.kind != "part" else WIRE_FILL
+                    if card.kind == "capability":
+                        how = "relation.json: a rests-on edge from a benefit, or an item that builds it"
+                    index["io"].append((card.id, "%s: no %s recorded" % (card.title, side), how))
+        if card.kind == "part" and card.state and card.state.label == "Not yet":
+            index["notyet"].append((card.id, "%s: nothing in our process realises it" % card.title,
+                                    "harness-map.json: the part's process and status, once something does"))
+        if card.kind == "gap":
+            n = counts[("closes", "gap:" + card.tag)]
+            index["named"].append((card.id, "%s (%s)" % (card.title, "%d open items would close it" % n
+                                                         if n else "no open item closes it"),
+                                   "build it; then relation.json drops the blocks edges"))
+    for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
+        a, b = edge.get("from"), edge.get("to")
+        if a in nodes and b in nodes:
+            index["draft"].append(("part-" + a, "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], edge.get("what", "")),
+                                   "process-edges.json: confirm, correct or delete the row"))
+    unglossed = sorted({t for _a, _b, terms, _c in wires for t in terms if t not in TERMS})
+    for t in unglossed:
+        index["gloss"].append((None, "the term %s, carried on a wire, has no plain-words gloss" % t,
+                               "cascade_live_page.py TERMS, from the term's Lean declaration"))
+    for what, how in UNBUILT:
+        index["unbuilt"].append((None, what, how))
+    return cards, {"wires": len(wires), "dag": dag_path, "index": index}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -313,7 +361,7 @@ def check_io(cards):
             for c in cards.values() for side, rows in (("In", c.ins), ("Out", c.outs)) if not rows]
 
 
-def bad_cases(cards):
+def bad_cases(cards, index):
     caught, missed = [], []
 
     def expect(found, what):
@@ -326,6 +374,8 @@ def bad_cases(cards):
     expect(check_links(c), "a link to a card that is not there")
     c = copy.deepcopy(cards); next(iter(c.values())).ins = []
     expect(check_io(c), "a card with a blank In")
+    c = copy.deepcopy(cards); c[ENTRY].outs.append(Gap("a gap the index does not list"))
+    expect(check_index(c, index), "a marked gap missing from the index")
     return caught, missed
 
 
@@ -393,12 +443,73 @@ main { max-width:52rem; }
 .io ul { margin:.1rem 0 .2rem; padding-left:1.05rem; } .io li { margin:.1rem 0; }
 .contains { font-size:.92rem; margin:.35rem 0 0; }
 .gapmark { color:#a33; font-style:italic; }
+.gapindex { margin-top:1.6rem; border:2px solid #d9b46a; border-radius:8px; background:#fffaf0; padding:.5rem .9rem .7rem; }
+.gapindex h2 { font:600 1.15rem/1.3 system-ui, sans-serif; margin:.2rem 0; }
+.gapindex .lead { color:var(--dim); font-size:.92rem; margin:.1rem 0 .5rem; }
+.tiles { display:grid; grid-template-columns:repeat(3, 1fr); gap:.4rem; margin-bottom:.5rem; }
+.tile { display:block; border:1px solid var(--line); border-radius:6px; background:#fff; padding:.3rem .5rem; font:12px/1.3 system-ui, sans-serif; color:var(--fg); text-decoration:none; }
+.tile b { display:block; font-size:1.25rem; color:#a33; }
+.gapindex details { margin:.25rem 0; } .gapindex summary { cursor:pointer; font:600 14px/1.5 system-ui, sans-serif; }
+.gapindex table { border-collapse:collapse; font-size:.88rem; margin:.2rem 0 .4rem; width:100%; }
+.gapindex td, .gapindex th { border-top:1px solid var(--line); padding:.2rem .4rem; text-align:left; vertical-align:top; }
+.gapindex td:last-child { color:var(--dim); width:42%; }
 .card a { color:#234a7a; } .k-entry { border-width:2px; }
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
 """
 
 SECTIONS = [("The steps", "step"), ("The parts of each step", "part"), ("What each step must be able to do", "capability"),
             ("The benefits the work is weighed against", "benefit"), ("What is not built", "group"), ("", "gap")]
+
+
+def gap_history(index):
+    """Append today's counts when they differ from the last row; return the rows (newest last)."""
+    counts = [str(len(index[k])) for k in GAP_KINDS]
+    rows = []
+    try:
+        rows = [line.rstrip("\n").split("\t") for line in open(HISTORY, encoding="utf-8")][1:]
+    except OSError:
+        pass
+    if not rows or rows[-1][1:] != counts:
+        rows.append([time.strftime("%Y-%m-%d %H:%M", time.gmtime())] + counts)
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, "w", encoding="utf-8") as f:
+            f.write("\t".join(["at"] + list(GAP_KINDS)) + "\n")
+            f.writelines("\t".join(r) + "\n" for r in rows)
+    return rows
+
+
+def render_index(cards, index, history):
+    total = sum(len(v) for v in index.values())
+    out = ['<div class="gapindex" id="gap-index">',
+           "<h2>To fill in: %d</h2>" % total,
+           '<p class="lead">Everything on this page that is missing, unconfirmed or not built, '
+           "with where it is and how to fill it. Filling one removes its row.</p>",
+           '<div class="tiles">%s</div>' % "".join(
+               '<a class="tile" href="#gi-%s"><b>%d</b>%s</a>' % (k, len(index[k]), html.escape(GAP_KINDS[k]))
+               for k in GAP_KINDS)]
+    for k, rows in index.items():
+        out.append('<details id="gi-%s"><summary>%s \u00b7 %d</summary><table>' % (k, html.escape(GAP_KINDS[k]), len(rows)))
+        for target, what, how in rows:
+            w = html.escape(what, quote=False)
+            out.append("<tr><td>%s</td><td>%s</td></tr>" % (
+                '<a href="#%s">%s</a>' % (target, w) if target else w, html.escape(how, quote=False)))
+        out.append("</table></details>")
+    if len(history) > 1:
+        out.append('<details><summary>Counts over time</summary><table><tr><th>at (UTC)</th>%s</tr>%s</table></details>' % (
+            "".join("<th>%s</th>" % html.escape(GAP_KINDS[k]) for k in GAP_KINDS),
+            "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % html.escape(c) for c in r) for r in history[-12:])))
+    out.append("</div>")
+    return "".join(out)
+
+
+def check_index(cards, index):
+    """Every marked gap on a card is in the index, and every index link lands on a card."""
+    fails = ["the index links to %s, which is not on the page" % t
+             for rows in index.values() for t, _w, _h in rows if t and t not in cards]
+    on_cards = sum(1 for c in cards.values() for r in c.ins + c.outs if isinstance(r, Gap))
+    if on_cards != len(index["io"]):
+        fails.append("%d marked gaps on cards but %d in the index" % (on_cards, len(index["io"])))
+    return fails
 
 
 def render_detail(cards, facts):
@@ -426,7 +537,7 @@ def render_page(tab_list, cards, facts):
     for t in tab_list:
         body = G.render_tab(t, detail_ids=ids)
         if t["key"] == "futon":
-            body += render_detail(cards, facts)
+            body += render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
         panels += '<section id="p-%s">%s</section>' % (t["key"], body)
     stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
@@ -444,7 +555,7 @@ def tabs_for_page():
     tab_list = G.tabs()
     for t in tab_list:
         if t["key"] == "futon":
-            t["body"] = [("links", [("How each step works", "@" + ENTRY), ("What is not built", "@gaps"),
+            t["body"] = [("links", [("How each step works", "@" + ENTRY), ("What is missing", "@gap-index"),
                                     ("Who gains", "@step-EVALUATE")]) if item[0] == "links" else item
                          for item in t["body"]]
     return tab_list
@@ -454,8 +565,9 @@ def main(argv):
     tab_list = tabs_for_page()
     cards, facts = build()
     source = G.tc_text()
-    fails = G.run_checks(tab_list, source) + check_links(cards) + check_reachable(cards) + check_io(cards)
-    caught, missed = bad_cases(cards)
+    fails = G.run_checks(tab_list, source) + check_links(cards) + check_reachable(cards) + check_io(cards) \
+        + check_index(cards, facts["index"])
+    caught, missed = bad_cases(cards, facts["index"])
     g_caught, g_missed = G.bad_cases(tab_list, source)
     for line in fails:
         print("FAIL " + line)
@@ -473,6 +585,7 @@ def main(argv):
     print("checks pass; %d + %d bad cases refused" % (len(caught), len(g_caught)))
     if len(argv) == 2 and argv[1] == "--check":
         return 0
+    facts["history"] = gap_history(facts["index"])
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(render_page(tab_list, cards, facts))
