@@ -261,6 +261,24 @@ def build_org(cards, add, index):
     private.ins = [("the organisation's decision, and each client's", None)]
     private.outs = [("what a public page like this one may show: here, only what Triangle Cubed has itself published", None)]
 
+    # Tentative statements of benefit for Triangle Cubed's own people (Joe, 2026-11-30: "a set of
+    # ideas to explore together"). Read from the store; each starts from a line they published.
+    for cid_, row in sorted(CASCADE_CAPS.items()):
+        if not cid_.startswith("T"):
+            continue
+        parent = "org-" + str(row.get("their-step"))
+        parent = parent if parent in cards else ORG
+        title = str(row.get("title") or cid_)
+        card = add(Card("tc-" + cid_, "org", title, parent, "tentative", "Our reading, not yet read with them."))
+        cards[parent].contains.append(card.id)
+        card.ins = [("their words: \u201c%s\u201d (%s)" % (row.get("their-words", ""), row.get("their-words-from", "")), None),
+                    ("what in FUTON would enlarge it: " + str(row.get("would-enlarge-it", "")), None)]
+        card.outs = [("to ask them: " + str(row.get("to-ask", "")), None)]
+        card.sections.append(("On record today", [(str(row.get("on-record-today", "")), None)]))
+        card.notes.append(str(row.get("standing", "")))
+        index["ask"].append((card.id, "%s: %s" % (title, row.get("to-ask", "")),
+                             "ask them; then a reading from them on the capability in the store: recognised, reworded or dropped"))
+
 HISTORY = os.path.join(HOME, "storage/cascade-live/gap-history.tsv")
 
 
@@ -524,13 +542,15 @@ def build():
     S = cascade_store.cascade()
     CASCADE_SEEN.update({k: S[k] for k in ("read-at", "watermark", "counts", "complete", "how")})
     caps, links = S["capabilities"], S["links"]
+    CASCADE_CAPS.clear()
+    CASCADE_CAPS.update(caps)
     stage_of = {str(e[0]).split(":", 1)[1]: e[2] for e in redges
                 if e[1] == "sits-in" and str(e[0]).startswith("capability:")}
     builds_n = collections.Counter(l["capability"] for l in links["builds"])
     builds_all = S["complete"].get("cascade/builds")
 
     def card_id(c):
-        return ("run-" + c[2:]) if c.startswith("R-") else {"B": "ben-", "K": "cap-", "G": "gap-"}[c[0]] + c
+        return ("run-" + c[2:]) if c.startswith("R-") else {"B": "ben-", "K": "cap-", "G": "gap-", "T": "tc-"}.get(c[0], "x-") + c
 
     def built_by(c):
         n = builds_n[c]
@@ -552,6 +572,8 @@ def build():
     run_card.outs = [("the statements, under Inside", None)]
     for c, row in sorted(caps.items()):
         title = str(row.get("title") or c)
+        if c[0] not in "BKGR":
+            continue        # T..: Triangle Cubed's tentative statements, drawn by build_org; anything else is not drawn
         if c.startswith("R-"):
             short = title.replace("People who run the stack can ", "")
             card = add(Card(card_id(c), "benefit", short[:1].upper() + short[1:], "run", c, title + "."))
@@ -639,8 +661,8 @@ def build():
     if "part-R1" in cards:
         cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
     build_wm(cards, add, index, wires, nodes, plumbing, dag_path)
-    build_r1(cards, add, index)
     build_org(cards, add, index)
+    build_r1(cards, add, index)
     for card in list(cards.values()):
         if card.kind in ("org", "wm", "term"):
             for side, rows in (("input", card.ins), ("output", card.outs)):
@@ -918,6 +940,7 @@ def edn_read(text):
         return None
 
 
+CASCADE_CAPS = {}  # capability id -> its card content, as cascade_store read it
 CASCADE_SEEN = {}  # what cascade_store.cascade() said: read-at, watermark, counts, complete, how
 OF_PENDING = []  # (card id, lexicon slug, kind): of-links drawn once the named-thing cards exist
 STORE_SEEN = {}  # what the store said when asked: {"watermark": n, "asked": k, "answered": k}
@@ -1267,9 +1290,9 @@ def build_r1(cards, add, index):
     card.notes.append("Every number here comes from a table of how much each kind of record should count, and every row of "
                       "that table is a placeholder nobody has yet measured. Read the numbers as the shape of the belief, not its size.")
     card.notes.append("The War Machine's loop has been stopped since 2026-11-07, and no choice has yet been made with these beliefs.")
-    rows_run, rows_ben = [], []
+    rows_run, rows_ben, rows_tc = [], [], []
     for cid_, b in sorted(d["benefits"].items()):
-        target = ("run-" + cid_[2:]) if cid_.startswith("R-") else "ben-" + cid_
+        target = ("run-" + cid_[2:]) if cid_.startswith("R-") else ("tc-" if cid_.startswith("T") else "ben-") + cid_
         if target not in cards:
             continue
         m = b.get("marginals") or {}
@@ -1278,13 +1301,15 @@ def build_r1(cards, add, index):
         reach = m.get("reach") or {}
         n = len(b.get("used") or [])
         line = "%s: already so with chance %s, from %s" % (cards[target].title, cap, "%d record%s" % (n, "" if n == 1 else "s") if n else "no records")
-        (rows_run if cid_.startswith("R-") else rows_ben).append((line, target))
+        (rows_run if cid_.startswith("R-") else rows_tc if cid_.startswith("T") else rows_ben).append((line, target))
         cards[target].sections.append(("What the War Machine believes about this (R1)", [
             ("that it is already so: %s; that it is in regular use: %s; that it has reached someone: seen once %s, realised %s"
              % (cap, habit, (reach.get("witness") or {}).get("ratio", "?"), (reach.get("realised") or {}).get("ratio", "?")), "wm-r1"),
             ("from %s; the weights behind these numbers are placeholders" % ("%d record%s it read" % (n, "" if n == 1 else "s") if n else "no records: this is where it starts before any evidence"), None)]))
     card.sections.append(("For the people who run the stack", rows_run))
     card.sections.append(("For the populations the work is meant for", rows_ben))
+    if rows_tc:
+        card.sections.append(("For Triangle Cubed's people (tentative statements)", rows_tc))
 
 
 def build_backlog(cards, add, index, redges):
