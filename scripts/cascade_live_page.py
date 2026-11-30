@@ -963,7 +963,41 @@ def store_ask(edn, retries=4):
     return None
 
 
+LEXICON_CACHE = os.path.join(HOME, "storage/cascade-live/cache/lexicon-entries.json")
+LEXICON_MAX_AGE = 1800
+_LEX = {}
+
+
 def store_lexicon_entry(slug):
+    """The lexicon entry for a slug, from the store, kept for reuse. Each entry costs three
+    questions (about a second), and entries change rarely, so an answer is kept in one file and
+    asked for again only when it is over 30 minutes old (Joe, 2026-11-30: "use a system of
+    caching so that it is efficient to load"). The outside checker does not use this cache: it
+    asks the store itself, so an entry that changed inside the 30 minutes shows as a failure."""
+    if not _LEX:
+        try:
+            _LEX.update(json.load(open(LEXICON_CACHE, encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        _LEX.setdefault("entries", {})
+    hit = _LEX["entries"].get(slug)
+    if hit and time.time() - hit.get("at", 0) < LEXICON_MAX_AGE and hit.get("content"):
+        STORE_SEEN["reused"] = STORE_SEEN.get("reused", 0) + 1
+        return hit["content"]
+    content = _store_lexicon_entry(slug)
+    if content:
+        _LEX["entries"][slug] = {"at": time.time(), "content": content}
+        try:
+            os.makedirs(os.path.dirname(LEXICON_CACHE), exist_ok=True)
+            tmp = "%s.%d" % (LEXICON_CACHE, os.getpid())
+            json.dump(_LEX, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+            os.replace(tmp, LEXICON_CACHE)
+        except OSError:
+            pass
+    return content
+
+
+def _store_lexicon_entry(slug):
     """A lexicon entry as the store holds it now: the entity record by its slug, the attestations
     about it, and the content of the lexicon's own attestation (read path found by kimi-1,
     E-kimi-task-470, and checked against futon1b_server.clj). None when any step fails."""
@@ -992,7 +1026,7 @@ def build_things(cards, add, index):
                      "The systems and records this page refers to, by the names the people and agents "
                      "working on FUTON use. Each entry is the project lexicon's."))
     cards[ENTRY].contains.append("things")
-    group.ins = [("each entry is read from the store (substrate-2) when the page is written", "thing-substrate-2"),
+    group.ins = [("each entry is read from the store (substrate-2), and an answer is kept for at most 30 minutes", "thing-substrate-2"),
                  ("which words on this page count as names is still decided from the lexicon's export file (%s), "
                   "because the store cannot list more than 200 of its entries" % str(vocab.get("generated", "undated"))[:10], None)]
     group.outs = [("each named thing, under Inside", None)]
@@ -1571,7 +1605,7 @@ def render_page(tab_list, cards, facts):
 # file and writes cascade-live.verdict.json, which the script below loads into the strip.  A page
 # older than STALE_AFTER_S says so itself, so a stopped publisher cannot pass for a current page.
 
-STALE_AFTER_S = 20 * 60
+STALE_AFTER_S = 10 * 60  # cascade_live_serve.py writes the page again when it is asked for and is older than this
 SOURCES = [
     ("harness-map.json", os.path.join(G.GRAMMAR, "harness-map.json"), "a person's reading", "what realises each part in our process, and its state"),
     ("relation.json", os.path.join(G.GRAMMAR, "relation.json"), "a person's reading", "the backlog card's links from work items, and which step each capability is shown under; the outside checker recounts neither"),
@@ -1626,12 +1660,16 @@ def render_sources(facts):
         shown = path.replace(HOME, "~")
         rows.append('<tr data-path="%s" data-sha="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
             html.escape(shown), sha, html.escape(label), html.escape(what), html.escape(kind), when))
-    if STORE_SEEN.get("answered"):
+    if STORE_SEEN.get("answered") or STORE_SEEN.get("reused") or CASCADE_SEEN:
+        # the store is a source whether it was asked at this writing or its kept answers were used
+        STORE_SEEN.setdefault("answered", 0)
+        STORE_SEEN["watermark"] = max(STORE_SEEN.get("watermark", 0), CASCADE_SEEN.get("watermark") or 0)
         rows.insert(0, '<tr data-store="substrate-2" data-watermark="%d"><td>substrate-2 (the store, asked directly)</td>'
                        "<td>the named things: each entry's name, description, where it lives and status; the count of what it holds; "
                        "and the capabilities, the populations, and the links between them and from work items (%s)</td>"
-                       "<td>live: asked when this page was written</td><td>%d of %d questions answered; its record number was %s</td></tr>"
-                    % (STORE_SEEN.get("watermark", 0), html.escape(cascade_note()), STORE_SEEN["answered"], STORE_SEEN.get("asked", 0), format(STORE_SEEN.get("watermark", 0), ",")))
+                       "<td>live: asked when this page was written, or kept from an asking in the 30 minutes before</td>"
+                       "<td>%d of %d questions answered at this writing, %d entries reused from earlier answers; its record number was %s</td></tr>"
+                    % (STORE_SEEN.get("watermark", 0), html.escape(cascade_note()), STORE_SEEN["answered"], STORE_SEEN.get("asked", 0), STORE_SEEN.get("reused", 0), format(STORE_SEEN.get("watermark", 0), ",")))
     return ('<details id="page-sources"><summary>What this page was read from</summary><table>'
             "<tr><th>file</th><th>gives</th><th>is</th><th>last changed (UTC), and its age when this page was written</th></tr>%s</table>"
             '<p class="lead">A file marked as a person\'s reading or as a draft holds judgments '
@@ -1665,7 +1703,7 @@ SCRIPT = """
   var built = Number(strip.getAttribute('data-built')), limit = Number(strip.getAttribute('data-stale-after'));
   var age = Math.floor(Date.now() / 1000 - built), el = document.getElementById('page-age');
   function span(s) { var m = Math.floor(s / 60); return m < 120 ? m + ' min' : Math.floor(m / 60) + ' h'; }
-  if (age > limit) { el.textContent = 'STALE: written ' + span(age) + ' ago; its publisher may have stopped.'; el.className = 'bad'; }
+  if (age > limit) { el.textContent = 'Written ' + span(age) + ' ago. Reload the page to have it written again from its sources.'; el.className = 'bad'; }
   else { el.textContent = 'Written ' + span(age) + ' ago.'; }
   fetch('cascade-live.verdict.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
     var mine = v.build === strip.getAttribute('data-build');
@@ -1689,8 +1727,8 @@ def render_promises(facts, built):
     line = " \u00b7 ".join('%s <span class="state unmeasured" title="read from cascade-live.verdict.json" id="pp-%s">not yet checked</span>'
                            % (html.escape(PROMISE_SHORT[key]), key) for key, claim, _how in PAGE_PROMISES)
     return ('<div class="pagepromises" id="page-promises" data-built="%d" data-build="%d" data-stale-after="%d">'
-            '<details><summary><b>This page\'s own promises:</b> %s. <span id="page-age">Written %s; stale if '
-            'that is over %d minutes ago.</span></summary><ol>%s</ol><p class="note"><span id="page-verdict">The outside verdict '
+            '<details><summary><b>This page\'s own promises:</b> %s. <span id="page-age">Written %s, when it was asked for; it is written again when next '
+            'asked for if a source has changed or %d minutes have passed.</span></summary><ol>%s</ol><p class="note"><span id="page-verdict">The outside verdict '
             'is in <a href="cascade-live.verdict.json">cascade-live.verdict.json</a>.</span></p>%s</details></div>'
             % (built, built, STALE_AFTER_S, line, time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built)),
                STALE_AFTER_S // 60, items, render_sources(facts)))

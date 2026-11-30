@@ -11,7 +11,8 @@ set -u
 cd "$(dirname "$0")/.."
 PAGE=${CASCADE_LIVE_OUT:-/var/www/zone.hyperreal.enterprises/wip/cascade-live.html}
 NODE=${NODE:-$(command -v node || echo "$HOME/.nvm/versions/node/v24.9.0/bin/node")}
-python3 scripts/cascade_live_page.py; gen=$?
+# CASCADE_LIVE_SKIP_GEN=1: check the page that is already there (cascade_live_serve.py wrote it).
+if [ "${CASCADE_LIVE_SKIP_GEN:-}" = 1 ]; then gen=0; else python3 scripts/cascade_live_page.py; gen=$?; fi
 # The fourth promise: walk the page in a browser, then judge what the walk saw with ramo.
 # (npm ci --ignore-scripts in js/cascade-live-guarantees once; the browser is Playwright's cached Chromium.)
 nav=1
