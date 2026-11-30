@@ -186,6 +186,10 @@
          ""
          (str "As of: " as-of)
          (str "Open items: " (:open counts))
+         (str "Held: " (or (:held counts) 0))
+         (str "Open, not read: "
+              (+ (get-in input [:graph-coverage :drift-counts :unread-new] 0)
+                 (get-in input [:graph-coverage :drift-counts :reading-source-changed] 0)))
          (str "Ready: " (:ready counts))
          (str "Ready ignoring externals: "
               (:ready-ignoring-externals counts))

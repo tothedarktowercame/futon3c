@@ -5,6 +5,7 @@
   checkouts (local file reads only, no shell)."
   (:require [cheshire.core :as json]
             [clojure.java.io :as io]
+            [clojure.set :as set]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [futon3c.giraffe.missions :as gm]
@@ -108,6 +109,23 @@
   (is (= :started (gm/status->group "DERIVE pending; MAP complete (2026-09-27)")))
   (is (= :started (gm/status->group "IDENTIFY (2026-05-05, draft 1)"))))
 
+(deftest document-status-not-selectability-decides-lifecycle
+  (let [open-gated {:status-line "OPEN — ARGUE"
+                    :status-class :operator-gated
+                    :operator-gate-lines ["**Gates:** send gate = joe"]}
+        parked {:status-line "OPEN — parked" :status-class :inactive}
+        closed-gated (assoc open-gated :status-line "CLOSED — 2026-06-10")]
+    (is (= :backlog (gm/document-state-group open-gated :mission)))
+    (is (= :operator-gated (:reason (gm/hold open-gated false))))
+    (is (= :backlog (gm/document-state-group parked :mission)))
+    (is (= :completed (gm/document-state-group closed-gated :mission)))
+    (is (= :cancelled (gm/document-state-group
+                       {:status-line "SUPERSEDED-AS-MISSION" :status-class :inactive}
+                       :mission)))
+    (is (= :completed (gm/document-state-group
+                       {:status-line "DONE (2026-11-16)" :status-class :complete}
+                       :mission)))))
+
 (deftest items-duplicates-and-edges
   (let [root (fixture-root)
         repos [(str root "/futonX") (str root "/futonY")]
@@ -161,9 +179,8 @@
                               (:edges input))))
           "the same quote outside the table admitted")
       (is (= 1 (get rejects :edge/quote-not-at-line)) "blank quote rejected")
-      (let [ext (first (filter #(= :external (:kind %)) (:edges input)))]
-        (is (= "T-car3-queue-routing-design-note" (:external-target ext)))
-        (is (false? (:met ext))))
+      (is (= 1 (get rejects :edge/dangling-target))
+          "task-shaped targets absent from this fixture are rejected")
       (is (nil? (get rejects :edge/dangling-source))
           "M-alpha is retained by the shared registry"))
     (is (vector? unmapped-statuses))
@@ -214,8 +231,9 @@
     (is (= "futon2/holes/M-G-over-cascades.md" (:file flat)))
     (is (contains? actual "M-G-over-cascades"))
     (is (contains? actual "M-象-cascade"))
-    (is (= :identify (:registry-status plain)))
-    (is (= expected actual) "independent registry census; no count fixed to a moving registry")
+    (is (= :active (:registry-status plain)))
+    (is (set/subset? expected actual)
+        "selectable registry rows remain present; held open rows are added")
     (is (seq (:excluded adapter)))
     (is (not-any? #(contains? actual (:id %)) (:excluded adapter)))
     (is (.isFile (io/file (:dir written) "excluded.edn")))

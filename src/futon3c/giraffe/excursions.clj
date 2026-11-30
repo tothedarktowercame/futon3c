@@ -37,49 +37,69 @@
         mission-input (missions/missions->input opts)
         loaded (registry/load-excursions code-root)
         entries (vec (sort-by :id
-                              (remove requisition/requisition-record?
-                                      (filter registry/live-excursion?
-                                              (:excursions loaded)))))
+                              (remove #(or (requisition/requisition-record? %)
+                                           (contains? #{:completed :cancelled}
+                                                      (missions/document-state-group % :excursion)))
+                                      (:excursions loaded))))
         declarations (sources/target-source-declarations
                       (mapv :id entries)
                       {:loaded-missions {:missions []} :loaded-excursions loaded
                        :loaded-tickets {:tickets []} :excursion-targets (mapv :id entries)})
         offset (count (get-in mission-input [:input :items]))
         rows (mapv (fn [i entry declaration]
-                     (when (:source-absent declaration)
+                     (when (and (:source-absent declaration)
+                                (registry/live-excursion? entry))
                        (throw (ex-info "Excursion source unresolved"
                                        {:kind :excursion/source-unavailable :target (:id entry)
                                         :declaration declaration})))
-                     {:id (keyword (:id entry)) :state-group :unstarted :source-order (+ offset i)
+                     (let [selectable? (registry/live-excursion? entry)
+                           lifecycle (missions/document-state-group entry :excursion)
+                           held (when (= :backlog lifecycle) (missions/hold entry selectable?))]
+                       (cond->
+                        {:id (keyword (:id entry))
+                         :state-group (if selectable? :unstarted lifecycle)
+                         :source-order (+ offset i)
                       :source-pin (:source entry) :source-declaration declaration
                       :completion (completion/describe entry)
                       :dependency-reading {:status :unknown :reason :dependency-coverage-not-reviewed
                                            :producer :dependency-reader-reviewer
-                                           :source-pin (:source entry)}})
+                                           :source-pin (:source entry)}}
+                         held (assoc :hold held
+                                     :dependency-reading {:status :unknown :reason :held-not-read}))))
                    (range) entries declarations)
         ;; Tickets: shared registry readers only (load-tickets, live-ticket?,
         ;; target-source-declarations, completion/describe). Enumerated only
         ;; under :include-tickets — default M/E census is byte-preserved.
         ticket-state (when include-tickets
                        (let [loaded-tickets {:tickets (:tickets (registry/load-tickets code-root))}
-                             live-entries (vec (sort-by :id (filter registry/live-ticket?
-                                                                    (:tickets loaded-tickets))))]
-                         {:loaded loaded-tickets :entries live-entries
+                             entries (vec (sort-by :id
+                                                   (remove #(contains? #{:completed :cancelled}
+                                                                       (missions/document-state-group % :ticket))
+                                                           (:tickets loaded-tickets))))]
+                         {:loaded loaded-tickets :entries entries
                           :declarations (sources/target-source-declarations
-                                         (mapv :id live-entries)
+                                         (mapv :id entries)
                                          {:loaded-missions {:missions []} :loaded-excursions loaded
                                           :loaded-tickets loaded-tickets
-                                          :ticket-targets (mapv :id live-entries)})
+                                          :ticket-targets (mapv :id entries)})
                           :excluded (mapv #(assoc (select-keys % [:id :status-class :source])
                                                   :reason (:status-class %))
-                                          (remove registry/live-ticket? (:tickets loaded-tickets)))}))
+                                          (filter #(contains? #{:completed :cancelled}
+                                                               (missions/document-state-group % :ticket))
+                                                  (:tickets loaded-tickets)))}))
         ticket-offset (+ offset (count entries))
         ticket-rows (mapv (fn [i entry declaration]
-                            (when (:source-absent declaration)
+                            (when (and (:source-absent declaration)
+                                       (registry/live-ticket? entry))
                               (throw (ex-info "Ticket source unresolved"
                                               {:kind :ticket/source-unavailable :target (:id entry)
                                                :declaration declaration})))
-                            {:id (keyword (:id entry)) :state-group :unstarted
+                            (let [selectable? (registry/live-ticket? entry)
+                                  lifecycle (missions/document-state-group entry :ticket)
+                                  held (when (= :backlog lifecycle) (missions/hold entry selectable?))]
+                              (cond->
+                             {:id (keyword (:id entry))
+                              :state-group (if selectable? :unstarted lifecycle)
                              :source-order (+ ticket-offset i)
                              :source-pin (:source entry) :source-declaration declaration
                              :declared-status (:status-class entry)
@@ -87,7 +107,10 @@
                              :dependency-reading {:status :unknown
                                                   :reason :dependency-coverage-not-reviewed
                                                   :producer :dependency-reader-reviewer
-                                                  :source-pin (:source entry)}})
+                                                  :source-pin (:source entry)}}
+                                held (assoc :hold held
+                                            :dependency-reading {:status :unknown
+                                                                 :reason :held-not-read}))))
                           (range) (:entries ticket-state) (:declarations ticket-state))]
     (-> mission-input
         (update-in [:input :items] into (concat rows ticket-rows))
@@ -98,7 +121,10 @@
         (update :excluded into
                 (concat
                  (map #(assoc (select-keys % [:id :status-class :source]) :reason (:status-class %))
-                      (remove registry/live-excursion? (:excursions loaded)))
+                      (filter (fn [entry]
+                                (contains? #{:completed :cancelled}
+                                           (missions/document-state-group entry :excursion)))
+                              (:excursions loaded)))
                  (:excluded ticket-state))))))
 
 (defn reading-drift
@@ -146,9 +172,11 @@
                                (get-in adapter [:input :items]))
             drift (reading-drift open-items coverage)
             read-ids (set (:read drift))
-            excluded-ids (set (concat (:unread-new drift)
-                                      (:reading-source-changed drift)))
-            partial? (or (seq (:unread-new drift)) (seq (:reading-source-changed drift)))
+            held-ids (set (map :id (filter :hold open-items)))
+            excluded-ids (set (remove held-ids
+                                      (concat (:unread-new drift)
+                                              (:reading-source-changed drift))))
+            partial? (seq excluded-ids)
             member-status (into {} (map (juxt :id :status)) (:members coverage))
             ;; Coverage says PARTIAL with exact counts when any open item
             ;; stayed out; a corpus member that is no longer open does not
@@ -176,9 +204,9 @@
             (update :excluded into
                     (concat (map (fn [id] {:id id :reason :unread-new
                                            :member-status (get member-status id)})
-                                 (:unread-new drift))
+                                 (remove held-ids (:unread-new drift)))
                             (map (fn [id] {:id id :reason :reading-source-changed})
-                                 (:reading-source-changed drift))))
+                                 (remove held-ids (:reading-source-changed drift)))))
             (assoc-in [:input :edges] (:edges reading))
             (assoc-in [:input :graph-coverage] coverage')
             (assoc-in [:input :reading-evidence] (dissoc reading :checked-records))
@@ -272,6 +300,7 @@
                                                                            (:resolution %))
                                                                (get missing member))))
                             cancelled? (some #(= :cancelled (:resolution %)) prerequisites)
+                            held? (boolean (:hold item))
                             unknown? (or unread? (contains? unknowns member))]
                         (cond-> (assoc row :dependency-reading (:dependency-reading item)
                                            :graph-terms (cond-> (assoc scope :status (if unknown? :unknown :known))
@@ -284,7 +313,7 @@
                                                                                      :prerequisite-unresolved))
                                                                           :producer :dependency-reader-reviewer)))
                           (:completion item) (assoc :completion (:completion item))
-                          unknown? (assoc :status :undetermined
+                          (and unknown? (not held?)) (assoc :status :undetermined
                                           :reason (if cancelled?
                                                     :prerequisite-cancelled
                                                     :needs/dependency-reading)

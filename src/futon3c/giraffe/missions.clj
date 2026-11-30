@@ -62,6 +62,38 @@
       (some (fn [[group re]] (when (re-find re phrase) group))
             rule-table))))
 
+(defn document-state-group
+  "Lifecycle state from the document Status line alone.  REGISTRY-CLASS may
+  reflect a Gate line, so operator-gated rows are reclassified through the
+  registry's own status classifier instead of copying its grammar here."
+  [entry kind]
+  (let [status (:status-line entry)
+        class (if (= :operator-gated (:status-class entry))
+                (if (= :ticket kind)
+                  (registry/classify-ticket-status status)
+                  (#'registry/classify-status status))
+                (:status-class entry))
+        lead (some-> status str/upper-case
+                     (str/replace #"^[\s>*#`_~-]+" "")
+                     (str/split #"[^A-Z-]" 2) first)]
+    (cond
+      (= :complete class) :completed
+      (some #(str/starts-with? (or lead "") %)
+            ["SUPERSEDED" "ABANDONED" "ARCHIVED"]) :cancelled
+      :else :backlog)))
+
+(defn hold
+  "Typed reason an open registry row is not selectable, or nil."
+  [entry selectable?]
+  (when-not selectable?
+    {:reason (or (:mission/unselectable-reason entry)
+                 (when (:close-condition-unstated entry)
+                   :ticket-close-condition-unstated)
+                 (:status-class entry)
+                 :unknown)
+     :status-line (:status-line entry)
+     :operator-gate-lines (vec (:operator-gate-lines entry))}))
+
 ;; ------------------------------------------------------------- items
 
 (defn- repo-name [root] (.getName (io/file root)))
@@ -76,18 +108,22 @@
                       (assoc m :repo repo :file (str repo "/" (.relativize root path))))) rows)]
     (mapv (fn [i m]
             (let [live? (registry/live-mission? m)
-                  rank (status->group (:status-line m))]
+                  rank (status->group (:status-line m))
+                  lifecycle (document-state-group m :mission)
+                  held (when (= :backlog lifecycle) (hold m live?))]
               (cond-> {:id (keyword (:id m)) :repo (:repo m) :file (:file m)
                        :source-order i :source-pin (:source m)
                        :registry-status (:status-class m)
-                       :state-group (if live?
+                       :state-group (if (and live? (= :backlog lifecycle))
                                       (if (= :started rank) :started :unstarted)
-                                      (if (= :complete (:status-class m)) :completed :cancelled))}
+                                      lifecycle)}
                 (:status-line m) (assoc :declared-status (:status-line m))
-                (not live?) (assoc :exclusion {:id (:id m) :reason (:status-class m)
-                                             :status-line (:status-line m)
-                                             :source (:source m)
-                                             :operator-gate-lines (:operator-gate-lines m)})
+                held (assoc :hold held)
+                (contains? #{:completed :cancelled} lifecycle)
+                (assoc :exclusion {:id (:id m) :reason (:status-class m)
+                                   :status-line (:status-line m)
+                                   :source (:source m)
+                                   :operator-gate-lines (:operator-gate-lines m)})
                 (= :unknown (:status-class m)) (assoc :status-unmapped (or (:status-line m) :status/missing)))))
           (range) (sort-by (juxt :repo :file) rows))))
 

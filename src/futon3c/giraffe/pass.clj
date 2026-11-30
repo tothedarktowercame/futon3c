@@ -274,6 +274,9 @@
     (cond
       (= :completed g) {:status :done :reason :lifecycle/completed}
       (= :cancelled g) {:status :cancelled :reason :lifecycle/cancelled}
+      (:hold (get items-by-id id))
+      {:status :held
+       :reason (keyword "hold" (name (get-in items-by-id [id :hold :reason])))}
 
       (cyclic id)
       {:status :undetermined :reason :needs/cyclic
@@ -398,7 +401,8 @@
         work (work-clusters item-ids all-edges)
         ready-ignoring-externals
         (vec (sort (for [id (sort item-ids)
-                         :when (and (open-fn id) (ext-ready-val id))]
+                         :when (and (open-fn id) (nil? (get-in items-by-id [id :hold]))
+                                    (ext-ready-val id))]
                      id)))
         anomalies
         (vec (for [id (sort item-ids)
@@ -417,12 +421,13 @@
                       cone-n (count (get cones id))
                       unb-n (count (get unblocks id))]
                   {:rank (inc i) :id id
-                   :reason (if (= :ready (:status r))
-                             (if (pos? unb-n)
-                               :order/ready-by-unblocks
-                               (if (pos? cone-n)
-                                 :order/ready-by-cone
-                                 :order/ready-by-source-order))
+                   :reason (case (:status r)
+                             :ready (if (pos? unb-n)
+                                      :order/ready-by-unblocks
+                                      (if (pos? cone-n)
+                                        :order/ready-by-cone
+                                        :order/ready-by-source-order))
+                             :held (:reason r)
                              :order/not-ready-by-source-order)
                    :status (:status r)
                    :unblocks unb-n :cone cone-n
@@ -430,7 +435,7 @@
                    :status-contradictions (get-in items-by-id [id :status-contradictions] [])
                    :source-order (source-order id)}))
               (sort-by (fn [id]
-                         [(if (= :ready (:status (get readiness id))) 0 1)
+                         [(case (:status (get readiness id)) :ready 0 :held 2 1)
                           (- (count (get unblocks id)))
                           (- (count (get cones id)))
                           (source-order id)])
@@ -438,6 +443,7 @@
     {:as-of as-of
      :glue {:glued? true :theories (count theories)}
      :counts {:open (count open-ids)
+              :held (count (filter #(= :held (:status %)) (vals readiness)))
               :ready (count (filter #(= :ready (:status %)) (vals readiness)))
               :ready-ignoring-externals (count ready-ignoring-externals)}
      :ready-set (vec (sort (filter #(= :ready (:status (get readiness %)))

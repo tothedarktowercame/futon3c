@@ -285,6 +285,24 @@
     (is (= [:dead] (get-in out [:readiness :x :blockers])))
     (is (= :needs/blocker-cancelled (get-in out [:readiness :x :reason])))))
 
+(deftest held-items-stay-in-the-graph-but-never-become-ready
+  (let [input {:as-of "t"
+               :items [{:id :live :state-group :unstarted :source-order 0}
+                       {:id :held :state-group :backlog :source-order 1
+                        :hold {:reason :operator-gated
+                               :status-line "OPEN — ARGUE"
+                               :operator-gate-lines ["send gate = joe"]}}]
+               :edges [{:from :live :to :held :kind :item :class :closure}]}
+        out (gp/pass input)]
+    (is (= :held (get-in out [:readiness :held :status])))
+    (is (= :hold/operator-gated (get-in out [:readiness :held :reason])))
+    (is (= :not-ready (get-in out [:readiness :live :status])))
+    (is (nil? (get-in out [:readiness :live :flag])))
+    (is (= 2 (get-in out [:counts :open])))
+    (is (= 1 (get-in out [:counts :held])))
+    (is (not-any? #(and (= :held (:id %)) (= :ready (:status %))) (:order out)))
+    (is (= :held (:id (last (:order out)))))))
+
 (deftest planted-alternative-edge
   (let [input {:as-of "t"
                :items [{:id :k :state-group :unstarted :source-order 1}
