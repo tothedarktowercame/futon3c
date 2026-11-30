@@ -112,6 +112,25 @@ def cards_of(page):
     return out
 
 
+def _drop_row(page, cid, side, target):
+    """PAGE with the row linking TARGET removed from card CID's In or Out list, for the
+    selftest. Works inside that card's own list only, whatever else the row holds; returns
+    PAGE unchanged when there is no such row (the selftest then reports the case MISSED)."""
+    for m in re.finditer(r"<article\b([^>]*)>(.*?)</article>", page, flags=re.S):
+        if not re.search(r'\bid="%s"' % re.escape(cid), m.group(1)):
+            continue
+        ul = re.search(r"<b>%s</b><ul>(.*?)</ul>" % side, m.group(2), flags=re.S)
+        if not ul:
+            return page
+        rows = re.findall(r"<li\b.*?</li>", ul.group(1), flags=re.S)
+        keep = [r for r in rows if 'href="#%s"' % target not in r]
+        if len(keep) == len(rows):
+            return page
+        start = m.start(2) + ul.start(1)
+        return page[:start] + "".join(keep) + page[start + len(ul.group(1)):]
+    return page
+
+
 def card_body(page, cid):
     for m in re.finditer(r"<article\b([^>]*)>(.*?)</article>", page, flags=re.S):
         if re.search(r'\bid="%s"' % re.escape(cid), m.group(1)):
@@ -886,8 +905,13 @@ def selftest(page_path):
         ("a state with no source, attributes reordered", page.replace("</main>", '<span id="x" title="" class="state">Working</span></main>', 1), C_STATE),
         ("a state naming a file the page does not list", page.replace("</main>", '<span class="state" title="read from elsewhere.json">Working</span></main>', 1), C_STATE),
         ("a part shown as Working that its file calls otherwise", re.sub(r'(id="part-R15">.*?<span class="state" title="[^"]*">)Partly', r"\1Working", page, count=1, flags=re.S), C_RECOUNT),
-        ("a step whose count is one too high", page.replace('<h3>Notice <span class="tag">perceive</span> <span class="state" title="0 of 3', '<h3>Notice <span class="tag">perceive</span> <span class="state" title="1 of 3', 1), C_RECOUNT),
-        ("a top-screen count no step card has", page.replace('title="0 of 3 parts working', 'title="3 of 3 parts working', 1), C_RECOUNT),
+        # The two count cases are built from whatever the page shows now. They were pinned to
+        # "0 of 3" and became no-ops when the map changed (found 2026-11-30: reported MISSED).
+        ("a step whose count is one too high",
+         re.sub(r'(<h3>Notice <span class="tag">perceive</span> <span class="state" title=")(\d+)( of )',
+                lambda m: m.group(1) + str(int(m.group(2)) + 1) + m.group(3), page, count=1), C_RECOUNT),
+        ("a top-screen count no step card has",
+         re.sub(r'title="\d+ of \d+ parts working', 'title="99 of 99 parts working', page, count=1), C_RECOUNT),
         ("a gap mark where the files record an input", re.sub(r'(id="part-R6">.*?<b>In</b><ul>).*?</ul>', r'\1<li class="gapmark">[gap: no input recorded]</li></ul>', page, count=1, flags=re.S), C_RECOUNT),
         ("an input link no file records", re.sub(r'(id="part-R15">.*?<b>In</b><ul>).*?</ul>', r'\1<li><a href="#part-R6">from somewhere</a></li></ul>', page, count=1, flags=re.S), C_RECOUNT),
     ]
@@ -910,10 +934,10 @@ def selftest(page_path):
     if 'data-store="' in page:
         damaged += [
             ("a benefit enlarged by a capability the store does not give it", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K12">enlarged by: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
-            ("a benefit with a link the store gives it removed", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>.*?)<li><a href="#cap-K5">.*?</li>', r"\1", page, count=1, flags=re.S), C_CASCADE),
+            ("a benefit with a link the store gives it removed", _drop_row(page, "ben-B01", "In", "cap-K5"), C_CASCADE),
             ("a benefit card the store has no capability for", page.replace('id="ben-B01"', 'id="ben-B99"', 1), C_CASCADE),
             ("a capability card saying under Out that it enlarges what the store does not give it (claude-14's case)", re.sub(r'(id="cap-K12">.*?<b>Out</b><ul>)', r'\1<li><a href="#ben-B01">enlarges: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
-            ("a capability card with an Out link the store gives it removed (claude-14's case)", re.sub(r'(id="cap-K5">.*?<b>Out</b><ul>.*?)<li><a href="#ben-B03">.*?</li>', r"\1", page, count=1, flags=re.S), C_CASCADE),
+            ("a capability card with an Out link the store gives it removed (claude-14's case)", _drop_row(page, "cap-K5", "Out", "ben-B03"), C_CASCADE),
             ("an operator card linked to a capability the store does not give it", re.sub(r'(id="run-K4">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K7">enlarged by: x</a></li>', page, count=1, flags=re.S), C_CASCADE),
         ]
     missed = 0
