@@ -68,7 +68,13 @@ TERMS = {"o": "what was observed", "mu": "the current belief", "pi": "the chosen
          "G": "the expected cost of each option", "F-pi": "how badly each option fits what was seen",
          "E": "habit: what has been chosen before", "Pi": "how much each source is trusted",
          "Q-pi": "the weight given to each option", "Q-o-pi": "what each option is expected to show",
-         "s-next": "the predicted next state", "q0": "the starting belief"}
+         "s-next": "the predicted next state", "q0": "the starting belief",
+         # written 2026-11-30 from the equations registry's own description and the Lean comment
+         "a-conc": "the running counts of what was seen in each state", "interp": "a pattern as it is read: what it needs, forbids and produces",
+         "r": "which use of a pattern sits inside which", "rates": "how often each check is wrong, in each direction",
+         "ref-label": "the reviewed judgement a check is measured against", "T": "how many steps ahead a policy looks",
+         "tau": "how sharply it chooses between options", "U-t": "the things a target's own text names",
+         "wc": "the verdict on one piece of work: its failures, or none"}
 STATUS_WORD = {"R": "Working", "P": "Partly", "-": "Not yet"}
 
 
@@ -158,6 +164,7 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
         if t not in TERMS:
             card.notes.append(Gap("no plain-words explanation yet"))
         rows = registry.get(t) or []
+        stated = False
         lean = [r["lean"] for r in rows if r.get("lean")] or sorted(LEAN_NAMES.get(t) or [])
         if not lean:
             card.notes.append(Gap("neither the equations registry nor the Lean DAG names a declaration for this term"))
@@ -166,8 +173,10 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
             if not found:
                 card.notes.append(Gap("the Lean declaration %s was not found in the source" % name))
                 continue
-            doc, where, line = found
+            doc, where, line, statement = found
+            stated = True
             card.notes.append("In the Lean model: %s (%s, line %d)" % (name, where, line))
+            card.sections.append(("Its statement, as the Lean source has it (read from the file, not retyped)", [Code(statement)]))
             card.folds.append(("What the Lean source says about it (its own comment, unedited)", doc) if doc
                               else ("What the Lean source says about it", None))
         for row in rows:
@@ -175,9 +184,9 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                 card.folds.append(("The formula as the equations registry writes it (typed there, not generated from Lean)", row["formal"]))
             elif row.get("meaning"):
                 card.folds.append(("How the equations registry describes it", row["meaning"]))
-        card.notes.append(Gap("in symbols: not yet generated from the Lean source"))
-        index["maths"].append((card.id, "%s (%s): its statement in symbols" % (card.title, t),
-                               "generate it from the Lean declaration; do not retype it"))
+        if not stated:
+            index["maths"].append((card.id, "%s (%s): no Lean declaration is named for it, so it has no statement here" % (card.title, t),
+                                   "aif-equations.edn: name the declaration, or say that the model does not state this term"))
         for a, b, ts, _c in sorted(wires):
             if t in ts and a in nodes and b in nodes:
                 card.ins.append((nodes[a][2], "part-" + a))
@@ -320,6 +329,10 @@ def segments(row):
     return row if isinstance(row, list) else [row]
 
 
+class Code(str):
+    """Source text shown exactly as its file has it, in a fixed-width block."""
+
+
 class Pre(str):
     """The words before a link that say how the two cards are related ("a capability of",
     "enlarges"). Shown in italics and never part of the link (Joe, 2026-11-30: "links should say
@@ -355,7 +368,7 @@ class Card:
     def links(self):
         """Every card id this card links to."""
         out = [t for r in self.ins + self.outs if not isinstance(r, Gap) for _text, t in segments(r) if t] \
-            + list(self.contains) + list(self.named) + [t for _l, rows in self.sections for _text, t in rows if t]
+            + list(self.contains) + list(self.named) + [t for _l, rows in self.sections for r in rows if not isinstance(r, Code) for _text, t in [r] if t]
         if self.parent:
             out.append(self.parent)
         return out
@@ -413,8 +426,29 @@ def lean_doc(name):
             if start >= 0 and "-/" not in before[start:-2]:
                 doc = re.sub(r"\s+", " ", before[start + 3:-2]).strip()
         LEAN_FILES_READ[path] = True
-        return doc, os.path.relpath(path, os.path.dirname(os.path.dirname(LEAN_ROOT))), text.count("\n", 0, m.start()) + 1
+        return (doc, os.path.relpath(path, os.path.dirname(os.path.dirname(LEAN_ROOT))), text.count("\n", 0, m.start()) + 1,
+                lean_statement(text, m.start()))
     return None
+
+
+LEAN_SHOWN = 30  # lines of a declaration shown on a card; the rest is counted, not shown
+
+
+def lean_statement(text, start):
+    """The declaration that begins at START, exactly as the file has it: up to the next thing that
+    begins in the first column (another declaration, a comment, `end`, `namespace`), or a blank
+    line followed by one. Long ones are cut at LEAN_SHOWN lines and say how many lines follow."""
+    lines = text[start:].split("\n")
+    out = [lines[0]]
+    for line in lines[1:]:
+        if line and not line[0].isspace():
+            break
+        out.append(line)
+    while out and not out[-1].strip():
+        out.pop()
+    if len(out) > LEAN_SHOWN:
+        out = out[:LEAN_SHOWN] + ["  ... (%d more lines in the file)" % (len(out) - LEAN_SHOWN)]
+    return "\n".join(out)
 
 
 LEAN_NAMES = {}  # term -> the Lean declarations the DAG names for it (filled by read_wires)
@@ -1502,6 +1536,10 @@ def render_card(card, cards):
         parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text) if isinstance(note, Gap)
                      else '<p class="noteline">%s</p>' % html.escape(note))
     for label, rows in card.sections:
+        if rows and all(isinstance(r, Code) for r in rows):
+            parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), "".join(
+                '<pre class="lean">%s</pre>' % html.escape(r, quote=False) for r in rows)))
+            continue
         parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), _rows(rows, cards)))
     for summary, text in card.folds:
         parts.append('<details class="fold"><summary>%s</summary><p>%s</p></details>' % (
@@ -1584,6 +1622,7 @@ section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { displa
 main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top h1 { font-size:1.4rem; margin:.25rem 0 .35rem; }
 .top p, .top ol { margin-top:.2rem; margin-bottom:.3rem; } .top .label { margin:.45rem 0 0; } .top li { margin:0; line-height:1.5; }
 .top .promises p { margin:.05rem 0; } .top .links { margin-top:.4rem; } .top { line-height:1.5; } .gapindex:not(:target):not(:has(:target)) { margin-top:.6rem; }
+.lean { font:12.5px/1.45 ui-monospace, 'DejaVu Sans Mono', monospace; background:#f6f4ee; border:1px solid var(--line); border-radius:4px; padding:.4rem .6rem; margin:.2rem 0 .4rem; overflow-x:auto; white-space:pre; }
 .fold { font-size:.92rem; margin:.2rem 0; } .fold summary { cursor:pointer; color:#234a7a; } .fold p { margin:.2rem 0 .3rem 1rem; white-space:pre-wrap; }
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
 /* The map sits beside the text when the screen is wide enough for both; otherwise it is not shown. */
