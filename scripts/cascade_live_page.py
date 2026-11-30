@@ -116,6 +116,20 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     wm.ins = [("from FUTON: its records and the open work", "step-PERCEIVE")]
     wm.outs = [("to FUTON: a choice of the next work, with the reasons recorded", "step-SELECT")]
     wm.notes.append("Its parts are the same 25 parts shown under FUTON; there each says what realises it in our own process.")
+    # Is the generated diagram at least as new as the Lean source it was generated from?
+    try:
+        import subprocess
+        lean_at = int(subprocess.run(["git", "-C", os.path.join(HOME, "code/mathlib4"), "log", "-1", "--format=%ct", "--", "DarkTower/WarMachine"],
+                                     capture_output=True, text=True, timeout=10).stdout.strip() or 0)
+        dag_at = int(os.path.getmtime(dag_path)) if dag_path else 0
+        day = lambda t: time.strftime("%Y-%m-%d", time.gmtime(t))
+        if lean_at and dag_at and dag_at >= lean_at:
+            wm.notes.append("The diagram of its joins was generated on %s, after the last change to the Lean source (%s)." % (day(dag_at), day(lean_at)))
+        elif lean_at and dag_at:
+            wm.notes.append(Gap("the diagram of its joins was generated on %s, before the last change to the Lean source (%s)" % (day(dag_at), day(lean_at))))
+            index["lean"].append((WM, "the join diagram is older than the Lean source", "run p4ng/empirics-futon/gen_lean_dag.bb"))
+    except (OSError, ValueError):
+        pass
     groups = collections.OrderedDict((k, []) for k in LEAN_CLASS)
     for a, b, terms, cls in wires:
         groups[cls if cls in groups else "other"].append((a, b, terms))
