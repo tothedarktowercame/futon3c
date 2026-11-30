@@ -17,6 +17,9 @@ const SEE = () => {
     tabs: [...document.querySelectorAll('nav a')].filter(a => Number(getComputedStyle(a).fontWeight) >= 600).map(a => a.getAttribute('href').slice(1)),
     tops: [...document.querySelectorAll('section .top')].filter(shown).map(el => el.parentElement.id),
     targetShown: target ? shown(target) : null,
+    // a <details> has a box even when shut (its summary), so being shown is not being open
+    targetOpen: target && target.tagName === 'DETAILS' ? target.open : null,
+    pageHeight: document.scrollingElement.scrollHeight,
     links: [...new Set([...document.querySelectorAll('main section a[href^="#"]')].filter(shown).map(a => a.getAttribute('href').slice(1)))],
     height: card.length === 1 ? Math.round(card[0].getBoundingClientRect().height) : null,
   };
@@ -46,24 +49,32 @@ async function walk(url) {
       await go(v);
       views.push(await page.evaluate(SEE));
     }
-    // Real clicks: every card's Up link and first link down; then the browser's back button.
+    // Real clicks, each followed by the browser's back button: every card's Up link and every
+    // link down; and the three tab links, from the opening view.
     const clicks = [];
+    const press = async (from, kind, link) => {
+      const href = (await link.getAttribute('href')).slice(1);
+      let clicked = true;
+      try { await link.click({ timeout: 2000 }); } catch (e) { clicked = false; }
+      await page.waitForTimeout(15);
+      const after = await page.evaluate(SEE);
+      await page.goBack(); await page.waitForTimeout(15);
+      const back = await page.evaluate(SEE);
+      clicks.push({ from, kind, href, clicked, landed: after.view, targetShown: after.targetShown,
+                    backTo: back.view, backCards: back.cards });
+    };
     for (const c of model.cards) {
       for (const [kind, sel] of [['up', 'a.up'], ['down', '.contains a']]) {
         await go(c.id);
-        const link = page.locator(`article[id="${c.id}"] ${sel}`).first();
-        if (!(await link.count())) continue;
-        const href = (await link.getAttribute('href')).slice(1);
-        let clicked = true;
-        try { await link.click({ timeout: 2000 }); } catch (e) { clicked = false; }
-        await page.waitForTimeout(15);
-        const after = await page.evaluate(SEE);
-        await page.goBack(); await page.waitForTimeout(15);
-        const back = await page.evaluate(SEE);
-        clicks.push({ from: c.id, kind, href, clicked, landed: after.view, targetShown: after.targetShown,
-                      backTo: back.view, backCards: back.cards });
+        const links = page.locator(`article[id="${c.id}"] ${sel}`);
+        for (let k = 0; k < await links.count(); k++) { await go(c.id); await press(c.id, kind, links.nth(k)); }
       }
     }
+    // The tab links are clicked from a card, so that each click changes the address (a click on
+    // the tab already shown adds nothing to the browser's history, and back would then go further).
+    const start = model.cards[0].id;
+    const tabs = page.locator('nav a');
+    for (let k = 0; k < await tabs.count(); k++) { await go(start); await press(start, 'tab', tabs.nth(k)); }
     return { url: path.basename(url), walked_epoch: Math.floor(Date.now() / 1000), viewport: [1366, 768],
              model, views, clicks, errors };
   } finally { await browser.close(); }

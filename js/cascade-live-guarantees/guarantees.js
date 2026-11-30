@@ -7,7 +7,14 @@
 // The facts are finite and ground (the views and clicks walk.js recorded), run() is exhaustive,
 // and nothing is negated except closed goals over those facts (groundNot), as in
 // ../arxana-design-catalogue-ramo. This program does not open the page: a guarantee is only as
-// good as the walk, and an empty walk is itself a violation.
+// good as the walk, and a walk that missed a card or a link target is itself a violation.
+//
+// What ramo does here, stated plainly (claude-14's review, 2026-11-30): ramo enumerates the
+// violations of each guarantee and unifies the simple facts (a link is among those shown, a click
+// landed where its link points). The tests on numbers and whole lists (when, same) and the two
+// closures (ancestors, reachedDown, each a loop of ramo queries to a fixed point) are JavaScript.
+// So "judged with ramo" means: stated as relations whose answers are violations, with each
+// relation given its bad case in test.js. It does not mean the whole judgment is relational.
 const { Rel, run, eq, conde, succeedo, failo } = require('ramo');
 
 const MAX_CARDS = 1;       // cards shown at one time
@@ -57,8 +64,13 @@ function reachedDown(facts) {
 
 const GUARANTEES = {
   'the walk saw the page': Rel((q, f) => conde(
-    [when(!f.model.cards.length || f.views.length < f.model.cards.length), eq(q, { reason: 'the walk recorded fewer views than cards' })],
+    [when(!f.model.cards.length), eq(q, { reason: 'the walk found no cards' })],
     [when(!f.clicks.length), eq(q, { reason: 'the walk clicked nothing' })],
+    ...[...f.model.sections, ...f.model.targets, ...f.model.cards.map(c => c.id)].map(id =>
+      [groundNot(membero(id, f.views.map(v => v.view))), eq(q, { reason: 'the walk has no view of something the page links to', id })]),
+    ...f.model.cards.flatMap(c => [['up', 1], ['down', c.down.length]].map(([kind, n]) =>
+      [when(f.clicks.filter(k => k.from === c.id && k.kind === kind).length < n), eq(q, { reason: 'the walk did not click every link', card: c.id, kind })])),
+    [when(f.clicks.filter(k => k.kind === 'tab').length < f.model.sections.length), eq(q, { reason: 'the walk did not click every tab link' })],
     ...f.errors.map(e => [eq(q, { reason: 'script error on the page', error: e })]))),
 
   [`at most ${MAX_CARDS} card is shown at a time`]: Rel((q, f) => conde(...f.views.map(v =>
@@ -66,6 +78,7 @@ const GUARANTEES = {
 
   'what a link points at is what is shown': Rel((q, f) => conde(...f.views.flatMap(v => [
     [when(v.view !== '' && v.targetShown !== true), eq(q, { view: v.view, reason: 'its target is not shown' })],
+    [when(v.targetOpen === false), eq(q, { view: v.view, reason: 'its target is a fold-out that stayed shut' })],
     [when(f.model.cards.some(c => c.id === v.view) && !(v.cards.length === 1 && v.cards[0] === v.view)),
       eq(q, { view: v.view, reason: 'a card other than the one pointed at is shown', shown: v.cards })]]))),
 
@@ -92,11 +105,11 @@ const GUARANTEES = {
     }));
   }),
 
-  'clicking Up or a link down lands on what it names': Rel((q, f) => conde(...f.clicks.map(c =>
+  'clicking a link lands on what it names': Rel((q, f) => conde(...f.clicks.map(c =>
     [groundNot(eq(c.clicked, true), eq(c.landed, c.href), eq(c.targetShown, true)), eq(q, { from: c.from, kind: c.kind, href: c.href, landed: c.landed })]))),
 
-  'back: the browser\'s back button returns to the card you came from': Rel((q, f) => conde(...f.clicks.map(c =>
-    [groundNot(eq(c.backTo, c.from), same(c.backCards, [c.from])), eq(q, { from: c.from, href: c.href, back: c.backTo })]))),
+  'back: the browser\'s back button returns to where you came from': Rel((q, f) => conde(...f.clicks.map(c =>
+    [groundNot(eq(c.backTo, c.from), same(c.backCards, f.model.cards.some(x => x.id === c.from) ? [c.from] : [])), eq(q, { from: c.from, href: c.href, back: c.backTo })]))),
 };
 
 // Measured and reported, not yet a guarantee: cards taller than one laptop screen.
@@ -109,7 +122,8 @@ function judge(facts) {
     const violations = [...new Set(run()(q => rel(q, facts)).map(v => JSON.stringify(v)))].map(v => JSON.parse(v));
     return { guarantee: name, ok: violations.length === 0, violations: violations.slice(0, 5), count: violations.length };
   });
-  return { ok: checks.every(c => c.ok), checks, taller_than_a_screen: tall(facts), screen: SCREEN,
+  const long = facts.views.filter(v => v.cards.length === 0 && v.pageHeight > SCREEN).map(v => ({ view: v.view || 'the opening view', height: v.pageHeight }));
+  return { ok: checks.every(c => c.ok), checks, taller_than_a_screen: tall(facts), views_taller_than_a_screen: long, screen: SCREEN,
            views: facts.views.length, clicks: facts.clicks.length, walked_epoch: facts.walked_epoch,
            build: facts.model.build, max_cards: MAX_CARDS };
 }

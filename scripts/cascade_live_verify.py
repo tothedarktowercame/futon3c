@@ -366,9 +366,9 @@ def _git(*args):
     return r.stdout if r.returncode == 0 else None
 
 
-def _dirty():
-    """True when this file has uncommitted changes, or git cannot say (an empty answer is clean)."""
-    out = _git("status", "--porcelain", "--", VERIFIER)
+def _dirty(paths=None):
+    """True when the files have uncommitted changes, or git cannot say (an empty answer is clean)."""
+    out = _git("status", "--porcelain", "--", *(paths or [VERIFIER]))
     return out is None or bool(out.strip())
 
 
@@ -438,72 +438,115 @@ def read_reviews(path=None):
     return [r for r in rows if isinstance(r, dict)]
 
 
-def outside_read(rows, fetch=fetch_job):
-    """(current, note). current is True only when the newest row that reads THIS program names a
-    commit git resolves, has no commit to this file after it, and is signed by someone who is not
-    an author of this file. The generators' last outside read is reported in the note; it does
-    not decide the promise (see the header)."""
-    notes = []
-    current = False
-    mine = [r for r in rows if "cascade_live_verify" in str(r.get("read") or "")]
+def program_read(rows, paths, mentions, what, fetch=fetch_job):
+    """(current, note) for a program this page's promises rest on. current is True only when the
+    newest review row whose "read" matches every pattern in mentions names a commit git resolves,
+    is signed by someone who is not an author of those files, was run in an Agency job by that
+    signer after the commit, and the files have no commit and no uncommitted change since."""
+    mine = [r for r in rows if all(re.search(m, str(r.get("read") or "")) for m in mentions)]
     if not mine:
-        notes.append("this checking program has not been read by anyone but its author")
-    else:
-        row = mine[-1]
-        since, authors = commits_since(row.get("commit"), [VERIFIER]), authors_of([VERIFIER])
-        who = "this checking program was last read by %s at commit %s (%s)" % (row.get("by"), row.get("commit"), row.get("at"))
-        if authors is None or not authors:
-            notes.append(who + "; its authors cannot be read from git, so the read is not counted")
-        elif not row.get("by") or row.get("by") in authors:
-            notes.append(who + "; %s is one of its authors, so the read is not counted" % row.get("by"))
-        elif since is None:
-            notes.append(who + "; git does not know that commit, so the read is not counted")
-        elif since:
-            notes.append(who + "; it has changed in %d commit%s since" % (since, "" if since == 1 else "s"))
-        elif _dirty():
-            notes.append(who + "; the copy now running has changes that are not committed, so the read does not cover it")
-        else:
-            problem = job_problem(row, fetch(row.get("job")) if row.get("job") else {})
-            if problem:
-                notes.append(who + "; %s, so the read is not counted" % problem)
-            else:
-                notes.append(who + "; it has not changed since" + (
-                    "; Agency did not answer, so who ran the read is not confirmed" if problem is None
-                    else "; Agency confirms %s ran that read" % row.get("by")))
-                current = True
+        return False, "%s has not been read by anyone but its author" % what
+    row = mine[-1]
+    since, authors = commits_since(row.get("commit"), paths), authors_of(paths)
+    who = "%s was last read by %s at commit %s (%s)" % (what, row.get("by"), row.get("commit"), row.get("at"))
+    if authors is None or not authors:
+        return False, who + "; its authors cannot be read from git, so the read is not counted"
+    if not row.get("by") or row.get("by") in authors:
+        return False, who + "; %s is one of its authors, so the read is not counted" % row.get("by")
+    if since is None:
+        return False, who + "; git does not know that commit, so the read is not counted"
+    if since:
+        return False, who + "; it has changed in %d commit%s since" % (since, "" if since == 1 else "s")
+    if _dirty(paths):
+        return False, who + "; the copy now running has changes that are not committed, so the read does not cover it"
+    problem = job_problem(row, fetch(row.get("job")) if row.get("job") else {})
+    if problem:
+        return False, who + "; %s, so the read is not counted" % problem
+    return True, who + "; it has not changed since" + (
+        "; Agency did not answer, so who ran the read is not confirmed" if problem is None
+        else "; Agency confirms %s ran that read" % row.get("by"))
+
+
+def outside_read(rows, fetch=fetch_job):
+    """(current, note) for THIS program; the generators' last outside read is reported in the
+    note and does not decide the promise (see the header)."""
+    current, note = program_read(rows, [VERIFIER], [r"cascade_live_verify"], "this checking program", fetch)
     gen = [r for r in rows if re.search(r"cascade_live_page|futon_guide|cascade-live\.html", str(r.get("read") or ""))]
     if gen:
         row = gen[-1]
         since = commits_since(row.get("commit"), GENERATORS)
-        notes.append("the page's generator was last read by %s at commit %s; %s" % (
+        note += "; the page's generator was last read by %s at commit %s; %s" % (
             row.get("by"), row.get("commit"),
-            "commits since unknown" if since is None else "%d commit%s to it since" % (since, "" if since == 1 else "s")))
+            "commits since unknown" if since is None else "%d commit%s to it since" % (since, "" if since == 1 else "s"))
     else:
-        notes.append("the page has never been read by anyone but its author")
-    return current, "; ".join(notes)
+        note += "; the page has never been read by anyone but its author"
+    return current, note
 
 
-def navigable(page_path, build):
-    """The fourth promise, "You can find your way", is not judged here. It is judged by
-    js/cascade-live-guarantees (a browser walk, then ramo relations over what the walk saw), which
-    writes <page>.nav.json. This reads that file and reports it, and reports nothing as kept when
-    the file is missing, unreadable, empty, or about another writing of the page."""
-    path = re.sub(r"\.html$", "", page_path) + ".nav.json"
+NAV_PROGRAMS = ["js/cascade-live-guarantees/walk.js", "js/cascade-live-guarantees/guarantees.js"]
+# The guarantees the navigation judge must report, by name. Written out here, not read from the
+# judge, so a judge that drops one, or a nav.json that lists something else, is refused.
+NAV_GUARANTEES = {
+    "the walk saw the page",
+    "at most 1 card is shown at a time",
+    "what a link points at is what is shown",
+    "one tab is shown, and it is the tab the target is in",
+    "up: every card shows a link to its parent, and going up always ends at a tab",
+    "down: every card shows links to what is inside it, and every card is reached from a tab by shown links",
+    "clicking a link lands on what it names",
+    "back: the browser's back button returns to where you came from",
+}
+
+
+def judge_nav(nav, build, page):
+    """(state, [(promise, name, ok, detail)], note) from the navigation judge's report. The report
+    is not trusted to say what it covered (claude-14, 2026-11-30: a nav.json with one check named
+    "anything" was reported as kept): it must carry exactly the guarantees named above, be of this
+    writing of the page, and record at least one view per card and tab and one click per Up link,
+    counted here from the page."""
     try:
-        nav = json.load(open(path, encoding="utf-8"))
-        checks = [(c["guarantee"], bool(c["ok"]), json.dumps(c.get("violations") or [])[:200]) for c in nav["checks"]]
-    except (OSError, ValueError, KeyError, TypeError):
-        return "not yet checked", [], "no browser walk of this page is on file"
-    if not checks or not nav.get("views") or not nav.get("clicks"):
-        return "not yet checked", [], "the browser walk on file saw nothing"
+        checks = [(str(c["guarantee"]), c["ok"] is True, json.dumps(c.get("violations") or [])[:200]) for c in nav["checks"]]
+        views, clicks = int(nav["views"]), int(nav["clicks"])
+    except (KeyError, TypeError, ValueError):
+        return "not yet checked", [], "the browser walk on file cannot be read"
     if str(nav.get("build")) != str(build):
         return "not yet checked", [], "the browser walk on file is of an earlier writing of this page"
-    rows = [("navigable", name, ok, "" if ok else detail) for name, ok, detail in checks]
-    tall = nav.get("taller_than_a_screen") or []
-    note = "walked in a browser: %d views, %d clicks; %d card%s taller than a %s px screen%s" % (
-        nav["views"], nav["clicks"], len(tall), "" if len(tall) == 1 else "s", nav.get("screen"),
-        " (%s)" % ", ".join(str(t.get("card")) for t in tall[:4]) if tall else "")
-    return ("kept" if all(ok for _n, ok, _d in checks) else "broken"), rows, note
+    cards = cards_of(page)
+    ups = len(re.findall(r'<a\b[^>]*\bclass="up"', page))
+    names = [n for n, _ok, _d in checks]
+    short = []
+    if set(names) != NAV_GUARANTEES or len(names) != len(NAV_GUARANTEES):
+        short.append("it reports %d guarantees; missing: %s; not expected: %s" % (
+            len(names), sorted(NAV_GUARANTEES - set(names)) or "none", sorted(set(names) - NAV_GUARANTEES) or "none"))
+    if views < len(cards) + 4:
+        short.append("it saw %d views; the page has %d cards and 3 tabs" % (views, len(cards)))
+    if clicks < ups + 3:
+        short.append("it made %d clicks; the page has %d Up links and 3 tab links" % (clicks, ups))
+    rows = [("navigable", name, ok, "" if ok else detail) for name, ok, detail in checks if name in NAV_GUARANTEES]
+    rows.append(("navigable", "the browser walk covered this page and reported every guarantee", not short, "; ".join(short)))
+    tall = (nav.get("taller_than_a_screen") or []) + (nav.get("views_taller_than_a_screen") or [])
+    note = "walked in a browser from the published file (not through the web server): %d views, %d clicks; %d view%s taller than a %s px screen%s" % (
+        views, clicks, len(tall), "" if len(tall) == 1 else "s", nav.get("screen"),
+        " (%s)" % ", ".join("%s %s px" % (t.get("view") or t.get("card") or "the opening view", t.get("height")) for t in tall[:6]) if tall else "")
+    return ("kept" if all(ok for _p, _n, ok, _d in rows) else "broken"), rows, note
+
+
+def navigable(page_path, build, rows=None, fetch=fetch_job):
+    """The fourth promise, "You can find your way". It is judged by js/cascade-live-guarantees (a
+    browser walk, then relations over what the walk saw), which writes <page>.nav.json; judge_nav
+    decides whether that report can be believed. Like the third promise it is "partly" until the
+    walk and the judge have been read by someone who wrote neither."""
+    try:
+        nav = json.load(open(re.sub(r"\.html$", "", page_path) + ".nav.json", encoding="utf-8"))
+        page = open(page_path, encoding="utf-8").read()
+    except (OSError, ValueError):
+        return "not yet checked", [], "no browser walk of this page is on file"
+    state, checks, note = judge_nav(nav, build, page)
+    current, read = program_read(rows or [], NAV_PROGRAMS, [r"walk\.js", r"guarantees\.js"],
+                                 "the walk and its judge (walk.js, guarantees.js)", fetch)
+    if state == "kept" and not current:
+        state = "partly"
+    return state, checks, note + "; " + read
 
 
 def verdict(page_path, reviews_path=None):
@@ -513,9 +556,10 @@ def verdict(page_path, reviews_path=None):
     promises = {}
     for key in ("sources", "checkable", "outside"):
         promises[key] = "kept" if all(ok for p, _n, ok, _d in res if p == key) else "broken"
-    promises["navigable"], nav_rows, nav_note = navigable(page_path, build.group(1) if build else None)
+    reviews = read_reviews(reviews_path)
+    current, note = outside_read(reviews)
+    promises["navigable"], nav_rows, nav_note = navigable(page_path, build.group(1) if build else None, reviews)
     res += nav_rows
-    current, note = outside_read(read_reviews(reviews_path))
     if promises["outside"] == "kept" and not current:
         promises["outside"] = "partly"
     return {"page": os.path.basename(page_path), "build": build.group(1) if build else None,
@@ -607,6 +651,33 @@ def selftest(page_path):
         ok = got == want
         print("%s  review: %s -> %s" % (("counted" if got else "refused") if ok else "MISSED ", what, outside_read(rs, fetch)[1][:110]))
         missed += not ok
+    # The navigation report. The good one is built from the page; each bad one must not be "kept".
+    n_cards, n_up = len(cards_of(page)), len(re.findall(r'<a\b[^>]*\bclass="up"', page))
+    good_nav = {"build": "b", "views": n_cards + 4, "clicks": n_up + 3, "screen": 768,
+                "checks": [{"guarantee": g, "ok": True, "violations": []} for g in sorted(NAV_GUARANTEES)]}
+    navs = [
+        ("a full report (the one case that should be kept)", good_nav, "kept"),
+        ("a report with one check named 'anything'", dict(good_nav, checks=[{"guarantee": "anything", "ok": True}]), "broken"),
+        ("a report with one guarantee dropped", dict(good_nav, checks=good_nav["checks"][1:]), "broken"),
+        ("a report with an extra, unknown guarantee", dict(good_nav, checks=good_nav["checks"] + [{"guarantee": "anything", "ok": True}]), "broken"),
+        ("a report whose walk saw one view", dict(good_nav, views=1), "broken"),
+        ("a report whose walk clicked once", dict(good_nav, clicks=1), "broken"),
+        ("a report with a guarantee that failed", dict(good_nav, checks=[dict(c, ok=(k != 2)) for k, c in enumerate(good_nav["checks"])]), "broken"),
+        ("a report whose ok is the word 'yes'", dict(good_nav, checks=[dict(c, ok="yes") for c in good_nav["checks"]]), "broken"),
+        ("a report of another writing of the page", dict(good_nav, build="other"), "not yet checked"),
+        ("a report with no checks field", {"build": "b", "views": 500, "clicks": 500}, "not yet checked"),
+    ]
+    for what, nav, want in navs:
+        got = judge_nav(nav, "b", page)[0]
+        print("%s  navigation: %s -> %s" % ("MISSED " if got != want else "kept   " if got == "kept" else "refused", what, got))
+        missed += got != want
+    got = program_read([dict(good, read="walk.js and guarantees.js", by=(sorted(authors_of(NAV_PROGRAMS) or ["?"])[0]))], NAV_PROGRAMS,
+                       [r"walk\.js", r"guarantees\.js"], "the walk and its judge", fetch)
+    print("%s  navigation: a read of the walk signed by its author -> %s" % ("MISSED " if got[0] else "refused", got[1][:90]))
+    missed += got[0]
+    got = program_read([dict(good, read="walk.js only")], NAV_PROGRAMS, [r"walk\.js", r"guarantees\.js"], "the walk and its judge", fetch)
+    print("%s  navigation: a read that names only one of the two programs -> %s" % ("MISSED " if got[0] else "refused", got[1][:90]))
+    missed += got[0]
     if dirty:
         print("note: this file has uncommitted changes, which no review row can cover; commit before relying on the verdict")
     return missed
