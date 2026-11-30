@@ -149,6 +149,7 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
             if a in nodes and b in nodes:
                 text = "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], term_words(terms))
                 card.outs.append((text, "part-" + a))
+                card.map_rows.append((text, cls != "imported"))
                 if cls != "imported":
                     index["lean"].append(("part-" + b, text, "the Lean model: " + does[:1].lower() + does[1:]))
                     card.map_gaps += 1  # every row of this card is a join the Lean model does not make
@@ -383,6 +384,7 @@ class Card:
         self.sections = []  # (label, rows): lists shown in full, e.g. evidence for and against
         self.named = []  # named-thing cards this card's text mentions
         self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
+        self.map_rows = []  # (words, is it a gap): rows the map draws as squares of their own (the joins)
         self.map_gaps = 0  # things to fill in that this card lists as ordinary rows (the map counts them)
 
     def links(self):
@@ -1677,14 +1679,14 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 }
 #map p { margin:0; } .mhead { font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); margin-bottom:.3rem; }
 #map-here { text-transform:none; letter-spacing:0; color:var(--fg); margin-left:.4rem; }
-.mregion { border:1px solid var(--line); border-radius:6px; background:#fff; padding:.25rem .35rem .3rem; margin:.3rem 0; display:flex; flex-wrap:wrap; gap:.25rem; }
+.mregion { border:1px solid var(--line); border-radius:6px; background:#fff; padding:.2rem .35rem .25rem; margin:.25rem 0; display:flex; flex-wrap:wrap; gap:.25rem; }
 .mregion.here { border-color:var(--accent); }
 .mtab { flex:0 0 100%; } .mtab a { color:var(--dim); text-decoration:none; } .mtab > a:first-child { font-weight:600; color:var(--fg); margin-right:.4rem; }
 .mroom { border:1px solid var(--line); border-radius:4px; padding:.15rem .25rem .25rem; width:5.6rem; background:var(--bg); }
 .mroom.here { border-color:var(--accent); background:#fbf1e2; }
-.mr { display:block; color:var(--fg); text-decoration:none; min-height:2.5em; overflow:hidden; }
+.mr { display:block; color:var(--fg); text-decoration:none; overflow:hidden; }
 .mcells { display:flex; flex-wrap:wrap; gap:3px; margin-top:.15rem; }
-.mc { display:inline-block; width:11px; height:11px; border:1px solid #b9b3a6; border-radius:2px; background:#fff; box-sizing:border-box; }
+.mc { display:inline-block; width:10px; height:10px; border:1px solid #b9b3a6; border-radius:2px; background:#fff; box-sizing:border-box; }
 a.mc:hover, a.mr:hover, a.mroot:hover { outline:2px solid var(--accent); }
 .mc.hasgap { border-color:#a33; background:linear-gradient(135deg, #fff 50%, #d98a8a 50%); }
 .mr.hasgap::after, .mroot.hasgap::after { content:" \\25E2"; color:#a33; }
@@ -1819,7 +1821,12 @@ def render_map(tab_list, cards, index):
             inside = below(room)
             placed += 1 + len(inside)
             rooms += '<div class="mroom">%s<div class="mcells">%s</div></div>' % (
-                cell(room, "mr"), "".join(cell(c, "mc") for c in inside))
+                cell(room, "mr"), "".join(cell(c, "mc") for c in inside) + "".join(
+                    # a join is a row of its card, not a card: its square leads to that card
+                    '<a class="mc mj%s" href="#%s" title="%s%s" aria-label="%s"></a>' % (
+                        " hasgap" if gap else "", room.id, html.escape(words),
+                        " \u2014 the Lean model does not make this join" if gap else " \u2014 made in the Lean model",
+                        html.escape(words)) for words, gap in room.map_rows))
         placed += 1
         regions += '<div class="mregion" data-tab="p-%s"><p class="mtab"><a href="#p-%s">%s</a> %s</p>%s</div>' % (
             t["key"], t["key"], html.escape(t["tab"]), cell(root, "mroot"), rooms)
@@ -1827,7 +1834,7 @@ def render_map(tab_list, cards, index):
         raise SystemExit("the map places %d cards but the page has %d" % (placed, len(cards)))
     return ('<aside id="map" aria-label="Map of this page"><p class="mhead">Map <span id="map-here"></span></p>%s'
             '<p class="mkey"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
-            'has something missing, unconfirmed or not built. Each square is one card; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
+            'has something missing, unconfirmed or not built. Each square is one card or, in the join rooms of the War Machine, one join; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
 
 
 def render_page(tab_list, cards, facts):
