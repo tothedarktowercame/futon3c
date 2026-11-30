@@ -77,6 +77,7 @@ GAP_KINDS = collections.OrderedDict([
     ("notyet", "Parts nothing realises yet"),
     ("named", "Named gaps: what a benefit needs that is not built"),
     ("gloss", "Terms with no plain-words gloss"),
+    ("against", "Evidence against something this page states as a belief"),
     ("backlog", "Open work items that reach no benefit, by the reason recorded"),
     ("lean", "Joins between parts that the Lean model does not make yet"),
     ("maths", "Terms not yet stated in symbols from the Lean source"),
@@ -279,13 +280,14 @@ class Card:
         self.id, self.kind, self.title, self.parent = cid, kind, title, parent
         self.tag, self.does, self.state = tag, does, state
         self.ins, self.outs, self.contains, self.notes = [], [], [], []
+        self.sections = []  # (label, rows): lists shown in full, e.g. evidence for and against
         self.named = []  # named-thing cards this card's text mentions
         self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
 
     def links(self):
         """Every card id this card links to."""
         out = [t for r in self.ins + self.outs if not isinstance(r, Gap) for _text, t in segments(r) if t] \
-            + list(self.contains) + list(self.named)
+            + list(self.contains) + list(self.named) + [t for _l, rows in self.sections for _text, t in rows if t]
         if self.parent:
             out.append(self.parent)
         return out
@@ -442,8 +444,10 @@ def build():
         return "band-assurance" if band == "assurance" else "step-" + stage
 
     fstates = G.futon_states()
-    entry = add(Card(ENTRY, "entry", "FUTON", does="Work with AI agents that leaves a record, "
-                     "and cannot mark its own homework."))
+    entry = add(Card(ENTRY, "entry", "FUTON", does="A system for long-running work by people and AI agents, "
+                     "built on two claims: what is done is recorded, and no piece of work counts as done on the word "
+                     "of whoever did it. Neither holds fully yet. Each is a card under Beliefs, with what it refers to "
+                     "and the evidence for and against."))
     entry.ins = [("Requests, hand-offs and results from people and agents", "step-PERCEIVE")]
     entry.outs = [("Benefits to the people the work is for", "step-EVALUATE"),
                   ("A record anyone entitled can take away", "step-ACT")]
@@ -581,6 +585,7 @@ def build():
                                    "build it; then relation.json drops the blocks edges"))
     build_backlog(cards, add, index, redges)
     build_things(cards, add, index)
+    build_beliefs(cards, add, index, boxes)
     if "part-R1" in cards:
         cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
     build_wm(cards, add, index, wires, nodes, plumbing, dag_path)
@@ -670,7 +675,7 @@ def bad_cases(cards, index):
 # Rendering.
 
 KIND_WORD = {"entry": "start here", "step": "step", "part": "part", "capability": "capability",
-             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine", "term": "term", "thing": "named thing"}
+             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine", "term": "term", "thing": "named thing", "belief": "belief"}
 
 
 def _rows(rows, cards):
@@ -748,6 +753,153 @@ def build_things(cards, add, index):
             cards[w].named.append(card.id)
 
 
+# ---------------------------------------------------------------------------------------------
+# Beliefs (Joe, 2026-11-30: "I imagined that Cascade Live would provide a clear and up to date
+# summary of *valid* beliefs about FUTON. But e.g. the first meaningful click-through ... doesn't
+# necessarily tell me a clearly articulated belief. What does this even mean? 'Work with AI agents
+# that leaves a record, and cannot mark its own homework.'").  A belief card states one claim in a
+# full sentence, says what in FUTON it refers to, and lists the evidence for and against, each row
+# from something read or measured when the page is written, or marked as one person's observation.
+STORE = "http://localhost:7073/api/alpha/arxana/query"
+REVIEWS = os.path.join(HOME, "storage/cascade-live/page-reviews.json")
+WR0 = os.path.join(HOME, "code/futon3/library/war-room/wr-0-organise-without-apparatus.flexiarg")
+
+
+def store_query(edn):
+    """The store's answer as text, or None when it does not answer in three seconds."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(STORE, data=edn.encode(), headers={
+            "Content-Type": "application/edn", "x-arxana-principal": "arxana-service"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return r.read().decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return None
+
+
+def signed_commits(days=7):
+    """(signed by an agent, not signed) among futon3c commits of the last days, or None."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", os.path.join(HOME, "code/futon3c"), "log", "--since=%d.days" % days,
+                              "--format=%H|%(trailers:key=Agent-Id,valueonly,separator=%x20)"],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode:
+        return None
+    rows = [l.split("|", 1) for l in out.stdout.splitlines() if "|" in l]
+    signed = sum(1 for _h, who in rows if who.strip())
+    return signed, len(rows) - signed
+
+
+def build_beliefs(cards, add, index, boxes):
+    group = add(Card("beliefs", "group", "What we believe about FUTON, and the evidence", ENTRY, "",
+                     "Each card states one claim in a full sentence, says what in FUTON it refers to, and "
+                     "lists the evidence for and against. A claim with evidence against it is not withdrawn "
+                     "here; it is shown as not yet holding."))
+    cards[ENTRY].contains.insert(0, "beliefs")
+    group.ins = [("each row of evidence is read or measured when the page is written, or is marked as one person's observation", None)]
+    group.outs = [("every row of evidence against is listed under what is missing", None)]
+    hpath = os.path.join(G.GRAMMAR, "harness-map.json")
+    census = G._read_json(CENSUS) or {}
+    stored = {x.get("what"): x.get("count") for x in census.get("stored") or []}
+
+    def status(node):
+        return STATUS_WORD.get((boxes.get(node) or {}).get("status"))
+
+    def state(nodes_):
+        marks = [status(n) for n in nodes_]
+        if not all(marks):
+            return G.State(G.NOT_MEASURED, None)
+        return G.State("Working" if all(m == "Working" for m in marks) else "Not yet" if all(m == "Not yet" for m in marks) else "Partly", hpath)
+
+    def link(cid):
+        return cid if cid in cards else None
+
+    def belief(key, claim, means, st, refers, rows_for, rows_against, shows):
+        card = add(Card("belief-" + key, "belief", claim, "beliefs", "", means, st))
+        group.contains.append(card.id)
+        card.sections = [("Evidence for", [(t, link(c)) for t, c in rows_for]),
+                         ("Evidence against", [(t, link(c)) for t, c in rows_against] or [("none recorded", None)])]
+        card.ins = [("refers to: " + (cards[c].title if c in cards else c), link(c)) for c in refers]
+        card.outs = [(t, link(c)) for t, c in shows]
+        for t, _c in rows_against:
+            index["against"].append((card.id, "%s \u2014 against: %s" % (claim, t), "fix what the row describes, or correct the claim"))
+        return card
+
+    # 1. "leaves a record"
+    commits = signed_commits()
+    for_rows = [("the part that keeps the record is marked %s in harness-map.json (%s)" % (
+                    status("TRACE"), (boxes.get("TRACE") or {}).get("process", "")), "part-TRACE")]
+    if stored.get("attestations"):
+        for_rows.append(("substrate-2 held %s attestations and %s mentions of work items in operator turns when last counted (%s)" % (
+            format(stored["attestations"], ","), format(stored.get("operator-turn mentions", 0), ","), census.get("read-at")), "thing-substrate-2"))
+    against = [("the part that reads the record back is marked %s (%s)" % (status("R2"), (boxes.get("R2") or {}).get("process", "")), "part-R2"),
+               ("a turn an agent starts inside its own session, not from a bell, is not in Agency's job ledger "
+                "(one person's observation: claude-27, 2026-11-30; not written up, not fixed)", "thing-invoke-job")]
+    if commits:
+        for_rows.append(("%d of the %d commits to futon3c in the last 7 days name the agent and job that made them" % (
+            commits[0], sum(commits)), None))
+        if commits[1]:
+            against.append(("%d commits to futon3c in the last 7 days name no agent (commits made by a person at a terminal are unsigned by design)" % commits[1], None))
+    belief("record", "What people and agents do in FUTON is recorded.",
+           "This is what \u201cleaves a record\u201d means. A request to an agent is a job in Agency's ledger; what an "
+           "agent did and why goes to the evidence store; each operator turn is read and stored by \u8c61; code "
+           "changes are git commits that name the agent and job; and substrate-2 holds the items, benefits and the "
+           "links between them.",
+           state(["TRACE", "R2"]), ["thing-invoke-job", "thing-evidence-store", "thing-xiang-elephant", "thing-substrate-2", "part-TRACE", "part-R2"],
+           for_rows, against, [("the step it belongs to: Notice", "step-PERCEIVE"), ("the step that writes the record: Act", "step-ACT")])
+
+    # 2. "cannot mark its own homework"
+    reviews = (G._read_json(REVIEWS) or {}).get("reviews") or []
+    try:
+        wr0 = open(WR0, encoding="utf-8").read()
+    except OSError:
+        wr0 = ""
+    against = [("it is marked %s, not Working" % status("R9"), "part-R9"),
+               ("the part that stops the line when a way of working is broken: %s" % (boxes.get("R20") or {}).get("process", ""), "part-R20"),
+               ("so \u201ccannot\u201d says too much: the system is built not to accept work on its author's word, and is partly prevented from doing so", None)]
+    if "lost property (c) in four places at once" in re.sub(r"\s+", " ", wr0):
+        against.insert(2, ("the ruling that states this property (WR-0, recorded 2026-08-22) says it was written down only "
+                           "after the stack \u201chad already lost property (c) in four places at once\u201d", None))
+    belief("outside", "No piece of work counts as done on the word of whoever did it.",
+           "This is what \u201ccannot mark its own homework\u201d means. It is about every result, not only missions: "
+           "code is reviewed by an agent that did not write it, a test run is kept as a warrant anyone can check, "
+           "and a claim is checked by a different method from the one that produced it.",
+           state(["R9"]), ["part-R9", "cap-K4", "band-assurance"],
+           [("in our process it is realised as: %s" % (boxes.get("R9") or {}).get("process", ""), "part-R9"),
+            ("this page is one instance: its checking programs count only once someone who wrote none of them has read them, "
+             "and Agency's ledger confirms who did; %d reads of this page or its programs by someone other than their author are on file" % len(reviews), None)],
+           against, [("the promise it stands behind: No marking its own work", "band-assurance")])
+
+    # 3. the lexicon
+    vocab = G._read_json(LEXICON_VOCAB) or {}
+    things = [c for c in cards.values() if c.kind == "thing"]
+    listing = store_query("{:query/type :records-by-type :type-revision [:lexicon/entity 1] :limit 400}")
+    found = [c for c in things if (store_query('{:query/type :records-by-field :type-revision [:lexicon/entity 1] :field :entity/slug :value "%s" :limit 2}'
+                                               % c.id[6:]) or "").count(":entity/slug") == 1] if listing is not None else None
+    for_rows = [("all %d named things on this page are entries in the lexicon's export (%d entries, generated %s)" % (
+        len(things), sum(1 for k in (vocab.get("entities") or {}) if not k.startswith("pending:")), vocab.get("generated")), "things")]
+    against = [("the lexicon's export is from %s, and its liveness levels are from a graph drawn on 2026-11-08" % str(vocab.get("generated"))[:10], "things")]
+    if found is None:
+        against.append(("the store did not answer when this page was written, so whether it holds these entries was not checked", None))
+    else:
+        for_rows.append(("%d of %d are found in the store when asked for by name" % (len(found), len(things)), "thing-substrate-2"))
+        missing = [c.title for c in things if c not in found]
+        if missing:
+            against.append(("not found in the store by name: " + ", ".join(missing), None))
+        n_list, n_census = listing.count(":entity/slug"), (census.get("raw") or {}).get("lexicon/entity 1")
+        if ":truncated? true" in listing:
+            against.append(("asked to list all its lexicon entries, the store returns %d and says the list is cut short; "
+                            "a lookup that works from that list misses the rest" % n_list, "thing-substrate-2"))
+    belief("lexicon", "The lexicon defines the named things this page uses, and substrate-2 holds the lexicon.",
+           "Every named thing on this page should have one entry in the project lexicon saying what it is and where it "
+           "lives, and that entry should be findable in the store.",
+           G.State("Partly", LEXICON_VOCAB) if against else G.State("Working", LEXICON_VOCAB), ["things", "thing-substrate-2"],
+           for_rows, against, [("the list of named things", "things")])
+
+
 def build_backlog(cards, add, index, redges):
     """Does every open work item reach an identified benefit? (Joe, 2026-11-30: "'every part of the
     backlog is linked to an identified benefit' isn't yet clear to me".) Counted from relation.json:
@@ -813,6 +965,8 @@ def render_card(card, cards):
     for note in card.notes:
         parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text) if isinstance(note, Gap)
                      else '<p class="noteline">%s</p>' % html.escape(note))
+    for label, rows in card.sections:
+        parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), _rows(rows, cards)))
     for summary, text in card.folds:
         parts.append('<details class="fold"><summary>%s</summary><p>%s</p></details>' % (
             html.escape(summary), html.escape(text, quote=False) if text
@@ -880,6 +1034,8 @@ section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { displa
 .way { font:13px/1.4 system-ui, sans-serif; margin:.1rem 0 .4rem; } .way .up { font-weight:600; text-decoration:none; }
 .way .hint { color:var(--dim); margin-left:.6rem; }
 .contains a { display:inline-block; }
+.ev { font-size:.92rem; margin:.3rem 0; } .ev b { font:600 11px/1.2 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
+.ev ul { margin:.1rem 0 .2rem; padding-left:1.05rem; } .ev li { margin:.15rem 0; } .k-belief h3 { font-size:1.15rem; }
 .named { font-size:.92rem; margin:.35rem 0 0; } .named b { font:600 11px/1.2 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
 /* The index is one line until it is what the address points at; then it is shown whole. */
 .gapindex > * { display:none; } .gapindex > .gapline { display:block; margin:0; font:600 14px/1.5 system-ui, sans-serif; }
@@ -896,7 +1052,7 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
 """
 
-SECTIONS = [("Named things", "thing"), ("The steps", "step"), ("The parts of each step", "part"), ("What each step must be able to do", "capability"),
+SECTIONS = [("Beliefs", "belief"), ("Named things", "thing"), ("The steps", "step"), ("The parts of each step", "part"), ("What each step must be able to do", "capability"),
             ("The benefits the work is weighed against", "benefit"), ("What is not built", "group"), ("", "gap")]
 
 
@@ -1115,7 +1271,7 @@ def tabs_for_page():
     tab_list = G.tabs()
     for t in tab_list:
         if t["key"] == "futon":
-            t["body"] = [("links", [("How each step works", "@" + ENTRY), ("Named parts", "@things"),
+            t["body"] = [("links", [("What we believe", "@beliefs"), ("How each step works", "@" + ENTRY), ("Named parts", "@things"),
                                     ("What is missing", "@gap-index"), ("Who gains", "@step-EVALUATE")])
                          if item[0] == "links" else item for item in t["body"]]
             # Name the known things on the top screen itself (Joe, 2026-11-30).
@@ -1126,7 +1282,10 @@ def tabs_for_page():
                       "substrate-2 holds the record. It is unfinished; this page shows where.")
                 if item[0] == "p" and item[1].startswith("FUTON is an open-source system") else
                 ("p", "The loop follows active inference, a theory of persisting by predicting, acting and correcting.")
-                if item[0] == "p" and item[1].startswith("The loop follows") else item
+                if item[0] == "p" and item[1].startswith("The loop follows") else
+                # Joe, 2026-11-30, of the old heading: "What does this even mean?"
+                ("h", "AI agents' work, recorded, and checked by someone other than its author.")
+                if item[0] == "h" else item
                 for item in t["body"]]
         if t["key"] == "wm":
             t["body"] = [("links", [("How much is checked", "@" + WM), ("The paper", "plop-2026-revised.html")])
