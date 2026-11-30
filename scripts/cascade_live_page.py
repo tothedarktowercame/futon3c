@@ -128,11 +128,28 @@ def read_nodes():
         if m:
             label = re.search(r':label "([^"]+)"', line)
             out[m.group(1)] = (m.group(2), m.group(3), label.group(1) if label else m.group(1))
+    # The one node the harness figure adds itself (cascade_harness_figure.py does the same).
+    out.setdefault("SCAN", ("ACT", "assurance", "Scan observation model (learned)"))
     return out
 
 
+EQUATIONS = os.path.join(HOME, "code/futon2/holes/labs/wm-contract/aif-equations.edn")
+PROCESS_EDGES = os.path.join(G.GRAMMAR, "process-edges.json")
+
+
+def read_plumbing():
+    """Parts the War Machine registry declares as running no equation (:plumbing): the equation
+    wires will never give them an input or an output."""
+    try:
+        m = re.search(r":plumbing \[([^\]]*)\]", open(EQUATIONS, encoding="utf-8").read())
+    except OSError:
+        return set()
+    return set(re.findall(r":([\w-]+)", m.group(1))) if m else set()
+
+
 def term_words(terms):
-    return ", ".join("%s (%s)" % (TERMS[t], t) if t in TERMS else t for t in terms) or "an unnamed term"
+    return ", ".join("%s (%s)" % (TERMS[t], t) if t in TERMS else "%s (no gloss yet)" % t
+                     for t in terms) or "an unnamed term"
 
 
 def build():
@@ -200,6 +217,18 @@ def build():
                                             "part-" + b if b in nodes else None))
         if a in nodes and b in nodes and place(a) != place(b):
             between[place(a)][place(b)] += terms
+    plumbing = read_plumbing()
+    for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
+        a, b, what = edge.get("from"), edge.get("to"), edge.get("what", "")
+        if a in nodes and b in nodes:
+            row = "%s (draft process link, placed by hand; no source records it)" % what
+            cards["part-" + b].ins.append(("from %s: %s" % (nodes[a][2], row), "part-" + a))
+            cards["part-" + a].outs.append(("to %s: %s" % (nodes[b][2], row), "part-" + b))
+    for node in plumbing:
+        if "part-" + node in cards:
+            cards["part-" + node].notes.append(
+                "Runs no equation (the War Machine registry lists it as plumbing), so it has no "
+                "equation wires; it connects by what it does.")
     for src, dests in between.items():
         for dst, terms in dests.items():
             words = term_words(sorted(set(terms)))
