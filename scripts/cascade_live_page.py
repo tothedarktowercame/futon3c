@@ -760,6 +760,17 @@ section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { displa
 .way { font:13px/1.4 system-ui, sans-serif; margin:.1rem 0 .4rem; } .way .up { font-weight:600; text-decoration:none; }
 .way .hint { color:var(--dim); margin-left:.6rem; }
 .contains a { display:inline-block; }
+/* The index is one line until it is what the address points at; then it is shown whole. */
+.gapindex > * { display:none; } .gapindex > .gapline { display:block; margin:0; font:600 14px/1.5 system-ui, sans-serif; }
+.gapindex:target > *, .gapindex:has(:target) > * { display:block; } .gapindex:target > .tiles, .gapindex:has(:target) > .tiles { display:grid; }
+.gapindex:target > .gapline, .gapindex:has(:target) > .gapline { display:none; }
+.gapindex { padding:.35rem .9rem; margin-top:1rem; }
+.pagepromises > details > summary { font:13px/1.6 system-ui, sans-serif; } .pagepromises > details > summary b { font-weight:600; }
+.pagepromises { margin-top:.7rem; padding:.2rem .9rem; }
+/* The top screens are meant to fit one laptop screen (1366 x 768) with the two lines under them. */
+main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top h1 { font-size:1.4rem; margin:.25rem 0 .35rem; }
+.top p, .top ol { margin-top:.2rem; margin-bottom:.3rem; } .top .label { margin:.45rem 0 0; } .top li { margin:0; line-height:1.5; }
+.top .promises p { margin:.05rem 0; } .top .links { margin-top:.4rem; } .top { line-height:1.5; } .gapindex:not(:target):not(:has(:target)) { margin-top:.6rem; }
 .fold { font-size:.92rem; margin:.2rem 0; } .fold summary { cursor:pointer; color:#234a7a; } .fold p { margin:.2rem 0 .3rem 1rem; white-space:pre-wrap; }
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
 """
@@ -788,6 +799,8 @@ def gap_history(index):
 def render_index(cards, index, history):
     total = sum(len(v) for v in index.values())
     out = ['<div class="gapindex" id="gap-index">',
+           '<p class="gapline"><a href="#gap-index">What is missing, unconfirmed or not built: %d things, '
+           "each with where it is and how to fill it \u25b8</a></p>" % total,
            "<h2>To fill in: %d</h2>" % total,
            '<p class="lead">Everything on this page that is missing, unconfirmed or not built, '
            "with where it is and how to fill it. Filling one removes its row.</p>",
@@ -923,6 +936,9 @@ PAGE_PROMISES = [
                                             "returns you. Walked in a real browser at each writing."),
 ]
 
+PROMISE_SHORT = {"sources": "sources named", "checkable": "checkable without us",
+                 "outside": "checked from outside", "navigable": "navigable"}
+
 SCRIPT = """
 (function () {
   function show() {
@@ -956,16 +972,15 @@ SCRIPT = """
 
 
 def render_promises(facts, built):
-    items = "".join('<li><b>%s</b> %s <span class="state unmeasured" title="read from cascade-live.verdict.json" id="pp-%s">not yet checked</span></li>'
-                    % (html.escape(claim), html.escape(how), key) for key, claim, how in PAGE_PROMISES)
+    items = "".join("<li><b>%s</b> %s</li>" % (html.escape(claim), html.escape(how)) for _key, claim, how in PAGE_PROMISES)
+    line = " \u00b7 ".join('%s <span class="state unmeasured" title="read from cascade-live.verdict.json" id="pp-%s">not yet checked</span>'
+                           % (html.escape(PROMISE_SHORT[key]), key) for key, claim, _how in PAGE_PROMISES)
     return ('<div class="pagepromises" id="page-promises" data-built="%d" data-build="%d" data-stale-after="%d">'
-            '<p class="label">Four promises about this page</p><ol>%s</ol>'
-            '<p class="note"><span id="page-age">Written %s. Without JavaScript this page cannot tell '
-            "you its age: if that time is more than %d minutes ago, treat it as stale.</span> "
-            '<span id="page-verdict">The outside verdict is in <a href="cascade-live.verdict.json">'
-            "cascade-live.verdict.json</a>.</span></p>%s</div>"
-            % (built, built, STALE_AFTER_S, items, time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built)),
-               STALE_AFTER_S // 60, render_sources(facts)))
+            '<details><summary><b>This page\'s own promises:</b> %s. <span id="page-age">Written %s; stale if '
+            'that is over %d minutes ago.</span></summary><ol>%s</ol><p class="note"><span id="page-verdict">The outside verdict '
+            'is in <a href="cascade-live.verdict.json">cascade-live.verdict.json</a>.</span></p>%s</details></div>'
+            % (built, built, STALE_AFTER_S, line, time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built)),
+               STALE_AFTER_S // 60, items, render_sources(facts)))
 
 
 def tabs_for_page():
