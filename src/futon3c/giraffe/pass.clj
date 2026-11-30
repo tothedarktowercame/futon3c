@@ -435,10 +435,12 @@
                    :status-contradictions (get-in items-by-id [id :status-contradictions] [])
                    :source-order (source-order id)}))
               (sort-by (fn [id]
-                         [(case (:status (get readiness id)) :ready 0 :held 2 1)
-                          (- (count (get unblocks id)))
-                          (- (count (get cones id)))
-                          (source-order id)])
+                         (if (= :held (:status (get readiness id)))
+                           [2 0 0 (source-order id)]   ; held: last, in source order
+                           [(if (= :ready (:status (get readiness id))) 0 1)
+                            (- (count (get unblocks id)))
+                            (- (count (get cones id)))
+                            (source-order id)]))
                        open-ids)))]
     {:as-of as-of
      :glue {:glued? true :theories (count theories)}

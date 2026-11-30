@@ -222,7 +222,7 @@
                                    item))
                                (remove #(contains? excluded-ids (:id %)) items)))))))))
 
-(defn- after-reading-order
+(defn after-reading-order
   "Re-rank the pass after checked reading has changed row statuses."
   [rows]
   (->> rows
@@ -230,6 +230,8 @@
                   (case status
                     :ready [0 (- unblocks) (- cone) source-order]
                     :undetermined [1 0 0 source-order]
+                    ;; held items are open but not offered: last, in source order
+                    :held [3 0 0 source-order]
                     [2 0 0 source-order])))
        (map-indexed (fn [i row]
                       (assoc row :rank (inc i) :rank-basis :after-reading)))

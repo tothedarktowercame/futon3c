@@ -303,6 +303,23 @@
     (is (not-any? #(and (= :held (:id %)) (= :ready (:status %))) (:order out)))
     (is (= :held (:id (last (:order out)))))))
 
+(deftest held-items-come-last-in-source-order-whatever-they-unblock
+  ;; :h2 is needed by two items and :h1 by none; among held rows only source order counts,
+  ;; and both come after the not-ready rows that wait on them.
+  (let [hold {:reason :inactive :status-line "OPEN — parked" :operator-gate-lines []}
+        input {:as-of "t"
+               :items [{:id :h1 :state-group :backlog :source-order 0 :hold hold}
+                       {:id :h2 :state-group :backlog :source-order 1 :hold hold}
+                       {:id :a :state-group :unstarted :source-order 2}
+                       {:id :b :state-group :unstarted :source-order 3}
+                       {:id :free :state-group :unstarted :source-order 4}]
+               :edges [{:from :a :to :h2 :kind :item :class :closure}
+                       {:from :b :to :h2 :kind :item :class :closure}]}
+        out (gp/pass input)]
+    (is (= [:free :a :b :h1 :h2] (mapv :id (:order out))))
+    (is (= [:ready :not-ready :not-ready :held :held] (mapv :status (:order out))))
+    (is (= [:free] (:ready-set out)))))
+
 (deftest planted-alternative-edge
   (let [input {:as-of "t"
                :items [{:id :k :state-group :unstarted :source-order 1}
