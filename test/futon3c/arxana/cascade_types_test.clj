@@ -1,32 +1,37 @@
 (ns futon3c.arxana.cascade-types-test
   "E-kimi-task-472: the five cascade record types declared in the C1 registry.
 
-  Endpoint :endpoint/type-revisions restrictions document the intended
-  contract.  The existing write authority (futon3c.arxana.write) only checks
-  them for declarations flagged :composition/typed-ports?; these plain
-  clusions are not composites, so wrong-typed endpoints are accepted there
-  today.  Those gap cases are asserted here as documentation, not refused."
+  The three link types are flagged :composition/typed-ports?, so the write
+  authority (futon3c.arxana.write/validate-composite!) refuses a link whose
+  endpoint is absent from the store or has the wrong type revision."
   (:require [clojure.test :refer [deftest is]]
             [futon3c.arxana.records :as records]
             [futon3c.arxana.store :as store]
             [futon3c.arxana.type-registry :as types]
             [futon3c.arxana.write :as write]))
 
-(defn- memory-store []
-  (let [saved (atom [])]
+(declare population capability-a capability-b entity item)
+
+(defn- memory-store
+  "A store that already holds `held` (records an endpoint may point at)."
+  [held]
+  (let [saved (atom [])
+        by-id (into {} (map (juxt :id identity)) held)]
     {:saved saved
      :store (reify store/ArxanaGraphStore
-              (get-entity [_ _] {:ok nil})
+              (get-entity [_ id] {:ok (get by-id id)})
               (conditional-write! [_ command]
                 (swap! saved conj (get-in command [:body :record]))
                 {:ok {:created? true}}))}))
 
-(defn- execute [record]
-  (let [{:keys [store saved]} (memory-store)
-        result (write/execute store {:principal/id "cascade-types-test"
-                                     :message/id "cascade-types-test"}
-                              :clusion/assert record)]
-    {:result result :saved @saved}))
+(defn- execute
+  ([record] (execute record [population capability-a capability-b entity item]))
+  ([record held]
+   (let [{:keys [store saved]} (memory-store held)
+         result (write/execute store {:principal/id "cascade-types-test"
+                                      :message/id "cascade-types-test"}
+                               :clusion/assert record)]
+     {:result result :saved @saved})))
 
 (defn- clusion [type-revision endpoints content]
   (records/make-clusion {:type-revision type-revision
@@ -106,14 +111,20 @@
            (get-in result [:error :error/detail])))
     (is (empty? saved))))
 
-(deftest endpoint-type-revision-gap-is-explicit
-  ;; write.clj only enforces :endpoint/type-revisions for declarations with
-  ;; :composition/typed-ports? (validate-composite!); these are plain clusions,
-  ;; so wrong-typed endpoints pass the existing validation.  Asserted here so
-  ;; the gap is visible; see the packet reply for the file/line.
-  (is (not (:composition/typed-ports? (types/declaration [:cascade/enlarges 1]))))
-  (is (not (:composition/typed-ports? (types/declaration [:cascade/builds 1]))))
-  (let [{:keys [result]} (execute (enlarges-record capability-a entity :plus))]
-    (is (:ok result) "wrong :to type is not refused by existing validation"))
-  (let [{:keys [result]} (execute (builds-record capability-a))]
-    (is (:ok result) "wrong :item type is not refused by existing validation")))
+(deftest wrong-endpoint-type-is-refused-at-the-write-boundary
+  (doseq [[label record] [["enlarges to a lexicon entity" (enlarges-record capability-a entity :plus)]
+                          ["enlarges from a population" (enlarges-record population capability-b :plus)]
+                          ["builds from a capability, not an item" (builds-record capability-b)]
+                          ["of an item" (of-record item)]]]
+    (let [{:keys [result saved]} (execute record)]
+      (is (= :arxana.composite/port-type-mismatch (get-in result [:error :error/code])) label)
+      (is (empty? saved) label))))
+
+(deftest endpoint-missing-from-the-store-is-refused
+  ;; The same link that is accepted when its endpoints are stored is refused
+  ;; when one of them is not: a loader must write the nodes first.
+  (let [link (enlarges-record capability-a capability-b :plus)]
+    (is (:ok (:result (execute link))))
+    (let [{:keys [result saved]} (execute link [capability-a])]
+      (is (= :arxana.composite/missing-target (get-in result [:error :error/code])))
+      (is (empty? saved)))))

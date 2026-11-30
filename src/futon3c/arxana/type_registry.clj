@@ -203,25 +203,31 @@
    ;; and capabilities, the links between them, and the link to workplan items.
    (clusion-type :cascade/population 1 [] [:population/id])
    (clusion-type :cascade/capability 1 [] [:capability/id])
-   (clusion-type :cascade/of 1
-                 [{:role :capability :endpoint/kinds #{:clusion}
-                   :endpoint/type-revisions #{[:cascade/capability 1]}}
-                  {:role :of :endpoint/kinds #{:clusion}
-                   :endpoint/type-revisions #{[:lexicon/entity 1] [:cascade/population 1]}}]
-                 [])
+   ;; The three links carry :composition/typed-ports? so that the write
+   ;; boundary (write/validate-composite!) refuses an endpoint that is missing
+   ;; from the store or has the wrong type revision.
+   (assoc (clusion-type :cascade/of 1
+                        [{:role :capability :endpoint/kinds #{:clusion}
+                          :endpoint/type-revisions #{[:cascade/capability 1]}}
+                         {:role :of :endpoint/kinds #{:clusion}
+                          :endpoint/type-revisions #{[:lexicon/entity 1] [:cascade/population 1]}}]
+                        [])
+          :composition/typed-ports? true)
    (assoc (clusion-type :cascade/enlarges 1
                         [{:role :from :endpoint/kinds #{:clusion}
                           :endpoint/type-revisions #{[:cascade/capability 1]}}
                          {:role :to :endpoint/kinds #{:clusion}
                           :endpoint/type-revisions #{[:cascade/capability 1]}}]
                         [:sign])
-          :content/enums {:sign #{:plus :minus}})
-   (clusion-type :cascade/builds 1
-                 [{:role :item :endpoint/kinds #{:clusion}
-                   :endpoint/type-revisions #{[:workplan/item 1]}}
-                  {:role :capability :endpoint/kinds #{:clusion}
-                   :endpoint/type-revisions #{[:cascade/capability 1]}}]
-                 [])
+          :content/enums {:sign #{:plus :minus}}
+          :composition/typed-ports? true)
+   (assoc (clusion-type :cascade/builds 1
+                        [{:role :item :endpoint/kinds #{:clusion}
+                          :endpoint/type-revisions #{[:workplan/item 1]}}
+                         {:role :capability :endpoint/kinds #{:clusion}
+                          :endpoint/type-revisions #{[:cascade/capability 1]}}]
+                        [])
+          :composition/typed-ports? true)
    ;; Historical imports have no document digest or trustworthy reading time.
    ;; Each source act stays independent; these are not current reading facts.
    (clusion-type :giraffe/legacy-reading 1
