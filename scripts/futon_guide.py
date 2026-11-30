@@ -82,7 +82,7 @@ def stage_nodes():
 
 
 def rollup(nodes, boxes, source):
-    """Running when every part is realised, Not yet when none is started, otherwise Partly."""
+    """Working when every part is realised, Not yet when none is started, otherwise Partly."""
     if not nodes or not isinstance(boxes, dict):
         return State(NOT_MEASURED, None)
     marks = [(boxes.get(n) or {}).get("status") for n in nodes]
@@ -90,12 +90,12 @@ def rollup(nodes, boxes, source):
         return State(NOT_MEASURED, None)
     running = marks.count("R")
     if running == len(marks):
-        word = "Running"
+        word = "Working"
     elif all(m == "-" for m in marks):
         word = "Not yet"
     else:
         word = "Partly"
-    return State(word, source, "%d of %d parts running" % (running, len(marks)))
+    return State(word, source, "%d of %d parts working" % (running, len(marks)))
 
 
 def futon_states():
@@ -227,9 +227,9 @@ def tabs():
                 ("Open model.", "You can read what it believes and why it chose.", None),
                 ("A way out.", "The code is open source; the records are yours to take.", None),
                 ("No marking its own work.", "Nothing counts as done until something outside "
-                                             "says so.", fs["assurance"])]),
+                                             "says so.", None)]),
             ("links", [("Why these three", "#futon-one-pattern"), ("How each step works", "#harness-thick"),
-                       ("What is not built", "#holes-panel")])]},
+                       ("What is not built", None)])]},
         # Joe, 2026-11-30: futon7 (the boundary layer) "is kind of a stand-in or emulator for the
         # Triangle Cubed layer ... TC is an 'implementation' of futon7"; an adopter "may or may not
         # choose to make all details of their adoption public ... FUTON supports both (and mixed)
