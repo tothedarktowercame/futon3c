@@ -89,7 +89,7 @@ GAP_KINDS = collections.OrderedDict([
 WIRE_FILL = "a wire in the Lean DAG (aif-lean-dag.edn), or a row in aif-equations.edn :holes saying it is absent"
 PLUMBING_FILL = "process-edges.json: a process link saying what reaches it or what it hands on"
 UNBUILT = [("The Risk line on each part (how it goes wrong)", "from p4ng/empirics-futon/r-wr-factoring.edn"),
-           ("Work items as cards (381 open items, shown only as counts)", "from relation.json and batch-W*.p1.tsv"),
+           ("Work items as cards (the open items, shown only as counts)", "from relation.json and batch-W*.p1.tsv"),
            ("One recorded cycle of the War Machine (what it saw, weighed and chose)", "from the machine's trace files")]
 
 # The War Machine (first tab): how much of its design the Lean model joins up. The class of each
