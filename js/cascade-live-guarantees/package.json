@@ -1,0 +1,9 @@
+{
+  "name": "cascade-live-guarantees",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Walk the published Cascade Live page in a browser and judge its navigation guarantees with ramo",
+  "main": "guarantees.js",
+  "scripts": { "test": "node --test test.js" },
+  "dependencies": { "ramo": "0.1.2", "playwright-core": "1.58.2" }
+}

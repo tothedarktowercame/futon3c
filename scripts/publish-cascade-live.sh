@@ -9,6 +9,16 @@
 # the page it describes.
 set -u
 cd "$(dirname "$0")/.."
+PAGE=${CASCADE_LIVE_OUT:-/var/www/zone.hyperreal.enterprises/wip/cascade-live.html}
+NODE=${NODE:-$(command -v node || echo "$HOME/.nvm/versions/node/v24.9.0/bin/node")}
 python3 scripts/cascade_live_page.py; gen=$?
-python3 scripts/cascade_live_verify.py; ver=$?
-[ "$gen" -eq 0 ] && [ "$ver" -eq 0 ]
+# The fourth promise: walk the page in a browser, then judge what the walk saw with ramo.
+# (npm ci --ignore-scripts in js/cascade-live-guarantees once; the browser is Playwright's cached Chromium.)
+nav=1
+if "$NODE" js/cascade-live-guarantees/walk.js "$PAGE" > "${PAGE%.html}.facts.tmp"; then
+  "$NODE" js/cascade-live-guarantees/guarantees.js "${PAGE%.html}.facts.tmp" > "${PAGE%.html}.nav.tmp"; nav=$?
+  mv "${PAGE%.html}.nav.tmp" "${PAGE%.html}.nav.json"
+fi
+rm -f "${PAGE%.html}.facts.tmp"
+python3 scripts/cascade_live_verify.py "$PAGE"; ver=$?
+[ "$gen" -eq 0 ] && [ "$nav" -eq 0 ] && [ "$ver" -eq 0 ]

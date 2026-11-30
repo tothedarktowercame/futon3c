@@ -404,8 +404,8 @@ def fetch_job(job_id):
     try:
         with urllib.request.urlopen(AGENCY + job_id, timeout=5) as r:
             return (json.load(r) or {}).get("job") or {}
-    except urllib.error.HTTPError:
-        return {}
+    except urllib.error.HTTPError as e:
+        return {} if e.code == 404 else None   # only "not found" means there is no such job
     except (OSError, ValueError):
         return None
 
@@ -483,6 +483,29 @@ def outside_read(rows, fetch=fetch_job):
     return current, "; ".join(notes)
 
 
+def navigable(page_path, build):
+    """The fourth promise, "You can find your way", is not judged here. It is judged by
+    js/cascade-live-guarantees (a browser walk, then ramo relations over what the walk saw), which
+    writes <page>.nav.json. This reads that file and reports it, and reports nothing as kept when
+    the file is missing, unreadable, empty, or about another writing of the page."""
+    path = re.sub(r"\.html$", "", page_path) + ".nav.json"
+    try:
+        nav = json.load(open(path, encoding="utf-8"))
+        checks = [(c["guarantee"], bool(c["ok"]), json.dumps(c.get("violations") or [])[:200]) for c in nav["checks"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return "not yet checked", [], "no browser walk of this page is on file"
+    if not checks or not nav.get("views") or not nav.get("clicks"):
+        return "not yet checked", [], "the browser walk on file saw nothing"
+    if str(nav.get("build")) != str(build):
+        return "not yet checked", [], "the browser walk on file is of an earlier writing of this page"
+    rows = [("navigable", name, ok, "" if ok else detail) for name, ok, detail in checks]
+    tall = nav.get("taller_than_a_screen") or []
+    note = "walked in a browser: %d views, %d clicks; %d card%s taller than a %s px screen%s" % (
+        nav["views"], nav["clicks"], len(tall), "" if len(tall) == 1 else "s", nav.get("screen"),
+        " (%s)" % ", ".join(str(t.get("card")) for t in tall[:4]) if tall else "")
+    return ("kept" if all(ok for _n, ok, _d in checks) else "broken"), rows, note
+
+
 def verdict(page_path, reviews_path=None):
     page = open(page_path, encoding="utf-8").read()
     res = judge(page)
@@ -490,6 +513,8 @@ def verdict(page_path, reviews_path=None):
     promises = {}
     for key in ("sources", "checkable", "outside"):
         promises[key] = "kept" if all(ok for p, _n, ok, _d in res if p == key) else "broken"
+    promises["navigable"], nav_rows, nav_note = navigable(page_path, build.group(1) if build else None)
+    res += nav_rows
     current, note = outside_read(read_reviews(reviews_path))
     if promises["outside"] == "kept" and not current:
         promises["outside"] = "partly"
@@ -497,7 +522,7 @@ def verdict(page_path, reviews_path=None):
             "page_sha256": hashlib.sha256(page.encode("utf-8")).hexdigest(),
             "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checked_epoch": int(time.time()),
             "checker": "futon3c/scripts/cascade_live_verify.py",
-            "promises": promises, "outside_read": note,
+            "promises": promises, "outside_read": note, "navigation": nav_note,
             "checks": [{"promise": p, "check": n, "ok": ok, "detail": d} for p, n, ok, d in res]}
 
 
@@ -601,6 +626,7 @@ def main(argv):
         print("%-4s [%s] %s%s" % ("ok" if c["ok"] else "FAIL", c["promise"], c["check"], "" if c["ok"] else ": " + c["detail"]))
     print("promises: " + ", ".join("%s %s" % kv for kv in v["promises"].items()))
     print(v["outside_read"])
+    print(v["navigation"])
     print("wrote " + out)
     return 0 if all(c["ok"] for c in v["checks"]) else 1
 

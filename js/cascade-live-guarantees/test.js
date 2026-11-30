@@ -1,0 +1,53 @@
+'use strict';
+// Each guarantee is given the bad case it is named for and must refuse it; the untouched facts
+// must pass. The facts are a small hand-made page (two tabs, three cards), so the tests need no
+// browser. A guarantee that passes its own bad case is checking nothing.
+const test = require('node:test');
+const assert = require('node:assert');
+const { judge } = require('./guarantees.js');
+
+function good() {
+  const view = (v, cards, tab, links, top) => ({ view: v, cards, sections: [tab], tabs: [tab], tops: top ? [tab] : [],
+    targetShown: v === '' ? null : true, links, height: cards.length ? 300 : null });
+  return {
+    walked_epoch: 1, errors: [],
+    model: { build: '1', sections: ['p-a', 'p-b'], tabOf: { root: 'p-a', leaf: 'p-a', other: 'p-b' },
+      cards: [{ id: 'root', tab: 'p-a', up: 'p-a', down: ['leaf'] }, { id: 'leaf', tab: 'p-a', up: 'root', down: [] },
+              { id: 'other', tab: 'p-b', up: 'p-b', down: [] }] },
+    views: [view('', [], 'p-futon', ['root'], true), view('p-a', [], 'p-a', ['root'], true), view('p-b', [], 'p-b', ['other'], true),
+            view('root', ['root'], 'p-a', ['p-a', 'leaf'], false), view('leaf', ['leaf'], 'p-a', ['root'], false),
+            view('other', ['other'], 'p-b', ['p-b'], false)],
+    clicks: [{ from: 'leaf', kind: 'up', href: 'root', clicked: true, landed: 'root', targetShown: true, backTo: 'leaf', backCards: ['leaf'] }],
+  };
+}
+const failing = facts => judge(facts).checks.filter(c => !c.ok).map(c => c.guarantee);
+const edit = fn => { const f = good(); fn(f); return f; };
+const view = (f, v) => f.views.find(x => x.view === v);
+
+test('the untouched facts pass every guarantee', () => {
+  // the default view is FUTON's on the real page; here the first tab stands in for it
+  const f = edit(f => { f.model.sections = ['p-futon', 'p-b']; for (const v of f.views) { if (v.sections[0] === 'p-a') { v.sections = ['p-futon']; v.tabs = ['p-futon']; } if (v.view === 'p-a') v.view = 'p-futon'; v.links = v.links.map(l => l === 'p-a' ? 'p-futon' : l); }
+    for (const c of f.model.cards) { if (c.tab === 'p-a') c.tab = 'p-futon'; if (c.up === 'p-a') c.up = 'p-futon'; } f.model.tabOf = { root: 'p-futon', leaf: 'p-futon', other: 'p-b' }; });
+  assert.deepStrictEqual(failing(f), []);
+});
+
+const BAD = [
+  ['an empty walk', f => { f.views = []; f.clicks = []; }, 'the walk saw the page'],
+  ['a script error on the page', f => { f.errors.push('ReferenceError'); }, 'the walk saw the page'],
+  ['two cards shown at once', f => { view(f, 'leaf').cards = ['leaf', 'root']; }, 'at most 1 card is shown at a time'],
+  ['a link whose target stays hidden', f => { view(f, 'leaf').targetShown = false; }, 'what a link points at is what is shown'],
+  ['a link that shows a different card', f => { view(f, 'leaf').cards = ['root']; }, 'what a link points at is what is shown'],
+  ['a card shown under the wrong tab', f => { view(f, 'other').tabs = ['p-a']; }, 'one tab is shown, and it is the tab the target is in'],
+  ['two tabs shown at once', f => { view(f, 'other').sections = ['p-a', 'p-b']; }, 'one tab is shown, and it is the tab the target is in'],
+  ['a card whose Up link is hidden', f => { view(f, 'leaf').links = []; }, 'up: every card shows a link to its parent, and going up always ends at a tab'],
+  ['Up links that go round in a circle', f => { f.model.cards[0].up = 'leaf'; view(f, 'root').links = ['leaf']; }, 'up: every card shows a link to its parent, and going up always ends at a tab'],
+  ['going up ends on another tab', f => { f.model.cards[0].up = 'p-b'; view(f, 'root').links = ['p-b', 'leaf']; }, 'up: every card shows a link to its parent, and going up always ends at a tab'],
+  ['a link down that is not shown', f => { view(f, 'root').links = ['p-a']; }, 'down: every card shows links to what is inside it, and every card is reached from a tab by shown links'],
+  ['a card nothing shown leads to', f => { view(f, 'p-b').links = []; view(f, '').links = ['root']; }, 'down: every card shows links to what is inside it, and every card is reached from a tab by shown links'],
+  ['a click that lands somewhere else', f => { f.clicks[0].landed = 'other'; }, 'clicking Up or a link down lands on what it names'],
+  ['a link that cannot be clicked', f => { f.clicks[0].clicked = false; }, 'clicking Up or a link down lands on what it names'],
+  ['back that does not return', f => { f.clicks[0].backTo = 'root'; }, "back: the browser's back button returns to the card you came from"],
+];
+for (const [what, damage, guarantee] of BAD) {
+  test(`refused: ${what}`, () => assert.ok(failing(edit(damage)).includes(guarantee), `${guarantee} passed a page with ${what}`));
+}

@@ -78,6 +78,7 @@ GAP_KINDS = collections.OrderedDict([
     ("named", "Named gaps: what a benefit needs that is not built"),
     ("gloss", "Terms with no plain-words gloss"),
     ("lean", "Joins between parts that the Lean model does not make yet"),
+    ("maths", "Terms not yet stated in symbols from the Lean source"),
     ("ask", "Our readings of Triangle Cubed, to confirm with them"),
     ("unbuilt", "Sections of this page not built")])
 WIRE_FILL = "a wire in the Lean DAG (aif-lean-dag.edn), or a row in aif-equations.edn :holes saying it is absent"
@@ -125,6 +126,29 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                 card.outs.append((text, "part-" + a))
                 if cls != "imported":
                     index["lean"].append(("part-" + b, text, "the Lean model: " + does[:1].lower() + does[1:]))
+    terms_card = add(Card("wm-terms", "wm", "What the parts hand to each other", WM, "",
+                          "Each join carries one or more of these. Every one is a quantity of the theory "
+                          "the War Machine follows (active inference), with a name in the Lean model."))
+    wm.contains.append(terms_card.id)
+    terms_card.ins = [("read from %s: the terms on its %d wires" % (name, len(wires)), None)]
+    for t in sorted({t for _a, _b, ts, _c in wires for t in ts}, key=str.lower):
+        card = add(Card("term-" + t, "term", TERMS[t][:1].upper() + TERMS[t][1:] if t in TERMS else t, "wm-terms", t,
+                        "" if t in TERMS else ""))
+        terms_card.outs.append((card.title + (" (%s)" % t if t in TERMS else ""), card.id))
+        if t not in TERMS:
+            card.notes.append(Gap("no plain-words explanation yet"))
+        lean = sorted(LEAN_NAMES.get(t) or [])
+        card.notes.append("In the Lean model: " + ", ".join(lean) if lean
+                          else Gap("the Lean DAG names no declaration for this term"))
+        card.notes.append(Gap("in symbols: not yet generated from the Lean source"))
+        index["maths"].append((card.id, "%s (%s): its statement in symbols" % (card.title, t),
+                               "generate it from the Lean declaration; do not retype it"))
+        for a, b, ts, _c in sorted(wires):
+            if t in ts and a in nodes and b in nodes:
+                card.ins.append((("sent by %s" % nodes[a][2]), "part-" + a))
+                card.outs.append((("received by %s" % nodes[b][2]), "part-" + b))
+        card.ins = sorted(set(card.ins))
+        card.outs = sorted(set(card.outs))
     quiet = add(Card("wm-plumbing", "wm", "Parts that run no equation", WM, "%d of %d" % (len(plumbing), len(nodes)),
                      "These parts schedule, record, check or restrict. No equation of the theory runs in them, "
                      "so the Lean model has no join to make for them; they connect by what they do."))
@@ -226,6 +250,13 @@ class Gap:
         self.text = text
 
 
+def segments(row):
+    """A row is (text, target), or a list of such pairs when its pieces point at different things
+    (Joe, 2026-11-30: a wire row's source part, its terms, and its standing in the Lean model
+    "are clearly not all the same semantic target")."""
+    return row if isinstance(row, list) else [row]
+
+
 class Card:
     def __init__(self, cid, kind, title, parent=None, tag="", does="", state=None):
         self.id, self.kind, self.title, self.parent = cid, kind, title, parent
@@ -234,7 +265,8 @@ class Card:
 
     def links(self):
         """Every card id this card links to."""
-        out = [r[1] for r in self.ins + self.outs if not isinstance(r, Gap) and r[1]] + list(self.contains)
+        out = [t for r in self.ins + self.outs if not isinstance(r, Gap) for _text, t in segments(r) if t] \
+            + list(self.contains)
         if self.parent:
             out.append(self.parent)
         return out
@@ -242,6 +274,18 @@ class Card:
 
 # ---------------------------------------------------------------------------------------------
 # Reading.
+
+LEAN_NAMES = {}  # term -> the Lean declarations the DAG names for it (filled by read_wires)
+
+
+def term_segments(terms):
+    """The terms of a wire as separate links, each to the term's own card."""
+    out = []
+    for k, t in enumerate(terms):
+        out.append(("%s%s (%s)" % (", " if k else "", TERMS[t], t) if t in TERMS
+                    else "%s%s (no gloss yet)" % (", " if k else "", t), "term-" + t))
+    return out or [("an unnamed term", None)]
+
 
 def read_wires():
     """[(from, to, [terms], lean class)] from the Lean DAG's registry edges."""
@@ -259,6 +303,11 @@ def read_wires():
         for k, h in enumerate(heads):
             body = seg[h.end(): heads[k + 1].start() if k + 1 < len(heads) else h.end() + 4000]
             classes = re.findall(r":class :([\w-]+)", body)
+            names, leans = re.findall(r":term :([\w-]+)", body), re.findall(r':lean-term (?:"([^"]*)"|nil)', body)
+            if len(names) == len(leans):
+                for t, l in zip(names, leans):
+                    if l:
+                        LEAN_NAMES.setdefault(t, set()).add(l)
             wires.append((h.group(1), h.group(2), sorted(set(re.findall(r":term :([\w-]+)", body))),
                           classes[-1] if classes else None))
         return wires, path
@@ -360,13 +409,14 @@ def build():
         ours = "in our process: %s" % STATUS_WORD.get(hw.get("status"), "Not yet").lower()
         if hw.get("process"):
             ours += " (%s)" % hw["process"]
-        row = "%s; %s; %s" % (term_words(terms), ours, proved)
+        tail = term_segments(terms) + [("; %s; " % ours, None),
+                                       (proved, "wm-" + (cls if cls in LEAN_CLASS else "other").split("-")[0])]
         if b in nodes:
-            cards["part-" + b].ins.append(("from %s: %s" % (nodes[a][2] if a in nodes else a, row),
-                                           "part-" + a if a in nodes else None))
+            cards["part-" + b].ins.append([("from %s" % (nodes[a][2] if a in nodes else a),
+                                            "part-" + a if a in nodes else None), (": ", None)] + tail)
         if a in nodes:
-            cards["part-" + a].outs.append(("to %s: %s" % (nodes[b][2] if b in nodes else b, row),
-                                            "part-" + b if b in nodes else None))
+            cards["part-" + a].outs.append([("to %s" % (nodes[b][2] if b in nodes else b),
+                                             "part-" + b if b in nodes else None), (": ", None)] + tail)
         if a in nodes and b in nodes and place(a) != place(b):
             between[place(a)][place(b)] += terms
     plumbing = read_plumbing()
@@ -374,8 +424,8 @@ def build():
         a, b, what = edge.get("from"), edge.get("to"), edge.get("what", "")
         if a in nodes and b in nodes:
             row = "%s (draft process link, placed by hand; no source records it)" % what
-            cards["part-" + b].ins.append(("from %s: %s" % (nodes[a][2], row), "part-" + a))
-            cards["part-" + a].outs.append(("to %s: %s" % (nodes[b][2], row), "part-" + b))
+            cards["part-" + b].ins.append([("from %s" % nodes[a][2], "part-" + a), (": " + row, None)])
+            cards["part-" + a].outs.append([("to %s" % nodes[b][2], "part-" + b), (": " + row, None)])
     for node in plumbing:
         if "part-" + node in cards:
             cards["part-" + node].notes.append(
@@ -383,9 +433,9 @@ def build():
                 "equation wires; it connects by what it does.")
     for src, dests in between.items():
         for dst, terms in dests.items():
-            words = term_words(sorted(set(terms)))
-            cards[src].outs.append(("to %s: %s" % (cards[dst].title, words), dst))
-            cards[dst].ins.append(("from %s: %s" % (cards[src].title, words), src))
+            segs = term_segments(sorted(set(terms)))
+            cards[src].outs.append([("to %s" % cards[dst].title, dst), (": ", None)] + segs)
+            cards[dst].ins.append([("from %s" % cards[src].title, src), (": ", None)] + segs)
 
     # Capabilities, benefits, gaps (relation.json).
     counts = collections.Counter((e[1], e[2]) for e in redges if str(e[0]).startswith("item:"))
@@ -460,7 +510,7 @@ def build():
     build_wm(cards, add, index, wires, nodes, plumbing, dag_path)
     build_org(cards, add, index)
     for card in list(cards.values()):
-        if card.kind in ("org", "wm"):
+        if card.kind in ("org", "wm", "term"):
             for side, rows in (("input", card.ins), ("output", card.outs)):
                 if not rows:
                     rows.append(Gap("no %s recorded" % side))
@@ -473,7 +523,7 @@ def build():
                                    "process-edges.json: confirm, correct or delete the row"))
     unglossed = sorted({t for _a, _b, terms, _c in wires for t in terms if t not in TERMS})
     for t in unglossed:
-        index["gloss"].append((None, "the term %s, carried on a wire, has no plain-words gloss" % t,
+        index["gloss"].append(("term-" + t, "the term %s, carried on a wire, has no plain-words gloss" % t,
                                "cascade_live_page.py TERMS, from the term's Lean declaration"))
     for what, how in UNBUILT:
         index["unbuilt"].append((None, what, how))
@@ -527,7 +577,7 @@ def bad_cases(cards, index):
 # Rendering.
 
 KIND_WORD = {"entry": "start here", "step": "step", "part": "part", "capability": "capability",
-             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine"}
+             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine", "term": "term"}
 
 
 def _rows(rows, cards):
@@ -536,24 +586,39 @@ def _rows(rows, cards):
         if isinstance(row, Gap):
             out.append('<li class="gapmark">[gap: %s]</li>' % html.escape(row.text))
         else:
-            text, target = row
-            t = html.escape(text, quote=False)
-            out.append("<li>%s</li>" % ('<a href="#%s">%s</a>' % (target, t) if target else t))
+            out.append("<li>%s</li>" % "".join(
+                '<a href="#%s">%s</a>' % (target, html.escape(text, quote=False)) if target
+                else html.escape(text, quote=False) for text, target in segments(row)))
     return "<ul>%s</ul>" % "".join(out)
 
 
 def _crumb(card, cards):
     chain, cur = [], card
-    while cur.parent:
+    while cur.parent and tab_of(cards[cur.parent]) == tab_of(card):
         cur = cards[cur.parent]
         chain.append('<a href="#%s">%s</a>' % (cur.id, html.escape(cur.title)))
     return " › ".join(reversed(chain))
 
 
+TAB_NAME = {"wm": "War Machine", "futon": "FUTON", "tc": "Triangle Cubed"}
+
+
+def tab_of(card):
+    return "wm" if card.kind in ("wm", "term") else "tc" if card.kind == "org" else "futon"
+
+
 def render_card(card, cards):
     state = G._state(card.state, False) if card.state else ""
     tag = ' <span class="tag">%s</span>' % html.escape(card.tag) if card.tag else ""
+    # Up never leaves the tab: the top card of a tab goes up to the tab's own top screen. (Found by
+    # the browser walk: the War Machine's top card went up to FUTON, so going up from any War
+    # Machine card ended on another tab.)
+    up = cards[card.parent] if card.parent and tab_of(cards[card.parent]) == tab_of(card) else None
+    way = ('<a class="up" href="#%s">\u2191 Up: %s</a>' % (up.id, html.escape(up.title)) if up
+           else '<a class="up" href="#p-%s">\u2191 Up: the %s tab</a>' % (tab_of(card), html.escape(TAB_NAME[tab_of(card)])))
     parts = ['<article class="card k-%s" id="%s">' % (card.kind, card.id),
+             '<p class="way">%s <span class="hint">Back: your browser\'s back button.%s</span></p>' % (
+                 way, " Down: the links under Inside." if card.contains else ""),
              '<p class="crumb">%s <span class="kind">%s</span></p>' % (_crumb(card, cards), KIND_WORD[card.kind]),
              "<h3>%s%s%s</h3>" % (html.escape(card.title), tag, state)]
     if card.does:
@@ -575,7 +640,7 @@ main { max-width:52rem; }
 .detail { margin-top:2.2rem; border-top:1px solid var(--line); padding-top:.6rem; }
 .detail h2 { font:600 1.05rem/1.3 system-ui, sans-serif; margin:1.6rem 0 .3rem; }
 .detail .lead { color:var(--dim); font-size:.95rem; }
-.card { border:1px solid var(--line); border-radius:6px; background:#fff; padding:.5rem .8rem .6rem; margin:.6rem 0; scroll-margin-top:.6rem; }
+.card { border:1px solid var(--line); border-radius:6px; background:#fff; padding:.5rem .8rem .6rem; margin:.6rem 0; scroll-margin-top:6rem; }
 .card:target { border-color:var(--accent); box-shadow:0 0 0 2px #f1dcc0; }
 .card h3 { font-size:1.08rem; margin:.1rem 0 .25rem; }
 .crumb { font:12px/1.3 system-ui, sans-serif; color:var(--dim); margin:0; }
@@ -603,6 +668,24 @@ main { max-width:52rem; }
 .gapindex td, .gapindex th { border-top:1px solid var(--line); padding:.2rem .4rem; text-align:left; vertical-align:top; }
 .gapindex td:last-child { color:var(--dim); width:42%; }
 .card a { color:#234a7a; } .k-entry { border-width:2px; }
+/* One thing at a time. A tab is shown when it, or something in it, is what the address points at;
+   FUTON when the address points at nothing. Inside a tab: its top screen (and FUTON's index) by
+   default; one card alone when a card is pointed at; the index alone when the index is. */
+nav a { padding:.45rem .8rem; color:var(--dim); border:1px solid transparent; border-bottom:none; border-radius:5px 5px 0 0; text-decoration:none; }
+section:target, section:has(:target) { display:block; }
+main:not(:has(section:target)):not(:has(section :target)) #p-futon { display:block; }
+main:has(#p-wm:target, #p-wm :target) nav a[href="#p-wm"], main:has(#p-tc:target, #p-tc :target) nav a[href="#p-tc"],
+main:has(#p-futon:target, #p-futon :target) nav a[href="#p-futon"],
+main:not(:has(section:target)):not(:has(section :target)) nav a[href="#p-futon"]
+  { color:var(--fg); border-color:var(--line); background:#fff; font-weight:600; }
+.detail { display:none; margin-top:.8rem; border-top:none; padding-top:0; }
+section:has(.detail :target) .detail { display:block; }
+section:has(.detail :target) .top, section:has(.detail :target) .gapindex { display:none; }
+section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { display:none; }
+.detail .card { display:none; } .detail .card:target { display:block; }
+.way { font:13px/1.4 system-ui, sans-serif; margin:.1rem 0 .4rem; } .way .up { font-weight:600; text-decoration:none; }
+.way .hint { color:var(--dim); margin-left:.6rem; }
+.contains a { display:inline-block; }
 @media (max-width:640px) { .io { grid-template-columns:1fr; } }
 """
 
@@ -662,46 +745,27 @@ def check_index(cards, index):
 
 
 def render_wm(cards):
-    group = [c for c in cards.values() if c.kind == "wm"]
-    return ('<div class="detail" id="detail-wm"><p class="lead">Below: how much of the War Machine\'s design '
-            "its Lean model joins up, as %d cards. Each join is one part handing something to another. "
-            'Those the model does not make yet are listed under <a href="#gap-index">what is missing</a>.</p>%s</div>'
-            % (len(group), "".join(render_card(c, cards) for c in group)))
+    return '<div class="detail">%s</div>' % "".join(render_card(c, cards) for c in cards.values() if c.kind in ("wm", "term"))
 
 
 def render_org(cards):
-    group = [c for c in cards.values() if c.kind == "org"]
-    return ('<div class="detail" id="detail-org"><p class="lead">Below: the organisation layer as %d cards. '
-            "Each step is Triangle Cubed's, named in their words and summarised in ours; each says which "
-            "of FUTON's benefits serve it and which of FUTON's steps it is read as. Rows marked as our "
-            'reading are listed under <a href="#gap-index">what is missing</a> as questions for them.</p>%s</div>'
-            % (len(group), "".join(render_card(c, cards) for c in group)))
+    return '<div class="detail">%s</div>' % "".join(render_card(c, cards) for c in cards.values() if c.kind == "org")
 
 
 def render_detail(cards, facts):
-    n_gap = sum(1 for c in cards.values() for r in c.ins + c.outs + c.notes if isinstance(r, Gap))
-    out = ['<div class="detail" id="detail">',
-           '<p class="lead">Below is everything above in detail, as %d cards. Start at the first card; '
-           "every other card is reached from it by links, and every card says what comes in and what "
-           "goes out. %d places where nothing is recorded are marked as gaps.</p>" % (len(cards), n_gap),
-           render_card(cards[ENTRY], cards)]
-    for title, kind in SECTIONS:
-        group = [c for c in cards.values() if c.kind == kind]
-        if title:
-            out.append("<h2>%s</h2>" % html.escape(title))
-        out += [render_card(c, cards) for c in group]
-    out.append("</div>")
-    return "".join(out)
+    """Every FUTON card. Only the one a link points at is shown (see CSS): a reader sees one card,
+    its way up, and its links down."""
+    order = [cards[ENTRY]] + [c for _title, kind in SECTIONS for c in cards.values() if c.kind == kind]
+    return '<div class="detail">%s</div>' % "".join(render_card(c, cards) for c in order)
 
 
 def render_page(tab_list, cards, facts):
-    radios = "".join('<input type="radio" name="tab" id="t-%s"%s>' % (t["key"], " checked" if t["key"] == "futon" else "")
-                     for t in tab_list)
-    nav = "<nav>%s</nav>" % "".join('<label for="t-%s">%s</label>' % (t["key"], html.escape(t["tab"])) for t in tab_list)
+    radios = ""
+    nav = "<nav>%s</nav>" % "".join('<a href="#p-%s">%s</a>' % (t["key"], html.escape(t["tab"])) for t in tab_list)
     ids = G.detail_ids()
     panels = ""
     for t in tab_list:
-        body = G.render_tab(t, detail_ids=ids)
+        body = '<div class="top">%s</div>' % G.render_tab(t, detail_ids=ids)
         if t["key"] == "futon":
             body += render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
         elif t["key"] == "tc":
@@ -778,19 +842,15 @@ PAGE_PROMISES = [
     ("sources", "It says where everything came from.", "Each state names its file; the files are listed below."),
     ("checkable", "You can check it without us.", "One static file, no outside resources; the checker runs on a saved copy."),
     ("outside", "It does not vouch for itself.", "A separate program reads the published page and writes the verdict shown here."),
+    ("navigable", "You can find your way.", "One card at a time, each with its way up and its links down; the back button "
+                                            "returns you. Walked in a real browser at each writing."),
 ]
 
 SCRIPT = """
 (function () {
   function show() {
     var el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    for (var p = el; p; p = p.parentElement) {
-      if (p.tagName === 'SECTION' && p.id.indexOf('p-') === 0) {
-        var r = document.getElementById('t-' + p.id.slice(2));
-        if (r && !r.checked) { r.checked = true; el.scrollIntoView(); }
-        return;
-      }
-    }
+    if (el && el.tagName === 'DETAILS') el.open = true;
   }
   window.addEventListener('hashchange', show); show();
 })();
@@ -803,10 +863,11 @@ SCRIPT = """
   else { el.textContent = 'Written ' + span(age) + ' ago.'; }
   fetch('cascade-live.verdict.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
     var mine = v.build === strip.getAttribute('data-build');
-    ['sources', 'checkable', 'outside'].forEach(function (k) {
+    ['sources', 'checkable', 'outside', 'navigable'].forEach(function (k) {
       var s = document.getElementById('pp-' + k); if (!s) return;
-      s.textContent = mine ? v.promises[k] : 'not yet checked';
-      s.className = 'state ' + (mine ? v.promises[k] : 'unmeasured');
+      var p = mine && v.promises[k] ? v.promises[k] : 'not yet checked';
+      s.textContent = p;
+      s.className = 'state ' + (p === 'not yet checked' ? 'unmeasured' : p);
     });
     var bad = v.checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.check + ': ' + c.detail; });
     document.getElementById('page-verdict').textContent = mine
@@ -821,7 +882,7 @@ def render_promises(facts, built):
     items = "".join('<li><b>%s</b> %s <span class="state unmeasured" title="read from cascade-live.verdict.json" id="pp-%s">not yet checked</span></li>'
                     % (html.escape(claim), html.escape(how), key) for key, claim, how in PAGE_PROMISES)
     return ('<div class="pagepromises" id="page-promises" data-built="%d" data-build="%d" data-stale-after="%d">'
-            '<p class="label">Three promises about this page</p><ol>%s</ol>'
+            '<p class="label">Four promises about this page</p><ol>%s</ol>'
             '<p class="note"><span id="page-age">Written %s. Without JavaScript this page cannot tell '
             "you its age: if that time is more than %d minutes ago, treat it as stale.</span> "
             '<span id="page-verdict">The outside verdict is in <a href="cascade-live.verdict.json">'
