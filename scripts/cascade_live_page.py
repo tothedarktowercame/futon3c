@@ -1560,6 +1560,8 @@ a.mc:hover, a.mr:hover, a.mroot:hover { outline:2px solid var(--accent); }
 .mc.hasgap { border-color:#a33; background:linear-gradient(135deg, #fff 50%, #d98a8a 50%); }
 .mr.hasgap::after, .mroot.hasgap::after { content:" \\25E2"; color:#a33; }
 .mc.here { background:var(--accent); border-color:var(--accent); }
+.mc.hot { outline:3px solid #1f6feb; outline-offset:1px; background:#1f6feb; } .mr.hot, .mroot.hot { color:#1f6feb; text-decoration:underline; }
+.mroom.hot, .mregion.hot { border-color:#1f6feb; }
 .mr.here, .mroot.here { font-weight:700; color:var(--accent); }
 .mkey { margin-top:.3rem; } .mkey .mc { vertical-align:-1px; margin:0 .15rem 0 .5rem; } .mkey .mc:first-child { margin-left:0; }
 """
@@ -1690,7 +1692,7 @@ def render_map(tab_list, cards):
         raise SystemExit("the map places %d cards but the page has %d" % (placed, len(cards)))
     return ('<aside id="map" aria-label="Map of this page"><p class="mhead">Map <span id="map-here"></span></p>%s'
             '<p class="mkey"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
-            'has a marked gap. Each square is one card; point at one for its name.</p></aside>' % regions)
+            'has a marked gap. Each square is one card; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
 
 
 def render_page(tab_list, cards, facts):
@@ -1835,6 +1837,23 @@ SCRIPT = """
     document.getElementById('map-here').textContent = name ? '\u00b7 ' + name : '';
   }
   window.addEventListener('hashchange', mark); mark();
+  // Pointing at (or tabbing to) a link in the text lights the square it leads to.
+  function spot(id) {
+    var hit = null;
+    [].forEach.call(map.querySelectorAll('a[data-t]'), function (x) { if (x.getAttribute('href') === '#' + id) hit = x; });
+    if (!hit) { var el = document.getElementById(id), sec = el && el.closest('section'); hit = sec && map.querySelector('.mregion[data-tab="' + sec.id + '"]'); }
+    return hit;
+  }
+  function light(on) {
+    return function (ev) {
+      var a = ev.target.closest && ev.target.closest('main a[href^="#"]'); if (!a) return;
+      var hit = spot(decodeURIComponent(a.getAttribute('href').slice(1))); if (!hit) return;
+      hit.classList.toggle('hot', on);
+      var room = hit.closest('.mroom'); if (room) room.classList.toggle('hot', on);
+    };
+  }
+  document.addEventListener('mouseover', light(true)); document.addEventListener('mouseout', light(false));
+  document.addEventListener('focusin', light(true)); document.addEventListener('focusout', light(false));
 })();
 (function () {
   var strip = document.getElementById('page-promises'); if (!strip) return;
@@ -1854,7 +1873,7 @@ SCRIPT = """
     var bad = v.checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.check + ': ' + c.detail; });
     document.getElementById('page-verdict').textContent = mine
       ? 'Checked from outside at ' + v.checked_at + ': ' + (v.checks.length - bad.length) + ' of ' + v.checks.length + ' checks hold. ' + bad.join(' | ') + ' ' + v.outside_read + '.'
-      : 'The verdict on file is for an earlier writing of this page.';
+      : 'This writing of the page has not been checked yet. The check starts when the page is written and takes about a minute; reload to see its result.';
   }).catch(function () { document.getElementById('page-verdict').textContent = 'No outside verdict could be loaded.'; });
 })();
 """
