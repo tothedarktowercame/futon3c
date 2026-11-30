@@ -115,6 +115,12 @@ LEAN_CLASS = collections.OrderedDict([
     ("other", ("Joins with no Lean module at one end",
                "No Lean module is placed at the sending or the receiving part."))])
 
+JOIN_ANCHORS = {}  # stable join-row id -> War Machine class card
+
+
+def join_anchor(a, b):
+    return "wm-join-%s-%s" % (a, b)
+
 
 def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     name = os.path.basename(dag_path or "aif-lean-dag.edn")
@@ -125,7 +131,8 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     cards[ENTRY].contains.append(WM)
     wm.ins = [[(PLAIN["PERCEIVE"][0], "step-PERCEIVE"), (": FUTON's records and the open work", None)]]
     wm.outs = [[(PLAIN["SELECT"][0], "step-SELECT"), (": a choice of the next work, with the reasons recorded", None)]]
-    wm.notes.append("Its parts are the same 25 parts shown under FUTON; there each says what realises it in our own process.")
+    wm.notes.append("Its 25 model parts are mapped to FUTON parts for comparison. That mapping is a theory correspondence, "
+                    "not FUTON's specification; a missing Lean join is a War Machine gap, not automatically a FUTON gap.")
     # Is the generated diagram at least as new as the Lean source it was generated from?
     try:
         import subprocess
@@ -153,9 +160,12 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
             if a in nodes and b in nodes:
                 text = "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], term_words(terms))
                 card.outs.append((text, "part-" + a))
-                card.map_rows.append((text, cls not in NOT_A_GAP))
+                anchor = join_anchor(a, b)
+                card.row_ids[text] = anchor
+                JOIN_ANCHORS[anchor] = card.id
+                card.map_rows.append((text, cls not in NOT_A_GAP, anchor))
                 if cls not in NOT_A_GAP:
-                    index["lean"].append(("part-" + b, text, "the Lean model: " + does[:1].lower() + does[1:]))
+                    index["lean"].append((card.id, text, "the Lean model: " + does[:1].lower() + does[1:]))
                     card.map_gaps += 1  # every row of this card is a join the Lean model does not make
     terms_card = add(Card("wm-terms", "wm", "What the parts hand to each other", WM, "",
                           "Each join carries one or more of these. Every one is a quantity of the theory "
@@ -368,6 +378,15 @@ def pre(words, title, target, tail=""):
     return [(Pre(words), None), (title, target)] + ([(tail, None)] if tail else [])
 
 
+def add_section_row(card, label, row):
+    """Append ROW to one named section per card, preserving first-seen order."""
+    for existing, rows in card.sections:
+        if existing == label:
+            rows.append(row)
+            return
+    card.sections.append((label, [row]))
+
+
 def link_ids(text, cards):
     """Card text from the store names other capabilities by id ("Foundation for B01, B04").
     Each id that has a card becomes a link whose text is that card's title."""
@@ -386,6 +405,7 @@ class Card:
         self.from_store = False
         self.src_named = self.src_found = 0  # source files a named thing's lexicon entry names / that exist
         self.sections = []  # (label, rows): lists shown in full, e.g. evidence for and against
+        self.row_ids = {}  # rendered row text -> stable HTML anchor
         self.named = []  # named-thing cards this card's text mentions
         self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
         self.map_rows = []  # (words, is it a gap): rows the map draws as squares of their own (the joins)
@@ -393,8 +413,10 @@ class Card:
 
     def links(self):
         """Every card id this card links to."""
-        out = [t for r in self.ins + self.outs if not isinstance(r, Gap) for _text, t in segments(r) if t] \
+        out = [JOIN_ANCHORS.get(t, t) for r in self.ins + self.outs if not isinstance(r, Gap)
+               for _text, t in segments(r) if t] \
             + list(self.contains) + list(self.named) + [t for _l, rows in self.sections for r in rows if not isinstance(r, Code) for _text, t in [r] if t]
+        out = [JOIN_ANCHORS.get(t, t) for t in out]
         if self.parent:
             out.append(self.parent)
         return out
@@ -615,7 +637,12 @@ def build():
                 card.notes.append("Way of working on it: " + way.replace("-", " "))
         cards[place(node)].contains.append(card.id)
 
-    # Wires: the inputs and outputs of the parts, and through them of the steps.
+    # FUTON connections and War Machine correspondences are deliberately separate.
+    # The DAG describes the reference subsystem, not FUTON's own specification.  A
+    # FUTON row therefore links only FUTON parts and is worded from harness-map.json;
+    # the AIF terms and Lean class appear in an explicitly labelled correspondence
+    # section.  In particular, a missing Lean join must not mark the FUTON part as a
+    # gap (Joe, 2026-11-30).
     between = collections.defaultdict(lambda: collections.defaultdict(list))
     for a, b, terms, cls in wires:
         hw = hwires.get("%s->%s" % (a, b)) or {}
@@ -624,24 +651,37 @@ def build():
         # about it, so the page does not say "proved".
         proved = ("joined in the Lean model" if cls == "imported" else "taken as given by the Lean model" if cls == "given"
                   else "not yet joined in the Lean model")
-        ours = "in our process: %s" % STATUS_WORD.get(hw.get("status"), "Not yet").lower()
-        if hw.get("process"):
-            ours += " (%s)" % hw["process"]
-        tail = term_segments(terms) + [("; %s; " % ours, None),
-                                       (proved, "wm-" + (cls if cls in LEAN_CLASS else "other").split("-")[0])]
+        futon_relation = hw.get("process") or "no FUTON process relationship is recorded yet"
+        futon_tail = [(": %s" % futon_relation, None)]
+        wm_join = join_anchor(a, b)
         if b in nodes:
             cards["part-" + b].ins.append([((nodes[a][2] if a in nodes else a),
-                                            "part-" + a if a in nodes else None), (": ", None)] + tail)
+                                            "part-" + a if a in nodes else None)] + futon_tail)
+            add_section_row(cards["part-" + b],
+                            "War Machine correspondence (reference subsystem; not FUTON's specification)",
+                            ("%s → this part: %s; %s" %
+                             (nodes[a][2] if a in nodes else a, term_words(terms), proved), wm_join))
         if a in nodes:
             cards["part-" + a].outs.append([((nodes[b][2] if b in nodes else b),
-                                             "part-" + b if b in nodes else None), (": ", None)] + tail)
+                                             "part-" + b if b in nodes else None)] + futon_tail)
+            add_section_row(cards["part-" + a],
+                            "War Machine correspondence (reference subsystem; not FUTON's specification)",
+                            ("This part → %s: %s; %s" %
+                             (nodes[b][2] if b in nodes else b, term_words(terms), proved), wm_join))
         if a in nodes and b in nodes and place(a) != place(b):
-            between[place(a)][place(b)] += terms
+            between[place(a)][place(b)].append(futon_relation)
     plumbing = read_plumbing()
     for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
         a, b, what = edge.get("from"), edge.get("to"), edge.get("what", "")
         if a in nodes and b in nodes:
-            row = "%s (draft process link, placed by hand; no source records it)" % what
+            # A row is confirmed when it names a source that records it
+            # (the fill action the page itself states: "confirm, correct
+            # or delete the row").  Confirmed rows are not draft links.
+            confirmed = edge.get("confirmed")
+            row = ("%s (confirmed %s; source: %s)"
+                   % (what, confirmed, edge.get("source", ""))
+                   if confirmed else
+                   "%s (draft process link, placed by hand; no source records it)" % what)
             cards["part-" + b].ins.append([(nodes[a][2], "part-" + a), (": " + row, None)])
             cards["part-" + a].outs.append([(nodes[b][2], "part-" + b), (": " + row, None)])
     for node in plumbing:
@@ -650,10 +690,10 @@ def build():
                 "Runs no equation (the War Machine registry lists it as plumbing), so it has no "
                 "equation wires; it connects by what it does.")
     for src, dests in between.items():
-        for dst, terms in dests.items():
-            segs = term_segments(sorted(set(terms)))
-            cards[src].outs.append([(cards[dst].title, dst), (": ", None)] + segs)
-            cards[dst].ins.append([(cards[src].title, src), (": ", None)] + segs)
+        for dst, relations in dests.items():
+            words = "; ".join(sorted(set(relations)))
+            cards[src].outs.append([(cards[dst].title, dst), (": " + words, None)])
+            cards[dst].ins.append([(cards[src].title, src), (": " + words, None)])
 
     # Capabilities of named things and of populations: read from the store, not from a file
     # (cascade_store.py; the records were written 2026-11-30). A benefit is a capability of a
@@ -795,7 +835,7 @@ def build():
                                 for r in rows if isinstance(r, Gap)]
     for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
         a, b = edge.get("from"), edge.get("to")
-        if a in nodes and b in nodes:
+        if a in nodes and b in nodes and not edge.get("confirmed"):
             index["draft"].append(("part-" + a, "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], edge.get("what", "")),
                                    "process-edges.json: confirm, correct or delete the row"))
     unglossed = sorted({t for _a, _b, terms, _c in wires for t in terms if t not in TERMS})
@@ -874,16 +914,17 @@ KIND_WORD = {"entry": "start here", "step": "step", "part": "part", "capability"
              "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine", "term": "term", "thing": "named thing", "belief": "belief"}
 
 
-def _rows(rows, cards):
+def _rows(rows, cards, row_ids=None):
     out = []
     for row in rows:
         if isinstance(row, Gap):
             out.append('<li class="gapmark">[gap: %s]</li>' % html.escape(row.text))
         else:
-            out.append("<li>%s</li>" % "".join(
+            anchor = (row_ids or {}).get(segments(row)[0][0])
+            out.append('<li%s>%s</li>' % ((' id="%s"' % html.escape(anchor)) if anchor else "", "".join(
                 '<a href="#%s">%s</a>' % (target, html.escape(text, quote=False)) if target
                 else "<i>%s</i> " % html.escape(text, quote=False) if isinstance(text, Pre)
-                else html.escape(text, quote=False) for text, target in segments(row)))
+                else html.escape(text, quote=False) for text, target in segments(row))))
     return "<ul>%s</ul>" % "".join(out)
 
 
@@ -1588,13 +1629,13 @@ def render_card(card, cards):
             parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), "".join(
                 '<pre class="lean">%s</pre>' % html.escape(r, quote=False) for r in rows)))
             continue
-        parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), _rows(rows, cards)))
+        parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), _rows(rows, cards, card.row_ids)))
     for summary, text in card.folds:
         parts.append('<details class="fold"><summary>%s</summary><p>%s</p></details>' % (
             html.escape(summary), html.escape(text, quote=False) if text
             else '<span class="gapmark">[gap: the declaration has no comment]</span>'))
     parts.append('<div class="io"><div><b>In</b>%s</div><div><b>Out</b>%s</div></div>'
-                 % (_rows(card.ins, cards), _rows(card.outs, cards)))
+                 % (_rows(card.ins, cards, card.row_ids), _rows(card.outs, cards, card.row_ids)))
     if card.contains:
         parts.append('<p class="contains"><b>Inside</b> %s</p>' % " · ".join(
             '<a href="#%s">%s</a>' % (cid, html.escape(cards[cid].title)) for cid in card.contains))
@@ -1652,7 +1693,7 @@ main:not(:has(section:target)):not(:has(section :target)) nav a[href="#p-futon"]
 section:has(.detail :target) .detail { display:block; }
 section:has(.detail :target) .top, section:has(.detail :target) .gapindex { display:none; }
 section:has(.gapindex:target) .top, section:has(.gapindex :target) .top { display:none; }
-.detail .card { display:none; } .detail .card:target { display:block; }
+.detail .card { display:none; } .detail .card:target, .detail .card:has(:target) { display:block; }
 .way { font:13px/1.4 system-ui, sans-serif; margin:.1rem 0 .4rem; } .way .up { font-weight:600; text-decoration:none; }
 .way .siblings { margin-left:.6rem; } .way .pn { color:var(--dim); text-decoration:none; } .way .pn:hover { color:var(--accent); }
 .way .hint { color:var(--dim); margin-left:.6rem; }
@@ -1828,11 +1869,11 @@ def render_map(tab_list, cards, index):
             rooms += '<div class="mroom">%s<div class="mcells">%s</div></div>' % (
                 cell(room, "mr"), "".join(cell(c, "mc") for c in inside) + "".join(
                     # a join is a row of its card, not a card: its square leads to that card
-                    '<a class="mc mj%s" href="#%s" title="%s%s" aria-label="%s"></a>' % (
-                        " hasgap" if gap else "", room.id, html.escape(words),
+                    '<a class="mc mj%s" href="#%s" data-join="%s" title="%s%s" aria-label="%s"></a>' % (
+                        " hasgap" if gap else "", anchor, anchor, html.escape(words),
                         " \u2014 the Lean model does not make this join" if gap else
                         " \u2014 an input the Lean model takes as given" if room.id == "wm-given" else " \u2014 made in the Lean model",
-                        html.escape(words)) for words, gap in room.map_rows))
+                        html.escape(words)) for words, gap, anchor in room.map_rows))
         placed += 1
         regions += '<div class="mregion" data-tab="p-%s"><p class="mtab"><a href="#p-%s">%s</a> %s</p>%s</div>' % (
             t["key"], t["key"], html.escape(t["tab"]), cell(root, "mroot"), rooms)
@@ -1977,8 +2018,8 @@ SCRIPT = """
     [].forEach.call(map.querySelectorAll('.here'), function (el) { if (!el.closest('.mkey')) el.classList.remove('here'); });
     var el = document.getElementById(id), sec = el && el.closest('section'), name = '';
     var a = null;
-    [].forEach.call(map.querySelectorAll('a[data-t]'), function (x) { if (x.getAttribute('href') === '#' + id) a = x; });
-    if (a) { a.classList.add('here'); name = a.getAttribute('data-t'); var room = a.closest('.mroom'); if (room) room.classList.add('here'); }
+    [].forEach.call(map.querySelectorAll('a[href]'), function (x) { if (x.getAttribute('href') === '#' + id) a = x; });
+    if (a) { a.classList.add('here'); name = a.getAttribute('data-t') || a.getAttribute('aria-label'); var room = a.closest('.mroom'); if (room) room.classList.add('here'); }
     var region = sec && map.querySelector('.mregion[data-tab="' + sec.id + '"]');
     if (region) { region.classList.add('here'); if (!name) name = region.querySelector('.mtab a').textContent + ': top screen'; }
     document.getElementById('map-here').textContent = name ? '\u00b7 ' + name : '';
@@ -2008,7 +2049,7 @@ SCRIPT = """
   // Pointing at (or tabbing to) a link in the text lights the square it leads to.
   function spot(id) {
     var hit = null;
-    [].forEach.call(map.querySelectorAll('a[data-t]'), function (x) { if (x.getAttribute('href') === '#' + id) hit = x; });
+    [].forEach.call(map.querySelectorAll('a[href]'), function (x) { if (x.getAttribute('href') === '#' + id) hit = x; });
     if (!hit) { var el = document.getElementById(id), sec = el && el.closest('section'); hit = sec && map.querySelector('.mregion[data-tab="' + sec.id + '"]'); }
     return hit;
   }
