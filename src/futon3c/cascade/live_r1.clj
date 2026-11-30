@@ -35,12 +35,24 @@
 
   Caching: one atom keyed on (name, size, mtime) of every records file, A.edn
   and seed.edn; any change recomputes on the next request. No background
-  thread."
+  thread.
+
+  What R1 answers for, and how items reach it (Joe, 2026-11-30; claude-14):
+  by default (:links :store) the links come from the store
+  (futon3c.cascade.store-links): R1 holds a belief about every capability that
+  has a :cascade/of link to a population (the B cards and the R-K statements
+  about the people who run the stack), and each witness attestation on such a
+  capability is read as a record of type \"capability witnessed\" (its A row
+  says how). :links :files keeps the 2026-11-29 reading of seed.edn and
+  link-decisions.json, for comparison and for the tests that pin it; it is
+  never a fallback when the store does not answer: an unread or incomplete
+  store is a typed refusal."
   (:require [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [futon2.aif.r1-three-axes :as r1t])
+            [futon2.aif.r1-three-axes :as r1t]
+            [futon3c.cascade.store-links :as sl])
   (:import (java.security MessageDigest)))
 
 (def home (System/getProperty "user.home"))
@@ -113,11 +125,13 @@
     (vec (remove #(or (contains? retracted (:id %)) (:retracts %)) records))))
 
 (defn- about-benefit?
-  "A record bears on benefit id when roles.about contains \"benefit:<id>\"."
+  "A record bears on benefit id when roles.about contains \"benefit:<id>\"
+  or \"capability:<id>\" (the store's targets include R-K.. capabilities)."
   [record benefit-id]
   (let [about (get-in record [:roles :about])]
     (and (sequential? about)
-         (boolean (some #(= (str "benefit:" benefit-id) (str %)) about)))))
+         (boolean (some #(contains? #{(str "benefit:" benefit-id) (str "capability:" benefit-id)} (str %))
+                        about)))))
 
 (defn- exact-number
   "Coerce a JSON number (or EDN ratio) to an exact rational."
@@ -208,6 +222,71 @@
      :calibration calibrations
      :log-hash log-hash}))
 
+(def ^:private graph-check-ms
+  "How often the store's census is asked whether the links changed. Selection
+  asks item-r1 for every field item in one click; this keeps that to one
+  census per 30 s, not one per item."
+  30000)
+
+(def ^:private graph-max-age-ms
+  "A full re-read at least this often even when the census is unchanged:
+  witness attestations do not move the census counts."
+  600000)
+
+(def ^:private !graph (atom {:checked 0 :read-at 0 :counts nil :graph nil}))
+
+(defn store-graph
+  "The store's cascade graph (store-links/read-graph), cached. opts :graph
+  injects one (tests); opts :ask replaces the HTTP query function. The census
+  is asked at most every graph-check-ms; a change in any link type's count, or
+  an age above graph-max-age-ms, re-reads the whole graph. A non-ok read is
+  cached for graph-check-ms too, so a store that is down is not asked once per
+  item."
+  [opts]
+  (or (:graph opts)
+      (let [ask (or (:ask opts) sl/http-ask)
+            now (System/currentTimeMillis)
+            st @!graph]
+        (if (and (:graph st) (< (- now (:checked st)) graph-check-ms))
+          (:graph st)
+          (let [counts (try (sl/census-counts ask)
+                            (catch clojure.lang.ExceptionInfo _ nil))]
+            (if (and counts (= counts (:counts st)) (= :ok (:status (:graph st)))
+                     (< (- now (:read-at st)) graph-max-age-ms))
+              (do (swap! !graph assoc :checked now) (:graph st))
+              (let [g (assoc (sl/read-graph ask counts) :read-id now)]
+                (reset! !graph {:checked now :read-at now :counts counts :graph g})
+                g)))))))
+
+(defn reset-graph!
+  "Forget the cached store graph (tests, or after a load)."
+  []
+  (reset! !graph {:checked 0 :read-at 0 :counts nil :graph nil}))
+
+(def default-links
+  "Where links come from when opts has no :links: :store (production). Tests that
+  exercise the 2026-11-29 file reading through callers that pass no opts
+  (the HTTP route, the Giraffe watcher hook) redefine this to :files, so no
+  test reads the live store."
+  :store)
+
+(defn- store-links? [opts] (not= :files (get opts :links default-links)))
+
+(defn witness-records
+  "Each witness attestation on a target capability as a record R1 can read:
+  type \"capability witnessed\", about capability:<id>, recorded at the
+  attestation's event time, id = the attestation id."
+  [graph]
+  (vec (for [[cap ws] (sort-by key (:witnesses graph))
+             w ws]
+         {:id (:id w) :type "capability witnessed"
+          :roles {:about [(str "capability:" cap)]}
+          :recorded-at (:event-time w) :source "store"})))
+
+(defn- sha256-hex [^String s]
+  (let [d (MessageDigest/getInstance "SHA-256")]
+    (format "%064x" (BigInteger. 1 (.digest d (.getBytes s "UTF-8"))))))
+
 (defn answers
   "All benefits' answers. {:status :ok :log-hash ... :benefits {id answer}}
   or {:status :no-A-table :a-path ...} when A.edn is missing (typed, never a
@@ -216,13 +295,30 @@
   ([{:keys [seed-path records-dir a-path]
      :or {seed-path default-seed-path
           records-dir default-records-dir
-          a-path default-a-path}}]
-   (let [A (load-A a-path)]
-     (if (nil? A)
+          a-path default-a-path}
+     :as opts}]
+   (let [A (load-A a-path)
+         graph (when (store-links? opts) (store-graph opts))]
+     (cond
+       (nil? A)
        {:status :no-A-table :a-path a-path}
-       (let [benefit-ids (read-benefit-ids seed-path)
-             {:keys [records log-hash]} (read-records records-dir)]
+
+       (and graph (not= :ok (:status graph)))
+       {:status :links-unread :store (select-keys graph [:status :why :error])}
+
+       :else
+       (let [benefit-ids (if graph (vec (:targets graph)) (read-benefit-ids seed-path))
+             {file-records :records file-hash :log-hash} (read-records records-dir)
+             records (into file-records (when graph (witness-records graph)))
+             ;; the answer names everything it was computed from: the record files'
+             ;; bytes, and (from the store) the targets, census counts and witness ids
+             log-hash (if graph
+                        (sha256-hex (pr-str [file-hash (vec (:targets graph))
+                                             (into (sorted-map) (:counts graph))
+                                             (mapv :id (witness-records graph))]))
+                        file-hash)]
          {:status :ok
+          :targets-from (if graph :store :seed)
           :log-hash log-hash
           :benefits (into {}
                           (map (fn [id]
@@ -265,9 +361,12 @@
   (name, size, mtime). No background thread: the check happens on request."
   ([] (cached-answers {}))
   ([opts]
-   (let [key (cache-key (:seed-path opts default-seed-path)
-                        (:records-dir opts default-records-dir)
-                        (:a-path opts default-a-path))]
+   (let [key (assoc (cache-key (:seed-path opts default-seed-path)
+                               (:records-dir opts default-records-dir)
+                               (:a-path opts default-a-path))
+                    :links (if (store-links? opts)
+                             (let [g (store-graph opts)] [(:status g) (:read-id g) (when (:graph opts) (hash g))])
+                             :files))]
      (if (= key (:key @!cache))
        (:value @!cache)
        (let [value (answers opts)]
@@ -345,13 +444,32 @@
 (defn- read-json-if [path]
   (when (.isFile (io/file path)) (json/parse-string (slurp path))))
 
-(declare item-paths*)
+(declare item-paths* file-item-paths)
 
 (def ^:private !paths-cache (atom {:key nil :value nil}))
 
 (defn item-paths
-  "item-paths*, cached on the (name, size, mtime) of the seed and the two link files, so
-  selection can ask for every field item in one click without re-reading them."
+  "Every item's path to the capabilities R1 answers for.
+  Default (:links :store): store-links/item-paths over the cached store graph
+  (store-graph); a store that is unread or read incomplete throws ex-info
+  {:type :links-unread}, so no caller mistakes a missing read for 'no links'.
+  :links :files: item-paths* over seed.edn and the link files (2026-11-29),
+  cached on their (name, size, mtime)."
+  [opts]
+  (if (store-links? opts)
+    (let [g (store-graph opts)]
+      (if (= :ok (:status g))
+        (let [k [:store (:read-id g) (when (:graph opts) (hash g))]]
+          (if (= k (:key @!paths-cache))
+            (:value @!paths-cache)
+            (let [v (sl/item-paths g)]
+              (reset! !paths-cache {:key k :value v})
+              v)))
+        (throw (ex-info "cascade links not read from the store"
+                        {:type :links-unread :store (select-keys g [:status :why :error])}))))
+    (file-item-paths opts)))
+
+(defn- file-item-paths
   [opts]
   (let [{:keys [seed-path decisions-path reasons-path]
          :or {seed-path default-seed-path decisions-path default-decisions-path
@@ -438,12 +556,19 @@
                                           :zero-evidence); never a default."
   ([item-id] (item-r1 item-id {}))
   ([item-id opts]
-   (let [path (get (item-paths opts) (str/lower-case (str item-id)))
+   (let [paths (try (item-paths opts)
+                    (catch clojure.lang.ExceptionInfo e
+                      (if (= :links-unread (:type (ex-data e))) e (throw e))))
+         path (when (map? paths) (get paths (str/lower-case (str item-id))))
          benefits (:benefits path)
-         result (cached-answers opts)]
+         result (when (map? paths) (cached-answers opts))]
      (cond
+       (not (map? paths)) {:status :refused :item item-id :reason :links-unread
+                           :store (:store (ex-data paths))}
        (empty? benefits) {:status :unlinked :item item-id
-                          :why (cond (:capability-without-benefit path)
+                          :why (cond (:capability-without-population path)
+                                     {:capability-without-population (:capability-without-population path)}
+                                     (:capability-without-benefit path)
                                      {:capability-without-benefit (:capability-without-benefit path)}
                                      (:gap-without-benefit path)
                                      {:gap-without-benefit (:gap-without-benefit path)}

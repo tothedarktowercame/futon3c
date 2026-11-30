@@ -6,11 +6,16 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [cheshire.core :as json]
-            [futon3c.cascade.giraffe-transitions :as gt])
+            [futon3c.cascade.giraffe-transitions :as gt]
+            [futon3c.cascade.live-r1 :as live-r1])
   (:import (java.nio.file Files)
            (java.nio.file.attribute FileAttribute)))
+
+;; The watcher hook's link coverage calls live-r1/item-paths with no :links option; in tests
+;; that must be the seed and link files, never the live store (live-r1/default-links).
+(use-fixtures :each (fn [f] (with-redefs [live-r1/default-links :files] (f))))
 
 (def fixture (edn/read-string (slurp (io/resource "futon3c/cascade/giraffe_runs_fixture.edn"))))
 
@@ -187,7 +192,7 @@
       (write-run! root "20261125T010000.000Z-A" (rows-with :started))
       (write-run! root "20261125T020000.000Z-B" (rows-with :completed))
       (let [res (gt/compare-newest! {:root root :append! (counting-append calls)
-                                     :r1-paths {:seed-path seed :decisions-path dec :reasons-path rea}})]
+                                     :r1-paths {:links :files :seed-path seed :decisions-path dec :reasons-path rea}})]
         ((requiring-resolve 'futon3c.cascade.live-r1/reset-cache!))
         (is (= [:ok 1 1] [(:status res) (:linked res) (:changes res)]) (pr-str (dissoc res :replies)))
         (is (= ["benefit:BT"] (get-in (first @calls) ["roles" "about"])))))))

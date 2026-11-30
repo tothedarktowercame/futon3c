@@ -39,7 +39,9 @@
     {:seed-path (str (io/file root "seed.edn"))
      :records-dir (str records-dir)
      :a-path (str (io/file root "A.edn"))
-     :root root}))
+     :root root
+     ;; the 2026-11-29 seed/link-file reading; the store path has its own tests
+     :links :files}))
 
 (defn- record
   [id type benefit-id & {:keys [modality reliability polarity absence retracts]}]
@@ -192,7 +194,8 @@
       (spit-jsonl (:records-dir opts) "test.jsonl"
                   [(record "r1" "reader says pending" "B17")])
       (reset! test-opts opts)
-      (with-redefs [live-r1/default-seed-path (:seed-path opts)
+      (with-redefs [live-r1/default-links :files
+                    live-r1/default-seed-path (:seed-path opts)
                     live-r1/default-records-dir (:records-dir opts)
                     live-r1/default-a-path (:a-path opts)]
         (f)))))

@@ -4,9 +4,11 @@
 
   For the newest Giraffe field run, each open item (state-group neither completed nor cancelled)
   falls in exactly one class:
-    :rowed     futon3c.cascade.live-r1/item-paths knows it: a seed card's :sources, an accepted
-               link (link-decisions.json :links), a benefit-ambiguous or shadow row, or a typed
-               reason (link-reasons.json).
+    :rowed     futon3c.cascade.live-r1/item-paths knows it. Since 2026-11-30 that is a
+               :cascade/builds link in the store (including one whose capability reaches no
+               population, which item-paths reports as typed). With :links :files: a seed
+               card's :sources, an accepted link (link-decisions.json :links), a
+               benefit-ambiguous or shadow row, or a typed reason (link-reasons.json).
     :gap-only  no row, but a seed gap lists it in :items. The 11-24 link pass counted that as a
                link; item-paths does not read gap :items, so it is reported apart.
     :unrowed   neither: a new item nobody has read yet. Listed by id, never dropped.
