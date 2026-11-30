@@ -76,7 +76,9 @@ def main(out):
     wr = {}
     for f in glob.glob(f"{LIB}/war-room/wr-*.flexiarg"):
         n = re.match(r"wr-(\d+)-", os.path.basename(f)).group(1)
-        wr[f"WR-{n}"] = dict(flexi(f), file=os.path.relpath(f, f"{HOME}/code"))
+        wr[f"WR-{n}"] = dict(flexi(f), file=os.path.relpath(f, f"{HOME}/code"),
+                             refs=sorted({f"WR-{m}" for m in re.findall(r"war-room/wr-(\d+)", open(f).read())} - {f"WR-{n}"},
+                                         key=lambda s: int(s[3:])))
     aif = {}
     for f in glob.glob(f"{LIB}/aif/*.flexiarg"):
         p = flexi(f)
@@ -145,6 +147,47 @@ def main(out):
           'queryable self-account; its available exit ~ D, accountable next-action choice (a choice that can abstain, and '
           'goals that can be re-formed); a verdict it cannot issue to itself ~ A, records carry warrant; C, feedback reaches '
           'every participant, is how the three stay true for everyone in the loop.</p></div></div>']
+
+    # ---- how the apex is reached: each war-room pattern's own @references, followed to WR-0 (Joe, 2026-11-30:
+    # WR-0 "isn't connected up in any way so it doesn't work in the specific sense of being an apex")
+    def up(w, seen=()):
+        if w == "WR-0":
+            return ["WR-0"]
+        for m in wr.get(w, {}).get("refs", []):
+            if m not in seen:
+                q = up(m, seen + (w,))
+                if q:
+                    return [w] + q
+        return None
+    paths = {w: up(w) for w in order}
+    kids = {}
+    for w, q in paths.items():
+        if q:
+            for child, parent in zip(q, q[1:]):
+                if child not in kids.setdefault(parent, []):
+                    kids[parent].append(child)
+    boxes_of = {w: [str(e["r"]) for e in groups.get(w, [])] for w in groups}
+
+    def tree(w, depth=0):
+        p = wr.get(w, {})
+        bx = boxes_of.get(w, [])
+        line = (f'<li><b>{esc(w)}</b> {esc(re.sub(r"^WR-\d+: ", "", p.get("title", "")))}'
+                + (f' <span style="color:#0f6e56">governs {esc(", ".join(bx))}</span>' if bx else
+                   ' <span class="sub">(governs no box; on the path only)</span>') )
+        ch = sorted(kids.get(w, []), key=lambda s: int(s[3:]))
+        if ch:
+            line += '<ul style="margin:2px 0 2px 18px;padding-left:10px;border-left:2px solid #5e4b9a33">' + \
+                    "".join(tree(c, depth + 1) for c in ch) + '</ul>'
+        return line + '</li>'
+    loose = [w for w, q in paths.items() if not q]
+    o.append('<h3>How every square reaches the apex</h3><p class="sub">Each war-room pattern names the patterns it '
+             'rests on (its @references in futon3/library/war-room). Followed upward, they reach WR-0; a pattern sits '
+             'under the first one it references that leads there. The boxes each pattern governs come from the '
+             'factoring. This is the cascade from the apex down to the harness.</p>'
+             '<ul style="list-style:none;padding-left:0;font-size:13px">' + tree("WR-0") + '</ul>')
+    if loose:
+        o.append('<p><b>Not connected to the apex:</b> ' + ", ".join(esc(w) for w in loose) +
+                 ' (no chain of @references reaches WR-0).</p>')
 
     for w in ["WR-0"] + order:
         es = groups.get(w, [])
