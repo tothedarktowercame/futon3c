@@ -77,13 +77,61 @@ GAP_KINDS = collections.OrderedDict([
     ("notyet", "Parts nothing realises yet"),
     ("named", "Named gaps: what a benefit needs that is not built"),
     ("gloss", "Terms with no plain-words gloss"),
+    ("lean", "Joins between parts that the Lean model does not make yet"),
     ("ask", "Our readings of Triangle Cubed, to confirm with them"),
     ("unbuilt", "Sections of this page not built")])
 WIRE_FILL = "a wire in the Lean DAG (aif-lean-dag.edn), or a row in aif-equations.edn :holes saying it is absent"
 PLUMBING_FILL = "process-edges.json: a process link saying what reaches it or what it hands on"
 UNBUILT = [("The Risk line on each part (how it goes wrong)", "from p4ng/empirics-futon/r-wr-factoring.edn"),
            ("Work items as cards (381 open items, shown only as counts)", "from relation.json and batch-W*.p1.tsv"),
-           ("Detail under the War Machine tab", "one recorded cycle; the parts with the machine's own states")]
+           ("One recorded cycle of the War Machine (what it saw, weighed and chose)", "from the machine's trace files")]
+
+# The War Machine (first tab): how much of its design the Lean model joins up. The class of each
+# wire is gen_lean_dag.bb's; the words are ours.
+WM = "wm"
+LEAN_CLASS = collections.OrderedDict([
+    ("imported", ("Joins the Lean model makes",
+                  "The receiving part's Lean module imports the module that declares what it receives.")),
+    ("term-present-not-imported", ("Joins half made: the term is in Lean, the import is not",
+                                   "What is handed over has a Lean declaration, but the receiving part's module does not import it.")),
+    ("absent", ("Joins the Lean model does not have",
+                "Nothing in the Lean model declares what is handed over, or nothing in the receiving part takes it.")),
+    ("other", ("Joins with no Lean module at one end",
+               "No Lean module is placed at the sending or the receiving part."))])
+
+
+def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
+    name = os.path.basename(dag_path or "aif-lean-dag.edn")
+    wm = add(Card(WM, "wm", "The War Machine", ENTRY, "",
+                  "The component of FUTON that runs the loop on its own. Its design is written out as a "
+                  "model in Lean, a language in which a computer checks each step, so the page can say "
+                  "which joins between its parts the model makes and which it does not."))
+    cards[ENTRY].contains.append(WM)
+    wm.ins = [("from FUTON: its records and the open work", "step-PERCEIVE")]
+    wm.outs = [("to FUTON: a choice of the next work, with the reasons recorded", "step-SELECT")]
+    wm.notes.append("Its parts are the same 25 parts shown under FUTON; there each says what realises it in our own process.")
+    groups = collections.OrderedDict((k, []) for k in LEAN_CLASS)
+    for a, b, terms, cls in wires:
+        groups[cls if cls in groups else "other"].append((a, b, terms))
+    for cls, rows in groups.items():
+        title, does = LEAN_CLASS[cls]
+        card = add(Card("wm-" + cls.split("-")[0], "wm", title, WM, "", does,
+                        G.State("%d of %d" % (len(rows), len(wires)), dag_path) if dag_path else G.State(G.NOT_MEASURED, None)))
+        wm.contains.append(card.id)
+        card.ins = [("read from %s, which is generated from the Lean sources" % name, None)]
+        for a, b, terms in sorted(rows):
+            if a in nodes and b in nodes:
+                text = "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], term_words(terms))
+                card.outs.append((text, "part-" + a))
+                if cls != "imported":
+                    index["lean"].append(("part-" + b, text, "the Lean model: " + does[:1].lower() + does[1:]))
+    quiet = add(Card("wm-plumbing", "wm", "Parts that run no equation", WM, "%d of %d" % (len(plumbing), len(nodes)),
+                     "These parts schedule, record, check or restrict. No equation of the theory runs in them, "
+                     "so the Lean model has no join to make for them; they connect by what they do."))
+    wm.contains.append(quiet.id)
+    quiet.ins = [("read from aif-equations.edn, the War Machine's registry of equations", None)]
+    quiet.outs = [(nodes[n][2], "part-" + n) for n in sorted(plumbing) if n in nodes]
+
 
 # The organisation layer (third tab). Triangle Cubed's own loop, as aif3-placement.json places
 # it on FUTON's steps. Step names are Triangle Cubed's; each summary is ours, of their about page.
@@ -305,7 +353,10 @@ def build():
     between = collections.defaultdict(lambda: collections.defaultdict(list))
     for a, b, terms, cls in wires:
         hw = hwires.get("%s->%s" % (a, b)) or {}
-        proved = "the join is proved in Lean" if cls == "imported" else "the join is not yet proved in Lean"
+        # "imported" means the receiving part's Lean module imports a module that declares the
+        # term (gen_lean_dag.bb, registry join G1). That is a join made in the model, not a theorem
+        # about it, so the page does not say "proved".
+        proved = "joined in the Lean model" if cls == "imported" else "not yet joined in the Lean model"
         ours = "in our process: %s" % STATUS_WORD.get(hw.get("status"), "Not yet").lower()
         if hw.get("process"):
             ours += " (%s)" % hw["process"]
@@ -406,9 +457,10 @@ def build():
             index["named"].append((card.id, "%s (%s)" % (card.title, "%d open items would close it" % n
                                                          if n else "no open item closes it"),
                                    "build it; then relation.json drops the blocks edges"))
+    build_wm(cards, add, index, wires, nodes, plumbing, dag_path)
     build_org(cards, add, index)
-    for card in cards.values():
-        if card.kind == "org":
+    for card in list(cards.values()):
+        if card.kind in ("org", "wm"):
             for side, rows in (("input", card.ins), ("output", card.outs)):
                 if not rows:
                     rows.append(Gap("no %s recorded" % side))
@@ -475,7 +527,7 @@ def bad_cases(cards, index):
 # Rendering.
 
 KIND_WORD = {"entry": "start here", "step": "step", "part": "part", "capability": "capability",
-             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer"}
+             "benefit": "benefit", "gap": "gap", "group": "list", "org": "organisation layer", "wm": "War Machine"}
 
 
 def _rows(rows, cards):
@@ -609,6 +661,14 @@ def check_index(cards, index):
     return fails
 
 
+def render_wm(cards):
+    group = [c for c in cards.values() if c.kind == "wm"]
+    return ('<div class="detail" id="detail-wm"><p class="lead">Below: how much of the War Machine\'s design '
+            "its Lean model joins up, as %d cards. Each join is one part handing something to another. "
+            'Those the model does not make yet are listed under <a href="#gap-index">what is missing</a>.</p>%s</div>'
+            % (len(group), "".join(render_card(c, cards) for c in group)))
+
+
 def render_org(cards):
     group = [c for c in cards.values() if c.kind == "org"]
     return ('<div class="detail" id="detail-org"><p class="lead">Below: the organisation layer as %d cards. '
@@ -646,6 +706,8 @@ def render_page(tab_list, cards, facts):
             body += render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
         elif t["key"] == "tc":
             body += render_org(cards)
+        elif t["key"] == "wm":
+            body += render_wm(cards)
         panels += '<section id="p-%s">%s</section>' % (t["key"], body)
     built = int(time.time())
     stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built))
@@ -675,7 +737,7 @@ SOURCES = [
     ("process-edges.json", PROCESS_EDGES, "a draft", "process links for parts that run no equation"),
     ("aif3-placement.json", os.path.join(G.GRAMMAR, "aif3-placement.json"), "a draft", "which benefits rest on Triangle Cubed's own words"),
     ("control-stages.edn", G.STAGES_EDN, "generated from the harness drawing", "the step each part belongs to"),
-    ("aif-lean-dag.edn", None, "generated from the Lean sources", "the wires between parts and whether each join is proved"),
+    ("aif-lean-dag.edn", None, "generated from the Lean sources", "the wires between parts and whether the Lean model makes each join"),
     ("aif-equations.edn", EQUATIONS, "a maintained registry", "which parts run no equation"),
     ("Triangle Cubed's about page (cached copy)", os.path.join(G.TC_CACHE, "raw-about.html"), "fetched once", "the sentences quoted on the third tab"),
     ("Triangle Cubed's home page (cached copy)", os.path.join(G.TC_CACHE, "raw-home.html"), "fetched once", "the sentences quoted on the third tab"),
@@ -776,6 +838,9 @@ def tabs_for_page():
             t["body"] = [("links", [("How each step works", "@" + ENTRY), ("What is missing", "@gap-index"),
                                     ("Who gains", "@step-EVALUATE")]) if item[0] == "links" else item
                          for item in t["body"]]
+        if t["key"] == "wm":
+            t["body"] = [("links", [("How much is checked", "@" + WM), ("The paper", "plop-2026-revised.html")])
+                         if item[0] == "links" else item for item in t["body"]]
         if t["key"] == "tc":
             t["body"] = [("links", [("Their own page", "https://trianglecubed.co/about"), ("Their loop", "@" + ORG),
                                     ("What stays private", "@org-private")]) if item[0] == "links" else item
