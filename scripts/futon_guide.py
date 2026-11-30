@@ -230,34 +230,40 @@ def tabs():
                                              "says so.", fs["assurance"])]),
             ("links", [("Why these three", "#futon-one-pattern"), ("How each step works", "#harness-thick"),
                        ("What is not built", "#holes-panel")])]},
-        {"key": "tc", "tab": "Triangle Cubed (use case)", "where": "a planned adopter of FUTON",
-         "draft": "Draft. Triangle Cubed plans to adopt FUTON; this shows what it would "
-                  "adopt.",
+        # Joe, 2026-11-30: futon7 (the boundary layer) "is kind of a stand-in or emulator for the
+        # Triangle Cubed layer ... TC is an 'implementation' of futon7"; an adopter "may or may not
+        # choose to make all details of their adoption public ... FUTON supports both (and mixed)
+        # use cases", and its own clients and users may choose differently again. So this tab is
+        # the layer where FUTON meets an organisation, stated in our terms, with Triangle Cubed's
+        # words as the worked example.
+        {"key": "tc", "tab": "Triangle Cubed (use case)",
+         "where": "where FUTON meets an organisation",
+         "draft": "Draft. Triangle Cubed plans to adopt FUTON; this shows what it would adopt.",
          "body": [
-            ("h", "{q:Build only what earns its place in the world we want to live in.}"),
-            ("label", "Who they are"),
-            ("p", "Triangle Cubed is a venture studio and advisory practice. It wants "
-                  "the value of AI-assisted work to {q:flow back to the builders, data "
-                  "contributors, and communities who make it possible}. That needs a record of "
-                  "who contributed what. FUTON keeps one."),
-            ("label", "Their loop, and what FUTON would supply"),
+            ("h", "FUTON does the work. The organisation says what the work is for."),
+            ("label", "What an adopter adds"),
+            ("p", "FUTON's outer layer is where it meets the organisation using it. The "
+                  "organisation fills it in: who should gain, how value returns, and what counts "
+                  "as outside proof. It decides what to publish and what to keep private, as can "
+                  "each of its clients."),
+            ("label", "Triangle Cubed's answers"),
+            ("p", "{q:Build only what earns its place in the world we want to live in.}"),
             ("steps", [
-                ("Notice.", "They start from friction in their own work. FUTON: a record of work "
-                            "as it happens.", ts.get("B10")),
-                ("Build together.", "They build for themselves. FUTON: traced hand-offs "
-                                    "between people and agents.", ts.get("B11")),
-                ("Prove the market.", "They let {q:evidence, not enthusiasm} decide. FUTON: logs in, demonstrated "
-                                      "improvement out.", ts.get("B07")),
-                ("Allocate and graduate.", "They credit the people, projects and data "
-                                           "involved. FUTON: contributions attributed without extra "
-                                           "work. Not built: valuing and paying them.", ts.get("B01"))]),
+                ("Who should gain.", "Value should {q:flow back to the builders, data "
+                                     "contributors, and communities who make it possible}.", ts.get("B02")),
+                ("How value returns.", "{q:Allocate and graduate}: credit the people, "
+                                       "projects and data involved. FUTON: contributions "
+                                       "attributed without extra work. Not built: valuing and "
+                                       "paying them.", ts.get("B01")),
+                ("Outside proof.", "They bring in outside customers. FUTON: logs in, "
+                                        "demonstrated improvement out.", ts.get("B07"))]),
             ("label", "Three promises, in their words"),
             ("promises", [
                 ("A way out.", "{q:A \"cube\" is an experiment with a way out.}", None),
                 ("No marking its own work.", "{q:evidence, not enthusiasm}", None),
                 ("Open model.", "{q:Realistic Evaluations} (our reading).", None)]),
             ("links", [("Their own page", "https://trianglecubed.co/about"),
-                       ("Their requirements", None)])]},
+                       ("Their loop", None), ("What stays private", None)])]},
     ]
 
 
