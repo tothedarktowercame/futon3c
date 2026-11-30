@@ -242,7 +242,58 @@ def recount(page):
     return fails
 
 
-def judge(page, check_files=True):
+STORE_URL = "http://localhost:7073/api/alpha/arxana/query"
+
+
+def _store(edn, tries=4):
+    """The store's answer as text, asked again when its index is behind; None when it does not answer."""
+    import urllib.request
+    for _ in range(tries):
+        try:
+            req = urllib.request.Request(STORE_URL, data=edn.encode("utf-8"), headers={
+                "Content-Type": "application/edn", "x-arxana-principal": "arxana-service"})
+            with urllib.request.urlopen(req, timeout=4) as r:
+                text = r.read().decode("utf-8", "replace")
+        except (OSError, ValueError):
+            return None
+        if ":stale-index" in text[:200]:
+            time.sleep(0.5)
+            continue
+        return text
+    return None
+
+
+def store_recount(page):
+    """Failures where a named-thing card that says it was read from the store disagrees with the
+    store. This program asks the store itself, by the card's slug, and looks for the card's own
+    title as the :name of the lexicon's attestation; it does not parse the answer further. A store
+    that does not answer is a failure: a row that cannot be recounted is not confirmed."""
+    fails, asked = [], 0
+    for m in re.finditer(r"<article\b([^>]*)>(.*?)</article>", page, flags=re.S):
+        cid = re.search(r'\bid="thing-([^"]+)"', m.group(1))
+        head = re.search(r"<h3>(.*?)</h3>", m.group(2), flags=re.S)
+        if not cid or not head or 'title="read from substrate-2"' not in head.group(1):
+            continue
+        asked += 1
+        slug, title = html.unescape(cid.group(1)), text_of(re.sub(r"<span\b.*$", "", head.group(1), flags=re.S))
+        rec = _store('{:query/type :records-by-field :type-revision [:lexicon/entity 1] :field :entity/slug :value "%s" :limit 2}' % slug)
+        if rec is None:
+            return ["the store did not answer, so the cards read from it could not be recounted"]
+        ids = re.findall(r':id "(arxana:[^"]+)"', rec)
+        if len(ids) != 1:
+            fails.append("thing-%s: the store has %d lexicon entities with that slug" % (slug, len(ids)))
+            continue
+        atts = _store('{:query/type :attestations :subject-id "%s" :limit 5}' % ids[0]) or ""
+        att_ids = re.findall(r'"(arxana:[^"]+)"', atts)
+        body = _store("{:query/type :records-by-ids :record-ids [%s]}" % " ".join('"%s"' % a for a in att_ids)) if att_ids else ""
+        if ':name %s' % json.dumps(title, ensure_ascii=False) not in (body or ""):
+            fails.append("thing-%s is titled %r, which is not the :name the store gives" % (slug, title))
+    if not asked:
+        fails.append("the page lists the store as a source but no card says it was read from it")
+    return fails
+
+
+def judge(page, check_files=True, check_store=True):
     """[(promise, name, ok, detail)] for one page text."""
     res = []
 
@@ -322,7 +373,8 @@ def judge(page, check_files=True):
     spans = len(re.findall(r'class="state\b', page))
     if spans != len(states) or not states:
         fails.append("%d state labels on the page, %d parsed" % (spans, len(states)))
-    listed = {os.path.basename(p) for p in source_paths(page)} | {os.path.basename(PAGE)[:-5] + ".verdict.json"}
+    listed = {os.path.basename(p) for p in source_paths(page)} | {os.path.basename(PAGE)[:-5] + ".verdict.json"} \
+        | set(re.findall(r'<tr\b[^>]*\bdata-store="([^"]+)"', page))
     for label, title in states:
         named = re.search(r"read from (\S+)", title)
         if named and named.group(1) not in listed:
@@ -332,6 +384,8 @@ def judge(page, check_files=True):
     add("sources", "every state label names a file in the page's source table, or says it is not measured", fails)
     add("sources", "states, gap marks and benefit links recounted from the source files agree with the page",
         recount(page) if check_files else [])
+    if re.search(r'<tr\b[^>]*\bdata-store="', page):
+        add("sources", "the named things read from the store are what the store says now", store_recount(page) if check_files and check_store else [])
     rows = re.findall(r'<tr data-path="([^"]+)" data-sha="([^"]+)"', page)
     fails = [] if rows else ["the page lists no source files"]
     if check_files:
@@ -520,8 +574,9 @@ def judge_nav(nav, build, page):
             len(names), sorted(NAV_GUARANTEES - set(names)) or "none", sorted(set(names) - NAV_GUARANTEES) or "none"))
     if views < len(cards) + 4:
         short.append("it saw %d views; the page has %d cards and 3 tabs" % (views, len(cards)))
-    if clicks < ups + 3:
-        short.append("it made %d clicks; the page has %d Up links and 3 tab links" % (clicks, ups))
+    downs = sum(len(re.findall(r"<a\b", para)) for para in re.findall(r'<p class="contains">(.*?)</p>', page, flags=re.S))
+    if clicks < ups + downs + 3:
+        short.append("it made %d clicks; the page has %d Up links, %d links down and 3 tab links" % (clicks, ups, downs))
     rows = [("navigable", name, ok, "" if ok else detail) for name, ok, detail in checks if name in NAV_GUARANTEES]
     rows.append(("navigable", "the browser walk covered this page and reported every guarantee", not short, "; ".join(short)))
     tall = (nav.get("taller_than_a_screen") or []) + (nav.get("views_taller_than_a_screen") or [])
@@ -574,7 +629,7 @@ def selftest(page_path):
     """Damage the page, and the review record, in the way each check is named for. Returns the
     number of damaged inputs that were NOT refused."""
     page = open(page_path, encoding="utf-8").read()
-    clean = [r for r in judge(page) if not r[2]]
+    clean = [r for r in judge(page, check_store=False) if not r[2]]
     if clean:
         print("the undamaged page already fails (%s); the bad cases below prove less than they should" % clean[0][1])
     first = re.search(r'<article class="card[^"]*" id="(part-[^"]+)">.*?</article>', page, flags=re.S)
@@ -614,9 +669,18 @@ def selftest(page_path):
         ("an input link no file records", re.sub(r'(id="part-R15">.*?<b>In</b><ul>).*?</ul>', r'\1<li><a href="#part-R6">from somewhere</a></li></ul>', page, count=1, flags=re.S), C_RECOUNT),
         ("a benefit resting on a capability relation.json does not give it", re.sub(r'(id="ben-B01">.*?<b>In</b><ul>)', r'\1<li><a href="#cap-K12">rests on: x</a></li>', page, count=1, flags=re.S), C_RECOUNT),
     ]
+    C_STORE = "the named things read from the store are what the store says now"
+    if 'data-store="' in page:
+        named = re.search(r'(<article\b[^>]*\bid="thing-agency"[^>]*>.*?<h3>)([^<]*)', page, flags=re.S)
+        damaged += [
+            ("a named thing whose title is not the store's", page.replace(named.group(0), named.group(1) + "Agincourt ", 1) if named else page, C_STORE),
+            ("a named thing the store does not hold", page.replace('id="thing-agency"', 'id="thing-no-such-entry"', 1), C_STORE),
+            ("a state read from a store the page does not list", page.replace('data-store="substrate-2"', 'data-store="elsewhere"', 1), C_STATE),
+        ]
     missed = 0
     for what, text, check in damaged:
-        hit = [r for r in judge(text) if r[1] == check and not r[2]] if text != page else []
+        # the store is asked only for the cases about the store (each asking is ~50 queries)
+        hit = [r for r in judge(text, check_store=(check == C_STORE)) if r[1] == check and not r[2]] if text != page else []
         print("%s  %s -> %s" % ("refused" if hit else "MISSED ", what, hit[0][3][:90] if hit else "the check passed"))
         missed += not hit
 
@@ -653,7 +717,8 @@ def selftest(page_path):
         missed += not ok
     # The navigation report. The good one is built from the page; each bad one must not be "kept".
     n_cards, n_up = len(cards_of(page)), len(re.findall(r'<a\b[^>]*\bclass="up"', page))
-    good_nav = {"build": "b", "views": n_cards + 4, "clicks": n_up + 3, "screen": 768,
+    n_down = sum(len(re.findall(r"<a\b", para)) for para in re.findall(r'<p class="contains">(.*?)</p>', page, flags=re.S))
+    good_nav = {"build": "b", "views": n_cards + 4, "clicks": n_up + n_down + 3, "screen": 768,
                 "checks": [{"guarantee": g, "ok": True, "violations": []} for g in sorted(NAV_GUARANTEES)]}
     navs = [
         ("a full report (the one case that should be kept)", good_nav, "kept"),
@@ -662,6 +727,7 @@ def selftest(page_path):
         ("a report with an extra, unknown guarantee", dict(good_nav, checks=good_nav["checks"] + [{"guarantee": "anything", "ok": True}]), "broken"),
         ("a report whose walk saw one view", dict(good_nav, views=1), "broken"),
         ("a report whose walk clicked once", dict(good_nav, clicks=1), "broken"),
+        ("a report whose walk clicked no link down", dict(good_nav, clicks=n_up + 3), "broken"),
         ("a report with a guarantee that failed", dict(good_nav, checks=[dict(c, ok=(k != 2)) for k, c in enumerate(good_nav["checks"])]), "broken"),
         ("a report whose ok is the word 'yes'", dict(good_nav, checks=[dict(c, ok="yes") for c in good_nav["checks"]]), "broken"),
         ("a report of another writing of the page", dict(good_nav, build="other"), "not yet checked"),

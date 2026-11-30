@@ -282,6 +282,7 @@ class Card:
         self.id, self.kind, self.title, self.parent = cid, kind, title, parent
         self.tag, self.does, self.state = tag, does, state
         self.ins, self.outs, self.contains, self.notes = [], [], [], []
+        self.from_store = False
         self.src_named = self.src_found = 0  # source files a named thing's lexicon entry names / that exist
         self.sections = []  # (label, rows): lists shown in full, e.g. evidence for and against
         self.named = []  # named-thing cards this card's text mentions
@@ -817,6 +818,85 @@ def fresh_census():
         pass
 
 
+def edn_read(text):
+    """A small EDN reader, enough for the store's answers: maps, vectors, strings, keywords,
+    numbers, booleans, nil. Keywords come back as strings without the colon. None when the text
+    is not such a value."""
+    toks = re.findall(r'"(?:[^"\\]|\\.)*"|[{}\[\]]|[^\s{}\[\],]+', text or "")
+    pos = [0]
+
+    def rd():
+        t = toks[pos[0]]
+        pos[0] += 1
+        if t == "{":
+            m = {}
+            while toks[pos[0]] != "}":
+                k = rd()
+                m[tuple(k) if isinstance(k, list) else k] = rd()
+            pos[0] += 1
+            return m
+        if t == "[":
+            v = []
+            while toks[pos[0]] != "]":
+                v.append(rd())
+            pos[0] += 1
+            return v
+        if t.startswith('"'):
+            return json.loads(t)
+        if t.startswith(":"):
+            return t[1:]
+        if t in ("nil", "true", "false"):
+            return {"nil": None, "true": True, "false": False}[t]
+        try:
+            return int(t)
+        except ValueError:
+            return t
+    try:
+        return rd()
+    except (IndexError, ValueError):
+        return None
+
+
+STORE_SEEN = {}  # what the store said when asked: {"watermark": n, "asked": k, "answered": k}
+
+
+def store_ask(edn, retries=4):
+    """One read-only query; a stale index is asked again after half a second (the attestation
+    index is rebuilt behind writes). None when the store does not give a usable answer."""
+    STORE_SEEN["asked"] = STORE_SEEN.get("asked", 0) + 1
+    for _ in range(retries):
+        data = edn_read(store_query(edn))
+        if isinstance(data, dict) and data.get("status") == "stale-index":
+            time.sleep(0.5)
+            continue
+        if isinstance(data, dict) and data.get("status") == "ok":
+            STORE_SEEN["answered"] = STORE_SEEN.get("answered", 0) + 1
+            STORE_SEEN["watermark"] = max(STORE_SEEN.get("watermark", 0), data.get("watermark") or data.get("watermark/after") or 0)
+            return data
+        return None
+    return None
+
+
+def store_lexicon_entry(slug):
+    """A lexicon entry as the store holds it now: the entity record by its slug, the attestations
+    about it, and the content of the lexicon's own attestation (read path found by kimi-1,
+    E-kimi-task-470, and checked against futon1b_server.clj). None when any step fails."""
+    r = store_ask('{:query/type :records-by-field :type-revision [:lexicon/entity 1] :field :entity/slug :value "%s" :limit 2}' % slug)
+    recs = (r or {}).get("records") or []
+    if len(recs) != 1:
+        return None
+    r = store_ask('{:query/type :attestations :subject-id "%s" :limit 5}' % recs[0]["id"])
+    ids = (r or {}).get("attestation-ids") or []
+    if not ids:
+        return None
+    r = store_ask("{:query/type :records-by-ids :record-ids [%s]}" % " ".join('"%s"' % a for a in ids))
+    for x in (r or {}).get("results") or []:
+        rec = x.get("record") or {}
+        if x.get("status") == "ok" and (rec.get("method") or {}).get("id") == "lexicon/entity-survey":
+            return rec.get("content") or None
+    return None
+
+
 def build_things(cards, add, index):
     """A card for each lexicon entity the page's own text mentions, plus the few a reader of FUTON
     must meet. What each is, where it lives and how alive it is are the lexicon's, not retyped."""
@@ -826,7 +906,9 @@ def build_things(cards, add, index):
                      "The systems and records this page refers to, by the names the people and agents "
                      "working on FUTON use. Each entry is the project lexicon's."))
     cards[ENTRY].contains.append("things")
-    group.ins = [("read from %s (generated %s)" % (os.path.basename(LEXICON_VOCAB), vocab.get("generated", "at an unknown time")), None)]
+    group.ins = [("each entry is read from the store (substrate-2) when the page is written", "thing-substrate-2"),
+                 ("which words on this page count as names is still decided from the lexicon's export file (%s), "
+                  "because the store cannot list more than 200 of its entries" % str(vocab.get("generated", "undated"))[:10], None)]
     group.outs = [("each named thing, under Inside", None)]
     if not entities:
         group.outs = [Gap("the lexicon could not be read")]
@@ -851,8 +933,19 @@ def build_things(cards, add, index):
     for slug, where in used.items():
         e = entities[slug]
         level = (levels.get(str(e.get("level"))) or {}).get("label")
-        card = add(Card("thing-" + slug, "thing", e.get("name") or slug, "things", "", public(e.get("what") or ""),
-                        G.State(level, LEXICON_VOCAB) if level else G.State(G.NOT_MEASURED, None)))
+        live = store_lexicon_entry(slug)
+        if live and live.get("name") and live.get("what"):
+            # The entry as the store holds it at this writing; nothing is taken from the export.
+            words = " \u00b7 ".join(w for w in (live.get("status"), live.get("live")) if w)
+            card = add(Card("thing-" + slug, "thing", live["name"], "things", "", public(live["what"]),
+                            G.State(words, "substrate-2") if words else G.State(G.NOT_MEASURED, None)))
+            card.from_store = True
+            e = dict(e, path=live.get("where"))
+        else:
+            card = add(Card("thing-" + slug, "thing", e.get("name") or slug, "things", "", public(e.get("what") or ""),
+                            G.State(level, LEXICON_VOCAB) if level else G.State(G.NOT_MEASURED, None)))
+            card.notes.append(Gap("the store did not give this entry when the page was written; shown from the lexicon's export of %s" % str(vocab.get("generated"))[:10]))
+            index["probe"].append((card.id, "%s: entry not read from the store" % card.title, "the store (futon1b :7073)"))
         group.contains.append(card.id)
         if seen.get(slug):
             card.notes.append("Seen when this page was written: " + seen[slug])
@@ -999,10 +1092,13 @@ def build_beliefs(cards, add, index, boxes):
     vocab = G._read_json(LEXICON_VOCAB) or {}
     things = [c for c in cards.values() if c.kind == "thing"]
     listing = store_query("{:query/type :records-by-type :type-revision [:lexicon/entity 1] :limit 400}")
-    found = [c for c in things if (store_query('{:query/type :records-by-field :type-revision [:lexicon/entity 1] :field :entity/slug :value "%s" :limit 2}'
-                                               % c.id[6:]) or "").count(":entity/slug") == 1] if listing is not None else None
-    for_rows = [("all %d named things on this page are entries in the lexicon's export (%d entries, generated %s)" % (
+    found = [c for c in things if c.from_store] if listing is not None else None
+    n_store = sum(1 for c in things if c.from_store)
+    for_rows0 = [("%d of the %d named-thing cards show the entry as the store held it when this page was written (name, description, where it lives, status)"
+                  % (n_store, len(things)), "things")]
+    for_rows = for_rows0 + [("all %d named things on this page are entries in the lexicon's export (%d entries, generated %s)" % (
         len(things), sum(1 for k in (vocab.get("entities") or {}) if not k.startswith("pending:")), vocab.get("generated")), "things")]
+    for_rows = for_rows if n_store else for_rows[1:]
     against = [("the lexicon's export is from %s, and its liveness levels are from a graph drawn on 2026-11-08" % str(vocab.get("generated"))[:10], "things")]
     if found is None:
         against.append(("the store did not answer when this page was written, so whether it holds these entries was not checked", None))
@@ -1379,6 +1475,11 @@ def render_sources(facts):
         shown = path.replace(HOME, "~")
         rows.append('<tr data-path="%s" data-sha="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
             html.escape(shown), sha, html.escape(label), html.escape(what), html.escape(kind), when))
+    if STORE_SEEN.get("answered"):
+        rows.insert(0, '<tr data-store="substrate-2" data-watermark="%d"><td>substrate-2 (the store, asked directly)</td>'
+                       "<td>the named things: each entry's name, description, where it lives and status</td>"
+                       "<td>live: asked when this page was written</td><td>%d of %d questions answered; its record number was %s</td></tr>"
+                    % (STORE_SEEN.get("watermark", 0), STORE_SEEN["answered"], STORE_SEEN.get("asked", 0), format(STORE_SEEN.get("watermark", 0), ",")))
     return ('<details id="page-sources"><summary>What this page was read from</summary><table>'
             "<tr><th>file</th><th>gives</th><th>is</th><th>last changed (UTC), and its age when this page was written</th></tr>%s</table>"
             '<p class="lead">A file marked as a person\'s reading or as a draft holds judgments '
