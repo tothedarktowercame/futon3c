@@ -15,10 +15,13 @@ python3 scripts/cascade_live_page.py; gen=$?
 # The fourth promise: walk the page in a browser, then judge what the walk saw with ramo.
 # (npm ci --ignore-scripts in js/cascade-live-guarantees once; the browser is Playwright's cached Chromium.)
 nav=1
-if "$NODE" js/cascade-live-guarantees/walk.js "$PAGE" > "${PAGE%.html}.facts.tmp"; then
-  "$NODE" js/cascade-live-guarantees/guarantees.js "${PAGE%.html}.facts.tmp" > "${PAGE%.html}.nav.tmp"; nav=$?
-  mv "${PAGE%.html}.nav.tmp" "${PAGE%.html}.nav.json"
+# Names unique to this run: a manual run and the timer's run once shared them and one removed the
+# other's file mid-walk.
+FACTS=$(mktemp /tmp/cascade-live-facts.XXXXXX); NAVTMP="${PAGE%.html}.nav.$$.tmp"
+if "$NODE" js/cascade-live-guarantees/walk.js "$PAGE" > "$FACTS"; then
+  "$NODE" js/cascade-live-guarantees/guarantees.js "$FACTS" > "$NAVTMP"; nav=$?
+  mv "$NAVTMP" "${PAGE%.html}.nav.json"
 fi
-rm -f "${PAGE%.html}.facts.tmp"
+rm -f "$FACTS"
 python3 scripts/cascade_live_verify.py "$PAGE"; ver=$?
 [ "$gen" -eq 0 ] && [ "$nav" -eq 0 ] && [ "$ver" -eq 0 ]

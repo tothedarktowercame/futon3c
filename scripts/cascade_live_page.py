@@ -320,7 +320,7 @@ def lean_doc(name):
     source at publish time, or None. Nothing is retyped: what the card shows is what the file says."""
     parts = [p for p in name.split(".") if p not in ("DarkTower", "WarMachine")]
     last = re.escape(parts[-1])
-    head = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:private |protected |noncomputable )*(?:def|theorem|lemma|structure|abbrev|inductive|class|instance)\s+(?:[\w.]+\.)?%s\b" % last, re.M)
+    head = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:private |protected |noncomputable )*(?:def|theorem|lemma|structure|abbrev|inductive|class|instance)\s+(?:[\w.]+\.)?%s(?=[\s({\[:])" % last, re.M)
     guess = os.path.join(LEAN_ROOT, *parts[:-1]) + ".lean" if len(parts) > 1 else None
     paths = [guess] if guess and os.path.exists(guess) else []
     if not paths:
