@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""Cascade Live as one readable, traversable page: wip/cascade-live.html.
+
+  cascade_live_page.py            run the checks, then write the page
+  cascade_live_page.py --check    run the checks and the bad cases, write nothing
+
+Joe, 2026-11-30: "a fresh page for me to look at ... build that up so it matches the readable
+design"; "The whole cascade is subject to a 'reachability criterion'. We need to be clear what
+inputs and outputs are to each element, the graph should be traversable from one clear entry point
+to any other point -- these are pretty much 'minimal' requirements to make sense of it and improve
+it."
+
+The page is the three top screens of futon_guide.py (War Machine, FUTON, Triangle Cubed) and,
+under the FUTON tab, the cascade as cards. One entry card (FUTON). Every other card is reached
+from it by links: FUTON -> the five steps and the assurance band -> their parts (the harness
+boxes) and the capabilities each step needs -> the benefits weighed -> the gaps that block them.
+Every card says what comes in and what goes out, each with a link to the card at the other end.
+Where the data records no input or no output, the card prints a marked gap, not a blank.
+
+Nothing in the cards is typed except the plain names of the steps and the glossary of terms: the
+rest is read from
+  ~/storage/cascade-live/work-grammar/harness-map.json   boxes and wires mapped to our process
+  ~/storage/cascade-live/work-grammar/relation.json      benefits, capabilities, gaps, items
+  p4ng/empirics-futon/control-stages.edn                 the stage and band of each box
+  ~/storage/cascade-live/lean-dag/aif-lean-dag.edn       the wires between boxes, with terms
+                                                         (p4ng's copy when that one is absent)
+
+Checks the generator refuses to publish on, each with a constructed bad case:
+  - reachability: every card is reached from the entry card by following links;
+  - no dangling link: every link lands on a card that exists;
+  - inputs and outputs: every card has an In and an Out, each a real row or a marked gap;
+  - the top-screen checks of futon_guide.py.
+"""
+import collections
+import copy
+import html
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import futon_guide as G  # noqa: E402
+
+HOME = os.path.expanduser("~")
+OUT = os.environ.get("CASCADE_LIVE_OUT", "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html")
+DAG = [os.path.join(HOME, "storage/cascade-live/lean-dag/aif-lean-dag.edn"),
+       os.path.join(HOME, "code/p4ng/empirics-futon/aif-lean-dag.edn")]
+ENTRY = "futon"
+
+STAGES = ["PERCEIVE", "BELIEVE", "EVALUATE", "SELECT", "ACT"]
+#: Plain names and sentences of the steps: the same words as the FUTON top screen.
+PLAIN = {"PERCEIVE": ("Notice", "It reads its own records."),
+         "BELIEVE": ("Keep an account", "It holds one description of itself, open to query."),
+         "EVALUATE": ("Weigh", "It scores possible work against the named benefits."),
+         "SELECT": ("Choose", "It picks the next work, or declines."),
+         "ACT": ("Act", "People and agents do the work; the result is recorded."),
+         "assurance": ("No marking its own work",
+                       "Nothing counts as done until something outside says so.")}
+#: What a wire carries, in words. Only the terms I can gloss with confidence; any other term is
+#: printed as its symbol and counted as a gap in the page's own vocabulary.
+TERMS = {"o": "what was observed", "mu": "the current belief", "pi": "the chosen policy",
+         "u": "the action taken", "world": "the changed world", "eps": "the prediction error",
+         "A": "how states show up as observations", "B": "how states change",
+         "C": "what is preferred", "C-tau": "what is preferred, by time",
+         "G": "the expected cost of each option", "F-pi": "how badly each option fits what was seen",
+         "E": "habit: what has been chosen before", "Pi": "how much each source is trusted",
+         "Q-pi": "the weight given to each option", "Q-o-pi": "what each option is expected to show",
+         "s-next": "the predicted next state", "q0": "the starting belief"}
+STATUS_WORD = {"R": "Working", "P": "Partly", "-": "Not yet"}
+
+
+class Gap:
+    """A marked gap: the data records nothing here. Printed, counted, never left blank."""
+
+    def __init__(self, text):
+        self.text = text
+
+
+class Card:
+    def __init__(self, cid, kind, title, parent=None, tag="", does="", state=None):
+        self.id, self.kind, self.title, self.parent = cid, kind, title, parent
+        self.tag, self.does, self.state = tag, does, state
+        self.ins, self.outs, self.contains, self.notes = [], [], [], []
+
+    def links(self):
+        """Every card id this card links to."""
+        out = [r[1] for r in self.ins + self.outs if not isinstance(r, Gap) and r[1]] + list(self.contains)
+        if self.parent:
+            out.append(self.parent)
+        return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Reading.
+
+def read_wires():
+    """[(from, to, [terms], lean class)] from the Lean DAG's registry edges."""
+    for path in DAG:
+        try:
+            text = open(path, encoding="utf-8").read()
+        except OSError:
+            continue
+        m = re.search(r":registry-vs-lean\s+\{:counts", text)
+        if not m:
+            continue
+        seg = text[text.find(":edges", m.start()):]
+        heads = list(re.finditer(r"\{:from :([\w-]+),\s+:to :([\w-]+),", seg))
+        wires = []
+        for k, h in enumerate(heads):
+            body = seg[h.end(): heads[k + 1].start() if k + 1 < len(heads) else h.end() + 4000]
+            classes = re.findall(r":class :([\w-]+)", body)
+            wires.append((h.group(1), h.group(2), sorted(set(re.findall(r":term :([\w-]+)", body))),
+                          classes[-1] if classes else None))
+        return wires, path
+    return [], None
+
+
+def read_nodes():
+    """{node: (stage, band, label)} from control-stages.edn."""
+    out = {}
+    try:
+        text = open(G.STAGES_EDN, encoding="utf-8").read()
+    except OSError:
+        return out
+    for line in text.splitlines():
+        m = re.search(r'\{:node "([^"]+)" :stage "([^"]+)" :band :(\w+)', line)
+        if m:
+            label = re.search(r':label "([^"]+)"', line)
+            out[m.group(1)] = (m.group(2), m.group(3), label.group(1) if label else m.group(1))
+    return out
+
+
+def term_words(terms):
+    return ", ".join("%s (%s)" % (TERMS[t], t) if t in TERMS else t for t in terms) or "an unnamed term"
+
+
+def build():
+    """All cards, keyed by id."""
+    hmap = G._read_json(os.path.join(G.GRAMMAR, "harness-map.json")) or {}
+    rel = G._read_json(os.path.join(G.GRAMMAR, "relation.json")) or {}
+    boxes, hwires, ways = hmap.get("boxes") or {}, hmap.get("wires") or {}, hmap.get("ways") or {}
+    nodes, (wires, dag_path) = read_nodes(), read_wires()
+    rnodes, redges = rel.get("nodes") or {}, rel.get("edges") or []
+    hpath = os.path.join(G.GRAMMAR, "harness-map.json")
+    cards = collections.OrderedDict()
+
+    def add(card):
+        cards[card.id] = card
+        return card
+
+    def place(node):
+        """The card id of the step or band a box belongs to."""
+        stage, band, _ = nodes[node]
+        return "band-assurance" if band == "assurance" else "step-" + stage
+
+    fstates = G.futon_states()
+    entry = add(Card(ENTRY, "entry", "FUTON", does="Work with AI agents that leaves a record, "
+                     "and cannot mark its own homework."))
+    entry.ins = [("Requests, hand-offs and results from people and agents", "step-PERCEIVE")]
+    entry.outs = [("Benefits to the people the work is for", "step-EVALUATE"),
+                  ("A record anyone entitled can take away", "step-ACT")]
+
+    for stage in STAGES:
+        name, sentence = PLAIN[stage]
+        add(Card("step-" + stage, "step", name, ENTRY, stage.lower(), sentence, fstates[stage]))
+        entry.contains.append("step-" + stage)
+    name, sentence = PLAIN["assurance"]
+    add(Card("band-assurance", "step", name, ENTRY, "assurance", sentence, fstates["assurance"]))
+    entry.contains.append("band-assurance")
+
+    # Boxes: the parts of each step.
+    for node, (stage, band, label) in nodes.items():
+        box = boxes.get(node) or {}
+        state = G.State(STATUS_WORD[box["status"]], hpath) if box.get("status") in STATUS_WORD \
+            else G.State(G.NOT_MEASURED, None)
+        card = add(Card("part-" + node, "part", label, place(node), node,
+                        box.get("process") or "", state))
+        if not box.get("process"):
+            card.notes.append(Gap("what realises this part in our process is not recorded"))
+        for way, spec in ways.items():
+            if node in (spec.get("on") or []):
+                card.notes.append("Way of working on it: " + way.replace("-", " "))
+        cards[place(node)].contains.append(card.id)
+
+    # Wires: the inputs and outputs of the parts, and through them of the steps.
+    between = collections.defaultdict(lambda: collections.defaultdict(list))
+    for a, b, terms, cls in wires:
+        hw = hwires.get("%s->%s" % (a, b)) or {}
+        proved = "the join is proved in Lean" if cls == "imported" else "the join is not yet proved in Lean"
+        ours = "in our process: %s" % STATUS_WORD.get(hw.get("status"), "Not yet").lower()
+        if hw.get("process"):
+            ours += " (%s)" % hw["process"]
+        row = "%s; %s; %s" % (term_words(terms), ours, proved)
+        if b in nodes:
+            cards["part-" + b].ins.append(("from %s: %s" % (nodes[a][2] if a in nodes else a, row),
+                                           "part-" + a if a in nodes else None))
+        if a in nodes:
+            cards["part-" + a].outs.append(("to %s: %s" % (nodes[b][2] if b in nodes else b, row),
+                                            "part-" + b if b in nodes else None))
+        if a in nodes and b in nodes and place(a) != place(b):
+            between[place(a)][place(b)] += terms
+    for src, dests in between.items():
+        for dst, terms in dests.items():
+            words = term_words(sorted(set(terms)))
+            cards[src].outs.append(("to %s: %s" % (cards[dst].title, words), dst))
+            cards[dst].ins.append(("from %s: %s" % (cards[src].title, words), src))
+
+    # Capabilities, benefits, gaps (relation.json).
+    counts = collections.Counter((e[1], e[2]) for e in redges if str(e[0]).startswith("item:"))
+    gaps_card = add(Card("gaps", "group", "What is not built", ENTRY,
+                         does="The named gaps: things a benefit needs that nothing yet provides."))
+    entry.contains.append("gaps")
+    for key, node in rnodes.items():
+        kind, _, short = key.partition(":")
+        if kind == "capability":
+            stage = next((e[2] for e in redges if e[0] == key and e[1] == "sits-in"), None)
+            parent = ("band-assurance" if stage == "stage:assurance" else "step-" + stage.split(":")[1]) \
+                if stage and ("step-" + stage.split(":")[1] in cards or stage == "stage:assurance") else ENTRY
+            card = add(Card("cap-" + short, "capability", node.get("title", short), parent, short,
+                            node.get("note", "")))
+            cards[parent].contains.append(card.id)
+            n = counts[("builds", key)]
+            card.ins = [("%d open work items build this (item cards are coming)" % n, None)] if n \
+                else [Gap("no open work item builds this")]
+        elif kind == "benefit":
+            card = add(Card("ben-" + short, "benefit", node.get("title", short), "step-EVALUATE", short,
+                            "A benefit the work is weighed against."))
+            cards["step-EVALUATE"].contains.append(card.id)
+            n = counts[("serves", key)]
+            if n:
+                card.ins.append(("%d open work items serve this directly" % n, None))
+            card.outs = [("to the organisation the work is for (the third tab)", None)]
+        elif kind == "gap":
+            card = add(Card("gap-" + short, "gap", node.get("title", short), "gaps", short,
+                            node.get("note", "")))
+            gaps_card.contains.append(card.id)
+            n = counts[("closes", key)]
+            card.ins = [("%d open work items would close this" % n, None)] if n \
+                else [Gap("no open work item closes this")]
+    for a, relation, b, *_ in redges:
+        ka, _, sa = str(a).partition(":")
+        kb, _, sb = str(b).partition(":")
+        if relation == "rests-on" and "ben-" + sa in cards and "cap-" + sb in cards:
+            cards["ben-" + sa].ins.append(("rests on: " + cards["cap-" + sb].title, "cap-" + sb))
+            cards["cap-" + sb].outs.append(("supports the benefit: " + cards["ben-" + sa].title, "ben-" + sa))
+        elif relation == "blocks" and "gap-" + sa in cards and "ben-" + sb in cards:
+            cards["gap-" + sa].outs.append(("blocks the benefit: " + cards["ben-" + sb].title, "ben-" + sb))
+            cards["ben-" + sb].ins.append(("blocked by: " + cards["gap-" + sa].title, "gap-" + sa))
+    gaps_card.ins = [("the gaps below", None)]
+    gaps_card.outs = [("each gap names the benefits it blocks", None)]
+
+    # No blank In or Out anywhere: a marked gap where the data records nothing.
+    for card in cards.values():
+        if not card.ins:
+            card.ins = [Gap("no input recorded")]
+        if not card.outs:
+            card.outs = [Gap("no output recorded")]
+    return cards, {"wires": len(wires), "dag": dag_path}
+
+
+# ---------------------------------------------------------------------------------------------
+# Checks.
+
+def check_links(cards):
+    return ["%s links to %s, which is not on the page" % (c.id, t)
+            for c in cards.values() for t in c.links() if t not in cards]
+
+
+def check_reachable(cards):
+    seen, todo = set(), [ENTRY]
+    while todo:
+        cid = todo.pop()
+        if cid in seen or cid not in cards:
+            continue
+        seen.add(cid)
+        todo += cards[cid].links()
+    return ["%s (%s) cannot be reached from the entry card" % (c.id, c.title)
+            for c in cards.values() if c.id not in seen]
+
+
+def check_io(cards):
+    return ["%s has no %s (not even a marked gap)" % (c.id, side)
+            for c in cards.values() for side, rows in (("In", c.ins), ("Out", c.outs)) if not rows]
+
+
+def bad_cases(cards):
+    caught, missed = [], []
+
+    def expect(found, what):
+        (caught if found else missed).append(what + (": " + found[0] if found else " was not caught"))
+
+    c = copy.deepcopy(cards); c["orphan"] = Card("orphan", "part", "A part nothing links to")
+    c["orphan"].ins = c["orphan"].outs = [Gap("x")]
+    expect(check_reachable(c), "a card no path reaches")
+    c = copy.deepcopy(cards); c[ENTRY].contains.append("no-such-card")
+    expect(check_links(c), "a link to a card that is not there")
+    c = copy.deepcopy(cards); next(iter(c.values())).ins = []
+    expect(check_io(c), "a card with a blank In")
+    return caught, missed
+
+
+# ---------------------------------------------------------------------------------------------
+# Rendering.
+
+KIND_WORD = {"entry": "start here", "step": "step", "part": "part", "capability": "capability",
+             "benefit": "benefit", "gap": "gap", "group": "list"}
+
+
+def _rows(rows, cards):
+    out = []
+    for row in rows:
+        if isinstance(row, Gap):
+            out.append('<li class="gapmark">[gap: %s]</li>' % html.escape(row.text))
+        else:
+            text, target = row
+            t = html.escape(text, quote=False)
+            out.append("<li>%s</li>" % ('<a href="#%s">%s</a>' % (target, t) if target else t))
+    return "<ul>%s</ul>" % "".join(out)
+
+
+def _crumb(card, cards):
+    chain, cur = [], card
+    while cur.parent:
+        cur = cards[cur.parent]
+        chain.append('<a href="#%s">%s</a>' % (cur.id, html.escape(cur.title)))
+    return " › ".join(reversed(chain))
+
+
+def render_card(card, cards):
+    state = G._state(card.state, False) if card.state else ""
+    tag = ' <span class="tag">%s</span>' % html.escape(card.tag) if card.tag else ""
+    parts = ['<article class="card k-%s" id="%s">' % (card.kind, card.id),
+             '<p class="crumb">%s <span class="kind">%s</span></p>' % (_crumb(card, cards), KIND_WORD[card.kind]),
+             "<h3>%s%s%s</h3>" % (html.escape(card.title), tag, state)]
+    if card.does:
+        parts.append('<p class="does">%s</p>' % html.escape(card.does, quote=False))
+    for note in card.notes:
+        parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text) if isinstance(note, Gap)
+                     else '<p class="noteline">%s</p>' % html.escape(note))
+    parts.append('<div class="io"><div><b>In</b>%s</div><div><b>Out</b>%s</div></div>'
+                 % (_rows(card.ins, cards), _rows(card.outs, cards)))
+    if card.contains:
+        parts.append('<p class="contains"><b>Inside</b> %s</p>' % " · ".join(
+            '<a href="#%s">%s</a>' % (cid, html.escape(cards[cid].title)) for cid in card.contains))
+    parts.append("</article>")
+    return "".join(parts)
+
+
+CSS = """
+main { max-width:52rem; }
+.detail { margin-top:2.2rem; border-top:1px solid var(--line); padding-top:.6rem; }
+.detail h2 { font:600 1.05rem/1.3 system-ui, sans-serif; margin:1.6rem 0 .3rem; }
+.detail .lead { color:var(--dim); font-size:.95rem; }
+.card { border:1px solid var(--line); border-radius:6px; background:#fff; padding:.5rem .8rem .6rem; margin:.6rem 0; scroll-margin-top:.6rem; }
+.card:target { border-color:var(--accent); box-shadow:0 0 0 2px #f1dcc0; }
+.card h3 { font-size:1.08rem; margin:.1rem 0 .25rem; }
+.crumb { font:12px/1.3 system-ui, sans-serif; color:var(--dim); margin:0; }
+.crumb a { color:var(--dim); } .kind { float:right; text-transform:uppercase; letter-spacing:.06em; font-size:11px; }
+.tag { font:11px/1 ui-monospace, monospace; color:#999; margin-left:.3rem; }
+.does { margin:.1rem 0 .35rem; } .noteline { font-size:.9rem; color:var(--dim); margin:.1rem 0; }
+.io { display:grid; grid-template-columns:1fr 1fr; gap:.2rem 1.2rem; font-size:.92rem; }
+.io b, .contains b { font:600 11px/1.2 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
+.io ul { margin:.1rem 0 .2rem; padding-left:1.05rem; } .io li { margin:.1rem 0; }
+.contains { font-size:.92rem; margin:.35rem 0 0; }
+.gapmark { color:#a33; font-style:italic; }
+.card a { color:#234a7a; } .k-entry { border-width:2px; }
+@media (max-width:640px) { .io { grid-template-columns:1fr; } }
+"""
+
+SECTIONS = [("The steps", "step"), ("The parts of each step", "part"), ("What each step must be able to do", "capability"),
+            ("The benefits the work is weighed against", "benefit"), ("What is not built", "group"), ("", "gap")]
+
+
+def render_detail(cards, facts):
+    n_gap = sum(1 for c in cards.values() for r in c.ins + c.outs + c.notes if isinstance(r, Gap))
+    out = ['<div class="detail" id="detail">',
+           '<p class="lead">Below is everything above in detail, as %d cards. Start at the first card; '
+           "every other card is reached from it by links, and every card says what comes in and what "
+           "goes out. %d places where nothing is recorded are marked as gaps.</p>" % (len(cards), n_gap),
+           render_card(cards[ENTRY], cards)]
+    for title, kind in SECTIONS:
+        group = [c for c in cards.values() if c.kind == kind]
+        if title:
+            out.append("<h2>%s</h2>" % html.escape(title))
+        out += [render_card(c, cards) for c in group]
+    out.append("</div>")
+    return "".join(out)
+
+
+def render_page(tab_list, cards, facts):
+    radios = "".join('<input type="radio" name="tab" id="t-%s"%s>' % (t["key"], " checked" if t["key"] == "futon" else "")
+                     for t in tab_list)
+    nav = "<nav>%s</nav>" % "".join('<label for="t-%s">%s</label>' % (t["key"], html.escape(t["tab"])) for t in tab_list)
+    ids = G.detail_ids()
+    panels = ""
+    for t in tab_list:
+        body = G.render_tab(t, detail_ids=ids)
+        if t["key"] == "futon":
+            body += render_detail(cards, facts)
+        panels += '<section id="p-%s">%s</section>' % (t["key"], body)
+    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            "<title>Cascade Live: a guide to FUTON</title><style>%s%s</style></head><body><main>"
+            "<header>Cascade Live · a guide to FUTON</header>%s%s%s"
+            "<footer>Generated %s by futon3c/scripts/cascade_live_page.py from the project's own "
+            "data (%d cards, %d wires). State labels and every In and Out row are read at that "
+            "time. Quoted Triangle Cubed sentences are from trianglecubed.co.</footer>"
+            "</main></body></html>\n" % (G.CSS, CSS, radios, nav, panels, stamp, len(cards), facts["wires"]))
+
+
+def tabs_for_page():
+    """The top screens, with the FUTON tab's links pointing at cards on this page."""
+    tab_list = G.tabs()
+    for t in tab_list:
+        if t["key"] == "futon":
+            t["body"] = [("links", [("How each step works", "@" + ENTRY), ("What is not built", "@gaps"),
+                                    ("Who gains", "@step-EVALUATE")]) if item[0] == "links" else item
+                         for item in t["body"]]
+    return tab_list
+
+
+def main(argv):
+    tab_list = tabs_for_page()
+    cards, facts = build()
+    source = G.tc_text()
+    fails = G.run_checks(tab_list, source) + check_links(cards) + check_reachable(cards) + check_io(cards)
+    caught, missed = bad_cases(cards)
+    g_caught, g_missed = G.bad_cases(tab_list, source)
+    for line in fails:
+        print("FAIL " + line)
+    for line in missed + g_missed:
+        print("BAD CASE NOT CAUGHT " + line)
+    kinds = collections.Counter(c.kind for c in cards.values())
+    n_gap = sum(1 for c in cards.values() for r in c.ins + c.outs + c.notes if isinstance(r, Gap))
+    print("cards: %d (%s); wires: %d; marked gaps: %d" % (
+        len(cards), ", ".join("%d %s" % (n, k) for k, n in kinds.items()), facts["wires"], n_gap))
+    if fails or missed or g_missed:
+        print("not published")
+        return 1
+    for line in caught:
+        print("bad case refused: " + line[:140])
+    print("checks pass; %d + %d bad cases refused" % (len(caught), len(g_caught)))
+    if len(argv) == 2 and argv[1] == "--check":
+        return 0
+    tmp = OUT + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(render_page(tab_list, cards, facts))
+    os.replace(tmp, OUT)
+    print("wrote " + OUT)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

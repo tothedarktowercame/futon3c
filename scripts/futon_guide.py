@@ -322,7 +322,9 @@ def _state(state, plain):
 
 
 def _link(text, target, plain, detail_ids):
-    if target and target.startswith("#"):
+    if target and target.startswith("@"):      # an anchor on this same page (cascade_live_page.py)
+        target = "#" + target[1:]
+    elif target and target.startswith("#"):
         if target[1:] not in detail_ids:
             target = None
         else:
