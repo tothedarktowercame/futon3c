@@ -35,6 +35,11 @@ this program is caught by nobody until it is read again. So the third promise is
 this file has a commit after its last outside read, the reader is one of its authors (Agent-Id
 trailers), or the commit the read names cannot be resolved.
 
+What that leaves uncaught about the store (claude-14, 2026-11-30): the generator alone decides
+WHICH named things get a card (from the lexicon export's word forms, since the store cannot list
+more than 200 entities), so a thing with no card is missed by everyone; and this checker and the
+generator ask the store the same three questions, so a wrong read path would be wrong in both.
+
 What that leaves uncaught (claude-14, 2026-11-30): the recount covers states, part links, gap
 marks and benefit links. A card's prose, and In/Out rows that are not links to parts, are not
 compared with any file, so a generator change to those is caught by nobody.
@@ -263,33 +268,112 @@ def _store(edn, tries=4):
     return None
 
 
+NO_ANSWER = "the store did not answer"
+
+
+def _edn(text):
+    """Read one EDN value from the store's answer (maps, vectors, strings, keywords, numbers, true,
+    false, nil), character by character. Written for this checker; the generator has its own."""
+    i = [0]
+    n = len(text)
+
+    def ws():
+        while i[0] < n and (text[i[0]].isspace() or text[i[0]] == ","):
+            i[0] += 1
+
+    def value():
+        ws()
+        c = text[i[0]]
+        if c in "{[":
+            i[0] += 1
+            items = []
+            while True:
+                ws()
+                if text[i[0]] in "}]":
+                    i[0] += 1
+                    break
+                items.append(value())
+            if c == "[":
+                return items
+            return {(tuple(k) if isinstance(k, list) else k): val for k, val in zip(items[0::2], items[1::2])}
+        if c == '"':
+            j = i[0] + 1
+            while text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            raw = text[i[0]:j + 1]
+            i[0] = j + 1
+            return json.loads(raw)
+        j = i[0]
+        while j < n and not text[j].isspace() and text[j] not in ",{}[]":
+            j += 1
+        tok = text[i[0]:j]
+        i[0] = j
+        if tok in ("nil", "true", "false"):
+            return {"nil": None, "true": True, "false": False}[tok]
+        try:
+            return int(tok)
+        except ValueError:
+            return tok  # keywords keep their colon here
+    try:
+        return value()
+    except (IndexError, ValueError):
+        return None
+
+
 def store_recount(page):
-    """Failures where a named-thing card that says it was read from the store disagrees with the
-    store. This program asks the store itself, by the card's slug, and looks for the card's own
-    title as the :name of the lexicon's attestation; it does not parse the answer further. A store
-    that does not answer is a failure: a row that cannot be recounted is not confirmed."""
+    """Failures where a named-thing card that says it was read from a store disagrees with it.
+    A card is selected by the same reading of its state as the state check uses ("read from X"
+    with X a store the source table lists), so no card can name the store and escape this check
+    (claude-14, 2026-11-30: a title "read from substrate-2 (live)" was accepted by one check and
+    skipped by the other). The store is asked by the card's slug; the card's title must be the
+    :name, and its state label the :status and :live, of the lexicon's OWN attestation about the
+    entity (method lexicon/entity-survey), not of any other writer's. An answer cut short is a
+    failure that says so. A store that does not answer gives the single failure NO_ANSWER, which
+    verdict() reports as the promise partly kept: an outage is not evidence the page is wrong."""
+    stores = set(re.findall(r'<tr\b[^>]*\bdata-store="([^"]+)"', page))
+    files = {os.path.basename(p) for p in source_paths(page)}
     fails, asked = [], 0
     for m in re.finditer(r"<article\b([^>]*)>(.*?)</article>", page, flags=re.S):
         cid = re.search(r'\bid="thing-([^"]+)"', m.group(1))
+        if not cid:
+            continue
+        slug = html.unescape(cid.group(1))
         head = re.search(r"<h3>(.*?)</h3>", m.group(2), flags=re.S)
-        if not cid or not head or 'title="read from substrate-2"' not in head.group(1):
+        states = states_of(head.group(1)) if head else []
+        named = re.search(r"read from (\S+)", states[0][1]) if len(states) == 1 else None
+        if not named or (named.group(1) not in stores and named.group(1) not in files):
+            fails.append("thing-%s: its heading names neither a listed store nor a listed file" % slug)
+            continue
+        if named.group(1) not in stores:
             continue
         asked += 1
-        slug, title = html.unescape(cid.group(1)), text_of(re.sub(r"<span\b.*$", "", head.group(1), flags=re.S))
+        label, title = states[0][0], text_of(re.sub(r"<span\b.*$", "", head.group(1), flags=re.S))
         rec = _store('{:query/type :records-by-field :type-revision [:lexicon/entity 1] :field :entity/slug :value "%s" :limit 2}' % slug)
         if rec is None:
-            return ["the store did not answer, so the cards read from it could not be recounted"]
-        ids = re.findall(r':id "(arxana:[^"]+)"', rec)
-        if len(ids) != 1:
-            fails.append("thing-%s: the store has %d lexicon entities with that slug" % (slug, len(ids)))
+            return [NO_ANSWER + " at %s, so the cards read from it could not be recounted" % time.strftime("%H:%M UTC", time.gmtime())]
+        records = (_edn(rec) or {}).get(":records") or []
+        if len(records) != 1:
+            fails.append("thing-%s: the store has %d lexicon entities with that slug" % (slug, len(records)))
             continue
-        atts = _store('{:query/type :attestations :subject-id "%s" :limit 5}' % ids[0]) or ""
-        att_ids = re.findall(r'"(arxana:[^"]+)"', atts)
-        body = _store("{:query/type :records-by-ids :record-ids [%s]}" % " ".join('"%s"' % a for a in att_ids)) if att_ids else ""
-        if ':name %s' % json.dumps(title, ensure_ascii=False) not in (body or ""):
-            fails.append("thing-%s is titled %r, which is not the :name the store gives" % (slug, title))
-    if not asked:
-        fails.append("the page lists the store as a source but no card says it was read from it")
+        atts = _edn(_store('{:query/type :attestations :subject-id "%s" :limit 200}' % records[0].get(":id")) or "") or {}
+        if atts.get(":truncated?") is not False:
+            fails.append("thing-%s: the store's list of attestations about it was cut short or unreadable, so it was not recounted" % slug)
+            continue
+        ids = atts.get(":attestation-ids") or []
+        body = _edn(_store("{:query/type :records-by-ids :record-ids [%s]}" % " ".join(json.dumps(a) for a in ids)) or "") or {} if ids else {}
+        own = [r.get(":record") or {} for r in body.get(":results") or []
+               if ((r.get(":record") or {}).get(":method") or {}).get(":id") == "lexicon/entity-survey"]
+        if not own:
+            fails.append("thing-%s: the store holds no attestation by the lexicon about it" % slug)
+            continue
+        content = own[0].get(":content") or {}
+        if content.get(":name") != title:
+            fails.append("thing-%s is titled %r; the lexicon's attestation in the store names it %r" % (slug, title, content.get(":name")))
+        want = " · ".join(w for w in (content.get(":status"), content.get(":live")) if w)
+        if label != want:
+            fails.append("thing-%s shows %r; the store gives %r" % (slug, label, want))
+    if stores and not asked and not fails:
+        fails.append("the page lists a store as a source but no card says it was read from it")
     return fails
 
 
@@ -611,6 +695,10 @@ def verdict(page_path, reviews_path=None):
     promises = {}
     for key in ("sources", "checkable", "outside"):
         promises[key] = "kept" if all(ok for p, _n, ok, _d in res if p == key) else "broken"
+    # A store that did not answer leaves its rows unconfirmed, not wrong: partly, with the time.
+    bad = [d for p, _n, ok, d in res if p == "sources" and not ok]
+    if bad and all(d.startswith(NO_ANSWER) for d in bad):
+        promises["sources"] = "partly"
     reviews = read_reviews(reviews_path)
     current, note = outside_read(reviews)
     promises["navigable"], nav_rows, nav_note = navigable(page_path, build.group(1) if build else None, reviews)
@@ -675,6 +763,13 @@ def selftest(page_path):
         damaged += [
             ("a named thing whose title is not the store's", page.replace(named.group(0), named.group(1) + "Agincourt ", 1) if named else page, C_STORE),
             ("a named thing the store does not hold", page.replace('id="thing-agency"', 'id="thing-no-such-entry"', 1), C_STORE),
+            ("a retitled named thing whose state title is reworded to slip past (claude-14's case)",
+             re.sub(r'(<article\b[^>]*\bid="thing-agency"[^>]*>.*?<h3>)([^<]*)(.*?)title="read from substrate-2"',
+                    r'\1Agincourt \3title="read from substrate-2 (live)"', page, count=1, flags=re.S), C_STORE),
+            ("a named thing whose state is not the store's", re.sub(
+                r'(<article\b[^>]*\bid="thing-agency"[^>]*>.*?title="read from substrate-2">)[^<]*', r"\1retired", page, count=1, flags=re.S), C_STORE),
+            ("a named thing whose heading names no source at all", re.sub(
+                r'(<article\b[^>]*\bid="thing-agency"[^>]*>.*?)title="read from substrate-2"', r'\1title="trust me"', page, count=1, flags=re.S), C_STORE),
             ("a state read from a store the page does not list", page.replace('data-store="substrate-2"', 'data-store="elsewhere"', 1), C_STATE),
         ]
     missed = 0

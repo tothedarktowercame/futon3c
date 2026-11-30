@@ -800,7 +800,7 @@ def live_probes():
                 "on" if m.group(1) == "true" else "OFF")
     except OSError:
         pass
-    census = G._read_json(CENSUS) or {}
+    census = census_now()
     age = _stamp_age(census.get("read-at"))
     if census.get("status") == "ok" and age is not None:
         seen["substrate-2"] = "answering; counted %s ago, at its record number %s" % (_ago(age), format(census.get("watermark", 0), ","))
@@ -808,14 +808,28 @@ def live_probes():
     return seen
 
 
-def fresh_census():
-    """Count substrate-2 now (about 0.1 s) so the card shows a count from this writing; the stored
-    count is kept when the store does not answer."""
-    try:
-        import substrate2_census
-        substrate2_census.main()
-    except Exception:  # noqa: BLE001 - any failure leaves the older file, whose own read time is shown
-        pass
+_CENSUS = {}
+
+
+def census_now():
+    """The count of what substrate-2 holds, asked of the store at this writing (about 0.1 s) and
+    kept in memory. It is NOT written to the shared census file: this generator rewrote that file
+    at each run, so anything checking the published page between runs saw a source that had
+    changed under it (claude-14, 2026-11-30). When the store does not answer, the stored count
+    is shown with its own, older, read time."""
+    if not _CENSUS:
+        try:
+            import datetime
+            import substrate2_census as sc
+            with open(sc.REGISTRY, encoding="utf-8") as f:
+                declared = sc.declared_types(f.read())
+            now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+            _CENSUS.update(sc.summarise(sc.fetch_census(timeout=5), declared, now))
+            _CENSUS["asked-now"] = True
+        except Exception:  # noqa: BLE001 - any failure falls back to the stored count
+            _CENSUS.update(G._read_json(CENSUS) or {"status": "unreadable"})
+            EXTRA_SOURCES.append(("substrate2-census.json", CENSUS, "a count stored earlier (the store did not answer now)", "what substrate-2 holds"))
+    return _CENSUS
 
 
 def edn_read(text):
@@ -927,8 +941,7 @@ def build_things(cards, add, index):
         for slug, fs in forms.items():
             if any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(f), text, flags=re.I) for f in fs):
                 used.setdefault(slug, []).append(card.id)
-    fresh_census()
-    census = G._read_json(CENSUS) or {}
+    census = census_now()
     seen = live_probes()
     for slug, where in used.items():
         e = entities[slug]
@@ -1017,7 +1030,7 @@ def build_beliefs(cards, add, index, boxes):
     group.ins = [("each row of evidence is read or measured when the page is written, or is marked as one person's observation", None)]
     group.outs = [("every row of evidence against is listed under what is missing", None)]
     hpath = os.path.join(G.GRAMMAR, "harness-map.json")
-    census = G._read_json(CENSUS) or {}
+    census = census_now()
     stored = {x.get("what"): x.get("count") for x in census.get("stored") or []}
 
     def status(node):
@@ -1444,7 +1457,6 @@ SOURCES = [
     ("Triangle Cubed's about page (cached copy)", os.path.join(G.TC_CACHE, "raw-about.html"), "fetched once", "the sentences quoted on the third tab"),
     ("Triangle Cubed's home page (cached copy)", os.path.join(G.TC_CACHE, "raw-home.html"), "fetched once", "the sentences quoted on the third tab"),
     ("lexicon-vocab.json", LEXICON_VOCAB, "generated from the project lexicon", "the named things: what each is and how alive it is"),
-    ("substrate2-census.json", CENSUS, "a count read from the store when someone asks", "what substrate-2 holds"),
     ("cascade_live_page.py", os.path.abspath(__file__), "typed", "the plain names of the steps and the glossary of terms"),
     ("futon_guide.py", os.path.abspath(G.__file__), "typed", "the sentences of the three top screens"),
 ]
@@ -1477,7 +1489,7 @@ def render_sources(facts):
             html.escape(shown), sha, html.escape(label), html.escape(what), html.escape(kind), when))
     if STORE_SEEN.get("answered"):
         rows.insert(0, '<tr data-store="substrate-2" data-watermark="%d"><td>substrate-2 (the store, asked directly)</td>'
-                       "<td>the named things: each entry's name, description, where it lives and status</td>"
+                       "<td>the named things: each entry's name, description, where it lives and status; and the count of what it holds</td>"
                        "<td>live: asked when this page was written</td><td>%d of %d questions answered; its record number was %s</td></tr>"
                     % (STORE_SEEN.get("watermark", 0), STORE_SEEN["answered"], STORE_SEEN.get("asked", 0), format(STORE_SEEN.get("watermark", 0), ",")))
     return ('<details id="page-sources"><summary>What this page was read from</summary><table>'
