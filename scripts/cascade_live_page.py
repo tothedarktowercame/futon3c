@@ -68,6 +68,10 @@ TERMS = {"o": "what was observed", "mu": "the current belief", "pi": "the chosen
          "G": "the expected cost of each option", "F-pi": "how badly each option fits what was seen",
          "E": "habit: what has been chosen before", "Pi": "how much each source is trusted",
          "Q-pi": "the weight given to each option", "Q-o-pi": "what each option is expected to show",
+         # 2026-12-01, on codex-13's relay of Joe's request; checked against machineStateRolloutAtCandidate
+         # (a probability for every state at each step 0..T, starting from the current belief) and the
+         # registry's :predicted-state row. "how likely each state is", not "the state": it is a distribution.
+         "Q-s-pi": "how likely each state is at each step ahead, under each option",
          "s-next": "the predicted next state", "q0": "the starting belief",
          # written 2026-11-30 from the equations registry's own description and the Lean comment
          "a-conc": "the running counts of what was seen in each state", "interp": "a pattern as it is read: what it needs, forbids and produces",
