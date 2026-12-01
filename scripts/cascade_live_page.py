@@ -2139,7 +2139,7 @@ def render_page(tab_list, cards, facts):
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             "<title>Cascade Live: a guide to FUTON</title><style>%s%s</style></head><body>%s<main>"
-            "<header>Cascade Live · a guide to FUTON</header>%s%s%s%s"
+            "<header>Cascade Live · a guide to FUTON · <a href=\"paperprinter-live.html\">PaperPrinter reconstruction</a></header>%s%s%s%s"
             "<footer>Generated %s by futon3c/scripts/cascade_live_page.py from the project's own "
             "data (%d cards, %d wires). State labels and every In and Out row are read at that "
             "time. Quoted Triangle Cubed sentences are from trianglecubed.co.</footer>"
