@@ -60,6 +60,7 @@ def main() -> None:
 
     items = []
     counts = {"room-replayed": 0, "conformance-open": 0, "surveyed": 0,
+              "fixtures-reproduced": 0,
               "packet-evidence-candidate": 0, "unmapped": 0}
     for row in subrules:
         sid = row["id"]
@@ -73,9 +74,19 @@ def main() -> None:
             evidence = [{"path": str(PILOT / "r11-r12-composition.json"),
                          "sha256": digest(PILOT / "r11-r12-composition.json")}]
         elif sid in surveyed:
-            state = "surveyed"
             path = surveyed[sid]["path"]
-            evidence = [{"path": str(path), "sha256": digest(path)}]
+            fixture_path = path.with_name("typed-fixtures.json")
+            try:
+                fixture_record = json.loads(fixture_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                fixture_record = {}
+            if fixture_record.get("state") == "fixtures-reproduced":
+                state = "fixtures-reproduced"
+                evidence = [{"path": str(path), "sha256": digest(path)},
+                            {"path": str(fixture_path), "sha256": digest(fixture_path)}]
+            else:
+                state = "surveyed"
+                evidence = [{"path": str(path), "sha256": digest(path)}]
         elif hits:
             state = "packet-evidence-candidate"
             evidence = [{"path": str(path), "sha256": digest(path)} for path in hits]
@@ -93,6 +104,8 @@ def main() -> None:
                 if state == "packet-evidence-candidate" else
                 "Typed production boundary surveyed; fixtures, Hazel replay, and agreement remain unchecked."
                 if state == "surveyed" else None
+                if state != "fixtures-reproduced" else
+                "Positive and refusal fixtures reproduced; Hazel replay and agreement remain unchecked."
             ),
         })
 
