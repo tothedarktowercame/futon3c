@@ -146,7 +146,7 @@ def page() -> str:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PaperPrinter live — canonical production reconstruction</title>
 <style>
-:root { --ink:#172334; --dim:#536579; --paper:#f7fbff; --line:#b8cce0; --l0:#eef6ff; --l1:#cfe8ff; --l2:#91caff; --l3:#4a9be8; --l4:#1464a0; }
+:root { --ink:#172334; --dim:#536579; --paper:#f7fbff; --line:#b8cce0; --l0:#cce3fd; --l1:#9dc8f7; --l2:#6aabf1; --l3:#2370cd; --l4:#0e3d7e; }
 * { box-sizing:border-box } body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.48 system-ui,sans-serif }
 header,main,footer { max-width:1180px; margin:auto; padding:1.2rem } header { padding-top:2rem }
 h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:#075b9c } .lede { max-width:850px; font-size:1.08rem }
