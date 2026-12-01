@@ -388,9 +388,9 @@ class Code(str):
 
 
 class Pre(str):
-    """The words before a link that say how the two cards are related ("a capability of",
-    "enlarges"). Shown in italics and never part of the link (Joe, 2026-11-30: "links should say
-    what the link is about"; "any link-text prefixes like 'a capability of' to be in italics")."""
+    """Words next to a link that describe the relationship or evidence, rather than naming its
+    destination. Shown in italics and never part of the link (Joe, 2026-11-30 and 2026-12-01:
+    descriptions beside links are italic, not part of the link text)."""
 
 
 def pre(words, title, target, tail=""):
@@ -436,7 +436,9 @@ class Card:
         """Every card id this card links to."""
         out = [JOIN_ANCHORS.get(t, t) for r in self.ins + self.outs if not isinstance(r, Gap)
                for _text, t in segments(r) if t] \
-            + list(self.contains) + list(self.named) + [t for _l, rows in self.sections for r in rows if not isinstance(r, Code) for _text, t in [r] if t]
+            + list(self.contains) + list(self.named) + [t for _l, rows in self.sections
+                                                        for r in rows if not isinstance(r, Code)
+                                                        for _text, t in segments(r) if t]
         out = [JOIN_ANCHORS.get(t, t) for t in out]
         if self.parent:
             out.append(self.parent)
@@ -545,6 +547,32 @@ def term_segments(terms):
     return out or [("an unnamed term", None)]
 
 
+def _edn_vector(text, at):
+    """The text of the vector that opens at the first '[' from at, up to its matching ']'
+    (strings skipped), so the last edge ends where :edges ends and not after a fixed length.
+    Unbalanced text gives everything from at, as before."""
+    start = text.find("[", at)
+    if at < 0 or start < 0:
+        return text[max(at, 0):]
+    depth, i, n = 0, start, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+        elif ch == "\\":
+            i += 1  # a character literal such as \[
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1]
+        i += 1
+    return text[at:]
+
+
 def read_wires():
     """[(from, to, [terms], lean class)] from the Lean DAG's registry edges."""
     for path in DAG:
@@ -555,11 +583,11 @@ def read_wires():
         m = re.search(r":registry-vs-lean\s+\{:counts", text)
         if not m:
             continue
-        seg = text[text.find(":edges", m.start()):]
+        seg = _edn_vector(text, text.find(":edges", m.start()))
         heads = list(re.finditer(r"\{:from :([\w-]+),\s+:to :([\w-]+),", seg))
         wires = []
         for k, h in enumerate(heads):
-            body = seg[h.end(): heads[k + 1].start() if k + 1 < len(heads) else h.end() + 4000]
+            body = seg[h.end(): heads[k + 1].start() if k + 1 < len(heads) else len(seg)]
             classes = re.findall(r":class :([\w-]+)", body)
             names, leans = re.findall(r":term :([\w-]+)", body), re.findall(r':lean-term (?:"([^"]*)"|nil)', body)
             if len(names) == len(leans):
@@ -1599,8 +1627,10 @@ def build_r1(cards, add, index):
         habit = ((m.get("habit") or {}).get("true") or {}).get("ratio", "?")
         reach = m.get("reach") or {}
         n = len(b.get("used") or [])
-        line = "%s: already so with chance %s, from %s" % (cards[target].title, cap, "%d record%s" % (n, "" if n == 1 else "s") if n else "no records")
-        (rows_run if cid_.startswith("R-") else rows_tc if cid_.startswith("T") else rows_ben).append((line, target))
+        evidence = ": already so with chance %s, from %s" % (
+            cap, "%d record%s" % (n, "" if n == 1 else "s") if n else "no records")
+        line = [(cards[target].title, target), (Pre(evidence), None)]
+        (rows_run if cid_.startswith("R-") else rows_tc if cid_.startswith("T") else rows_ben).append(line)
         cards[target].sections.append(("What the War Machine believes about this (R1)", [
             ("that it is already so: %s; that it is in regular use: %s; that it has reached someone: seen once %s, realised %s"
              % (cap, habit, (reach.get("witness") or {}).get("ratio", "?"), (reach.get("realised") or {}).get("ratio", "?")), "wm-r1"),
