@@ -75,10 +75,10 @@ TERMS = {"o": "what was observed", "mu": "the current belief", "pi": "the chosen
          "s-next": "the predicted next state", "q0": "the starting belief",
          # written 2026-12-01 from the equations registry's :meaning and :defines-note for each
          "o-law": "how likely each observation is, given the last state and action",
-         "pref-record": "what a target's record says is wanted, with its evidence and what is ruled out",
+         "pref-record": "what a target's record says is wanted, with its evidence, how strongly each counts, and what is ruled out",
          "C-tau-mission": "what is preferred at each step, read from the target's record",
          "C-tau-tokens": "what is preferred at each step, over sets of tokens",
-         "step-data-history": "the inputs to a step, built from the history so far",
+         "step-data-history": "the inputs to choosing an action, built from the recorded history",
          # written 2026-11-30 from the equations registry's own description and the Lean comment
          "a-conc": "the running counts of what was seen in each state", "interp": "a pattern as it is read: what it needs, forbids and produces",
          "r": "which use of a pattern sits inside which", "rates": "how often each check is wrong, in each direction",
@@ -764,9 +764,9 @@ def build():
         # index can show (Joe, 2026-12-01: a step read Partly while every square under it was clear).
         if box.get("status") in ("P", "-"):
             missing = box.get("missing")
-            rows = [str(m.get("what") if isinstance(m, dict) else m).strip()
+            rows = [m.get("what") if isinstance(m, dict) else m
                     for m in (missing if isinstance(missing, list) else [])]
-            rows = [r for r in rows if r and r != "None"]
+            rows = [r.strip() for r in rows if isinstance(r, str) and r.strip()]
             if rows:
                 for r in rows:
                     card.notes.append(Gap("missing: " + r))
