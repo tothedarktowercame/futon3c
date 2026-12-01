@@ -146,7 +146,10 @@ def build_wm_limits(cards, add, index, wm, nodes):
     map like a join the model does not make (Joe, 2026-12-01: "add the red marks"). Read from
     WM_LIMITS; an entry with "closed-by" is listed and not marked."""
     try:
-        limits = [l for l in json.load(open(WM_LIMITS, encoding="utf-8")).get("limits") or [] if isinstance(l, dict) and l.get("id")]
+        data = json.load(open(WM_LIMITS, encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("limits"), list):
+            raise ValueError("open-limits.json is not an object with a list of limits")
+        limits = [l for l in data["limits"] if isinstance(l, dict) and l.get("id")]
         readable = True
     except (OSError, ValueError):
         limits, readable = [], False
@@ -167,18 +170,21 @@ def build_wm_limits(cards, add, index, wm, nodes):
         card.outs = [("none recorded at this writing", None)]
     for l in limits:
         at = "part-" + str(l.get("at")) if l.get("at") in nodes else None
-        text = "%s: missing %s" % (l.get("title"), l.get("missing"))
+        said = lambda k: str(l.get(k) or "not recorded")
+        text = "%s: missing %s" % (said("title"), said("missing"))
         closed = l.get("closed-by")
+        if any(text == t for t, _, _ in card.map_rows):  # two limits worded alike stay two rows
+            text += " [%s]" % l["id"]
         card.outs.append((text + (" (closed by %s)" % closed if closed else ""), at))
         anchor = "wm-limit-" + re.sub(r"[^a-z0-9-]", "-", str(l["id"]).lower())
         card.row_ids[text + (" (closed by %s)" % closed if closed else "")] = anchor
         JOIN_ANCHORS[anchor] = card.id
         card.map_rows.append((text, not closed, anchor))
         card.notes.append("%s. %s Recorded in: %s. Needs: %s.%s" % (
-            l.get("title"), l.get("why"), l.get("recorded"), l.get("needs"),
+            said("title"), said("why"), said("recorded"), said("needs"),
             " The record of the work on it: %s" % l["room"] if l.get("room") else ""))
         if not closed:
-            index["lean"].append((card.id, text, "the Lean model: " + str(l.get("needs"))))  # the map counts it from the index
+            index["lean"].append((card.id, text, "the Lean model: " + said("needs")))  # the map counts it from the index
 
 
 def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
