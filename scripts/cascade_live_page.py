@@ -758,6 +758,19 @@ def build():
                         box.get("process") or "", state))
         if not box.get("process"):
             card.notes.append(Gap("what realises this part in our process is not recorded"))
+        # A part marked Partly or Not yet has to say what is missing, as a gap the map and the
+        # index can show (Joe, 2026-12-01: a step read Partly while every square under it was clear).
+        if box.get("status") in ("P", "-"):
+            missing = box.get("missing")
+            rows = [str(m.get("what") if isinstance(m, dict) else m).strip()
+                    for m in (missing if isinstance(missing, list) else [])]
+            rows = [r for r in rows if r and r != "None"]
+            if rows:
+                for r in rows:
+                    card.notes.append(Gap("missing: " + r))
+            else:
+                card.notes.append(Gap("marked %s, and what is still missing is not recorded"
+                                      % STATUS_WORD[box["status"]]))
         for way, spec in ways.items():
             if node in (spec.get("on") or []):
                 card.notes.append("Way of working on it: " + way.replace("-", " "))
