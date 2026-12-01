@@ -1,0 +1,40 @@
+#!/bin/sh
+# Advisory warning when amend/rebase rewrites a commit already present on the
+# current branch's upstream (or any origin remote branch when there is none).
+# post-rewrite cannot block the operation; never fetch and never fail it.
+
+operation=${1:-rewrite}
+state_dir=${XDG_STATE_HOME:-"$HOME/.local/state"}/futon-clean
+log=$state_dir/rewrite-warnings.log
+
+upstream=$(git rev-parse --verify '@{upstream}' 2>/dev/null || true)
+upstream_name=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+
+published_ref() {
+  old=$1
+  if [ -n "$upstream" ] && git merge-base --is-ancestor "$old" "$upstream" 2>/dev/null; then
+    printf '%s\n' "${upstream_name:-upstream}"
+    return 0
+  fi
+  [ -z "$upstream" ] || return 1
+  git for-each-ref --format='%(refname:short)' --contains "$old" refs/remotes/origin 2>/dev/null |
+    sed -n '1p'
+}
+
+while read -r old new rest; do
+  [ -n "$old" ] || continue
+  ref=$(published_ref "$old")
+  [ -n "$ref" ] || continue
+  short=$(git rev-parse --short "$old" 2>/dev/null || printf '%s' "$old")
+  target=$ref
+  [ -n "$target" ] || target="origin/${branch:-BRANCH}"
+  message="WARNING: $operation rewrote commit $short, which is already published on $ref. This branch will now diverge. Leave it as-is and tell the operator; once tree equality is confirmed, the operator may reconcile with: git merge -s ours $target"
+  printf '\n%s\n\n' "$message" >&2
+  mkdir -p "$state_dir" 2>/dev/null || true
+  printf '%s %s old=%s new=%s ref=%s branch=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$operation" "$old" "${new:-unknown}" \
+    "$ref" "${branch:-detached}" >>"$log" 2>/dev/null || true
+done
+
+exit 0
