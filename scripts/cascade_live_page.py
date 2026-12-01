@@ -174,7 +174,9 @@ def build_wm_limits(cards, add, index, wm, nodes):
         card.row_ids[text + (" (closed by %s)" % closed if closed else "")] = anchor
         JOIN_ANCHORS[anchor] = card.id
         card.map_rows.append((text, not closed, anchor))
-        card.notes.append("%s. %s Recorded in: %s. Needs: %s." % (l.get("title"), l.get("why"), l.get("recorded"), l.get("needs")))
+        card.notes.append("%s. %s Recorded in: %s. Needs: %s.%s" % (
+            l.get("title"), l.get("why"), l.get("recorded"), l.get("needs"),
+            " The record of the work on it: %s" % l["room"] if l.get("room") else ""))
         if not closed:
             index["lean"].append((card.id, text, "the Lean model: " + str(l.get("needs"))))  # the map counts it from the index
 
