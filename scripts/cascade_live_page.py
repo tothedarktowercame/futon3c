@@ -150,14 +150,15 @@ def build_wm_limits(cards, add, index, wm, nodes):
         if not isinstance(data, dict) or not isinstance(data.get("limits"), list):
             raise ValueError("open-limits.json is not an object with a list of limits")
         limits = [l for l in data["limits"] if isinstance(l, dict) and l.get("id")]
+        unread = len(data["limits"]) - len(limits)  # entries that are not an object with an id
         readable = True
     except (OSError, ValueError):
-        limits, readable = [], False
+        limits, readable, unread = [], False, 0
     still = [l for l in limits if not l.get("closed-by")]
     card = add(Card("wm-limits", "wm", "Joins made, with a limit recorded", WM, "",
                     "The Lean model makes each of these joins, and records what the join does not yet cover. "
                     "Each limit is something still to be decided and then written in Lean.",
-                    G.State("%d open of %d" % (len(still), len(limits)), WM_LIMITS) if readable else G.State(G.NOT_MEASURED, None)))
+                    G.State("%d open of %d" % (len(still) + unread, len(limits) + unread), WM_LIMITS) if readable else G.State(G.NOT_MEASURED, None)))
     wm.contains.append(card.id)
     EXTRA_SOURCES.append(("open-limits.json", WM_LIMITS, "a person's reading",
                           "the limits recorded on War Machine joins, each with where the Lean source or the registry records it"))
@@ -166,14 +167,18 @@ def build_wm_limits(cards, add, index, wm, nodes):
         card.outs = [Gap("the list of limits could not be read")]
         index["lean"].append((card.id, "the list of limits on War Machine joins could not be read", WM_LIMITS.replace(HOME, "~")))
         return
-    if not limits:
+    if not limits and not unread:
         card.outs = [("none recorded at this writing", None)]
+    if unread:  # counted as open: an entry that cannot be read is not evidence that nothing is open
+        card.outs.append(Gap("%d entr%s in the list could not be read" % (unread, "y" if unread == 1 else "ies")))
+        index["lean"].append((card.id, "%d entr%s in the list of limits could not be read" % (unread, "y" if unread == 1 else "ies"),
+                              WM_LIMITS.replace(HOME, "~")))
     for l in limits:
         at = "part-" + str(l.get("at")) if l.get("at") in nodes else None
         said = lambda k: str(l.get(k) or "not recorded")
         text = "%s: missing %s" % (said("title"), said("missing"))
         closed = l.get("closed-by")
-        if any(text == t for t, _, _ in card.map_rows):  # two limits worded alike stay two rows
+        while any(text == t for t, _, _ in card.map_rows):  # two limits worded alike stay two rows
             text += " [%s]" % l["id"]
         card.outs.append((text + (" (closed by %s)" % closed if closed else ""), at))
         anchor = "wm-limit-" + re.sub(r"[^a-z0-9-]", "-", str(l["id"]).lower())
