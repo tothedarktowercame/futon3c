@@ -66,8 +66,18 @@ def main() -> None:
         if production_id:
             surveyed[production_id] = {"path": path, "record": record}
 
+    blocked: dict[str, dict] = {}
+    for path in SURVEY_ROOT.glob("*-survey/blocker.json"):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        production_id = record.get("production_id")
+        if production_id:
+            blocked[production_id] = {"path": path, "record": record}
+
     items = []
-    counts = {"room-replayed": 0, "conformance-open": 0, "surveyed": 0,
+    counts = {"room-replayed": 0, "conformance-open": 0, "named-blocker": 0, "surveyed": 0,
               "fixtures-reproduced": 0,
               "packet-evidence-candidate": 0, "unmapped": 0}
     for row in subrules:
@@ -81,6 +91,11 @@ def main() -> None:
             state = "conformance-open"
             evidence = [{"path": str(PILOT / "r11-r12-composition.json"),
                          "sha256": digest(PILOT / "r11-r12-composition.json")}]
+        elif sid in blocked:
+            path = blocked[sid]["path"]
+            record = blocked[sid]["record"]
+            state = "named-blocker"
+            evidence = [{"path": str(path), "sha256": digest(path)}]
         elif sid in surveyed:
             path = surveyed[sid]["path"]
             fixture_path = path.with_name("typed-fixtures.json")
@@ -118,6 +133,9 @@ def main() -> None:
             "state": state,
             "evidence": evidence,
             "claim_boundary": (
+                blocked[sid]["record"].get("named_blocker", "named blocker") + ": "
+                + blocked[sid]["record"].get("why_blocked", "")
+                if state == "named-blocker" else
                 "Exact report mention only; production boundary, accepted ancestry, fixtures, and replay remain unchecked."
                 if state == "packet-evidence-candidate" else
                 "Typed production boundary surveyed; fixtures, Hazel replay, and agreement remain unchecked."
