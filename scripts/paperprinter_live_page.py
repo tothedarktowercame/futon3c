@@ -116,7 +116,7 @@ def reconstructed_children() -> dict[str, list[dict[str, str]]]:
 
 
 def esc(value) -> str:
-    return html.escape(str(value or ""), quote=True)
+    return html.escape(str("" if value is None else value), quote=True)
 
 
 def page() -> str:
@@ -151,6 +151,7 @@ def page() -> str:
         intake_state = intake_item.get("state", "unmapped")
         overlay_class = (
             " " + overlay["state"] if overlay else
+            " replayed" if intake_state == "room-replayed" else
             " fixtures-reproduced" if intake_state == "fixtures-reproduced" else
             " surveyed" if intake_state == "surveyed" else
             " candidate" if intake_state == "packet-evidence-candidate" else
@@ -160,7 +161,9 @@ def page() -> str:
             '<p class="recon"><b>Reconstruction:</b> %s</p><p class="small">%s</p>'
             % (esc(overlay["label"]), esc(overlay["detail"]))
             if overlay else
-            ('<p class="recon"><b>Reconstruction:</b> positive and refusal fixtures reproduced; Hazel replay remains unchecked.</p>'
+            ('<p class="recon"><b>Reconstruction:</b> Hazel room replayed on retained positive and refusal fixtures.</p>'
+             if intake_state == "room-replayed" else
+             '<p class="recon"><b>Reconstruction:</b> positive and refusal fixtures reproduced; Hazel replay remains unchecked.</p>'
              if intake_state == "fixtures-reproduced" else
              '<p class="recon"><b>Reconstruction:</b> typed production boundary surveyed; fixtures and Hazel replay remain unchecked.</p>'
              if intake_state == "surveyed" else

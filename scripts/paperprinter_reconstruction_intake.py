@@ -76,11 +76,21 @@ def main() -> None:
         elif sid in surveyed:
             path = surveyed[sid]["path"]
             fixture_path = path.with_name("typed-fixtures.json")
+            room_certificate_path = path.with_name("room-certificate.json")
             try:
                 fixture_record = json.loads(fixture_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 fixture_record = {}
-            if fixture_record.get("state") == "fixtures-reproduced":
+            try:
+                room_certificate = json.loads(room_certificate_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                room_certificate = {}
+            if room_certificate.get("state") == "room-replayed":
+                state = "room-replayed"
+                evidence = [{"path": str(path), "sha256": digest(path)},
+                            {"path": str(fixture_path), "sha256": digest(fixture_path)},
+                            {"path": str(room_certificate_path), "sha256": digest(room_certificate_path)}]
+            elif fixture_record.get("state") == "fixtures-reproduced":
                 state = "fixtures-reproduced"
                 evidence = [{"path": str(path), "sha256": digest(path)},
                             {"path": str(fixture_path), "sha256": digest(fixture_path)}]
