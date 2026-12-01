@@ -166,6 +166,8 @@ def build_wm_limits(cards, add, index, wm, nodes):
                     "An open one is a red square on the map and a gap below. The full account of each is in the file named under In.",
                     G.State("%d open of %d" % (len(still) + unread, len(limits) + unread), WM_LIMITS) if readable else G.State(G.NOT_MEASURED, None)))
     wm.contains.append(card.id)
+    # Every recorded limit closed, and every entry readable: the green mark (none left of this kind).
+    card.map_clear = bool(readable and limits and not still and not unread)
     EXTRA_SOURCES.append(("open-limits.json", WM_LIMITS, "a person's reading",
                           "the limits recorded on War Machine joins, each with where the Lean source or the registry records it"))
     card.ins = [("read from open-limits.json; each entry names the Lean file or registry row that records the limit", None)]
