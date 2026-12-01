@@ -754,13 +754,30 @@ def read_reviews(path=None):
     return [r for r in rows if isinstance(r, dict)]
 
 
-def _row_is_of(row, paths, mentions):
-    """Is this review row a read of one of these files? A row that names its file ("file") is a
-    read of that file only, whatever else its text mentions. A row without one (the older rows)
-    is matched on its heading, the text before the first "diff", comma, bracket or semicolon,
-    where the row says what was read; a program mentioned later in the text does not count."""
-    if row.get("file"):
-        return os.path.basename(str(row["file"])) in [os.path.basename(p) for p in paths]
+def _repo_path(p):
+    """A path as this repo names it: 'scripts/x.py'. A path in another repo keeps its repo's name
+    in front and so matches nothing here."""
+    p = os.path.normpath(os.path.expanduser(str(p)))
+    for lead in (os.path.join(HOME, "code/futon3c") + os.sep, "futon3c" + os.sep):
+        if p.startswith(lead):
+            return p[len(lead):]
+    return p
+
+
+def _row_is_of(row, paths, mentions, every=True):
+    """Is this review row a read of these files? A row that names its file or files ("file": a
+    path or a list of paths, as this repo names them) is a read of exactly those, whatever else
+    its text mentions; with every=True it must name every one of paths (a read of walk.js alone
+    is not a read of the walk and its judge), with every=False any one. A row without "file"
+    (the older rows) is matched on its heading, the text before the first "diff", comma, bracket
+    or semicolon, where the row says what was read; a program mentioned later does not count.
+    An older row of some other shape is not counted: the failure is a read that has to be
+    recorded again, never a read credited to the wrong file."""
+    named = row.get("file")
+    if named:
+        named = set(_repo_path(f) for f in (named if isinstance(named, list) else [named]))
+        want = set(_repo_path(p) for p in paths)
+        return want <= named if every else bool(want & named)
     head = re.split(r"\bdiffs?\b|[,(;]", str(row.get("read") or ""), 1)[0]
     return all(re.search(m, head) for m in mentions)
 
@@ -798,7 +815,7 @@ def outside_read(rows, fetch=fetch_job):
     """(current, note) for THIS program; the generators' last outside read is reported in the
     note and does not decide the promise (see the header)."""
     current, note = program_read(rows, [VERIFIER], [r"cascade_live_verify"], "this checking program", fetch)
-    gen = [r for r in rows if _row_is_of(r, GENERATORS, [r"cascade_live_page|futon_guide|cascade-live\.html"])]
+    gen = [r for r in rows if _row_is_of(r, GENERATORS, [r"cascade_live_page|futon_guide|cascade-live\.html"], every=False)]
     if gen:
         row = gen[-1]
         since = commits_since(row.get("commit"), GENERATORS)
