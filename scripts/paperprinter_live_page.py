@@ -146,21 +146,21 @@ def page() -> str:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PaperPrinter live — canonical production reconstruction</title>
 <style>
-:root { color-scheme:light; --ink:#191919; --dim:#666; --paper:#f9f9f9; --surface:#fff; --line:#b8cce0; --l0:#cce3fd; --l1:#9dc8f7; --l2:#6aabf1; --l3:#2370cd; --l4:#0e3d7e; --onl:#191919; --ond:#fff; }
-@media (prefers-color-scheme:dark) { :root { color-scheme:dark; --ink:#efefef; --dim:#9c9c9c; --paper:#0b0b0b; --surface:#191919; --line:#46596b; --l0:#0e3d7e; --l1:#1757ac; --l2:#2370cd; --l3:#519ced; --l4:#b6d5f8; --onl:#efefef; --ond:#0b0b0b; } }
+:root { color-scheme:light; --ink:#191919; --dim:#666; --paper:#f9f9f9; --surface:#fff; --tile:#e9f4ff; --line:#b8cce0; --link:#257de0; --gap:#67408b; --l0:#cce3fd; --l1:#9dc8f7; --l2:#6aabf1; --l3:#2370cd; --l4:#0e3d7e; --onl:#191919; --ond:#fff; }
+@media (prefers-color-scheme:dark) { :root { color-scheme:dark; --ink:#efefef; --dim:#9c9c9c; --paper:#0b0b0b; --surface:#191919; --tile:#20384f; --line:#46596b; --link:#338ced; --gap:#c9a7ef; --l0:#0e3d7e; --l1:#1757ac; --l2:#2370cd; --l3:#519ced; --l4:#b6d5f8; --onl:#fff; --ond:#0b0b0b; } }
 * { box-sizing:border-box } body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.48 system-ui,sans-serif }
 header,main,footer { max-width:1180px; margin:auto; padding:1.2rem } header { padding-top:2rem }
-h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:#075b9c } .lede { max-width:850px; font-size:1.08rem }
+h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:var(--link) } .lede { max-width:850px; font-size:1.08rem }
 .summary,.dependency,.sources { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:1rem; margin:1rem 0 }
-.stats { display:flex; flex-wrap:wrap; gap:.6rem }.stat { padding:.55rem .8rem; background:#e9f4ff; border-radius:8px }
+.stats { display:flex; flex-wrap:wrap; gap:.6rem }.stat { padding:.55rem .8rem; color:var(--ink); background:var(--tile); border-radius:8px }
 .legend { display:inline-block; margin:.25rem; padding:.35rem .55rem; border:1px solid #7da7cb; border-radius:5px }
 .l0 { background:var(--l0) }.l1 { background:var(--l1) }.l2 { background:var(--l2) }.l0,.l1,.l2 { color:var(--onl) }.l3 { background:var(--l3) }.l4 { background:var(--l4) }.l3,.l4 { color:var(--ond) }
 .rules { display:grid; gap:.8rem }.rule { border:1px solid #7da7cb; border-radius:9px; padding:.65rem }.rule summary { cursor:pointer }
 .badge,.metric { margin-left:.7rem; font-size:.88rem }.rulemeta { display:flex; flex-wrap:wrap; gap:.75rem; margin:.7rem 0; font-size:.84rem }
-.subs { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:.65rem }.sub { padding:.7rem; border:2px solid rgba(15,76,125,.42); border-radius:7px; color:var(--ink) }
+.subs { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:.65rem }.sub { padding:.7rem; border:2px solid rgba(15,76,125,.42); border-radius:7px }
 .sub h4 { margin:0 0 .4rem }.sub h4 span { float:right; font-size:.75rem; font-weight:normal }.sub p { margin:.35rem 0 }
 .sub.absent { border-style:dashed }.sub.replayed { border-style:double; border-width:4px }.sub.conformance-open { outline:3px dotted #744ca0; outline-offset:2px }
-.recon { font-size:.88rem }.small,.counts { color:var(--dim); font-size:.8rem }.gap { color:#67408b; font-weight:700 }
+.recon { font-size:.88rem }.small,.counts { color:var(--dim); font-size:.8rem }.gap { color:var(--gap); font-weight:700 }
 code { overflow-wrap:anywhere } footer { color:var(--dim); font-size:.84rem }
 </style></head><body>
 <header><p><a href="cascade-live.html">← Cascade Live</a> · <a href="apm-reading-sample/lineup/progress.html">APM campaign progress</a></p>
