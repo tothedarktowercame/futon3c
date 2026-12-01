@@ -12,6 +12,7 @@
             [futon3c.file-change.settlement-consumer :as settlement-consumer]
             [futon3c.watcher.freshness :as freshness]
             [futon3c.watcher.multi :as sut]
+            [futon3c.watcher.roots :as roots]
             [futon3c.file-change.journal :as file-change-journal]))
 
 (defn- private-var [sym]
@@ -394,6 +395,26 @@
       (spit f "(ns demo)\n"))
     (is (= #{(.getPath source)}
            (set (keys (sut/walk-root (.getPath root))))))))
+
+(deftest excluded-tree-safety-detects-watched-descendant
+  (let [root (doto (java.io.File/createTempFile "watch-exclude-" "")
+               (.delete)
+               (.mkdirs))
+        ignored (io/file root "deep" "artifact.txt")
+        watched (io/file root "deep" "src" "accepted.clj")]
+    (.mkdirs (.getParentFile ignored))
+    (spit ignored "not watched\n")
+    (is (true? (sut/excluded-tree-safe? root)))
+    (.mkdirs (.getParentFile watched))
+    (spit watched "(ns accepted)\n")
+    (is (false? (sut/excluded-tree-safe? root))
+        "an exclusion becomes invalid as soon as it contains a watched file")))
+
+(deftest ^:slow configured-exclusions-contain-no-watched-files
+  (doseq [{:keys [exclude]} roots/watch-roots
+          dir exclude
+          :when (.isDirectory (io/file dir))]
+    (is (sut/excluded-tree-safe? dir) dir)))
 
 (deftest scope-lane-flag-off-does-not-queue
   (testing "load-dark default leaves mission-scope lane with no pending work"

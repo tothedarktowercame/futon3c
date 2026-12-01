@@ -982,6 +982,16 @@
              ticket-doc?
              campaign-doc?))))
 
+(defn excluded-tree-safe?
+  "True when DIR contains no regular file accepted by `watched?`.
+
+  This is the executable safety condition for every configured `:exclude`:
+  pruning is valid only while this predicate remains true."
+  [dir]
+  (not-any? (fn [^java.io.File f]
+              (and (.isFile f) (watched? (.getPath f))))
+            (file-seq (java.io.File. (str dir)))))
+
 (defn- mark-subtask!
   [subtask]
   (let [progress-at (Instant/now)]

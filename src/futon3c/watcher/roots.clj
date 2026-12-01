@@ -26,14 +26,24 @@
   ;; futon1 and futon1a are no longer watched (Joe, 2026-11-13: "substrate-2
   ;; should restrict itself to *live* code not historical"; both are long
   ;; outdated). Their code records are archived to ~/storage and deleted.
-  [{:path "/home/joe/code/futon0"  :label "futon0-d"}
+  [{:path "/home/joe/code/futon0"  :label "futon0-d"
+    :exclude ["/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/az4"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/stage1-run"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/stage2-run-dedicated-rootwin"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/value-8b"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/run9/run-stopped-bg-timeout"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/run9/run-failed-oom"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/run9/run-stopped-growth"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/run9/run-interrupted-turn-20261112T033616Z"
+              "/home/joe/code/futon0/holes/excursions/E-euclid-tutor-data/spiel/loop-smoke/d3-e2b"]}
    ;; futon1b is live code (the substrate server) and was never watched
    ;; (claude-13, 2026-11-13). Its live XTDB store and data/ sit inside the
    ;; repo and are never walked. Takes effect at the next watcher start.
    {:path "/home/joe/code/futon1b" :label "futon1b-d"
     :exclude ["/home/joe/code/futon1b/migration-store-21"
               "/home/joe/code/futon1b/data"]}
-   {:path "/home/joe/code/futon2"  :label "futon2-d"}
+   {:path "/home/joe/code/futon2"  :label "futon2-d"
+    :exclude ["/home/joe/code/futon2/data"]}
    ;; futon3 is historical except its pattern library, which is in active
    ;; use, as are its mission documents and inbox-zero-lib (on futon3c's
    ;; classpath) (Joe, 2026-11-13): only paths under :only are watched.
@@ -42,9 +52,18 @@
            "/home/joe/code/futon3/inbox-zero-lib/"]}
    {:path "/home/joe/code/futon3a" :label "futon3a-d"}
    {:path "/home/joe/code/futon3b" :label "futon3b-d"}
-   {:path "/home/joe/code/futon3c" :label "futon3c-d"}
+   {:path "/home/joe/code/futon3c" :label "futon3c-d"
+    :exclude ["/home/joe/code/futon3c/data/apm-campaigns"
+              "/home/joe/code/futon3c/data/wm-click-run-bindings"
+              "/home/joe/code/futon3c/data/proof-paths"
+              "/home/joe/code/futon3c/data/problem-state"
+              "/home/joe/code/futon3c/data/apm-role-memory-searches"
+              "/home/joe/code/futon3c/data/apm-role-submissions"
+              "/home/joe/code/futon3c/data/apm-informal-proofs"
+              "/home/joe/code/futon3c/data/wm-click-acceptances"]}
    {:path "/home/joe/code/futon4"  :label "futon4-elisp-d"}
-   {:path "/home/joe/code/futon5"  :label "futon5-d2"}
+   {:path "/home/joe/code/futon5"  :label "futon5-d2"
+    :exclude ["/home/joe/code/futon5/data/propagator-index"]}
    {:path "/home/joe/code/futon5a" :label "futon5a-d"}
    {:path "/home/joe/code/futon6"  :label "futon6-py-d"}
    {:path "/home/joe/code/futon7"  :label "futon7-d"}
