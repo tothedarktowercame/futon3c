@@ -73,6 +73,12 @@ TERMS = {"o": "what was observed", "mu": "the current belief", "pi": "the chosen
          # registry's :predicted-state row. "how likely each state is", not "the state": it is a distribution.
          "Q-s-pi": "how likely each state is at each step ahead, under each option",
          "s-next": "the predicted next state", "q0": "the starting belief",
+         # written 2026-12-01 from the equations registry's :meaning and :defines-note for each
+         "o-law": "how likely each observation is, given the last state and action",
+         "pref-record": "what a target's record says is wanted, with its evidence and what is ruled out",
+         "C-tau-mission": "what is preferred at each step, read from the target's record",
+         "C-tau-tokens": "what is preferred at each step, over sets of tokens",
+         "step-data-history": "the inputs to a step, built from the history so far",
          # written 2026-11-30 from the equations registry's own description and the Lean comment
          "a-conc": "the running counts of what was seen in each state", "interp": "a pattern as it is read: what it needs, forbids and produces",
          "r": "which use of a pattern sits inside which", "rates": "how often each check is wrong, in each direction",
@@ -157,7 +163,7 @@ def build_wm_limits(cards, add, index, wm, nodes):
     still = [l for l in limits if not l.get("closed-by")]
     card = add(Card("wm-limits", "wm", "Joins made, with a limit recorded", WM, "",
                     "The Lean model makes each of these joins, and records what the join does not yet cover. "
-                    "The full account of each is in the file named under In.",
+                    "An open one is a red square on the map and a gap below. The full account of each is in the file named under In.",
                     G.State("%d open of %d" % (len(still) + unread, len(limits) + unread), WM_LIMITS) if readable else G.State(G.NOT_MEASURED, None)))
     wm.contains.append(card.id)
     EXTRA_SOURCES.append(("open-limits.json", WM_LIMITS, "a person's reading",
@@ -189,8 +195,17 @@ def build_wm_limits(cards, add, index, wm, nodes):
             text = "%s: missing %s" % (said("title"), said("missing")) + (" (closed)" if closed else "")
         while any(text == t for t, _, _ in card.map_rows):  # two limits worded alike stay two rows
             text += " [%s]" % l["id"]
-        card.outs.append((text, at))
         anchor = "wm-limit-" + re.sub(r"[^a-z0-9-]", "-", str(l["id"]).lower())
+        # An open limit prints as a gap, in red like its square on the map, and stays on this card;
+        # a closed one is plain. The part it sits at is a separate link (Joe, 2026-12-01: the card
+        # made "no obvious reference to the red boxes" and the open rows led elsewhere).
+        where = [(" At: ", None), (nodes[l["at"]][2], at)] if at else []
+        if closed:
+            card.outs.append([(text, None)] + where)
+        else:
+            gap = Gap(text)
+            gap.anchor, gap.where = anchor, where
+            card.outs.append(gap)
         card.row_ids[text] = anchor
         JOIN_ANCHORS[anchor] = card.id
         card.map_rows.append((text, not closed, anchor))
@@ -1051,7 +1066,9 @@ def _rows(rows, cards, row_ids=None):
     out = []
     for row in rows:
         if isinstance(row, Gap):
-            out.append('<li class="gapmark">[gap: %s]</li>' % html.escape(row.text))
+            out.append('<li class="gapmark"%s>[gap: %s]%s</li>' % (
+                ' id="%s"' % html.escape(row.anchor) if getattr(row, "anchor", None) else "", html.escape(row.text),
+                "".join('<a href="#%s">%s</a>' % (t, html.escape(x)) if t else html.escape(x) for x, t in getattr(row, "where", []))))
         else:
             anchor = (row_ids or {}).get(segments(row)[0][0])
             out.append('<li%s>%s</li>' % ((' id="%s"' % html.escape(anchor)) if anchor else "", "".join(
