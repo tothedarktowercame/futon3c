@@ -126,6 +126,17 @@ def join_anchor(a, b):
     return "wm-join-%s-%s" % (a, b)
 
 
+def _all_wires_read(wires, dag_path):
+    """True only when the diagram was read and this program parsed as many joins as the diagram
+    says it has (:registry-edges). A missing diagram, or one whose edges are written in a form
+    this program does not parse, gives an empty class of gaps that means nothing."""
+    try:
+        said = re.search(r":registry-edges\s+(\d+)", open(dag_path, encoding="utf-8").read())
+    except (OSError, TypeError):
+        return False
+    return bool(said) and len(wires) > 0 and len(wires) == int(said.group(1))
+
+
 def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     name = os.path.basename(dag_path or "aif-lean-dag.edn")
     wm = add(Card(WM, "wm", "The War Machine", ENTRY, "",
@@ -164,7 +175,7 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
             # An empty class is not a missing output. For a class of gaps it is the good case.
             card.outs = [("none: no join is of this kind at this writing", None)]
             # Only when the diagram was read: with no diagram every class is empty and nothing is known.
-            card.map_clear = bool(dag_path) and cls not in NOT_A_GAP
+            card.map_clear = _all_wires_read(wires, dag_path) and cls not in NOT_A_GAP
         for a, b, terms in sorted(rows):
             if a in nodes and b in nodes:
                 text = "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], term_words(terms))
