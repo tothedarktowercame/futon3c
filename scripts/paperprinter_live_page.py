@@ -185,6 +185,7 @@ def main() -> None:
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=OUT.parent, delete=False) as stream:
         stream.write(content)
         temp = Path(stream.name)
+    temp.chmod(0o644)
     os.replace(temp, OUT)
     print(OUT)
 
