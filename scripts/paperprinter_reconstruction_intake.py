@@ -18,7 +18,7 @@ import tempfile
 
 
 HOME = Path.home()
-LEDGER = HOME / "storage/apm-endgame/head-24fca0bc/subrule-ledger.tsv"
+ENDGAME = HOME / "storage/apm-endgame"
 REPORT_ROOT = HOME / "notes/claude-16/coord"
 OUT = HOME / "storage/cascade-live/hazel-harness/paperprinter/intake.json"
 SURVEY_ROOT = HOME / "storage/cascade-live/hazel-harness/paperprinter"
@@ -30,6 +30,13 @@ def rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(stream, delimiter="\t"))
 
 
+def latest_ledger() -> Path:
+    candidates = list(ENDGAME.glob("head-*/subrule-ledger.tsv"))
+    if not candidates:
+        raise RuntimeError("no accepted-head subrule ledger")
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -39,7 +46,8 @@ def exact_token(text: str, token: str) -> bool:
 
 
 def main() -> None:
-    subrules = rows(LEDGER)
+    ledger = latest_ledger()
+    subrules = rows(ledger)
     reports = sorted(p for p in REPORT_ROOT.rglob("*") if p.is_file() and "REPORT" in p.name)
     report_text: dict[Path, str] = {}
     for path in reports:
@@ -121,7 +129,7 @@ def main() -> None:
 
     result = {
         "schema": "paperprinter-reconstruction-intake-v1",
-        "source": {"ledger": str(LEDGER), "ledger_sha256": digest(LEDGER),
+        "source": {"ledger": str(ledger), "ledger_sha256": digest(ledger),
                    "report_root": str(REPORT_ROOT), "reports_scanned": len(report_text)},
         "counts": counts,
         "items": items,
