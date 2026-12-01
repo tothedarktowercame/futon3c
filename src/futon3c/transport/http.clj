@@ -9411,6 +9411,24 @@
       (json-response 500 {:ok false :error "cascade-live-r1-failed"
                           :message (.getMessage e)}))))
 
+(defn- handle-missions-reach-benefits
+  "GET /api/alpha/cascade-live/invariants/missions-reach-benefits — the
+  serving JVM's certificate. Presentation layers consume this record and do
+  not repeat its reachability rule."
+  [_request _config]
+  (try
+    (let [produce (requiring-resolve
+                   'futon3c.cascade.mission-benefit-invariant/cached-produce)
+          certificate (produce)
+          ok? (not= :refused (:invariant/status certificate))]
+      (json-response (if ok? 200 503) certificate))
+    (catch Exception e
+      (json-response 503 {:certificate/type :futon/invariant
+                          :invariant/id :missions-reach-benefits
+                          :invariant/status :refused
+                          :invariant/reason :producer-failed
+                          :message (.getMessage e)}))))
+
 (defn- handle-cascade-live-record
   "GET /api/alpha/cascade-live/record/:id — one record and the benefits it
   bears on, with how R1 reads it for each (E3 traversal). 404 typed for an
@@ -13149,6 +13167,10 @@
       ;; make-handler's cond so a plain Drawbridge reload activates them.
       (and (= :get method) (= "/api/alpha/cascade-live/r1" uri))
       (handle-cascade-live-r1 request config)
+
+      (and (= :get method)
+           (= "/api/alpha/cascade-live/invariants/missions-reach-benefits" uri))
+      (handle-missions-reach-benefits request config)
 
       (and (= :get method) (re-matches #"/api/alpha/cascade-live/record/([^/]+)" uri))
       (let [[_ raw-id] (re-find #"/api/alpha/cascade-live/record/([^/]+)" uri)]
