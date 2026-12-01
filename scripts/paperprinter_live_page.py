@@ -68,11 +68,16 @@ def reconstruction() -> dict[str, dict]:
     pilot = HARNESS / "r1-r11-pilot"
     manifest = load_json(pilot / "manifest.json")
     composition = load_json(pilot / "r11-r12-composition.json")
+    tree_comparison = load_json(pilot / "tree-comparison.json")
+    boundary_agrees = (tree_comparison.get("verdict") or {}).get(
+        "one_positive_one_negative_succeeded", False)
     return {
         "R1.1": {
-            "state": "replayed",
-            "label": "one production replayed",
-            "detail": manifest.get("state", "manifest unavailable"),
+            "state": "boundary-agreement" if boundary_agrees else "replayed",
+            "label": ("boundary projection agrees; Python output tree absent"
+                      if boundary_agrees else "one production replayed"),
+            "detail": ((tree_comparison.get("verdict") or {}).get(
+                "output_tree_materialisation", manifest.get("state", "manifest unavailable"))),
             "path": str(pilot / "manifest.json"),
         },
         "R1.2": {
@@ -241,6 +246,7 @@ def page() -> str:
         for path in (head_dir / "grammar-ledger.tsv", head_dir / "subrule-ledger.tsv",
                      INTAKE,
                      HARNESS / "r1-r11-pilot" / "manifest.json",
+                     HARNESS / "r1-r11-pilot" / "tree-comparison.json",
                      HARNESS / "r1-r11-pilot" / "r11-r12-composition.json")
     )
     overview = """<article class="card" id="overview">
