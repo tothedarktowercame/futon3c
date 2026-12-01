@@ -508,6 +508,7 @@ class Card:
         self.map_rows = []  # (words, is it a gap): rows the map draws as squares of their own (the joins)
         self.map_gaps = 0  # things to fill in that this card lists as ordinary rows (the map counts them)
         self.map_clear = False  # a card that lists one kind of gap and now has none (Joe, 2026-12-01: "a green flag")
+        self.improvements = []  # bounded additions underway; amber on the map, never a baseline gap
 
     def links(self):
         """Every card id this card links to."""
@@ -696,6 +697,7 @@ def read_nodes():
 
 EQUATIONS = os.path.join(HOME, "code/futon2/holes/labs/wm-contract/aif-equations.edn")
 PROCESS_EDGES = os.path.join(G.GRAMMAR, "process-edges.json")
+CAPABILITY_IMPROVEMENTS = os.path.join(G.GRAMMAR, "capability-improvements.json")
 
 
 def read_plumbing():
@@ -872,6 +874,14 @@ def build():
                 if e[1] == "sits-in" and str(e[0]).startswith("capability:")}
     builds_n = collections.Counter(l["capability"] for l in links["builds"])
     builds_all = S["complete"].get("cascade/builds")
+    improvements = collections.defaultdict(list)
+    improvement_data = G._read_json(CAPABILITY_IMPROVEMENTS) or {}
+    for improvement in improvement_data.get("improvements") or []:
+        if isinstance(improvement, dict) and improvement.get("capability") and improvement.get("state") in ("underway", "complete"):
+            improvements[str(improvement["capability"])].append(improvement)
+    EXTRA_SOURCES.append(("capability-improvements.json", CAPABILITY_IMPROVEMENTS,
+                          "a bounded work declaration",
+                          "additions underway without changing whether the capability's baseline contract is met"))
 
     def card_id(c):
         return ("run-" + c[2:]) if c.startswith("R-") else {"B": "ben-", "K": "cap-", "G": "gap-", "T": "tc-"}.get(c[0], "x-") + c
@@ -882,7 +892,7 @@ def build():
             return ("no open work item is recorded as building this", None)
         more = "" if builds_all else " (at least: the store returned %d of its %s links)" % (
             len(links["builds"]), S["counts"].get("cascade/builds"))
-        return ("%d open work items build this, each with a line quoted from its own document%s" % (n, more), None)
+        return ("the store records %d open work items as building this; each is listed below with the line quoted from its document%s" % (n, more), None)
 
     gaps_card = add(Card("gaps", "group", "What nobody can do yet", ENTRY,
                          does="Capabilities a benefit was said to lack. Nothing holds them yet."))
@@ -914,6 +924,31 @@ def build():
             card = add(Card(card_id(c), "capability", title, parent, c, str(row.get("note") or "")))
             cards[parent].contains.append(card.id)
             card.ins = [built_by(c)]
+            building_links = sorted((l for l in links["builds"] if l.get("capability") == c),
+                                    key=lambda l: str(l.get("item", "")))
+            for link in building_links:
+                src = link.get("source") or {}
+                card.folds.append((str(link.get("item", "unnamed work item")),
+                                   "\u201c%s\u201d (%s%s)" % (
+                                       src.get("quote", "no quoted line recorded"),
+                                       src.get("document", "no document recorded"),
+                                       ", commit " + str(src["document-commit"])
+                                       if src.get("document-commit") else "")))
+            for improvement in improvements.get(c, []):
+                underway = improvement.get("state") == "underway"
+                if underway:
+                    card.improvements.append(str(improvement.get("id", "bounded-improvement")))
+                add_section_row(card, "Bounded improvements underway" if underway else "Completed bounded improvements", [
+                    (Pre(str(improvement.get("title", "Improvement")) + ":"), None),
+                    (" " + str(improvement.get("description", "")), None),
+                    (" Exit: " + str(improvement.get("exit", "not recorded")), None),
+                    (" Evidence: " + str(improvement.get("evidence", "not recorded")), None),
+                ])
+            if building_links:
+                card.sections.append(("Open work items recorded as building this", [
+                    ("%d store records. Expand an item below to see the quoted line, source document and commit behind its link."
+                     % len(building_links), None),
+                ]))
         elif c.startswith("B"):
             card = add(Card(card_id(c), "benefit", str(row.get("card-title") or title), "step-EVALUATE", c, title + "."))
             cards["step-EVALUATE"].contains.append(card.id)
@@ -1927,6 +1962,8 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 a.mc:hover, a.mr:hover, a.mroot:hover { outline:2px solid var(--accent); }
 .mc.hasgap { border-color:#a33; background:linear-gradient(135deg, #fff 50%, #d98a8a 50%); }
 .mr.hasgap::after, .mroot.hasgap::after { content:" \\25E2"; color:#a33; }
+.mc.improving:not(.hasgap) { border-color:#a87800; background:linear-gradient(135deg, #fff 50%, #e8c65c 50%); }
+.mr.improving:not(.hasgap)::after, .mroot.improving:not(.hasgap)::after { content:" \\25C6"; color:#a87800; }
 .mc.clear { border-color:#2a7a3b; background:linear-gradient(135deg, #fff 50%, #8fc79b 50%); }
 .mr.clear::after, .mroot.clear::after { content:" \\25E2"; color:#2a7a3b; }
 .mc.here { background:var(--accent); border-color:var(--accent); }
@@ -2037,9 +2074,11 @@ def render_map(tab_list, cards, index):
     def cell(c, cls):
         n = max(gap_count(c), listed.get(c.id, 0)) + c.map_gaps
         return '<a class="%s%s" href="#%s" title="%s%s" aria-label="%s"%s>%s</a>' % (
-            cls, " hasgap" if n else " clear" if c.map_clear else "", c.id, html.escape(c.title),
+            cls, (" hasgap" if n else " clear" if c.map_clear else "") +
+            (" improving" if c.improvements else ""), c.id, html.escape(c.title),
             " \u2014 %d thing%s to fill in" % (n, "" if n == 1 else "s") if n else
-            " \u2014 none left of this kind" if c.map_clear else "",
+            " \u2014 none left of this kind" if c.map_clear else
+            " \u2014 bounded improvement underway" if c.improvements else "",
             html.escape(c.title),
             ' data-t="%s"' % html.escape(c.title), html.escape(c.title) if cls != "mc" else "")
 
@@ -2075,7 +2114,8 @@ def render_map(tab_list, cards, index):
         raise SystemExit("the map places %d cards but the page has %d" % (placed, len(cards)))
     return ('<aside id="map" aria-label="Map of this page"><p class="mhead">Map <span id="map-here"></span></p>%s'
             '<p class="mkey"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
-            'has something missing, unconfirmed or not built <span class="mc clear"></span> a kind of gap with none left. Each square is one card or, in the join rooms of the War Machine, one join; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
+            'has something missing, unconfirmed or not built <span class="mc improving"></span> baseline exists; a bounded improvement is underway '
+            '<span class="mc clear"></span> a kind of gap with none left. Each square is one card or, in the join rooms of the War Machine, one join; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
 
 
 def render_page(tab_list, cards, facts):
