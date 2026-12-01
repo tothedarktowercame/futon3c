@@ -25,6 +25,14 @@ OUT = Path(os.environ.get(
 ))
 
 LEVEL_CLASS = {0: "l0", 1: "l1", 2: "l2", 3: "l3", 4: "l4"}
+FAMILY_NAMES = {
+    "binding": "Binding",
+    "reference": "Reference and reasons",
+    "discourse": "Discourse",
+    "locality": "Locality",
+    "vocabulary": "Vocabulary",
+    "truth": "Truth",
+}
 
 
 def read_tsv(path: Path) -> list[dict[str, str]]:
@@ -76,6 +84,31 @@ def reconstruction() -> dict[str, dict]:
     }
 
 
+def reconstructed_children() -> dict[str, list[dict[str, str]]]:
+    pilot = HARNESS / "r1-r11-pilot"
+    manifest = load_json(pilot / "manifest.json")
+    composition = load_json(pilot / "r11-r12-composition.json")
+    return {
+        "R1.1": [{
+            "id": "production-r11-root-calculation",
+            "title": "Root calculation local premises",
+            "kind": "production",
+            "state": "replayed",
+            "description": "A displayed root calculation cites the numbered local facts used by its typed closer.",
+            "detail": manifest.get("state", "manifest unavailable"),
+        }],
+        "R1.2": [{
+            "id": "composition-r11-r12-root-calculation",
+            "title": "Root calculation citation bundle",
+            "kind": "composition",
+            "state": "conformance-open",
+            "description": "Local facts and module lemmas are collected independently, then joined once in the calculation's citation zone.",
+            "detail": (composition.get("current_implementation") or {}).get(
+                "verdict", "composition record unavailable"),
+        }],
+    }
+
+
 def esc(value) -> str:
     return html.escape(str(value or ""), quote=True)
 
@@ -85,6 +118,7 @@ def page() -> str:
     rules = read_tsv(head_dir / "grammar-ledger.tsv")
     subs = read_tsv(head_dir / "subrule-ledger.tsv")
     recon = reconstruction()
+    productions = reconstructed_children()
     by_parent: dict[str, list[dict[str, str]]] = {}
     for row in subs:
         by_parent.setdefault(row["parent"], []).append(row)
@@ -96,40 +130,100 @@ def page() -> str:
     head = rules[0].get("head", head_dir.name.removeprefix("head-")) if rules else head_dir.name
     built = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
-    rule_html = []
+    rule_cards: list[str] = []
+    sub_cards: list[str] = []
+    production_cards: list[str] = []
+    map_rules: dict[str, list[str]] = {}
+
+    def render_subtree(sub: dict[str, str], owner: str, level: int) -> str:
+        sid = sub["id"]
+        overlay = recon.get(sid)
+        overlay_class = " " + overlay["state"] if overlay else " absent"
+        overlay_html = (
+            '<p class="recon"><b>Reconstruction:</b> %s</p><p class="small">%s</p>'
+            % (esc(overlay["label"]), esc(overlay["detail"]))
+            if overlay else '<p class="recon"><b>Reconstruction:</b> not started</p>'
+        )
+        nested = by_parent.get(sid, [])
+        nested_map = "".join(render_subtree(child, sid, level) for child in nested)
+        child_nodes = productions.get(sid, [])
+        production_map = "".join(
+            '<a class="mp %s" href="#%s" title="%s: %s" aria-label="%s"></a>'
+            % (esc(child["state"]), esc(child["id"]), esc(child["title"]),
+               esc(child["description"]), esc(child["title"]))
+            for child in child_nodes
+        )
+        inside = "".join(
+            '<a href="#sub-%s">%s</a>' % (esc(child["id"]), esc(child["id"]))
+            for child in nested
+        ) + "".join(
+            '<a href="#%s">%s</a>' % (esc(child["id"]), esc(child["title"]))
+            for child in child_nodes
+        )
+        sub_cards.append(
+            '<article class="card" id="sub-%s"><p class="crumb"><a href="#%s">↑ %s</a></p>'
+            '<h2>%s</h2><p class="levelchip %s">inherits level %d</p>'
+            '<p>%s</p><dl><dt>Detected now</dt><dd>%s violations · %s gaps</dd>'
+            '<dt>Registry status</dt><dd>%s</dd></dl>%s%s</article>'
+            % (esc(sid), esc("rule-" + owner if owner in {r["rule"] for r in rules} else "sub-" + owner),
+               esc(owner), esc(sid), LEVEL_CLASS[level], level, esc(sub.get("statement")),
+               esc(sub.get("V")), esc(sub.get("G")), esc(sub.get("status")), overlay_html,
+               '<div class="inside"><b>Inside</b>%s</div>' % inside if inside else "")
+        )
+        for child in child_nodes:
+            production_cards.append(
+                '<article class="card" id="%s"><p class="crumb"><a href="#sub-%s">↑ %s</a></p>'
+                '<p class="kind">%s</p><h2>%s</h2><p>%s</p>'
+                '<dl><dt>Reconstruction state</dt><dd>%s</dd><dt>Current finding</dt><dd>%s</dd></dl>'
+                '<p><a href="#sub-%s">Return to the owning sub-rule</a></p></article>'
+                % (esc(child["id"]), esc(sid), esc(sid), esc(child["kind"]), esc(child["title"]),
+                   esc(child["description"]), esc(child["state"]), esc(child["detail"]), esc(sid))
+            )
+        descendants = ""
+        if nested_map:
+            descendants += '<div class="mnested">%s</div>' % nested_map
+        if production_map:
+            descendants += '<div class="mchildren">%s</div>' % production_map
+        return (
+            '<div class="mnode"><a class="mc %s%s" href="#sub-%s" title="%s: %s" '
+            'aria-label="%s"><span>%s</span></a>%s</div>'
+            % (LEVEL_CLASS[level], overlay_class, esc(sid), esc(sid), esc(sub.get("statement")),
+               esc(sid), esc(sid), descendants)
+        )
+
     for rule in rules:
         rid = rule["rule"]
         level = level_number(rule.get("level", ""))
-        children = []
+        sub_links = []
+        map_nodes = []
         for sub in by_parent.get(rid, []):
             sid = sub["id"]
-            overlay = recon.get(sid)
-            overlay_class = " " + overlay["state"] if overlay else " absent"
-            overlay_html = (
-                '<p class="recon"><b>Reconstruction:</b> %s</p><p class="small">%s</p>'
-                % (esc(overlay["label"]), esc(overlay["detail"]))
-                if overlay else '<p class="recon"><b>Reconstruction:</b> not started</p>'
-            )
-            children.append(
-                '<article class="sub %s%s" id="sub-%s">'
-                '<h4>%s <span>inherits level %d</span></h4>'
-                '<p>%s</p><p class="counts">%s violations · %s gaps · %s</p>%s</article>'
-                % (LEVEL_CLASS[level], overlay_class, esc(sid), esc(sid), level,
-                   esc(sub.get("statement")), esc(sub.get("V")), esc(sub.get("G")),
-                   esc(sub.get("status")), overlay_html)
-            )
-        rule_html.append(
-            '<details class="rule %s" id="rule-%s"%s><summary><b>%s</b> '
-            '<span class="badge">level %d · %s</span> '
-            '<span class="metric">%s violating · %s</span></summary>'
-            '<div class="rulemeta"><span>check: %s</span><span>cases: %s</span>'
-            '<span>precision: %s</span><span>decided: %s</span></div>'
-            '<div class="subs">%s</div></details>'
-            % (LEVEL_CLASS[level], esc(rid), " open" if rid == "R1" else "", esc(rid),
-               level, esc(rule.get("level", "")), esc(rule.get("violating")),
-               esc(rule.get("gaps")), esc(rule.get("check")), esc(rule.get("cases")),
-               esc(rule.get("precision")), esc(rule.get("decided")), "".join(children))
+            map_nodes.append(render_subtree(sub, rid, level))
+            sub_links.append('<a href="#sub-%s">%s</a>' % (esc(sid), esc(sid)))
+        family = rule.get("family", "other")
+        map_rules.setdefault(family, []).append(
+            '<div class="mroom"><a class="mr %s" href="#rule-%s" title="%s, level %d">%s</a>'
+            '<div class="mcells">%s</div></div>'
+            % (LEVEL_CLASS[level], esc(rid), esc(rid), level, esc(rid), "".join(map_nodes))
         )
+        rule_cards.append(
+            '<article class="card" id="rule-%s"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>'
+            '<h2>%s</h2><p class="levelchip %s">level %d · %s</p>'
+            '<dl><dt>Violating</dt><dd>%s</dd><dt>Marked gaps</dt><dd>%s</dd>'
+            '<dt>Check</dt><dd>%s</dd><dt>Validation cases</dt><dd>%s</dd>'
+            '<dt>Precision</dt><dd>%s</dd><dt>Records decided</dt><dd>%s</dd></dl>'
+            '<div class="inside"><b>Inside</b>%s</div></article>'
+            % (esc(rid), esc(rid), LEVEL_CLASS[level], level, esc(rule.get("level")),
+               esc(rule.get("violating")), esc(rule.get("gaps")), esc(rule.get("check")),
+               esc(rule.get("cases")), esc(rule.get("precision")), esc(rule.get("decided")),
+               "".join(sub_links))
+        )
+
+    map_html = "".join(
+        '<section class="mfamily"><h3>%s</h3>%s</section>'
+        % (esc(FAMILY_NAMES.get(family, family.title())), "".join(rooms))
+        for family, rooms in map_rules.items()
+    )
 
     legend = "".join(
         '<span class="legend %s">level %d · %s</span>' % (LEVEL_CLASS[n], n, name)
@@ -142,6 +236,22 @@ def page() -> str:
                      HARNESS / "r1-r11-pilot" / "manifest.json",
                      HARNESS / "r1-r11-pilot" / "r11-r12-composition.json")
     )
+    overview = """<article class="card" id="overview">
+<h2>Where this reading stands</h2>
+<div class="stats"><span class="stat">accepted head <b>%s</b></span><span class="stat">%d rules</span><span class="stat">%d sub-rules</span><span class="stat">%d detected violations</span><span class="stat">%d grammar gaps</span></div>
+<p>%s</p><div>%s</div><p>The blue fill is the campaign's existing rigor level. Border and child-box state describe Hazel reconstruction independently.</p>
+<div class="inside"><b>Inside</b><a href="#dependencies">What this work depends on</a>%s</div></article>""" % (
+        esc(head), len(rules), len(subs), total_v, total_g, esc(count_text), legend,
+        "".join('<a href="#rule-%s">%s</a>' % (esc(r["rule"]), esc(r["rule"])) for r in rules))
+    dependencies = """<article class="card" id="dependencies"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>
+<h2>What this work depends on</h2>
+<p><b>PaperPrinter</b> is the proof-presentation subsystem being reconstructed. Its Python implementation is currently filed in <code>mfuton-share</code>; conceptually it belongs to <b>MFUTON</b>. MFUTON is used by FUTON work, but the exact recorded relationship from the FUTON component (possibly <code>futon6</code>) to MFUTON is not yet settled.</p>
+<p class="gap">Filing gap: record the FUTON → MFUTON → PaperPrinter dependency without pretending that an external repository is itself a FUTON capability.</p>
+<p>Runtime and storage dependencies such as Clojure and XTDB belong in a future “What FUTON depends on” map on Cascade Live. They are context for this work, not grammar productions.</p></article>"""
+    sources = """<article class="card" id="sources"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>
+<h2>Sources read for this writing</h2><ul>%s</ul><p>Written %s. This page is generated; do not edit the HTML.</p></article>""" % (source_rows, esc(built))
+    cards_html = overview + dependencies + "".join(rule_cards + sub_cards + production_cards) + sources
+
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PaperPrinter live — canonical production reconstruction</title>
@@ -149,35 +259,44 @@ def page() -> str:
 :root { color-scheme:light; --ink:#191919; --dim:#666; --paper:#f9f9f9; --surface:#fff; --tile:#e9f4ff; --line:#b8cce0; --link:#257de0; --gap:#67408b; --l0:#cce3fd; --l1:#9dc8f7; --l2:#6aabf1; --l3:#2370cd; --l4:#0e3d7e; --onl:#191919; --ond:#fff; }
 @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --ink:#efefef; --dim:#9c9c9c; --paper:#0b0b0b; --surface:#191919; --tile:#20384f; --line:#46596b; --link:#338ced; --gap:#c9a7ef; --l0:#0e3d7e; --l1:#1757ac; --l2:#2370cd; --l3:#519ced; --l4:#b6d5f8; --onl:#fff; --ond:#0b0b0b; } }
 * { box-sizing:border-box } body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.48 system-ui,sans-serif }
-header,main,footer { max-width:1180px; margin:auto; padding:1.2rem } header { padding-top:2rem }
+header,footer { max-width:1260px; margin:auto; padding:1.2rem } header { padding-top:1.5rem }
 h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:var(--link) } .lede { max-width:850px; font-size:1.08rem }
-.summary,.dependency,.sources { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:1rem; margin:1rem 0 }
+.layout { max-width:1260px; margin:auto; padding:0 1.2rem 1.2rem; display:grid; grid-template-columns:minmax(360px,43%%) minmax(0,57%%); gap:1.2rem; align-items:start }
+#map { position:sticky; top:.75rem; max-height:calc(100vh - 1.5rem); overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:.75rem }
+#map h2 { margin:.1rem 0 .4rem } .mfamily { border-top:1px solid var(--line); padding-top:.45rem; margin-top:.5rem }.mfamily h3 { margin:.15rem 0; font-size:.86rem; color:var(--dim) }
+.mroom { display:grid; grid-template-columns:48px 1fr; gap:.3rem; margin:.35rem 0 }.mr { display:flex; align-items:center; justify-content:center; border-radius:5px; font-weight:700; text-decoration:none; writing-mode:vertical-rl; min-height:46px }
+.mcells { display:grid; grid-template-columns:repeat(auto-fill,minmax(45px,1fr)); gap:3px }.mnode { min-width:0 }.mc { display:flex; min-height:34px; align-items:center; justify-content:center; border:1px solid rgba(15,76,125,.52); border-radius:4px; text-decoration:none; font-size:.68rem; padding:2px; overflow:hidden }.mc span { overflow:hidden; text-overflow:ellipsis }
+.mnested { margin:3px 0 0 7px; padding-left:4px; border-left:2px solid var(--line) }.mnested .mc { min-height:25px; font-size:.62rem }.mchildren { display:flex; justify-content:center; gap:2px; margin-top:2px }.mp { width:11px; height:11px; border:1px solid var(--ink); border-radius:2px; background:var(--tile) }.mp.replayed { border:3px double var(--ink) }.mp.conformance-open { outline:2px dotted var(--gap) }
+#map a.hot,#map a.here { box-shadow:0 0 0 3px #ff9f1c; transform:scale(1.04); z-index:2 }
+.mapkey { color:var(--dim); font-size:.76rem; margin:.5rem 0 0 }.mapkey i { display:inline-block; width:12px; height:12px; vertical-align:-1px; margin-left:.45rem }
+.detail { min-width:0 }.card { display:none; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:1.15rem; min-height:360px }.card:target { display:block } body:not(:has(.card:target)) #overview { display:block }
+.card h2 { margin:.2rem 0 .75rem }.crumb,.kind { color:var(--dim); font-size:.86rem }.inside { border-top:1px solid var(--line); margin-top:1rem; padding-top:.75rem; display:flex; flex-wrap:wrap; gap:.55rem }.inside b { width:100%% }.inside a { padding:.3rem .5rem; border:1px solid var(--line); border-radius:5px; text-decoration:none }
+.card dl { display:grid; grid-template-columns:max-content 1fr; gap:.4rem .8rem }.card dt { color:var(--dim) }.card dd { margin:0 }.levelchip { display:inline-block; padding:.3rem .55rem; border-radius:5px }
 .stats { display:flex; flex-wrap:wrap; gap:.6rem }.stat { padding:.55rem .8rem; color:var(--ink); background:var(--tile); border-radius:8px }
 .legend { display:inline-block; margin:.25rem; padding:.35rem .55rem; border:1px solid #7da7cb; border-radius:5px }
 .l0 { background:var(--l0) }.l1 { background:var(--l1) }.l2 { background:var(--l2) }.l0,.l1,.l2 { color:var(--onl) }.l3 { background:var(--l3) }.l4 { background:var(--l4) }.l3,.l4 { color:var(--ond) }
-.rules { display:grid; gap:.8rem }.rule { border:1px solid #7da7cb; border-radius:9px; padding:.65rem }.rule summary { cursor:pointer }
-.badge,.metric { margin-left:.7rem; font-size:.88rem }.rulemeta { display:flex; flex-wrap:wrap; gap:.75rem; margin:.7rem 0; font-size:.84rem }
-.subs { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:.65rem }.sub { padding:.7rem; border:2px solid rgba(15,76,125,.42); border-radius:7px }
-.sub h4 { margin:0 0 .4rem }.sub h4 span { float:right; font-size:.75rem; font-weight:normal }.sub p { margin:.35rem 0 }
-.sub.absent { border-style:dashed }.sub.replayed { border-style:double; border-width:4px }.sub.conformance-open { outline:3px dotted #744ca0; outline-offset:2px }
+.mc.absent { border-style:dashed }.mc.replayed { border-style:double; border-width:3px }.mc.conformance-open { outline:2px dotted var(--gap); outline-offset:1px }
 .recon { font-size:.88rem }.small,.counts { color:var(--dim); font-size:.8rem }.gap { color:var(--gap); font-weight:700 }
 code { overflow-wrap:anywhere } footer { color:var(--dim); font-size:.84rem }
+@media (max-width:800px) { .layout { grid-template-columns:1fr }.layout #map { position:relative; top:auto; max-height:none }.card { min-height:0 } }
 </style></head><body>
 <header><p><a href="cascade-live.html">← Cascade Live</a> · <a href="apm-reading-sample/lineup/progress.html">APM campaign progress</a></p>
 <h1>Canonical PaperPrinter reconstruction</h1>
 <p class="lede">The APM campaign says whether printed proofs satisfy the grammar. This page asks a different question: have the compositional production rules that make those pages been recovered, made executable, and replayed?</p></header>
-<main><section class="summary"><h2>Where this reading stands</h2>
-<div class="stats"><span class="stat">accepted head <b>%s</b></span><span class="stat">%d rules</span><span class="stat">%d sub-rules</span><span class="stat">%d detected violations</span><span class="stat">%d grammar gaps</span></div>
-<p>%s</p><div>%s</div><p>The blue fill is the campaign's existing rigor level. Border and glyph state describe Hazel reconstruction independently: dashed is absent, double is replayed, and a purple dotted outline means a conformance hole remains.</p></section>
-<section class="dependency" id="dependency-context"><h2>What this work depends on</h2>
-<p><b>PaperPrinter</b> is the proof-presentation subsystem being reconstructed. Its Python implementation is currently filed in <code>mfuton-share</code>; conceptually it belongs to <b>MFUTON</b>. MFUTON is used by FUTON work, but the exact recorded relationship from the FUTON component (possibly <code>futon6</code>) to MFUTON is not yet settled.</p>
-<p class="gap">Filing gap: record the FUTON → MFUTON → PaperPrinter dependency without pretending that an external repository is itself a FUTON capability.</p>
-<p>Runtime and storage dependencies such as Clojure and XTDB belong in a future “What FUTON depends on” map on Cascade Live. They are context for this work, not grammar productions.</p></section>
-<section><h2>Grammar and reconstructed productions</h2><div class="rules">%s</div></section>
-<section class="sources"><h2>Sources read for this writing</h2><ul>%s</ul><p>Written %s. This page is generated; do not edit the HTML.</p></section></main>
+<main class="layout"><aside id="map"><h2>Map</h2><p><a href="#overview">Grammar overview</a> · <a href="#dependencies">Dependencies</a> · <a href="#sources">Sources</a></p>%s
+<p class="mapkey"><i class="l0"></i> level 0 <i class="l1"></i> 1 <i class="l2"></i> 2 <i class="l3"></i> 3 <i class="l4"></i> 4 · dashed absent · double replayed · dotted conformance open</p></aside>
+<section class="detail" aria-live="polite">%s</section></main>
 <footer>PaperPrinter Live is linked from Cascade Live but remains a separate progress surface so its grammar hierarchy can nest to arbitrary depth.</footer>
-</body></html>""" % (esc(head), len(rules), len(subs), total_v, total_g, esc(count_text), legend,
-                       "".join(rule_html), source_rows, esc(built))
+<script>
+(function () {
+  var map = document.getElementById('map');
+  function mark() { var id = decodeURIComponent(location.hash.slice(1)) || 'overview'; map.querySelectorAll('a.here').forEach(function(a){a.classList.remove('here')}); var a = map.querySelector('a[href="#' + CSS.escape(id) + '"]'); if (a) a.classList.add('here'); }
+  function light(on) { return function (ev) { var a = ev.target.closest && ev.target.closest('a[href^="#"]'); if (!a) return; var hit = map.querySelector('a[href="' + a.getAttribute('href') + '"]'); if (hit) hit.classList.toggle('hot', on); }; }
+  addEventListener('hashchange', mark); addEventListener('load', mark);
+  document.addEventListener('mouseover', light(true)); document.addEventListener('mouseout', light(false));
+  document.addEventListener('focusin', light(true)); document.addEventListener('focusout', light(false)); mark();
+})();
+</script></body></html>""" % (map_html, cards_html)
 
 
 def main() -> None:
