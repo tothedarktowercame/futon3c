@@ -147,12 +147,6 @@ def page() -> str:
         nested = by_parent.get(sid, [])
         nested_map = "".join(render_subtree(child, sid, level) for child in nested)
         child_nodes = productions.get(sid, [])
-        production_map = "".join(
-            '<a class="mp %s" href="#%s" title="%s: %s" aria-label="%s"></a>'
-            % (esc(child["state"]), esc(child["id"]), esc(child["title"]),
-               esc(child["description"]), esc(child["title"]))
-            for child in child_nodes
-        )
         inside = "".join(
             '<a href="#sub-%s">%s</a>' % (esc(child["id"]), esc(child["id"]))
             for child in nested
@@ -182,8 +176,6 @@ def page() -> str:
         descendants = ""
         if nested_map:
             descendants += '<div class="mnested">%s</div>' % nested_map
-        if production_map:
-            descendants += '<div class="mchildren">%s</div>' % production_map
         return (
             '<div class="mnode"><a class="mc %s%s" href="#sub-%s" title="%s: %s" '
             'aria-label="%s"><span>%s</span></a>%s</div>'
@@ -266,7 +258,7 @@ h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:var(--link) } .lede { max
 #map h2 { margin:.1rem 0 .4rem } .mfamily { border-top:1px solid var(--line); padding-top:.45rem; margin-top:.5rem }.mfamily h3 { margin:.15rem 0; font-size:.86rem; color:var(--dim) }
 .mroom { display:grid; grid-template-columns:48px 1fr; gap:.3rem; margin:.35rem 0 }.mr { display:flex; align-items:center; justify-content:center; border-radius:5px; font-weight:700; text-decoration:none; writing-mode:vertical-rl; min-height:46px }
 .mcells { display:grid; grid-template-columns:repeat(auto-fill,minmax(45px,1fr)); gap:3px }.mnode { min-width:0 }.mc { display:flex; min-height:34px; align-items:center; justify-content:center; border:1px solid rgba(15,76,125,.52); border-radius:4px; text-decoration:none; font-size:.68rem; padding:2px; overflow:hidden }.mc span { overflow:hidden; text-overflow:ellipsis }
-.mnested { margin:3px 0 0 7px; padding-left:4px; border-left:2px solid var(--line) }.mnested .mc { min-height:25px; font-size:.62rem }.mchildren { display:flex; justify-content:center; gap:2px; margin-top:2px }.mp { width:11px; height:11px; border:1px solid var(--ink); border-radius:2px; background:var(--tile) }.mp.replayed { border:3px double var(--ink) }.mp.conformance-open { outline:2px dotted var(--gap) }
+.mnested { margin:3px 0 0 7px; padding-left:4px; border-left:2px solid var(--line) }.mnested .mc { min-height:25px; font-size:.62rem }
 #map a.hot,#map a.here { box-shadow:0 0 0 3px #ff9f1c; transform:scale(1.04); z-index:2 }
 .mapkey { color:var(--dim); font-size:.76rem; margin:.5rem 0 0 }.mapkey i { display:inline-block; width:12px; height:12px; vertical-align:-1px; margin-left:.45rem }
 .detail { min-width:0 }.card { display:none; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:1.15rem; min-height:360px }.card:target { display:block } body:not(:has(.card:target)) #overview { display:block }
