@@ -159,7 +159,8 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
         if not rows:
             # An empty class is not a missing output. For a class of gaps it is the good case.
             card.outs = [("none: no join is of this kind at this writing", None)]
-            card.map_clear = cls not in NOT_A_GAP
+            # Only when the diagram was read: with no diagram every class is empty and nothing is known.
+            card.map_clear = bool(dag_path) and cls not in NOT_A_GAP
         for a, b, terms in sorted(rows):
             if a in nodes and b in nodes:
                 text = "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], term_words(terms))
