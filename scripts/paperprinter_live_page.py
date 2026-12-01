@@ -19,6 +19,7 @@ import tempfile
 HOME = Path.home()
 ENDGAME = HOME / "storage" / "apm-endgame"
 HARNESS = HOME / "storage" / "cascade-live" / "hazel-harness" / "paperprinter"
+INTAKE = HARNESS / "intake.json"
 OUT = Path(os.environ.get(
     "PAPERPRINTER_LIVE_OUT",
     "/var/www/zone.hyperreal.enterprises/wip/paperprinter-live.html",
@@ -119,6 +120,9 @@ def page() -> str:
     subs = read_tsv(head_dir / "subrule-ledger.tsv")
     recon = reconstruction()
     productions = reconstructed_children()
+    intake_doc = load_json(INTAKE)
+    intake = {item["id"]: item for item in intake_doc.get("items", [])}
+    intake_counts = intake_doc.get("counts", {})
     by_parent: dict[str, list[dict[str, str]]] = {}
     for row in subs:
         by_parent.setdefault(row["parent"], []).append(row)
@@ -138,11 +142,21 @@ def page() -> str:
     def render_subtree(sub: dict[str, str], owner: str, level: int) -> str:
         sid = sub["id"]
         overlay = recon.get(sid)
-        overlay_class = " " + overlay["state"] if overlay else " absent"
+        intake_item = intake.get(sid, {"state": "unmapped", "evidence": []})
+        intake_state = intake_item.get("state", "unmapped")
+        overlay_class = (
+            " " + overlay["state"] if overlay else
+            " candidate" if intake_state == "packet-evidence-candidate" else
+            " absent"
+        )
         overlay_html = (
             '<p class="recon"><b>Reconstruction:</b> %s</p><p class="small">%s</p>'
             % (esc(overlay["label"]), esc(overlay["detail"]))
-            if overlay else '<p class="recon"><b>Reconstruction:</b> not started</p>'
+            if overlay else
+            ('<p class="recon"><b>Reconstruction intake:</b> %d retained packet report%s name this sub-rule; production boundary and replay remain unchecked.</p>'
+             % (len(intake_item.get("evidence", [])), "s" if len(intake_item.get("evidence", [])) != 1 else "")
+             if intake_state == "packet-evidence-candidate" else
+             '<p class="recon"><b>Reconstruction:</b> no retained packet lead is indexed yet.</p>')
         )
         nested = by_parent.get(sid, [])
         nested_map = "".join(render_subtree(child, sid, level) for child in nested)
@@ -225,15 +239,18 @@ def page() -> str:
     source_rows = "".join(
         "<li><code>%s</code></li>" % esc(path)
         for path in (head_dir / "grammar-ledger.tsv", head_dir / "subrule-ledger.tsv",
+                     INTAKE,
                      HARNESS / "r1-r11-pilot" / "manifest.json",
                      HARNESS / "r1-r11-pilot" / "r11-r12-composition.json")
     )
     overview = """<article class="card" id="overview">
 <h2>Where this reading stands</h2>
 <div class="stats"><span class="stat">accepted head <b>%s</b></span><span class="stat">%d rules</span><span class="stat">%d sub-rules</span><span class="stat">%d detected violations</span><span class="stat">%d grammar gaps</span></div>
-<p>%s</p><div>%s</div><p>The blue fill is the campaign's existing rigor level. Border and child-box state describe Hazel reconstruction independently.</p>
+<p>%s</p><div>%s</div><p>The blue fill is the campaign's existing rigor level. Reconstruction is independent: %s replayed, %s conformance-open, %s packet-evidence candidates, and %s unmapped.</p>
 <div class="inside"><b>Inside</b><a href="#dependencies">What this work depends on</a>%s</div></article>""" % (
         esc(head), len(rules), len(subs), total_v, total_g, esc(count_text), legend,
+        esc(intake_counts.get("room-replayed", 0)), esc(intake_counts.get("conformance-open", 0)),
+        esc(intake_counts.get("packet-evidence-candidate", 0)), esc(intake_counts.get("unmapped", 0)),
         "".join('<a href="#rule-%s">%s</a>' % (esc(r["rule"]), esc(r["rule"])) for r in rules))
     dependencies = """<article class="card" id="dependencies"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>
 <h2>What this work depends on</h2>
@@ -248,8 +265,8 @@ def page() -> str:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PaperPrinter live — canonical production reconstruction</title>
 <style>
-:root { color-scheme:light; --ink:#191919; --dim:#666; --paper:#f9f9f9; --surface:#fff; --tile:#e9f4ff; --line:#b8cce0; --link:#257de0; --gap:#67408b; --missing:#9b006d; --l0:#cce3fd; --l1:#9dc8f7; --l2:#6aabf1; --l3:#2370cd; --l4:#0e3d7e; --onl:#191919; --ond:#fff; }
-@media (prefers-color-scheme:dark) { :root { color-scheme:dark; --ink:#efefef; --dim:#9c9c9c; --paper:#0b0b0b; --surface:#191919; --tile:#20384f; --line:#46596b; --link:#338ced; --gap:#c9a7ef; --missing:#ff73cf; --l0:#0e3d7e; --l1:#1757ac; --l2:#2370cd; --l3:#519ced; --l4:#b6d5f8; --onl:#fff; --ond:#0b0b0b; } }
+:root { color-scheme:light; --ink:#191919; --dim:#666; --paper:#f9f9f9; --surface:#fff; --tile:#e9f4ff; --line:#b8cce0; --link:#257de0; --gap:#67408b; --missing:#9b006d; --candidate:#7b4d00; --l0:#cce3fd; --l1:#9dc8f7; --l2:#6aabf1; --l3:#2370cd; --l4:#0e3d7e; --onl:#191919; --ond:#fff; }
+@media (prefers-color-scheme:dark) { :root { color-scheme:dark; --ink:#efefef; --dim:#9c9c9c; --paper:#0b0b0b; --surface:#191919; --tile:#20384f; --line:#46596b; --link:#338ced; --gap:#c9a7ef; --missing:#ff73cf; --candidate:#ffc65c; --l0:#0e3d7e; --l1:#1757ac; --l2:#2370cd; --l3:#519ced; --l4:#b6d5f8; --onl:#fff; --ond:#0b0b0b; } }
 * { box-sizing:border-box } body { margin:0; color:var(--ink); background:var(--paper); font:16px/1.48 system-ui,sans-serif }
 header,footer { max-width:1260px; margin:auto; padding:1.2rem } header { padding-top:1.5rem }
 h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:var(--link) } .lede { max-width:850px; font-size:1.08rem }
@@ -267,7 +284,7 @@ h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:var(--link) } .lede { max
 .stats { display:flex; flex-wrap:wrap; gap:.6rem }.stat { padding:.55rem .8rem; color:var(--ink); background:var(--tile); border-radius:8px }
 .legend { display:inline-block; margin:.25rem; padding:.35rem .55rem; border:1px solid #7da7cb; border-radius:5px }
 .l0 { background:var(--l0) }.l1 { background:var(--l1) }.l2 { background:var(--l2) }.l0,.l1,.l2 { color:var(--onl) }.l3 { background:var(--l3) }.l4 { background:var(--l4) }.l3,.l4 { color:var(--ond) }
-.mc.absent { border-style:dashed }.mc.absent span { color:var(--missing); background:var(--surface); border-radius:3px; padding:0 2px; font-weight:700 }.mc.replayed { border-style:double; border-width:3px }.mc.conformance-open { outline:2px dotted var(--gap); outline-offset:1px }
+.mc.absent { border-style:dashed }.mc.absent span,.mc.candidate span { background:var(--surface); border-radius:3px; padding:0 2px; font-weight:700 }.mc.absent span { color:var(--missing) }.mc.candidate span { color:var(--candidate) }.mc.replayed { border-style:double; border-width:3px }.mc.conformance-open { outline:2px dotted var(--gap); outline-offset:1px }
 .recon { font-size:.88rem }.small,.counts { color:var(--dim); font-size:.8rem }.gap { color:var(--gap); font-weight:700 }
 code { overflow-wrap:anywhere } footer { color:var(--dim); font-size:.84rem }
 @media (max-width:800px) { .layout { grid-template-columns:1fr }.layout #map { position:relative; top:auto; max-height:none }.card { min-height:0 } }
@@ -276,7 +293,7 @@ code { overflow-wrap:anywhere } footer { color:var(--dim); font-size:.84rem }
 <h1>Canonical PaperPrinter reconstruction</h1>
 <p class="lede">The APM campaign says whether printed proofs satisfy the grammar. This page asks a different question: have the compositional production rules that make those pages been recovered, made executable, and replayed?</p></header>
 <main class="layout"><aside id="map"><h2>Map</h2><p><a href="#overview">Grammar overview</a> · <a href="#dependencies">Dependencies</a> · <a href="#sources">Sources</a></p>%s
-<p class="mapkey"><i class="l0"></i> level 0 <i class="l1"></i> 1 <i class="l2"></i> 2 <i class="l3"></i> 3 <i class="l4"></i> 4 · dashed absent · double replayed · dotted conformance open</p></aside>
+<p class="mapkey"><i class="l0"></i> level 0 <i class="l1"></i> 1 <i class="l2"></i> 2 <i class="l3"></i> 3 <i class="l4"></i> 4 · magenta unmapped · amber packet lead · normal replayed · dotted conformance open</p></aside>
 <section class="detail" aria-live="polite">%s</section></main>
 <footer>PaperPrinter Live is linked from Cascade Live but remains a separate progress surface so its grammar hierarchy can nest to arbitrary depth.</footer>
 <script>
