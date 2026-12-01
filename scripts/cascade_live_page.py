@@ -156,6 +156,10 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                         G.State("%d of %d" % (len(rows), len(wires)), dag_path) if dag_path else G.State(G.NOT_MEASURED, None)))
         wm.contains.append(card.id)
         card.ins = [("read from %s, which is generated from the Lean sources" % name, None)]
+        if not rows:
+            # An empty class is not a missing output. For a class of gaps it is the good case.
+            card.outs = [("none: no join is of this kind at this writing", None)]
+            card.map_clear = cls not in NOT_A_GAP
         for a, b, terms in sorted(rows):
             if a in nodes and b in nodes:
                 text = "%s \u2192 %s: %s" % (nodes[a][2], nodes[b][2], term_words(terms))
@@ -410,6 +414,7 @@ class Card:
         self.folds = []  # (summary, text or None): detail a reader opens; None is a marked gap
         self.map_rows = []  # (words, is it a gap): rows the map draws as squares of their own (the joins)
         self.map_gaps = 0  # things to fill in that this card lists as ordinary rows (the map counts them)
+        self.map_clear = False  # a card that lists one kind of gap and now has none (Joe, 2026-12-01: "a green flag")
 
     def links(self):
         """Every card id this card links to."""
@@ -1289,6 +1294,9 @@ def build_things(cards, add, index):
 # full sentence, says what in FUTON it refers to, and lists the evidence for and against, each row
 # from something read or measured when the page is written, or marked as one person's observation.
 STORE = "http://localhost:7073/api/alpha/arxana/query"
+MISSION_BENEFIT_INVARIANT = (
+    "http://localhost:7070/api/alpha/cascade-live/invariants/missions-reach-benefits")
+MISSION_BENEFIT_SEEN = {}
 REVIEWS = os.path.join(HOME, "storage/cascade-live/page-reviews.json")
 WR0 = os.path.join(HOME, "code/futon3/library/war-room/wr-0-organise-without-apparatus.flexiarg")
 
@@ -1303,6 +1311,32 @@ def store_query(edn):
             return r.read().decode("utf-8", "replace")
     except (OSError, ValueError):
         return None
+
+
+def mission_benefit_certificate():
+    """The JVM-owned invariant certificate, or None. This reader validates
+    its presentation contract; it does not recalculate domain reachability."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(MISSION_BENEFIT_INVARIANT, timeout=90) as r:
+            cert = json.loads(r.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(cert, dict) or cert.get("certificate/type") != "futon/invariant" \
+            or cert.get("invariant/id") != "missions-reach-benefits":
+        return None
+    counts = cert.get("counts") or {}
+    required = ("total", "direct", "through-one-hop", "reached", "unreached")
+    if any(not isinstance(counts.get(k), int) or counts[k] < 0 for k in required):
+        return None
+    if counts["direct"] + counts["through-one-hop"] != counts["reached"] \
+            or counts["reached"] + counts["unreached"] != counts["total"]:
+        return None
+    if len(cert.get("counterexamples") or []) != counts["unreached"]:
+        return None
+    MISSION_BENEFIT_SEEN.clear()
+    MISSION_BENEFIT_SEEN.update(cert)
+    return cert
 
 
 def signed_commits(days=7):
@@ -1568,48 +1602,45 @@ def build_backlog(cards, add, index, redges):
     one, or to a capability that enlarges one (one step, plus links only: the same rule the War
     Machine's R1 uses). Which items are open, and the reason recorded for an item nobody linked,
     still come from relation.json."""
-    links = CASCADE_LINKS
-    builds, enl = collections.defaultdict(set), collections.defaultdict(set)
-    for l in links.get("builds") or []:
-        builds[str(l.get("item"))].add(str(l.get("capability")))
-    for l in links.get("enlarges") or []:
-        if l.get("sign") == "plus":
-            enl[str(l.get("from"))].add(str(l.get("to")))
-    of_pop = {str(l.get("capability")) for l in links.get("of") or [] if l.get("of-kind") == "population"}
-    items = collections.defaultdict(lambda: collections.defaultdict(set))
-    for a, rel, b, *_ in redges:
-        if str(a).startswith("item:"):
-            items[a][rel].add(b)
-    direct, through, none = [], [], collections.defaultdict(list)
-    for item, d in sorted(items.items()):
-        name = item.split(":", 1)[1]
-        mine = builds.get(name, set())
-        straight = mine & of_pop
-        reach = straight | {t for c in mine for t in enl.get(c, ()) if t in of_pop}
-        if straight:
-            direct.append(item)
-        elif reach:
-            through.append(item)
-        else:
-            had = bool(d["serves"] or d["builds"] or d["closes"])
-            why = "builds %s, which is not recorded as enlarging anything" % ", ".join(sorted(mine)) if mine else \
-                sorted(d["marked"])[0].strip("[]") if d["marked"] else \
-                "was linked on a card, with no line in its own document to support the link" if had else "no link and no mark"
-            none[why].append(name)
-    total, n_none = len(items), sum(len(v) for v in none.values())
+    cert = mission_benefit_certificate()
+    if not cert:
+        card = add(Card("backlog", "group", "The backlog", "step-SELECT", "",
+                        "The work that could be chosen next. The JVM invariant certificate could not be read, "
+                        "so this page does not guess whether missions reach benefits.",
+                        G.State(G.NOT_MEASURED, None)))
+        cards["step-SELECT"].contains.append("backlog")
+        card.ins = [("the JVM invariant certificate was unavailable or malformed", None)]
+        card.outs = [Gap("mission-to-benefit status unavailable")]
+        index["backlog"].append(("backlog", "the mission-to-benefit invariant could not be read",
+                                 "restore the serving JVM certificate endpoint"))
+        return
+    counts = cert["counts"]
+    total, n_none = counts["total"], counts["unreached"]
+    label = {"satisfied": "Satisfied", "partial": "Partial", "unsatisfied": "Unsatisfied",
+             "unknown": "Unknown"}.get(cert.get("invariant/status"), "Unknown")
+    source = MISSION_BENEFIT_INVARIANT
     card = add(Card("backlog", "group", "The backlog: %d open work items" % total, "step-SELECT", "",
-                    "The work that could be chosen next. The aim is that every item reaches something a "
-                    "population could do. That is not yet so: %d of %d do." % (total - n_none, total)))
+                    "The work that could be chosen next. The JVM checks whether every item reaches something a "
+                    "population could do: %d of %d currently do." % (counts["reached"], total),
+                    G.State("%s: %d/%d" % (label, counts["reached"], total), source)))
     cards["step-SELECT"].contains.append("backlog")
-    card.ins = [("each link is a record in the store, resting on a line quoted from the item's own document", "thing-substrate-2" if "thing-substrate-2" in cards else None),
-                ("which items are open, and the reason recorded for an item nobody linked, are read from relation.json", None)]
-    card.outs = [("%d build something a population could do, directly" % len(direct), "step-EVALUATE"),
-                 ("%d build a capability that enlarges one" % len(through), None),
+    card.ins = [("one JVM invariant certificate: %s" % cert.get("certificate/id"), None),
+                ("the JVM reads the store links and the declared open-item population", None)]
+    card.outs = [("%d build something a population could do, directly" % counts["direct"], "step-EVALUATE"),
+                 ("%d build a capability that enlarges one" % counts["through-one-hop"], None),
                  ("%d reach none; each is listed below with the reason" % n_none, None)]
+    none = collections.defaultdict(list)
+    for row in cert.get("counterexamples") or []:
+        absence = row.get("absence") or {}
+        why = (("builds %s, which is not recorded as enlarging a population capability" %
+                ", ".join(absence.get("capabilities") or []))
+               if absence.get("reason") == "capability-without-population"
+               else "no builds link")
+        none[why].append(str(row.get("item/id")))
     for why, names in sorted(none.items(), key=lambda kv: -len(kv[1])):
         card.folds.append(("%d: %s" % (len(names), why), ", ".join(names)))
         index["backlog"].append(("backlog", "%d open items: %s" % (len(names), why),
-                                 "a builds link in the store, with the line from the item's document it rests on; or retire the item"))
+                                 "a builds link in the store that reaches a population capability; or retire the item"))
 
 
 TAB_NAME = {"wm": "War Machine", "futon": "FUTON", "tc": "Triangle Cubed"}
@@ -1758,6 +1789,8 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 a.mc:hover, a.mr:hover, a.mroot:hover { outline:2px solid var(--accent); }
 .mc.hasgap { border-color:#a33; background:linear-gradient(135deg, #fff 50%, #d98a8a 50%); }
 .mr.hasgap::after, .mroot.hasgap::after { content:" \\25E2"; color:#a33; }
+.mc.clear { border-color:#2a7a3b; background:linear-gradient(135deg, #fff 50%, #8fc79b 50%); }
+.mr.clear::after, .mroot.clear::after { content:" \\25E2"; color:#2a7a3b; }
 .mc.here { background:var(--accent); border-color:var(--accent); }
 .mc.hot { outline:3px solid #1f6feb; outline-offset:1px; background:#1f6feb; } .mr.hot, .mroot.hot { color:#1f6feb; text-decoration:underline; }
 .mroom.hot, .mregion.hot { border-color:#1f6feb; }
@@ -1866,8 +1899,9 @@ def render_map(tab_list, cards, index):
     def cell(c, cls):
         n = max(gap_count(c), listed.get(c.id, 0)) + c.map_gaps
         return '<a class="%s%s" href="#%s" title="%s%s" aria-label="%s"%s>%s</a>' % (
-            cls, " hasgap" if n else "", c.id, html.escape(c.title),
-            " \u2014 %d thing%s to fill in" % (n, "" if n == 1 else "s") if n else "",
+            cls, " hasgap" if n else " clear" if c.map_clear else "", c.id, html.escape(c.title),
+            " \u2014 %d thing%s to fill in" % (n, "" if n == 1 else "s") if n else
+            " \u2014 none left of this kind" if c.map_clear else "",
             html.escape(c.title),
             ' data-t="%s"' % html.escape(c.title), html.escape(c.title) if cls != "mc" else "")
 
@@ -1903,7 +1937,7 @@ def render_map(tab_list, cards, index):
         raise SystemExit("the map places %d cards but the page has %d" % (placed, len(cards)))
     return ('<aside id="map" aria-label="Map of this page"><p class="mhead">Map <span id="map-here"></span></p>%s'
             '<p class="mkey"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
-            'has something missing, unconfirmed or not built. Each square is one card or, in the join rooms of the War Machine, one join; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
+            'has something missing, unconfirmed or not built <span class="mc clear"></span> a kind of gap with none left. Each square is one card or, in the join rooms of the War Machine, one join; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
 
 
 def render_page(tab_list, cards, facts):
@@ -2006,6 +2040,16 @@ def render_sources(facts):
                        "<td>live: asked when this page was written, or kept from an asking in the 30 minutes before</td>"
                        "<td>%d of %d questions answered at this writing, %d entries reused from earlier answers; its record number was %s</td></tr>"
                     % (STORE_SEEN.get("watermark", 0), html.escape(cascade_note()), STORE_SEEN["answered"], STORE_SEEN.get("asked", 0), STORE_SEEN.get("reused", 0), format(STORE_SEEN.get("watermark", 0), ",")))
+    if MISSION_BENEFIT_SEEN:
+        c = MISSION_BENEFIT_SEEN
+        n = c.get("counts") or {}
+        rows.insert(0, '<tr data-store="missions-reach-benefits"><td>missions-reach-benefits '
+                       '(the serving JVM invariant)</td><td>mission-to-benefit status, its partition, '
+                       'and every counterexample</td><td>live JVM certificate; the page only projects it</td>'
+                       '<td>certificate %s, evaluated %s; %s of %s reached</td></tr>' % (
+                           html.escape(str(c.get("certificate/id", ""))),
+                           html.escape(str((c.get("source") or {}).get("evaluated-at", "unknown"))),
+                           format(n.get("reached", 0), ","), format(n.get("total", 0), ",")))
     return ('<details id="page-sources"><summary>What this page was read from</summary><table>'
             "<tr><th>file</th><th>gives</th><th>is</th><th>last changed (UTC), and its age when this page was written</th></tr>%s</table>"
             '<p class="lead">A file marked as a person\'s reading or as a draft holds judgments '
