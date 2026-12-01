@@ -258,6 +258,30 @@ def recount(page):
             inside = re.search(r'<p class="contains">(.*?)</p>', card_body(page, c), flags=re.S)
             for part in re.findall(r'href="#part-([^"]+)"', inside.group(1) if inside else ""):
                 where[part] = c
+        # 2c. which step holds a part is given by control-stages.edn (the assurance band for
+        #     :band :assurance, otherwise the part's :stage), read here with this file's own
+        #     code. Every part is listed under exactly that step and no other. (claude-14's
+        #     read of 62853b83b: a part moved consistently across the page was accepted.)
+        try:
+            stages_text = open(os.path.join(HOME, "code/p4ng/empirics-futon/control-stages.edn"), encoding="utf-8").read()
+        except OSError:
+            stages_text = None
+        if stages_text is None:
+            fails.append("control-stages.edn could not be read, so no part's step is checked")
+        else:
+            given = {m.group(1): ("band-assurance" if m.group(3) == "assurance" else "step-" + m.group(2))
+                     for m in re.finditer(r'\{:node "([^"]+)" :stage "([^"]+)" :band :(\w+)', stages_text)}
+            given.setdefault("SCAN", "band-assurance")   # the one node the harness figure adds itself
+            listed = {}
+            for c in steps:
+                inside = re.search(r'<p class="contains">(.*?)</p>', card_body(page, c), flags=re.S)
+                for part in re.findall(r'href="#part-([^"]+)"', inside.group(1) if inside else ""):
+                    listed.setdefault(part, []).append(c)
+            for c in parts:
+                node = c[5:]
+                want, got = given.get(node), sorted(listed.get(node, []))
+                if got != ([want] if want else []) or not want:
+                    fails.append("%s is listed under %s, control-stages.edn gives %s" % (c, got or "no step", want or "no step"))
         hw = {tuple(k.split("->", 1)) for k, v in (json.loads(hmap).get("wires") or {}).items()
               if "->" in k and (v or {}).get("process")}
         cross = {(where[a], where[b]) for a, b in hw if a in where and b in where and where[a] != where[b]}
