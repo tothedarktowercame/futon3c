@@ -87,7 +87,8 @@ def main() -> None:
             state = "room-replayed"
             evidence = [{"path": str(PILOT / "manifest.json"),
                          "sha256": digest(PILOT / "manifest.json")}]
-        elif sid == "R1.2" and (PILOT / "r11-r12-composition.json").is_file():
+        elif (sid == "R1.2" and sid not in surveyed
+              and (PILOT / "r11-r12-composition.json").is_file()):
             state = "conformance-open"
             evidence = [{"path": str(PILOT / "r11-r12-composition.json"),
                          "sha256": digest(PILOT / "r11-r12-composition.json")}]
