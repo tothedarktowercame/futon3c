@@ -754,12 +754,23 @@ def read_reviews(path=None):
     return [r for r in rows if isinstance(r, dict)]
 
 
+def _row_is_of(row, paths, mentions):
+    """Is this review row a read of one of these files? A row that names its file ("file") is a
+    read of that file only, whatever else its text mentions. A row without one (the older rows)
+    is matched on its heading, the text before the first "diff", comma, bracket or semicolon,
+    where the row says what was read; a program mentioned later in the text does not count."""
+    if row.get("file"):
+        return os.path.basename(str(row["file"])) in [os.path.basename(p) for p in paths]
+    head = re.split(r"\bdiffs?\b|[,(;]", str(row.get("read") or ""), 1)[0]
+    return all(re.search(m, head) for m in mentions)
+
+
 def program_read(rows, paths, mentions, what, fetch=fetch_job):
     """(current, note) for a program this page's promises rest on. current is True only when the
     newest review row whose "read" matches every pattern in mentions names a commit git resolves,
     is signed by someone who is not an author of those files, was run in an Agency job by that
     signer after the commit, and the files have no commit and no uncommitted change since."""
-    mine = [r for r in rows if all(re.search(m, str(r.get("read") or "")) for m in mentions)]
+    mine = [r for r in rows if _row_is_of(r, paths, mentions)]
     if not mine:
         return False, "%s has not been read by anyone but its author" % what
     row = mine[-1]
@@ -787,7 +798,7 @@ def outside_read(rows, fetch=fetch_job):
     """(current, note) for THIS program; the generators' last outside read is reported in the
     note and does not decide the promise (see the header)."""
     current, note = program_read(rows, [VERIFIER], [r"cascade_live_verify"], "this checking program", fetch)
-    gen = [r for r in rows if re.search(r"cascade_live_page|futon_guide|cascade-live\.html", str(r.get("read") or ""))]
+    gen = [r for r in rows if _row_is_of(r, GENERATORS, [r"cascade_live_page|futon_guide|cascade-live\.html"])]
     if gen:
         row = gen[-1]
         since = commits_since(row.get("commit"), GENERATORS)
