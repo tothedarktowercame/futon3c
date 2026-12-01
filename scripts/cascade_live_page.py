@@ -157,7 +157,7 @@ def build_wm_limits(cards, add, index, wm, nodes):
     still = [l for l in limits if not l.get("closed-by")]
     card = add(Card("wm-limits", "wm", "Joins made, with a limit recorded", WM, "",
                     "The Lean model makes each of these joins, and records what the join does not yet cover. "
-                    "Each limit is something still to be decided and then written in Lean.",
+                    "The full account of each is in the file named under In.",
                     G.State("%d open of %d" % (len(still) + unread, len(limits) + unread), WM_LIMITS) if readable else G.State(G.NOT_MEASURED, None)))
     wm.contains.append(card.id)
     EXTRA_SOURCES.append(("open-limits.json", WM_LIMITS, "a person's reading",
@@ -176,18 +176,24 @@ def build_wm_limits(cards, add, index, wm, nodes):
     for l in limits:
         at = "part-" + str(l.get("at")) if l.get("at") in nodes else None
         said = lambda k: str(l.get(k) or "not recorded")
-        text = "%s: missing %s" % (said("title"), said("missing"))
         closed = l.get("closed-by")
+        # One short line per limit (Joe, 2026-12-01: "too verbose for our house style"). The long
+        # account (why, commits, what is left in full) stays in the file the card cites.
+        if l.get("line"):
+            text = str(l["line"])
+            if closed:
+                text = "Closed: %s. Left: %s" % (text, said("left"))
+            elif l.get("needs-short"):
+                text = "%s. Needs: %s" % (text, l["needs-short"])
+        else:
+            text = "%s: missing %s" % (said("title"), said("missing")) + (" (closed)" if closed else "")
         while any(text == t for t, _, _ in card.map_rows):  # two limits worded alike stay two rows
             text += " [%s]" % l["id"]
-        card.outs.append((text + (" (closed by %s)" % closed if closed else ""), at))
+        card.outs.append((text, at))
         anchor = "wm-limit-" + re.sub(r"[^a-z0-9-]", "-", str(l["id"]).lower())
-        card.row_ids[text + (" (closed by %s)" % closed if closed else "")] = anchor
+        card.row_ids[text] = anchor
         JOIN_ANCHORS[anchor] = card.id
         card.map_rows.append((text, not closed, anchor))
-        card.notes.append("%s. %s Recorded in: %s. Needs: %s.%s" % (
-            said("title"), said("why"), said("recorded"), said("needs"),
-            " The record of the work on it: %s" % l["room"] if l.get("room") else ""))
         if not closed:
             index["lean"].append((card.id, text, "the Lean model: " + said("needs")))  # the map counts it from the index
 
