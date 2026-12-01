@@ -151,6 +151,7 @@ def page() -> str:
         intake_state = intake_item.get("state", "unmapped")
         overlay_class = (
             " " + overlay["state"] if overlay else
+            " surveyed" if intake_state == "surveyed" else
             " candidate" if intake_state == "packet-evidence-candidate" else
             " absent"
         )
@@ -158,7 +159,9 @@ def page() -> str:
             '<p class="recon"><b>Reconstruction:</b> %s</p><p class="small">%s</p>'
             % (esc(overlay["label"]), esc(overlay["detail"]))
             if overlay else
-            ('<p class="recon"><b>Reconstruction intake:</b> %d retained packet report%s name this sub-rule; production boundary and replay remain unchecked.</p>'
+            ('<p class="recon"><b>Reconstruction:</b> typed production boundary surveyed; fixtures and Hazel replay remain unchecked.</p>'
+             if intake_state == "surveyed" else
+             '<p class="recon"><b>Reconstruction intake:</b> %d retained packet report%s name this sub-rule; production boundary and replay remain unchecked.</p>'
              % (len(intake_item.get("evidence", [])), "s" if len(intake_item.get("evidence", [])) != 1 else "")
              if intake_state == "packet-evidence-candidate" else
              '<p class="recon"><b>Reconstruction:</b> no retained packet lead is indexed yet.</p>')
@@ -252,10 +255,11 @@ def page() -> str:
     overview = """<article class="card" id="overview">
 <h2>Where this reading stands</h2>
 <div class="stats"><span class="stat">accepted head <b>%s</b></span><span class="stat">%d rules</span><span class="stat">%d sub-rules</span><span class="stat">%d detected violations</span><span class="stat">%d grammar gaps</span></div>
-<p>%s</p><div>%s</div><p>The blue fill is the campaign's existing rigor level. Reconstruction is independent: %s replayed, %s conformance-open, %s packet-evidence candidates, and %s unmapped.</p>
+<p>%s</p><div>%s</div><p>The blue fill is the campaign's existing rigor level. Reconstruction is independent: %s replayed, %s conformance-open, %s surveyed, %s packet-evidence candidates, and %s unmapped.</p>
 <div class="inside"><b>Inside</b><a href="#dependencies">What this work depends on</a>%s</div></article>""" % (
         esc(head), len(rules), len(subs), total_v, total_g, esc(count_text), legend,
         esc(intake_counts.get("room-replayed", 0)), esc(intake_counts.get("conformance-open", 0)),
+        esc(intake_counts.get("surveyed", 0)),
         esc(intake_counts.get("packet-evidence-candidate", 0)), esc(intake_counts.get("unmapped", 0)),
         "".join('<a href="#rule-%s">%s</a>' % (esc(r["rule"]), esc(r["rule"])) for r in rules))
     dependencies = """<article class="card" id="dependencies"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>
@@ -290,7 +294,7 @@ h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:var(--link) } .lede { max
 .stats { display:flex; flex-wrap:wrap; gap:.6rem }.stat { padding:.55rem .8rem; color:var(--ink); background:var(--tile); border-radius:8px }
 .legend { display:inline-block; margin:.25rem; padding:.35rem .55rem; border:1px solid #7da7cb; border-radius:5px }
 .l0 { background:var(--l0) }.l1 { background:var(--l1) }.l2 { background:var(--l2) }.l0,.l1,.l2 { color:var(--onl) }.l3 { background:var(--l3) }.l4 { background:var(--l4) }.l3,.l4 { color:var(--ond) }
-.mc.absent { border-style:dashed }.mc.absent span,.mc.candidate span { background:var(--surface); border-radius:3px; padding:0 2px; font-weight:700 }.mc.absent span { color:var(--missing) }.mc.candidate span { color:var(--candidate) }.mc.replayed { border-style:double; border-width:3px }.mc.conformance-open { outline:2px dotted var(--gap); outline-offset:1px }
+.mc.absent { border-style:dashed }.mc.absent span,.mc.candidate span,.mc.surveyed span { background:var(--surface); border-radius:3px; padding:0 2px; font-weight:700 }.mc.absent span { color:var(--missing) }.mc.candidate span,.mc.surveyed span { color:var(--candidate) }.mc.surveyed { border-style:solid; border-width:2px }.mc.replayed { border-style:double; border-width:3px }.mc.conformance-open { outline:2px dotted var(--gap); outline-offset:1px }
 .recon { font-size:.88rem }.small,.counts { color:var(--dim); font-size:.8rem }.gap { color:var(--gap); font-weight:700 }
 code { overflow-wrap:anywhere } footer { color:var(--dim); font-size:.84rem }
 @media (max-width:800px) { .layout { grid-template-columns:1fr }.layout #map { position:relative; top:auto; max-height:none }.card { min-height:0 } }
@@ -299,7 +303,7 @@ code { overflow-wrap:anywhere } footer { color:var(--dim); font-size:.84rem }
 <h1>Canonical PaperPrinter reconstruction</h1>
 <p class="lede">The APM campaign says whether printed proofs satisfy the grammar. This page asks a different question: have the compositional production rules that make those pages been recovered, made executable, and replayed?</p></header>
 <main class="layout"><aside id="map"><h2>Map</h2><p><a href="#overview">Grammar overview</a> · <a href="#dependencies">Dependencies</a> · <a href="#sources">Sources</a></p>%s
-<p class="mapkey"><i class="l0"></i> level 0 <i class="l1"></i> 1 <i class="l2"></i> 2 <i class="l3"></i> 3 <i class="l4"></i> 4 · magenta unmapped · amber packet lead · normal replayed · dotted conformance open</p></aside>
+<p class="mapkey"><i class="l0"></i> level 0 <i class="l1"></i> 1 <i class="l2"></i> 2 <i class="l3"></i> 3 <i class="l4"></i> 4 · magenta unmapped · amber packet lead · amber solid surveyed · normal replayed · dotted conformance open</p></aside>
 <section class="detail" aria-live="polite">%s</section></main>
 <footer>PaperPrinter Live is linked from Cascade Live but remains a separate progress surface so its grammar hierarchy can nest to arbitrary depth.</footer>
 <script>

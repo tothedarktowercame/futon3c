@@ -21,6 +21,7 @@ HOME = Path.home()
 LEDGER = HOME / "storage/apm-endgame/head-24fca0bc/subrule-ledger.tsv"
 REPORT_ROOT = HOME / "notes/claude-16/coord"
 OUT = HOME / "storage/cascade-live/hazel-harness/paperprinter/intake.json"
+SURVEY_ROOT = HOME / "storage/cascade-live/hazel-harness/paperprinter"
 PILOT = HOME / "storage/cascade-live/hazel-harness/paperprinter/r1-r11-pilot"
 
 
@@ -47,8 +48,18 @@ def main() -> None:
         except OSError:
             continue
 
+    surveyed: dict[str, dict] = {}
+    for path in SURVEY_ROOT.glob("*-survey/production.json"):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        production_id = record.get("production_id")
+        if production_id:
+            surveyed[production_id] = {"path": path, "record": record}
+
     items = []
-    counts = {"room-replayed": 0, "conformance-open": 0,
+    counts = {"room-replayed": 0, "conformance-open": 0, "surveyed": 0,
               "packet-evidence-candidate": 0, "unmapped": 0}
     for row in subrules:
         sid = row["id"]
@@ -61,6 +72,10 @@ def main() -> None:
             state = "conformance-open"
             evidence = [{"path": str(PILOT / "r11-r12-composition.json"),
                          "sha256": digest(PILOT / "r11-r12-composition.json")}]
+        elif sid in surveyed:
+            state = "surveyed"
+            path = surveyed[sid]["path"]
+            evidence = [{"path": str(path), "sha256": digest(path)}]
         elif hits:
             state = "packet-evidence-candidate"
             evidence = [{"path": str(path), "sha256": digest(path)} for path in hits]
@@ -75,7 +90,9 @@ def main() -> None:
             "evidence": evidence,
             "claim_boundary": (
                 "Exact report mention only; production boundary, accepted ancestry, fixtures, and replay remain unchecked."
-                if state == "packet-evidence-candidate" else None
+                if state == "packet-evidence-candidate" else
+                "Typed production boundary surveyed; fixtures, Hazel replay, and agreement remain unchecked."
+                if state == "surveyed" else None
             ),
         })
 
