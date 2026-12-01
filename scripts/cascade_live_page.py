@@ -137,6 +137,48 @@ def _all_wires_read(wires, dag_path):
     return bool(said) and len(wires) > 0 and len(wires) == int(said.group(1))
 
 
+WM_LIMITS = os.path.join(HOME, "storage/cascade-live/wm-joins/open-limits.json")
+
+
+def build_wm_limits(cards, add, index, wm, nodes):
+    """A card for limits recorded on joins the Lean model makes: a join can read 'imported' and
+    still not cover what the machine does. Each open limit is a thing to fill in, marked on the
+    map like a join the model does not make (Joe, 2026-12-01: "add the red marks"). Read from
+    WM_LIMITS; an entry with "closed-by" is listed and not marked."""
+    try:
+        limits = [l for l in json.load(open(WM_LIMITS, encoding="utf-8")).get("limits") or [] if isinstance(l, dict) and l.get("id")]
+        readable = True
+    except (OSError, ValueError):
+        limits, readable = [], False
+    still = [l for l in limits if not l.get("closed-by")]
+    card = add(Card("wm-limits", "wm", "Joins made, with a limit recorded", WM, "",
+                    "The Lean model makes each of these joins, and records what the join does not yet cover. "
+                    "Each limit is something still to be decided and then written in Lean.",
+                    G.State("%d open of %d" % (len(still), len(limits)), WM_LIMITS) if readable else G.State(G.NOT_MEASURED, None)))
+    wm.contains.append(card.id)
+    EXTRA_SOURCES.append(("open-limits.json", WM_LIMITS, "a person's reading",
+                          "the limits recorded on War Machine joins, each with where the Lean source or the registry records it"))
+    card.ins = [("read from open-limits.json; each entry names the Lean file or registry row that records the limit", None)]
+    if not readable:
+        card.outs = [Gap("the list of limits could not be read")]
+        index["lean"].append((card.id, "the list of limits on War Machine joins could not be read", WM_LIMITS.replace(HOME, "~")))
+        return
+    if not limits:
+        card.outs = [("none recorded at this writing", None)]
+    for l in limits:
+        at = "part-" + str(l.get("at")) if l.get("at") in nodes else None
+        text = "%s: missing %s" % (l.get("title"), l.get("missing"))
+        closed = l.get("closed-by")
+        card.outs.append((text + (" (closed by %s)" % closed if closed else ""), at))
+        anchor = "wm-limit-" + re.sub(r"[^a-z0-9-]", "-", str(l["id"]).lower())
+        card.row_ids[text + (" (closed by %s)" % closed if closed else "")] = anchor
+        JOIN_ANCHORS[anchor] = card.id
+        card.map_rows.append((text, not closed, anchor))
+        card.notes.append("%s. %s Recorded in: %s. Needs: %s." % (l.get("title"), l.get("why"), l.get("recorded"), l.get("needs")))
+        if not closed:
+            index["lean"].append((card.id, text, "the Lean model: " + str(l.get("needs"))))  # the map counts it from the index
+
+
 def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     name = os.path.basename(dag_path or "aif-lean-dag.edn")
     wm = add(Card(WM, "wm", "The War Machine", ENTRY, "",
@@ -187,6 +229,7 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                 if cls not in NOT_A_GAP:
                     index["lean"].append((card.id, text, "the Lean model: " + does[:1].lower() + does[1:]))
                     card.map_gaps += 1  # every row of this card is a join the Lean model does not make
+    build_wm_limits(cards, add, index, wm, nodes)
     terms_card = add(Card("wm-terms", "wm", "What the parts hand to each other", WM, "",
                           "Each join carries one or more of these. Every one is a quantity of the theory "
                           "the War Machine follows (active inference), with a name in the Lean model."))
