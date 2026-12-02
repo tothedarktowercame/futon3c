@@ -3505,77 +3505,123 @@ operator input arriving while they run is queued for the next turn."
           (copy-tree (or agent-turn-origin-input
                          (agent-turn-origin-decide origin speaker))))
     (agent-chat-insert-message speaker trimmed)
-    (when (agent-chat--operator-speaker-p speaker)
-      (agent-chat--maybe-auto-clock-from-turn trimmed))
-    ;; The turn gets its id before anything is emitted for it.  Until
-    ;; 2026-10-14 the counter advanced after :before-send, so the operator's
-    ;; evidence row carried the previous turn's id while the assistant row
-    ;; and the 象 turn record carried the new one: every typed exchange in
-    ;; the store was split across two turn ids (claude-16 session, 10 of 10
-    ;; acknowledged records off by one).
-    (cl-incf agent-chat--turn-counter)
-    (setq agent-chat--current-turn-id
-          (format "%s-turn-%d"
-                  (or agent-chat--agent-id agent-name "agent")
-                  agent-chat--turn-counter))
-    ;; The evidence hook is synchronous.  It sets this shared acknowledgement
-    ;; only after futon1b has accepted this exact user turn.
-    (setq agent-chat--last-evidence-id nil
-          agent-chat--last-evidence-id-pending nil)
-    (when (functionp before-send)
-      (funcall before-send trimmed))
-    (when (and (agent-chat--operator-speaker-p speaker)
-               (agent-chat--acceptance-command trimmed))
-      (agent-chat--check-acceptance trimmed agent-chat--last-evidence-id
-                                    agent-chat--last-evidence-id-pending))
-    (setq agent-chat--last-auto-clock-witness nil)
-    (agent-chat-insert-thinking)
-    (agent-chat-start-turn-commit-window!)
-    (agent-chat--refresh-prompt-line! "> ")
-    (setq agent-chat--done-prompt-line nil)
-    (agent-chat--prefetch-prompt-line!)
-    (setq agent-chat--turn-start-time (float-time))
-    (setq agent-chat--pending-turn-origin origin)
-    (redisplay)
-    (condition-case err
-        (pcase (car walkie)
-          ("par"
-           (agent-chat--handle-par call-async-fn agent-name
-                                   (cdr walkie) chat-buffer hooks))
-          ("psr"
-           (agent-chat--handle-psr call-async-fn agent-name
-                                   (cdr walkie) chat-buffer hooks))
-          ("pur"
-           (agent-chat--handle-pur call-async-fn agent-name
-                                   (cdr walkie) chat-buffer hooks))
-          (_
-           (setq agent-chat--pending-process
-                 (funcall call-async-fn
-                          trimmed
-                          (lambda (response)
-                            (when (buffer-live-p chat-buffer)
-                              (with-current-buffer chat-buffer
-                                (setq agent-chat--pending-process nil)
-                                (agent-chat-remove-thinking)
-                                (agent-chat-insert-message agent-name response)
-                                (when (functionp on-response)
-                                  (funcall on-response response))
-                                ;; Turn timing, invariants, and transcript flair.
-                                (agent-chat-finish-turn!)
-                                (agent-chat-scroll-to-bottom)
-                                (agent-chat--finish-pending-turn))))))))
-      (error
-       (setq agent-chat--pending-process nil)
-       (setq agent-chat--pending-turn-origin nil)
-       (setq agent-chat--turn-git-heads nil)
-       (agent-chat-remove-thinking)
-       (let ((msg (format "[Error launching %s process: %s]"
-                          agent-name
-                          (error-message-string err))))
-         (agent-chat-insert-message agent-name msg)
-         (when (functionp on-launch-error)
-           (funcall on-launch-error msg)))
-       (agent-chat--drain-queued-operator-turns)))))
+    ;; Everything from here to the launch is guarded.  A C-g (or a throw)
+    ;; before CALL-ASYNC-FN returns is not an `error', so the
+    ;; `condition-case' below never saw it: on 2026-11-19 a quit through the
+    ;; debugger (debug-on-quit) left codex-17's turn 7 showing "Queued" for
+    ;; 50 minutes with nothing sent to Agency and nothing to interrupt.
+    (let ((launched nil))
+      (unwind-protect
+          (progn
+	    (when (agent-chat--operator-speaker-p speaker)
+	      (agent-chat--maybe-auto-clock-from-turn trimmed))
+	    ;; The turn gets its id before anything is emitted for it.  Until
+	    ;; 2026-10-14 the counter advanced after :before-send, so the operator's
+	    ;; evidence row carried the previous turn's id while the assistant row
+	    ;; and the 象 turn record carried the new one: every typed exchange in
+	    ;; the store was split across two turn ids (claude-16 session, 10 of 10
+	    ;; acknowledged records off by one).
+	    (cl-incf agent-chat--turn-counter)
+	    (setq agent-chat--current-turn-id
+		  (format "%s-turn-%d"
+			  (or agent-chat--agent-id agent-name "agent")
+			  agent-chat--turn-counter))
+	    ;; The evidence hook is synchronous.  It sets this shared acknowledgement
+	    ;; only after futon1b has accepted this exact user turn.
+	    (setq agent-chat--last-evidence-id nil
+		  agent-chat--last-evidence-id-pending nil)
+	    (when (functionp before-send)
+	      (funcall before-send trimmed))
+	    (when (and (agent-chat--operator-speaker-p speaker)
+		       (agent-chat--acceptance-command trimmed))
+	      (agent-chat--check-acceptance trimmed agent-chat--last-evidence-id
+					    agent-chat--last-evidence-id-pending))
+	    (setq agent-chat--last-auto-clock-witness nil)
+	    (agent-chat-insert-thinking)
+	    (agent-chat-start-turn-commit-window!)
+	    (agent-chat--refresh-prompt-line! "> ")
+	    (setq agent-chat--done-prompt-line nil)
+	    (agent-chat--prefetch-prompt-line!)
+	    (setq agent-chat--turn-start-time (float-time))
+	    (setq agent-chat--pending-turn-origin origin)
+	    (redisplay)
+	    (condition-case err
+		(pcase (car walkie)
+		  ("par"
+		   (agent-chat--handle-par call-async-fn agent-name
+					   (cdr walkie) chat-buffer hooks))
+		  ("psr"
+		   (agent-chat--handle-psr call-async-fn agent-name
+					   (cdr walkie) chat-buffer hooks))
+		  ("pur"
+		   (agent-chat--handle-pur call-async-fn agent-name
+					   (cdr walkie) chat-buffer hooks))
+		  (_
+		   (setq agent-chat--pending-process
+			 (funcall call-async-fn
+				  trimmed
+				  (lambda (response)
+				    (when (buffer-live-p chat-buffer)
+				      (with-current-buffer chat-buffer
+					(setq agent-chat--pending-process nil)
+					(agent-chat-remove-thinking)
+					(agent-chat-insert-message agent-name response)
+					(when (functionp on-response)
+					  (funcall on-response response))
+					;; Turn timing, invariants, and transcript flair.
+					(agent-chat-finish-turn!)
+					(agent-chat-scroll-to-bottom)
+					(agent-chat--finish-pending-turn))))))))
+	      (error
+	       (setq agent-chat--pending-process nil)
+	       (setq agent-chat--pending-turn-origin nil)
+	       (setq agent-chat--turn-git-heads nil)
+	       (agent-chat-remove-thinking)
+	       (let ((msg (format "[Error launching %s process: %s]"
+				  agent-name
+				  (error-message-string err))))
+		 (agent-chat-insert-message agent-name msg)
+		 (when (functionp on-launch-error)
+		   (funcall on-launch-error msg)))
+	       (agent-chat--drain-queued-operator-turns)))
+	    (setq launched t))
+        (unless launched
+          (agent-chat--abort-unlaunched-turn chat-buffer trimmed speaker))))))
+
+(defun agent-chat--abort-unlaunched-turn (chat-buffer text speaker)
+  "Undo the visible half of a turn in CHAT-BUFFER whose launch never finished.
+Called when a quit or throw left `agent-chat--start-turn' before the agent
+call returned.  Removes the live Queued line, clears the pending-turn state,
+says so in the transcript, and for an operator SPEAKER puts TEXT back at an
+empty prompt so RET resends it.  Never signals: it runs while a quit unwinds."
+  (when (buffer-live-p chat-buffer)
+    (with-current-buffer chat-buffer
+      (let ((inhibit-quit t))
+        (condition-case err
+            (let ((operator (agent-chat--operator-speaker-p speaker)))
+              (setq agent-chat--pending-process nil
+                    agent-chat--pending-turn-origin nil
+                    agent-chat--turn-git-heads nil
+                    agent-turn-origin-current nil)
+              (agent-chat-remove-thinking)
+              (let ((restore (and operator
+                                  (markerp agent-chat--input-start)
+                                  (marker-position agent-chat--input-start)
+                                  (string-blank-p
+                                   (buffer-substring-no-properties
+                                    agent-chat--input-start (point-max))))))
+                (agent-chat-insert-message
+                 "system"
+                 (if restore
+                     "[send interrupted in Emacs before it reached the agent; your text is back at the prompt, RET resends it]"
+                   (format "[send interrupted in Emacs before it reached the agent; not resent: %s]"
+                           text)))
+                (when restore
+                  (goto-char (point-max))
+                  (insert text))))
+          (error
+           (message "agent-chat: cleanup after interrupted send failed: %s"
+                    (error-message-string err))))))))
 
 (defun agent-chat-send-unsolicited-input
     (call-async-fn agent-name text &optional speaker hooks provenance)
