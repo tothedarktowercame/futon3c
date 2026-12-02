@@ -45,9 +45,47 @@ def exact_token(text: str, token: str) -> bool:
     return re.search(r"(?<![A-Za-z0-9.])" + re.escape(token) + r"(?![A-Za-z0-9.])", text) is not None
 
 
+def wave_packet(path: Path, subrule_ids: list[str]) -> dict | None:
+    """Describe one current wave packet without inferring completion from prose."""
+    production_path = path / "production.json"
+    fixtures_path = path / "typed-fixtures.json"
+    certificate_path = path / "room-certificate.json"
+    try:
+        production = json.loads(production_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    production_id = str(production.get("production_id") or "")
+    explicit_target = production.get("tracker_id") or production.get("subrule_id")
+    matches = ([explicit_target] if explicit_target in subrule_ids else
+               [sid for sid in subrule_ids if exact_token(production_id, sid)])
+    target = max(matches, key=len) if matches else None
+    evidence = [{"path": str(production_path), "sha256": digest(production_path)}]
+    stage = "production-proposed"
+    if fixtures_path.is_file():
+        evidence.append({"path": str(fixtures_path), "sha256": digest(fixtures_path)})
+        stage = "fixtures-retained"
+    try:
+        certificate = json.loads(certificate_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        certificate = {}
+    if certificate.get("state") == "room-replayed":
+        evidence.append({"path": str(certificate_path), "sha256": digest(certificate_path)})
+        stage = "room-replayed"
+    return {
+        "wave": path.name,
+        "production_id": production_id,
+        "target": target,
+        "stage": stage,
+        "source_revision": production.get("source_revision"),
+        "claim_boundary": production.get("claim_boundary"),
+        "evidence": evidence,
+    }
+
+
 def main() -> None:
     ledger = latest_ledger()
     subrules = rows(ledger)
+    subrule_ids = [row["id"] for row in subrules]
     reports = sorted(p for p in REPORT_ROOT.rglob("*") if p.is_file() and "REPORT" in p.name)
     report_text: dict[Path, str] = {}
     for path in reports:
@@ -75,6 +113,13 @@ def main() -> None:
         production_id = record.get("production_id")
         if production_id:
             blocked[production_id] = {"path": path, "record": record}
+
+    waves = [packet for path in sorted(SURVEY_ROOT.glob("w*-*"))
+             if path.is_dir() for packet in [wave_packet(path, subrule_ids)] if packet]
+    waves_by_target: dict[str, list[dict]] = {}
+    for packet in waves:
+        if packet["target"]:
+            waves_by_target.setdefault(packet["target"], []).append(packet)
 
     items = []
     counts = {"room-replayed": 0, "conformance-open": 0, "named-blocker": 0, "surveyed": 0,
@@ -134,8 +179,12 @@ def main() -> None:
             "state": state,
             "evidence": evidence,
             "claim_boundary": (
-                blocked[sid]["record"].get("named_blocker", "named blocker") + ": "
-                + blocked[sid]["record"].get("why_blocked", "")
+                (blocked[sid]["record"].get("named_blocker")
+                 or blocked[sid]["record"].get("blocker_id")
+                 or "named blocker") + ": "
+                + (blocked[sid]["record"].get("why_blocked")
+                   or blocked[sid]["record"].get("reason")
+                   or "")
                 if state == "named-blocker" else
                 "Exact report mention only; production boundary, accepted ancestry, fixtures, and replay remain unchecked."
                 if state == "packet-evidence-candidate" else
@@ -144,6 +193,7 @@ def main() -> None:
                 if state != "fixtures-reproduced" else
                 "Positive and refusal fixtures reproduced; Hazel replay and agreement remain unchecked."
             ),
+            "wave_packets": waves_by_target.get(sid, []),
         })
 
     result = {
@@ -152,6 +202,14 @@ def main() -> None:
                    "report_root": str(REPORT_ROOT), "reports_scanned": len(report_text)},
         "counts": counts,
         "items": items,
+        "current_wave": {
+            "counts": {
+                state: sum(packet["stage"] == state for packet in waves)
+                for state in ("production-proposed", "fixtures-retained", "room-replayed")
+            },
+            "packets": waves,
+            "unmapped": [packet for packet in waves if packet["target"] is None],
+        },
         "next_selection_rule": "Mine packet-evidence candidates by shared implementation site; do not dispatch one room per sub-rule.",
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

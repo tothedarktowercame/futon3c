@@ -119,6 +119,18 @@ def esc(value) -> str:
     return html.escape(str("" if value is None else value), quote=True)
 
 
+def detected_now(sub: dict[str, str], children: list[dict[str, str]]) -> str:
+    """Do not present an absent direct measurement as an observed zero."""
+    if sub.get("status") == "unchecked":
+        return "not measured (unchecked)"
+    if children and int(sub.get("V") or 0) == 0 and int(sub.get("G") or 0) == 0:
+        child_v = sum(int(child.get("V") or 0) for child in children)
+        child_g = sum(int(child.get("G") or 0) for child in children)
+        return "not directly measured; %d child rules report %d violations · %d gaps" % (
+            len(children), child_v, child_g)
+    return "%s violations · %s gaps" % (esc(sub.get("V")), esc(sub.get("G")))
+
+
 def page() -> str:
     head_dir = latest_head()
     rules = read_tsv(head_dir / "grammar-ledger.tsv")
@@ -128,9 +140,17 @@ def page() -> str:
     intake_doc = load_json(INTAKE)
     intake = {item["id"]: item for item in intake_doc.get("items", [])}
     intake_counts = intake_doc.get("counts", {})
+    current_wave = intake_doc.get("current_wave", {})
+    wave_counts = current_wave.get("counts", {})
     by_parent: dict[str, list[dict[str, str]]] = {}
     for row in subs:
         by_parent.setdefault(row["parent"], []).append(row)
+
+    def measurement_children(sid: str) -> list[dict[str, str]]:
+        return [row for row in subs
+                if row["id"].startswith(sid)
+                and len(row["id"]) > len(sid)
+                and row["id"][len(sid)].isdigit()]
     total_v = sum(int(row.get("V") or 0) for row in subs)
     total_g = sum(int(row.get("G") or 0) for row in subs)
     level_counts = {n: 0 for n in range(5)}
@@ -149,7 +169,12 @@ def page() -> str:
         overlay = recon.get(sid)
         intake_item = intake.get(sid, {"state": "unmapped", "evidence": []})
         intake_state = intake_item.get("state", "unmapped")
+        wave_packets = intake_item.get("wave_packets", [])
+        wave_stages = {packet.get("stage") for packet in wave_packets}
         overlay_class = (
+            " wave-room" if "room-replayed" in wave_stages else
+            " fixtures-reproduced" if "fixtures-retained" in wave_stages else
+            " surveyed" if "production-proposed" in wave_stages else
             " " + overlay["state"] if overlay else
             " replayed" if intake_state == "room-replayed" else
             " fixtures-reproduced" if intake_state == "fixtures-reproduced" else
@@ -157,6 +182,13 @@ def page() -> str:
             " surveyed" if intake_state == "surveyed" else
             " candidate" if intake_state == "packet-evidence-candidate" else
             " absent"
+        )
+        wave_html = "".join(
+            '<p class="wave"><b>Current %s:</b> %s — %s%s</p>'
+            % (esc(packet.get("wave")), esc(packet.get("production_id")),
+               esc(packet.get("stage")),
+               " at " + esc(packet.get("source_revision")) if packet.get("source_revision") else "")
+            for packet in wave_packets
         )
         overlay_html = (
             '<p class="recon"><b>Reconstruction:</b> %s</p><p class="small">%s</p>'
@@ -188,11 +220,11 @@ def page() -> str:
         sub_cards.append(
             '<article class="card" id="sub-%s"><p class="crumb"><a href="#%s">↑ %s</a></p>'
             '<h2>%s</h2><p class="levelchip %s">inherits level %d</p>'
-            '<p>%s</p><dl><dt>Detected now</dt><dd>%s violations · %s gaps</dd>'
+            '<p>%s</p><dl><dt>Detected now</dt><dd>%s</dd>'
             '<dt>Registry status</dt><dd>%s</dd></dl>%s%s</article>'
             % (esc(sid), esc("rule-" + owner if owner in {r["rule"] for r in rules} else "sub-" + owner),
                esc(owner), esc(sid), LEVEL_CLASS[level], level, esc(sub.get("statement")),
-               esc(sub.get("V")), esc(sub.get("G")), esc(sub.get("status")), overlay_html,
+               detected_now(sub, measurement_children(sid)), esc(sub.get("status")), overlay_html + wave_html,
                '<div class="inside"><b>Inside</b>%s</div>' % inside if inside else "")
         )
         for child in child_nodes:
@@ -265,22 +297,36 @@ def page() -> str:
 <h2>Where this reading stands</h2>
 <div class="stats"><span class="stat">accepted head <b>%s</b></span><span class="stat">%d rules</span><span class="stat">%d sub-rules</span><span class="stat">%d detected violations</span><span class="stat">%d grammar gaps</span></div>
 <p>%s</p><div>%s</div><p>The blue fill is the campaign's existing rigor level. Reconstruction is independent: %s replayed, %s conformance-open, %s named blockers, %s fixtures-reproduced, %s surveyed, %s packet-evidence candidates, and %s unmapped.</p>
-<div class="inside"><b>Inside</b><a href="#dependencies">What this work depends on</a>%s</div></article>""" % (
+<p><b>Current implementation waves:</b> %s rooms replayed, %s fixture packets retained, %s production records proposed; %s packets still need a canonical sub-rule target.</p>
+<div class="inside"><b>Inside</b><a href="#current-wave">Current implementation waves</a><a href="#dependencies">What this work depends on</a>%s</div></article>""" % (
         esc(head), len(rules), len(subs), total_v, total_g, esc(count_text), legend,
         esc(intake_counts.get("room-replayed", 0)), esc(intake_counts.get("conformance-open", 0)),
         esc(intake_counts.get("named-blocker", 0)),
         esc(intake_counts.get("fixtures-reproduced", 0)),
         esc(intake_counts.get("surveyed", 0)),
         esc(intake_counts.get("packet-evidence-candidate", 0)), esc(intake_counts.get("unmapped", 0)),
+        esc(wave_counts.get("room-replayed", 0)), esc(wave_counts.get("fixtures-retained", 0)),
+        esc(wave_counts.get("production-proposed", 0)), esc(len(current_wave.get("unmapped", []))),
         "".join('<a href="#rule-%s">%s</a>' % (esc(r["rule"]), esc(r["rule"])) for r in rules))
     dependencies = """<article class="card" id="dependencies"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>
 <h2>What this work depends on</h2>
 <p><b>PaperPrinter</b> is the proof-presentation subsystem being reconstructed. Its Python implementation is currently filed in <code>mfuton-share</code>; conceptually it belongs to <b>MFUTON</b>. MFUTON is used by FUTON work, but the exact recorded relationship from the FUTON component (possibly <code>futon6</code>) to MFUTON is not yet settled.</p>
 <p class="gap">Filing gap: record the FUTON → MFUTON → PaperPrinter dependency without pretending that an external repository is itself a FUTON capability.</p>
 <p>Runtime and storage dependencies such as Clojure and XTDB belong in a future “What FUTON depends on” map on Cascade Live. They are context for this work, not grammar productions.</p></article>"""
+    wave_rows = "".join(
+        '<li><b>%s</b>: %s — %s%s</li>'
+        % (esc(packet.get("wave")), esc(packet.get("production_id")), esc(packet.get("stage")),
+           (' — <a href="#sub-%s">%s</a>' % (esc(packet["target"]), esc(packet["target"])))
+           if packet.get("target") else ' — <span class="gap">canonical target not declared</span>')
+        for packet in current_wave.get("packets", [])
+    )
+    wave_card = """<article class="card" id="current-wave"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>
+<h2>Current implementation waves</h2>
+<p>These packets are read directly from the Hazel harness. A room replay here is a reconstruction milestone, not CI admission; the live Python agreement gate remains separate.</p>
+<ul>%s</ul></article>""" % wave_rows
     sources = """<article class="card" id="sources"><p class="crumb"><a href="#overview">↑ Grammar overview</a></p>
 <h2>Sources read for this writing</h2><ul>%s</ul><p>Written %s. This page is generated; do not edit the HTML.</p></article>""" % (source_rows, esc(built))
-    cards_html = overview + dependencies + "".join(rule_cards + sub_cards + production_cards) + sources
+    cards_html = overview + wave_card + dependencies + "".join(rule_cards + sub_cards + production_cards) + sources
 
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -305,16 +351,16 @@ h1 { margin:.2rem 0 } h2 { margin-top:2rem } a { color:var(--link) } .lede { max
 .stats { display:flex; flex-wrap:wrap; gap:.6rem }.stat { padding:.55rem .8rem; color:var(--ink); background:var(--tile); border-radius:8px }
 .legend { display:inline-block; margin:.25rem; padding:.35rem .55rem; border:1px solid #7da7cb; border-radius:5px }
 .l0 { background:var(--l0) }.l1 { background:var(--l1) }.l2 { background:var(--l2) }.l0,.l1,.l2 { color:var(--onl) }.l3 { background:var(--l3) }.l4 { background:var(--l4) }.l3,.l4 { color:var(--ond) }
-.mc.absent { border-style:dashed }.mc.absent span,.mc.candidate span,.mc.blocked span,.mc.surveyed span,.mc.fixtures-reproduced span,.mc.replayed span,.mc.boundary-agreement span,.mc.conformance-open span { background:var(--surface); border-radius:3px; padding:0 2px; font-weight:700 }.mc.absent span { color:var(--missing) }.mc.candidate span,.mc.blocked span,.mc.surveyed span,.mc.fixtures-reproduced span { color:var(--candidate) }.mc.replayed span,.mc.boundary-agreement span,.mc.conformance-open span { color:var(--ink) }.mc.blocked { outline:2px dotted var(--candidate); outline-offset:1px }.mc.blocked span::after { content:" !"; font-weight:800 }.mc.surveyed { border-style:solid; border-width:2px }.mc.fixtures-reproduced { border:3px double var(--candidate) }.mc.replayed { border-style:double; border-width:3px }.mc.replayed span::after { content:" ✓"; font-weight:800 }.mc.boundary-agreement span::after { content:" ≈" }.mc.conformance-open { outline:2px dotted var(--gap); outline-offset:1px }.mc.conformance-open span::after { content:" ?"; font-weight:800 }
-.recon { font-size:.88rem }.small,.counts { color:var(--dim); font-size:.8rem }.gap { color:var(--gap); font-weight:700 }
+.mc.absent { border-style:dashed }.mc.absent span,.mc.candidate span,.mc.blocked span,.mc.surveyed span,.mc.fixtures-reproduced span,.mc.replayed span,.mc.wave-room span,.mc.boundary-agreement span,.mc.conformance-open span { background:var(--surface); border-radius:3px; padding:0 2px; font-weight:700 }.mc.absent span { color:var(--missing) }.mc.candidate span,.mc.blocked span,.mc.surveyed span,.mc.fixtures-reproduced span,.mc.wave-room span { color:var(--candidate) }.mc.replayed span,.mc.boundary-agreement span,.mc.conformance-open span { color:var(--ink) }.mc.blocked { outline:2px dotted var(--candidate); outline-offset:1px }.mc.blocked span::after { content:" !"; font-weight:800 }.mc.surveyed { border-style:solid; border-width:2px }.mc.fixtures-reproduced,.mc.wave-room { border:3px double var(--candidate) }.mc.wave-room span::after { content:" ↻"; font-weight:800 }.mc.replayed { border-style:double; border-width:3px }.mc.replayed span::after { content:" ✓"; font-weight:800 }.mc.boundary-agreement span::after { content:" ≈" }.mc.conformance-open { outline:2px dotted var(--gap); outline-offset:1px }.mc.conformance-open span::after { content:" ?"; font-weight:800 }
+.recon,.wave { font-size:.88rem }.wave { color:var(--candidate) }.small,.counts { color:var(--dim); font-size:.8rem }.gap { color:var(--gap); font-weight:700 }
 code { overflow-wrap:anywhere } footer { color:var(--dim); font-size:.84rem }
 @media (max-width:800px) { .layout { grid-template-columns:1fr }.layout #map { position:relative; top:auto; max-height:none }.card { min-height:0 } }
 </style></head><body>
 <header><p><a href="cascade-live.html">← Cascade Live</a> · <a href="apm-reading-sample/lineup/progress.html">APM campaign progress</a></p>
 <h1>Canonical PaperPrinter reconstruction</h1>
 <p class="lede">The APM campaign says whether printed proofs satisfy the grammar. This page asks a different question: have the compositional production rules that make those pages been recovered, made executable, and replayed?</p></header>
-<main class="layout"><aside id="map"><h2>Map</h2><p><a href="#overview">Grammar overview</a> · <a href="#dependencies">Dependencies</a> · <a href="#sources">Sources</a></p>%s
-<p class="mapkey"><i class="l0"></i> level 0 <i class="l1"></i> 1 <i class="l2"></i> 2 <i class="l3"></i> 3 <i class="l4"></i> 4 · magenta unmapped · amber packet lead · amber ! named blocker · amber solid surveyed · amber double fixtures reproduced · normal ✓ replayed · ≈ boundary agreement · ? conformance open</p></aside>
+<main class="layout"><aside id="map"><h2>Map</h2><p><a href="#overview">Grammar overview</a> · <a href="#current-wave">Current waves</a> · <a href="#dependencies">Dependencies</a> · <a href="#sources">Sources</a></p>%s
+<p class="mapkey"><i class="l0"></i> level 0 <i class="l1"></i> 1 <i class="l2"></i> 2 <i class="l3"></i> 3 <i class="l4"></i> 4 · magenta unmapped · amber packet lead · amber ! named blocker · amber solid production proposed · amber double fixtures retained · amber ↻ current-wave room replayed · normal ✓ accepted-head room replayed · ≈ boundary agreement · ? conformance open</p></aside>
 <section class="detail" aria-live="polite">%s</section></main>
 <footer>PaperPrinter Live is linked from Cascade Live but remains a separate progress surface so its grammar hierarchy can nest to arbitrary depth.</footer>
 <script>
