@@ -331,23 +331,27 @@
                                             (= session (:session-id b))
                                             (:decided-at b))
                                    {:at (:decided-at b)
-                                    :mission-id (get-in b [:clock :mission-id])
+                                    ;; A clock is on a mission, an excursion (tickets
+                                    ;; are filed under :excursion-id too) or a campaign.
+                                    :mission-id (some #(get-in b [:clock %])
+                                                      [:mission-id :excursion-id :campaign-id])
                                     :status (:status b)}))))
                        (sort-by :at)
                        vec)]))
         seats))
 
 (defn- clock-joined-turn
-  "Join the mission of the latest durable decision AT OR BEFORE the turn.
+  "Join the target of the latest durable decision AT OR BEFORE the turn.
+  That decision alone decides: if it is an unclocking, or carries no target,
+  the turn is not joined (an older clock must not be revived past it).
   Turns with named items or an existing mission tag are returned unchanged."
   [turn clocks]
   (if (or (seq (:named turn)) (seq (:mission-id turn)))
     turn
     (let [decisions (get clocks [(:seat turn) (:session turn)])
-          picked (last (filter #(and (seq (:mission-id %))
-                                     (<= (millis (:at %)) (millis (:created-at turn))))
+          picked (last (filter #(<= (millis (:at %)) (millis (:created-at turn)))
                                decisions))]
-      (if picked
+      (if (seq (:mission-id picked))
         (assoc turn :mission-id (:mission-id picked) :mission-from :clock)
         turn))))
 

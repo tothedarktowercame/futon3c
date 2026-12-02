@@ -117,6 +117,35 @@
       (is (= [] (get-in out [:report :no-mission])))
       (is (= 2 (get-in out [:report :turn-kinds :clock-joined]))))))
 
+(deftest clock-join-uses-the-latest-decision-and-does-not-revive-an-older-clock
+  ;; Review addition (claude-27): the decision in force at the turn decides.
+  ;; t1 falls after an unclocking, so the older M-a clock must not claim it;
+  ;; t2 falls after a later clock on M-b.
+  (with-redefs [inventory/current-items (fn [_] items)
+                sut/with-closures (fn [xs _ _] xs)
+                sut/with-gcc-successors (fn [_ xs _] xs)
+                turns/list-records (fn [& _]
+                                     [{:id "t1" :record {:origin "operator" :created_at "2026-01-01T04:00:00Z"
+                                                         :agent_id "claude-16" :session_id "s"}}
+                                      {:id "t2" :record {:origin "operator" :created_at "2026-01-01T05:00:00Z"
+                                                         :agent_id "claude-16" :session_id "s"}}])
+                hou-store/headers-for-turn
+                (fn [_ _] {:headers [{:id "h-empty" :asserted-content {:hou/relations []}}]})
+                writer/evidence-text (fn [& _] (throw (AssertionError. "evidence text path called")))]
+    (let [out (sut/operator-focus {:turn-store {:dir "/invented"}
+                                   :read-needs (fn [_] {:readings [] :basis-records []})
+                                   :read-clocks (fn [_] {["claude-16" "s"]
+                                                         [{:at "2026-01-01T02:00:00Z"
+                                                           :mission-id "M-a" :status :clocked}
+                                                          {:at "2026-01-01T03:00:00Z"
+                                                           :mission-id nil :status :unclocked}
+                                                          {:at "2026-01-01T04:30:00Z"
+                                                           :mission-id "M-b" :status :clocked}]})}
+                                  base)]
+      (is (= ["M-b"] (mapv :item (get-in out [:report :focus]))))
+      (is (= 1 (get-in out [:report :turn-kinds :clock-joined])))
+      (is (= [{:seat "claude-16" :turn-count 1}] (get-in out [:report :no-mission]))))))
+
 (deftest clock-join-never-overrides-an-existing-tag
   (with-redefs [inventory/current-items (fn [_] items)
                 sut/with-closures (fn [xs _ _] xs)
