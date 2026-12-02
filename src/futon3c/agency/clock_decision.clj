@@ -479,13 +479,33 @@
                   {:supersession-reason :supersession-unread
                    :supersession-error (.getMessage t)}))))))
 
+(defn- with-dropped-completed
+  "A decision made while dropping a standing completed-requisition clock
+  records the dropped clock in its evidence; a plain fall-through turn
+  additionally reports why the seat is now empty."
+  [decision dropped]
+  (if-not dropped
+    decision
+    (let [with-drop (update-in decision [:evidence] assoc
+                               :dropped-completed {:clock dropped})]
+      (if (= :no-source (:reason with-drop))
+        (-> with-drop
+            (assoc :reason :standing-requisition-completed)
+            (update :evidence assoc
+                    :dropped-from (or (:excursion-id dropped)
+                                      (:mission-id dropped)
+                                      (:campaign-id dropped))))
+        with-drop))))
+
 (defn decide
   "Precedence: operator target, dispatched requisition, explicit mission,
    current session, attributed activity, typed absence. An inherited clock
    fills an empty session only; a clocked session keeps its clock and notes
    the offer in :inherited-not-taken. A completed requisition is not
    clockable by any route (unclocked, or kept-despite, with reason
-   :requisition-completed). Target ambiguity never
+   :requisition-completed), and a standing clock on one is treated as no
+   clock at all (reason :standing-requisition-completed, the dropped clock
+   in :dropped-completed). Target ambiguity never
    chooses the first filesystem hit."
   [{:keys [agent-id session-id mission-id text edited-path surface inherited-clock phase
            clock-manual]}]
@@ -499,8 +519,16 @@
         ;; in the operator text must supersede that carried value. For dispatch,
         ;; an explicit requisition names the work before --mission or inheritance.
         current (clock/current-clock agent-id session-id)
-        clocked? (some val current)
-        ;; Bells and bellbacks mention mission names in passing, so there a
+        ;; A standing clock on a completed requisition counts as no clock at
+        ;; all: every branch below sees the empty clock, so explicit ids,
+        ;; inheritance and edited paths behave as for an empty seat, and a
+        ;; plain turn ends :unclocked. The dropped clock rides in the
+        ;; evidence as :dropped-completed. (Joe, 2026-12-02: 15 of 117 live
+        ;; seats stood on completed requisitions; each clears itself at its
+        ;; next decision — no sweep.)
+        dropped-completed (when (completed-clock? current) current)
+        current (if dropped-completed (clock/empty-clock) current)
+        clocked? (some val current)        ;; Bells and bellbacks mention mission names in passing, so there a
         ;; mention only fills an empty clock; operator turns (Joe's, and the
         ;; followup reminders posted as Joe) switch it (Joe, 2026-09-24).
         selection (cond (and operator? (seq mentions))
@@ -526,9 +554,10 @@
                                                      :message-mention)})
         ids (:ids selection)
         provenance (:provenance selection)]
-    (repoint-superseded
-     (cond
-      (seq ids)
+    (with-dropped-completed
+     (repoint-superseded
+      (cond
+       (seq ids)
       (let [targets (filterv #(some #{(:id %)} ids) (catalog))
             completed (keep #(when (:completed? %) (:id %)) targets)
             live (filterv #(and (some #{(:id %)} ids) (not (:completed? %)))
@@ -608,7 +637,8 @@
           (choose-target targets 3 {:path path :provenance :edited-path})
           (unclocked :no-source {:path path})))
 
-      :else (unclocked :no-source {})))))
+      :else (unclocked :no-source {})))
+     dropped-completed)))
 
 (defn- decision-id [{:keys [agent-id session-id turn-id phase event-id]}]
   (str "clock-decision-"

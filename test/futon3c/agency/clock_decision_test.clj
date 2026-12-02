@@ -347,6 +347,49 @@
           (is (= [:clocked :inherited "E-live"]
                  ((juxt :status :source #(get-in % [:clock :excursion-id])) d))))))))
 
+(deftest a-standing-completed-requisition-counts-as-no-clock
+  (with-docs
+    (fn [root _ _]
+      (doseq [id ["M-a" "M-b"]]
+        (spit (io/file root "holes" "missions" (str id ".md")) (str "# " id "\n")))
+      (let [dir (doto (io/file root "holes" "excursions") .mkdirs)]
+        (spit (io/file dir "E-done.md")
+              "# E-done — fixture\n\n**Requisition:** completed — 2026-12-01T03:00:00Z, job fixture-job, state done\n"))
+      (let [standing-on (fn [id]
+                          (clock/reset-store!)
+                          (clock/set-dispatch-mission! "clock-worker" "clock-session" id))]
+      (testing "plain turn: unclocked, reason :standing-requisition-completed, dropped named"
+        (standing-on "E-done")
+        (let [d (decision/decide (context "plain"))]
+          (is (= [:unclocked :standing-requisition-completed]
+                 ((juxt :status :reason) d)))
+          (is (= "E-done"
+                 (get-in d [:evidence :dropped-completed :clock :excursion-id])))
+          (is (= "E-done" (get-in d [:evidence :dropped-from])))))
+      (testing "bell offers a live mission: inherited as for an empty seat"
+        (standing-on "E-done")
+        (let [d (decision/decide (assoc (context "bell-live")
+                                        :inherited-clock {:clock {:mission-id "M-a"}
+                                                          :evidence {:caller-id "claude-27"}}))]
+          (is (= [:clocked :inherited "M-a"]
+                 ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+          (is (= "E-done"
+                 (get-in d [:evidence :dropped-completed :clock :excursion-id])))
+          (is (nil? (get-in d [:evidence :inherited-not-taken])))))
+      (testing "turn names a live mission: clocked as for an empty seat"
+        (standing-on "E-done")
+        (let [d (decision/decide (operator "name-live" "Please work on M-b."))]
+          (is (= [1 "M-b"]
+                 ((juxt :source #(get-in % [:clock :mission-id])) d)))
+          (is (= "E-done"
+                 (get-in d [:evidence :dropped-completed :clock :excursion-id])))))
+      (testing "a seat on a LIVE target is unchanged in every respect"
+        (standing-on "M-a")
+        (let [d (decision/decide (context "plain-live"))]
+          (is (= [:clocked 2 "M-a"]
+                 ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+          (is (nil? (get-in d [:evidence :dropped-completed])))))))))
+
 (deftest requisition-target-is-authoritative-only-when-unambiguous
   (with-docs
     (fn [root _ _]
