@@ -29,7 +29,8 @@
   fast-forwarding then preserves every uncommitted byte while preventing
   canonical checkouts from remaining stale indefinitely.
   Merged worktrees ACT: every commit in them is already on the pushed branch,
-  so removing one loses nothing there is any way to lose.
+  so removing one loses nothing there is any way to lose. Since 2026-12-02
+  that lane is not part of the pass: Inbox Zero covers ~/code, not worktrees.
 
   Dirty-file pressure retains a threshold of ten because attribution and file
   disposition require work. The push lane acts at one commit: a commit that
@@ -1031,7 +1032,7 @@
         {:repos 0 :retired 0 :moved 0 :failed 0 :skipped 0 :unmerged 0}))))
 
 (defn run-pass!
-  "One full pass: report dirt, synchronize, push, and retire worktrees.
+  "One full pass: report dirt, synchronize and push.
 
   The loop below calls this ONE var rather than each lane in turn, so a lane
   added or changed later reaches the running loop through a plain namespace
@@ -1053,13 +1054,12 @@
          (catch Throwable error
            (print-fn (str "[inbox-zero] sync lane threw: "
                           (.getMessage error)))))
+    ;; No worktree lane here: Inbox Zero covers the checkouts under ~/code,
+    ;; not linked worktrees (Joe, 2026-12-02). retire-merged-worktrees!
+    ;; stays callable by hand.
     (try (push-stranded-commits! options)
          (catch Throwable error
            (print-fn (str "[inbox-zero] push lane threw: "
-                          (.getMessage error)))))
-    (try (retire-merged-worktrees! options)
-         (catch Throwable error
-           (print-fn (str "[inbox-zero] worktree lane threw: "
                           (.getMessage error)))))))
 
 (defn stop-loop!
