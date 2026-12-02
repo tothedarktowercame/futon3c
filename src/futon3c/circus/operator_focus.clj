@@ -115,16 +115,28 @@
 
 (defn focus-window
   "Pure core. named/reply-named contain only unquoted occurrences. Unknown
-  tags are reported, never invented as open items. Window is (start, until]."
+  tags are reported, never invented as open items. Window is (start, until].
+  A pending turn (reply not landed) with no named items and a mission tag is
+  credited to that mission through the same resolve-tag path as an answered
+  turn, but every such pending turn from one (seat, session, mission) counts
+  as ONE turn (:turn-count 1, :most-recent the latest of the group), so an
+  autorunner session's unanswered prompts cannot dominate the window.
+  Answered turns are counted exactly as before."
   [{:keys [until window-hours items turns needs pins notices needs-members
            needs-expected]
     :or {window-hours 6}}]
   (let [ts (filter #(in-window? until window-hours (:created-at %)) turns)
         by-id (into {} (map (juxt :id identity)) items)
-        resolved (into {} (for [t ts :when (and (not (:pending-reason t))
-                                                (empty? (:named t)) (seq (:mission-id t)))]
+        pending-tagged? (fn [t] (and (:pending-reason t) (empty? (:named t))
+                                     (seq (:mission-id t))))
+        pending-groups (vals (group-by (juxt :seat :session :mission-id)
+                                       (filter pending-tagged? ts)))
+        pending-representatives (set (map (fn [xs] (apply max-key #(millis (:created-at %)) xs))
+                                          pending-groups))
+        credited (concat (remove pending-tagged? ts) pending-representatives)
+        resolved (into {} (for [t credited :when (and (empty? (:named t)) (seq (:mission-id t)))]
                             [(:id t) (resolve-tag by-id (:mission-id t))]))
-        assignments (for [t ts id (distinct (if (seq (:named t)) (:named t)
+        assignments (for [t credited id (distinct (if (seq (:named t)) (:named t)
                                                (when-let [id (:item (get resolved (:id t)))] [id])))]
                       [id t])
         grouped (group-by first assignments)
@@ -157,6 +169,7 @@
     {:report {:until (str until) :window-hours window-hours :turns (count ts)
               :turn-kinds {:headered (count (filter #(and (:header-id %) (seq (:named %))) ts))
                            :pending (count (filter :pending-reason ts))
+                           :pending-mission-tag-sessions (count pending-groups)
                            :mission-tag (count (filter #(and (not (:pending-reason %))
                                                             (empty? (:named %)) (seq (:mission-id %))) ts))
                            :no-mission (count (filter #(and (not (:pending-reason %))
@@ -234,6 +247,7 @@
               :pin [[(str "turn/" id) (digest/canonical-digest record)]]}]
     (if header
       {:turn (assoc base
+                    :session (:session_id record)
                     :header-id (:id header)
                     :header-ids (mapv :id (:headers result))
                     :named (->> (get-in header [:asserted-content :hou/relations])
@@ -241,7 +255,8 @@
                     :reply-named []
                     :pin (into (:pin base) (map (fn [h] [(:id h) (digest/canonical-digest h)])
                                                 (:headers result))))}
-      {:turn (assoc base :named [] :reply-named [] :pending-reason (:pending result))
+      {:turn (assoc base :session (:session_id record)
+                    :named [] :reply-named [] :pending-reason (:pending result))
        :notice {:turn id :reason :pending :detail (:pending result)}})))
 
 (defn operator-focus

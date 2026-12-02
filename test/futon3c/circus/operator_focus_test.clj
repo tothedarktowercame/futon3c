@@ -17,6 +17,10 @@
   {:id id :created-at (str "2026-01-01T" at ":00:00Z") :seat seat :named named :mission-id tag
    :pin [[id "toy-digest"]]})
 
+(defn pending-turn [id at seat session tag]
+  {:id id :created-at (str "2026-01-01T" at "Z") :seat seat :named [] :mission-id tag
+   :pin [[id "toy-digest"]] :pending-reason :reply-not-landed :session session})
+
 (deftest names-override-tags-and-seats-aggregate
   (let [out (sut/focus-window (assoc base :turns [(turn "a" "03" "seat-a" ["M-a"] "M-b")
                                                  (turn "b" "04" "seat-b" [] "M-a")
@@ -46,7 +50,51 @@
   (is (not (sut/closing-change "Status: DONE old words" "Status: DONE new words")))
   (is (not (sut/closing-change "Status: OPEN" "Status: OPEN\nOrdinary prose says CLOSED"))))
 
-(deftest stored-headers-drive-window-and-pending-blocks-mission-fallback
+(deftest pending-mission-tag-credited-once-per-session
+  (let [flood (for [n (range 40)]
+                (pending-turn (str "p" n) (format "05:%02d:00" n) "codex-seat" "session-1" "M-x"))
+        out (sut/focus-window (assoc base
+                                     :items [{:id "M-x" :state :open} {:id "M-y" :state :open}]
+                                     :turns (concat flood
+                                                    [(turn "a1" "03" "seat-a" ["M-y"] nil)
+                                                     (turn "a2" "04" "seat-b" ["M-y"] nil)])))]
+    (is (= [{:item "M-y" :turn-count 2 :seats ["seat-a" "seat-b"] :most-recent "2026-01-01T04:00:00Z"}
+            {:item "M-x" :turn-count 1 :seats ["codex-seat"] :most-recent "2026-01-01T05:39:00Z"}]
+           (get-in out [:report :focus])))
+    (is (= 1 (get-in out [:report :turn-kinds :pending-mission-tag-sessions])))
+    (is (= 40 (get-in out [:report :turn-kinds :pending])))))
+
+(deftest pending-mission-tag-split-over-two-sessions-counts-two
+  (let [flood (concat (for [n (range 20)]
+                        (pending-turn (str "p1-" n) (format "05:%02d:00" n) "codex-seat" "session-1" "M-x"))
+                      (for [n (range 20)]
+                        (pending-turn (str "p2-" n) (format "04:%02d:00" n) "codex-seat" "session-2" "M-x")))
+        out (sut/focus-window (assoc base :items [{:id "M-x" :state :open}]
+                                     :turns flood))]
+    (is (= [{:item "M-x" :turn-count 2 :seats ["codex-seat"] :most-recent "2026-01-01T05:19:00Z"}]
+           (get-in out [:report :focus])))
+    (is (= 2 (get-in out [:report :turn-kinds :pending-mission-tag-sessions])))))
+
+(deftest pending-without-mission-tag-credited-to-nothing
+  (let [out (sut/focus-window (assoc base
+                                     :turns [(pending-turn "p" "05:00:00" "seat-a" "session-1" nil)
+                                             (turn "a" "04" "seat-b" ["M-a"] nil)]))]
+    (is (= [{:item "M-a" :turn-count 1 :seats ["seat-b"] :most-recent "2026-01-01T04:00:00Z"}]
+           (get-in out [:report :focus])))
+    (is (= 0 (get-in out [:report :turn-kinds :pending-mission-tag-sessions])))
+    (is (= [] (get-in out [:report :no-mission]))
+        "an unanswered untagged turn is pending, not no-mission")))
+
+(deftest answered-mission-tagged-turn-counted-as-before
+  ;; Answered (non-pending) turns keep today's counting: one turn each.
+  (let [out (sut/focus-window (assoc base
+                                     :turns [(turn "a" "03" "seat-a" [] "M-a")
+                                             (turn "b" "04" "seat-a" [] "M-a")]))]
+    (is (= [{:item "M-a" :turn-count 2 :seats ["seat-a"] :most-recent "2026-01-01T04:00:00Z"}]
+           (get-in out [:report :focus])))
+    (is (= 0 (get-in out [:report :turn-kinds :pending-mission-tag-sessions])))))
+
+(deftest stored-headers-drive-window-and-tagged-pending-credits-once
   (with-redefs [inventory/current-items (fn [_] items)
                 sut/with-closures (fn [xs _ _] xs)
                 sut/with-gcc-successors (fn [_ xs _] xs)
@@ -64,9 +112,12 @@
                 writer/evidence-text (fn [& _] (throw (AssertionError. "evidence text path called")))]
     (let [out (sut/operator-focus {:turn-store {:dir "/invented"}
                                    :read-needs (fn [_] {:readings [] :basis-records []})} base)]
-      (is (= ["M-a"] (mapv :item (get-in out [:report :focus]))))
-      (is (= {:headered 1 :pending 2 :mission-tag 0 :no-mission 0}
+      (is (= ["M-b" "M-a"] (mapv :item (get-in out [:report :focus])))
+          "the tagged pending turn credits M-b once (most-recent ranks it first)")
+      (is (= {:headered 1 :pending 2 :pending-mission-tag-sessions 1
+              :mission-tag 0 :no-mission 0}
              (get-in out [:report :turn-kinds])))
+      (is (= 1 (:turn-count (second (get-in out [:report :focus])))))
       (is (= ["hou-header-1"] (get-in out [:focus-input :header-ids])))
       (is (= 2 (count (filter #(= :pending (:reason %)) (get-in out [:report :notices]))))))))
 
