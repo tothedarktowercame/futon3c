@@ -271,6 +271,125 @@
                   :supersession-path ["M-before" "M-after"]}
                  (select-keys (:evidence d) [:superseded-from :supersession-path]))))))))
 
+(deftest a-bells-clock-fills-an-empty-seat-and-never-replaces-a-live-one
+  (with-docs
+    (fn [root _ _]
+      (doseq [id ["M-a" "M-b"]]
+        (spit (io/file root "holes" "missions" (str id ".md")) (str "# " id "\n")))
+      (let [inherited {:clock {:excursion-id "E-kimi-task-485"}
+                       :evidence {:caller-id "claude-16"
+                                  :caller-decision-id "fixture-decision"}}]
+        (testing "a seat clocked on M-a keeps M-a; the offer stays in the evidence"
+          (clock/reset-store!)
+          (clock/set-dispatch-mission! "clock-worker" "clock-session" "M-a")
+          (let [d (decision/decide (assoc (context "bell-onto-live")
+                                          :inherited-clock inherited))]
+            (is (= [:clocked 2 "M-a"]
+                   ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+            (is (= "E-kimi-task-485"
+                   (get-in d [:evidence :inherited-not-taken :offered :excursion-id])))
+            (is (= "claude-16"
+                   (get-in d [:evidence :inherited-not-taken :caller-id])))
+            (is (= :inherited
+                   (get-in d [:evidence :inherited-not-taken :provenance])))))
+        (testing "a seat with no clock inherits exactly as today"
+          (clock/reset-store!)
+          (let [d (decision/decide (assoc (context "bell-onto-empty")
+                                          :inherited-clock inherited))]
+            (is (= [:clocked :inherited "E-kimi-task-485"]
+                   ((juxt :status :source #(get-in % [:clock :excursion-id])) d)))
+            (is (nil? (get-in d [:evidence :inherited-not-taken])))))
+        (testing "an explicit operator mention still wins over a live clock and an offer"
+          (clock/reset-store!)
+          (clock/set-dispatch-mission! "clock-worker" "clock-session" "M-a")
+          (let [d (decision/decide (assoc (operator "mention-while-offered"
+                                                    "Please work on M-b.")
+                                          :inherited-clock inherited))]
+            (is (= [1 "M-b"]
+                   ((juxt :source #(get-in % [:clock :mission-id])) d)))
+            (is (nil? (get-in d [:evidence :inherited-not-taken])))))))))
+
+(deftest a-completed-requisition-is-not-clockable-by-any-route
+  (with-docs
+    (fn [root _ _]
+      (spit (io/file root "holes" "missions" "M-a.md") "# M-a\n")
+      (let [dir (doto (io/file root "holes" "excursions") .mkdirs)]
+        (spit (io/file dir "E-done.md")
+              "# E-done — fixture\n\n**Requisition:** completed — 2026-12-01T03:00:00Z, job fixture-job, state done\n")
+        (spit (io/file dir "E-live.md")
+              "# E-live — fixture\n\n**Requisition:** in-progress — dispatched 2026-12-02T03:00:00Z to kimi-1 as fixture-job\n"))
+      (testing "an empty seat naming a completed requisition is unclocked with the reason"
+        (clock/reset-store!)
+        (let [d (decision/decide (operator "name-completed" "Please work on E-done."))]
+          (is (= [:unclocked :requisition-completed]
+                 ((juxt :status :reason) d)))
+          (is (= "E-done" (get-in d [:evidence :target])))))
+      (testing "a seat on M-a keeps M-a; kept-despite names reason and target"
+        (clock/reset-store!)
+        (clock/set-dispatch-mission! "clock-worker" "clock-session" "M-a")
+        (let [d (decision/decide (operator "name-completed-live" "Please work on E-done."))]
+          (is (= [:clocked 2 "M-a"]
+                 ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+          (is (= :requisition-completed (kept-because d)))
+          (is (= "E-done" (get-in d [:evidence :kept-despite :target])))))
+      (testing "an empty seat does not inherit a completed requisition"
+        (clock/reset-store!)
+        (let [d (decision/decide (assoc (context "bell-completed")
+                                        :inherited-clock {:clock {:excursion-id "E-done"}
+                                                          :evidence {:caller-id "claude-16"}}))]
+          (is (= :unclocked (:status d)))
+          (is (not= :inherited (:source d)))))
+      (testing "an in-progress requisition clocks exactly as today"
+        (clock/reset-store!)
+        (let [d (decision/decide (assoc (context "bell-in-progress")
+                                        :inherited-clock {:clock {:excursion-id "E-live"}
+                                                          :evidence {:caller-id "claude-27"}}))]
+          (is (= [:clocked :inherited "E-live"]
+                 ((juxt :status :source #(get-in % [:clock :excursion-id])) d))))))))
+
+(deftest a-standing-completed-requisition-counts-as-no-clock
+  (with-docs
+    (fn [root _ _]
+      (doseq [id ["M-a" "M-b"]]
+        (spit (io/file root "holes" "missions" (str id ".md")) (str "# " id "\n")))
+      (let [dir (doto (io/file root "holes" "excursions") .mkdirs)]
+        (spit (io/file dir "E-done.md")
+              "# E-done — fixture\n\n**Requisition:** completed — 2026-12-01T03:00:00Z, job fixture-job, state done\n"))
+      (let [standing-on (fn [id]
+                          (clock/reset-store!)
+                          (clock/set-dispatch-mission! "clock-worker" "clock-session" id))]
+      (testing "plain turn: unclocked, reason :standing-requisition-completed, dropped named"
+        (standing-on "E-done")
+        (let [d (decision/decide (context "plain"))]
+          (is (= [:unclocked :standing-requisition-completed]
+                 ((juxt :status :reason) d)))
+          (is (= "E-done"
+                 (get-in d [:evidence :dropped-completed :clock :excursion-id])))
+          (is (= "E-done" (get-in d [:evidence :dropped-from])))))
+      (testing "bell offers a live mission: inherited as for an empty seat"
+        (standing-on "E-done")
+        (let [d (decision/decide (assoc (context "bell-live")
+                                        :inherited-clock {:clock {:mission-id "M-a"}
+                                                          :evidence {:caller-id "claude-27"}}))]
+          (is (= [:clocked :inherited "M-a"]
+                 ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+          (is (= "E-done"
+                 (get-in d [:evidence :dropped-completed :clock :excursion-id])))
+          (is (nil? (get-in d [:evidence :inherited-not-taken])))))
+      (testing "turn names a live mission: clocked as for an empty seat"
+        (standing-on "E-done")
+        (let [d (decision/decide (operator "name-live" "Please work on M-b."))]
+          (is (= [1 "M-b"]
+                 ((juxt :source #(get-in % [:clock :mission-id])) d)))
+          (is (= "E-done"
+                 (get-in d [:evidence :dropped-completed :clock :excursion-id])))))
+      (testing "a seat on a LIVE target is unchanged in every respect"
+        (standing-on "M-a")
+        (let [d (decision/decide (context "plain-live"))]
+          (is (= [:clocked 2 "M-a"]
+                 ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+          (is (nil? (get-in d [:evidence :dropped-completed])))))))))
+
 (deftest requisition-target-is-authoritative-only-when-unambiguous
   (with-docs
     (fn [root _ _]
@@ -913,3 +1032,15 @@
         ;; Each expected key is also its value: making any two decision
         ;; branches report the same provenance breaks this single assertion.
         (is (= (zipmap (keys cases) (keys cases)) cases))))))
+
+(deftest requisition-line-is-read-from-the-head-of-the-file-only
+  ;; Review addition (claude-27): a task file embeds its packet, and a packet
+  ;; can quote another task's "completed" line. Only the file's own line,
+  ;; just under its title, decides.
+  (let [completed? @#'futon3c.agency.clock-decision/requisition-completed?
+        tmp (fn [text] (doto (java.io.File/createTempFile "E-req" ".md")
+                         (.deleteOnExit) (spit text)))]
+    (is (true? (completed? (tmp "# E-a\n\n**Requisition:** completed — 2026-12-01, state done\n\nbody\n"))))
+    (is (false? (completed? (tmp "# E-b\n\n**Requisition:** in-progress — 2026-12-02\n\n## Packet\n\nprose\n\nmore\n**Requisition:** completed — quoted from another task\n"))))
+    (is (false? (completed? (tmp "# M-c\n\nno requisition line\n"))))))
+
