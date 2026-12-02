@@ -1,6 +1,7 @@
 (ns futon3c.circus.operator-focus
   "Read-only cross-seat attention window. No publications."
-  (:require [clojure.java.shell :as shell]
+  (:require [clojure.edn :as edn]
+            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [futon3c.arxana.digest :as digest]
             [futon3c.arxana.giraffe-needs :as giraffe-needs]
@@ -10,7 +11,12 @@
             [futon3c.circus.hou-store :as hou-store]
             [futon3c.giraffe.missions :as missions]
             [futon3c.xiang.turn-store :as turns])
-  (:import [java.time Instant]))
+  (:import [java.net URI URLEncoder]
+           [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
+           [java.time Duration Instant]))
+
+(defonce ^:private clock-client
+  (-> (HttpClient/newBuilder) (.connectTimeout (Duration/ofSeconds 2)) .build))
 
 (defn millis [t]
   (if (number? t) (long t) (.toEpochMilli (Instant/parse (str t)))))
@@ -121,7 +127,9 @@
   turn, but every such pending turn from one (seat, session, mission) counts
   as ONE turn (:turn-count 1, :most-recent the latest of the group), so an
   autorunner session's unanswered prompts cannot dominate the window.
-  Answered turns are counted exactly as before."
+  Answered turns are counted exactly as before. Turns whose mission tag was
+  joined from a durable clock decision (:mission-from :clock) are counted by
+  :turn-kinds :clock-joined; the join itself happens in operator-focus."
   [{:keys [until window-hours items turns needs pins notices needs-members
            needs-expected]
     :or {window-hours 6}}]
@@ -170,6 +178,7 @@
               :turn-kinds {:headered (count (filter #(and (:header-id %) (seq (:named %))) ts))
                            :pending (count (filter :pending-reason ts))
                            :pending-mission-tag-sessions (count pending-groups)
+                           :clock-joined (count (filter :mission-from ts))
                            :mission-tag (count (filter #(and (not (:pending-reason %))
                                                             (empty? (:named %)) (seq (:mission-id %))) ts))
                            :no-mission (count (filter #(and (not (:pending-reason %))
@@ -259,6 +268,89 @@
                     :named [] :reply-named [] :pending-reason (:pending result))
        :notice {:turn id :reason :pending :detail (:pending result)}})))
 
+(defn- clock-decision-rows
+  "Durable clock-decision evidence rows for SEAT (and SESSION when non-nil)
+  from futon1b's evidence API, paged through its cursor protocol (entries
+  ascend; :next-cursor is the server's authoritative continuation). A page
+  budget of 8 (8000 rows) bounds the read; exhausting it refuses with a typed
+  :clocks-unavailable rather than silently truncating."
+  [evidence-url seat session]
+  (letfn [(page [cursor]
+            (let [url (str (str/replace evidence-url #"/$" "")
+                           "/api/alpha/evidence?author="
+                           (URLEncoder/encode (str seat) "UTF-8")
+                           "&tags=clock-decision&limit=1000"
+                           (when (seq (str session))
+                             (str "&session-id=" (URLEncoder/encode (str session) "UTF-8")))
+                           (when cursor
+                             (str "&cursor-at=" (URLEncoder/encode (str (:at cursor)) "UTF-8")
+                                  "&cursor-id=" (URLEncoder/encode (str (:id cursor)) "UTF-8"))))
+                  request (-> (HttpRequest/newBuilder (URI/create url))
+                              (.timeout (Duration/ofSeconds 30))
+                              (.header "Accept" "application/edn") .GET .build)
+                  response (.send ^HttpClient clock-client request
+                                  (HttpResponse$BodyHandlers/ofString))]
+              (when-not (= 200 (.statusCode response))
+                (throw (ex-info "clock decisions unreadable"
+                                {:reason :clocks-unavailable
+                                 :status (.statusCode response) :seat seat})))
+              (edn/read-string (.body ^String response))))
+          (all-pages []
+            (loop [cursor nil requests 0 entries []]
+              (let [body (page cursor)
+                    entries' (into entries (:entries body))]
+                (cond
+                  (:next-cursor body)
+                  (if (>= (inc requests) 8)
+                    (throw (ex-info "clock decisions page budget exhausted"
+                                    {:reason :clocks-unavailable :seat seat :requests requests}))
+                    (recur (:next-cursor body) (inc requests) entries'))
+
+                  (not (vector? (:entries body)))
+                  (throw (ex-info "clock decisions malformed response"
+                                  {:reason :clocks-unavailable :seat seat}))
+
+                  :else entries'))))]
+    (all-pages)))
+
+(defn read-durable-clocks
+  "Default clock source for the report: futon1b's durable clock decisions
+  (evidence tagged :clock-decision, appended by futon3c.agency.clock-decision
+  at turn admission and on Claude edit activity; the JVM atom in
+  clock-store.clj is only the projection). SEATS is a collection of
+  [seat session] pairs. Returns {[seat session] decisions} with each decision
+  {:at decided-at :mission-id :status}, ascending by :at, filtered to the
+  exact session (nil session matches rows carrying no session-id)."
+  [evidence-url seats]
+  (into {}
+        (map (fn [[seat session :as k]]
+               [k (->> (clock-decision-rows evidence-url seat session)
+                       (keep (fn [e]
+                               (let [b (:evidence/body e)]
+                                 (when (and (= (str seat) (str (:agent-id b)))
+                                            (= session (:session-id b))
+                                            (:decided-at b))
+                                   {:at (:decided-at b)
+                                    :mission-id (get-in b [:clock :mission-id])
+                                    :status (:status b)}))))
+                       (sort-by :at)
+                       vec)]))
+        seats))
+
+(defn- clock-joined-turn
+  "Join the mission of the latest durable decision AT OR BEFORE the turn.
+  Turns with named items or an existing mission tag are returned unchanged."
+  [turn clocks]
+  (if (or (seq (:named turn)) (seq (:mission-id turn)))
+    turn
+    (let [decisions (get clocks [(:seat turn) (:session turn)])
+          picked (last (filter #(and (seq (:mission-id %))
+                                     (<= (millis (:at %)) (millis (:created-at turn))))
+                               decisions))]
+      (if picked
+        (assoc turn :mission-id (:mission-id picked) :mission-from :clock)
+        turn))))
+
 (defn operator-focus
   ([opts] (operator-focus (hou-store/default-config) opts))
   ([cfg {:keys [until window-hours] :or {window-hours 6} :as opts}]
@@ -272,6 +364,24 @@
          ;; not yet published as clusions. It writes no dangling references.
          cfg (assoc cfg :item-ids (mapv :id items))
          read (mapv #(read-turn-focus cfg %) records)
+         seats (distinct (keep (fn [t] (when (and (empty? (:named t))
+                                                  (not (seq (:mission-id t))))
+                                        [(:seat t) (:session t)]))
+                               (keep :turn read)))
+         clock-read (try (let [reader (or (:read-clocks cfg)
+                                          (fn [s] (read-durable-clocks
+                                                    (or (:evidence-url cfg) "http://localhost:7073") s)))
+                             result (reader seats)]
+                           (if (map? result) {:clocks result}
+                               {:notice {:reason :clocks-unavailable :detail :not-a-map}}))
+                 (catch Exception e
+                   {:notice {:reason :clocks-unavailable
+                             :detail (str (.getName (class e)) ": " (.getMessage e))}}))
+         read (if-let [clocks (:clocks clock-read)]
+                (mapv (fn [{:keys [turn] :as row}]
+                        (if turn (assoc row :turn (clock-joined-turn turn clocks)) row))
+                      read)
+                read)
          nd (try {:data ((or (:read-needs cfg) giraffe-needs/read-needs-gcc) cfg)}
                  (catch Exception e {:notice {:reason :needs-unavailable :detail (:reason (ex-data e))}}))
          data (:data nd)
@@ -285,7 +395,8 @@
                                                                   #"^giraffe-reading/" "")
                                                     (:readings data))
                                :needs-expected (:expected-members data)
-                               :notices (concat (keep :notice read) (when (:notice nd) [(:notice nd)]))})))))
+                               :notices (concat (keep :notice read) (when (:notice clock-read) [(:notice clock-read)])
+                                                (when (:notice nd) [(:notice nd)]))})))))
 
 (defn -main [& [until]]
   (try (prn (operator-focus {:until (or until (str (Instant/now))) :window-hours 6}))

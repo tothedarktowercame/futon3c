@@ -94,6 +94,71 @@
            (get-in out [:report :focus])))
     (is (= 0 (get-in out [:report :turn-kinds :pending-mission-tag-sessions])))))
 
+(deftest clock-joined-missions-credit-untagged-turns
+  (with-redefs [inventory/current-items (fn [_] items)
+                sut/with-closures (fn [xs _ _] xs)
+                sut/with-gcc-successors (fn [_ xs _] xs)
+                turns/list-records (fn [& _]
+                                     [{:id "t1" :record {:origin "operator" :created_at "2026-01-01T04:00:00Z"
+                                                         :agent_id "claude-16" :session_id "s"}}
+                                      {:id "t2" :record {:origin "operator" :created_at "2026-01-01T05:00:00Z"
+                                                         :agent_id "claude-16" :session_id "s"}}])
+                hou-store/headers-for-turn
+                (fn [_ _] {:headers [{:id "h-empty" :asserted-content {:hou/relations []}}]})
+                writer/evidence-text (fn [& _] (throw (AssertionError. "evidence text path called")))]
+    (let [out (sut/operator-focus {:turn-store {:dir "/invented"}
+                                   :read-needs (fn [_] {:readings [] :basis-records []})
+                                   :read-clocks (fn [_] {["claude-16" "s"]
+                                                         [{:at "2026-01-01T03:00:00Z"
+                                                           :mission-id "M-a" :status :clocked}]})}
+                                  base)]
+      (is (= [{:item "M-a" :turn-count 2 :seats ["claude-16"] :most-recent "2026-01-01T05:00:00Z"}]
+             (get-in out [:report :focus])))
+      (is (= [] (get-in out [:report :no-mission])))
+      (is (= 2 (get-in out [:report :turn-kinds :clock-joined]))))))
+
+(deftest clock-join-never-overrides-an-existing-tag
+  (with-redefs [inventory/current-items (fn [_] items)
+                sut/with-closures (fn [xs _ _] xs)
+                sut/with-gcc-successors (fn [_ xs _] xs)
+                turns/list-records (fn [& _]
+                                     [{:id "t1" :record {:origin "operator" :created_at "2026-01-01T04:00:00Z"
+                                                         :agent_id "claude-16" :session_id "s"
+                                                         :mission_id "M-b"}}])
+                hou-store/headers-for-turn
+                (fn [_ _] {:headers [{:id "h-empty" :asserted-content {:hou/relations []}}]})
+                writer/evidence-text (fn [& _] (throw (AssertionError. "evidence text path called")))]
+    (let [out (sut/operator-focus {:turn-store {:dir "/invented"}
+                                   :read-needs (fn [_] {:readings [] :basis-records []})
+                                   :read-clocks (fn [_] {["claude-16" "s"]
+                                                         [{:at "2026-01-01T03:00:00Z"
+                                                           :mission-id "M-a" :status :clocked}]})}
+                                  base)]
+      (is (= ["M-b"] (mapv :item (get-in out [:report :focus]))))
+      (is (= 0 (get-in out [:report :turn-kinds :clock-joined]))))))
+
+(deftest unavailable-clock-source-is-a-notice-never-an-exception
+  (with-redefs [inventory/current-items (fn [_] items)
+                sut/with-closures (fn [xs _ _] xs)
+                sut/with-gcc-successors (fn [_ xs _] xs)
+                turns/list-records (fn [& _]
+                                     [{:id "t1" :record {:origin "operator" :created_at "2026-01-01T04:00:00Z"
+                                                         :agent_id "claude-16" :session_id "s"}}])
+                hou-store/headers-for-turn
+                (fn [_ _] {:headers [{:id "h-empty" :asserted-content {:hou/relations []}}]})
+                writer/evidence-text (fn [& _] (throw (AssertionError. "evidence text path called")))]
+    (doseq [read-clocks [(fn [_] (throw (ex-info "futon1b down" {:reason :x})))
+                         (fn [_] nil)]]
+      (let [out (sut/operator-focus {:turn-store {:dir "/invented"}
+                                     :read-needs (fn [_] {:readings [] :basis-records []})
+                                     :read-clocks read-clocks}
+                                    base)]
+        (is (map? (get-in out [:report :turn-kinds])))
+        (is (= 0 (get-in out [:report :turn-kinds :clock-joined])))
+        (is (= [{:seat "claude-16" :turn-count 1}] (get-in out [:report :no-mission]))
+            "no clock, no join: the turn stays no-mission, and the report still returns")
+        (is (some #(= :clocks-unavailable (:reason %)) (get-in out [:report :notices])))))))
+
 (deftest stored-headers-drive-window-and-tagged-pending-credits-once
   (with-redefs [inventory/current-items (fn [_] items)
                 sut/with-closures (fn [xs _ _] xs)
@@ -111,11 +176,13 @@
                     {:pending :header-absent}))
                 writer/evidence-text (fn [& _] (throw (AssertionError. "evidence text path called")))]
     (let [out (sut/operator-focus {:turn-store {:dir "/invented"}
-                                   :read-needs (fn [_] {:readings [] :basis-records []})} base)]
+                                   :read-needs (fn [_] {:readings [] :basis-records []})
+                                   :read-clocks (fn [_] {})}
+                                  base)]
       (is (= ["M-b" "M-a"] (mapv :item (get-in out [:report :focus])))
           "the tagged pending turn credits M-b once (most-recent ranks it first)")
       (is (= {:headered 1 :pending 2 :pending-mission-tag-sessions 1
-              :mission-tag 0 :no-mission 0}
+              :clock-joined 0 :mission-tag 0 :no-mission 0}
              (get-in out [:report :turn-kinds])))
       (is (= 1 (:turn-count (second (get-in out [:report :focus])))))
       (is (= ["hou-header-1"] (get-in out [:focus-input :header-ids])))
