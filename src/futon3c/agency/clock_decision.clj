@@ -448,7 +448,9 @@
 
 (defn decide
   "Precedence: operator target, dispatched requisition, explicit mission,
-   current session, attributed activity, typed absence. Target ambiguity never
+   current session, attributed activity, typed absence. An inherited clock
+   fills an empty session only; a clocked session keeps its clock and notes
+   the offer in :inherited-not-taken. Target ambiguity never
    chooses the first filesystem hit."
   [{:keys [agent-id session-id mission-id text edited-path surface inherited-clock phase
            clock-manual]}]
@@ -510,14 +512,24 @@
                                            :reason (:reason decided))}}
           decided))
 
+      ;; A bell's clock fills an EMPTY seat; it never replaces a live one
+      ;; (claude-27, 2026-12-02: claude-16's bell put claude-27 back on the
+      ;; finished E-kimi-task-485 forty-five minutes after Joe re-clocked it
+      ;; to M-any-key-ctrl). What the bell offered and the seat did not take
+      ;; stays in the evidence, following the :kept-despite convention.
+      (some val current)
+      {:status :clocked :source 2 :clock current
+       :evidence (cond-> {:session-id session-id :provenance :current}
+                   inherited-clock
+                   (assoc :inherited-not-taken
+                          (assoc (:evidence inherited-clock)
+                                 :provenance :inherited
+                                 :offered (:clock inherited-clock))))}
+
       (and inherited-clock (not= :activity phase)
            (not= "auto-bellback" surface))
       {:status :clocked :source :inherited :clock (:clock inherited-clock)
        :evidence (assoc (:evidence inherited-clock) :provenance :inherited)}
-
-      (some val current)
-      {:status :clocked :source 2 :clock current
-       :evidence {:session-id session-id :provenance :current}}
 
       edited-path
       (let [path (canonical edited-path)

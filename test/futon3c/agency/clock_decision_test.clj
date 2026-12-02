@@ -271,6 +271,44 @@
                   :supersession-path ["M-before" "M-after"]}
                  (select-keys (:evidence d) [:superseded-from :supersession-path]))))))))
 
+(deftest a-bells-clock-fills-an-empty-seat-and-never-replaces-a-live-one
+  (with-docs
+    (fn [root _ _]
+      (doseq [id ["M-a" "M-b"]]
+        (spit (io/file root "holes" "missions" (str id ".md")) (str "# " id "\n")))
+      (let [inherited {:clock {:excursion-id "E-kimi-task-485"}
+                       :evidence {:caller-id "claude-16"
+                                  :caller-decision-id "fixture-decision"}}]
+        (testing "a seat clocked on M-a keeps M-a; the offer stays in the evidence"
+          (clock/reset-store!)
+          (clock/set-dispatch-mission! "clock-worker" "clock-session" "M-a")
+          (let [d (decision/decide (assoc (context "bell-onto-live")
+                                          :inherited-clock inherited))]
+            (is (= [:clocked 2 "M-a"]
+                   ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+            (is (= "E-kimi-task-485"
+                   (get-in d [:evidence :inherited-not-taken :offered :excursion-id])))
+            (is (= "claude-16"
+                   (get-in d [:evidence :inherited-not-taken :caller-id])))
+            (is (= :inherited
+                   (get-in d [:evidence :inherited-not-taken :provenance])))))
+        (testing "a seat with no clock inherits exactly as today"
+          (clock/reset-store!)
+          (let [d (decision/decide (assoc (context "bell-onto-empty")
+                                          :inherited-clock inherited))]
+            (is (= [:clocked :inherited "E-kimi-task-485"]
+                   ((juxt :status :source #(get-in % [:clock :excursion-id])) d)))
+            (is (nil? (get-in d [:evidence :inherited-not-taken])))))
+        (testing "an explicit operator mention still wins over a live clock and an offer"
+          (clock/reset-store!)
+          (clock/set-dispatch-mission! "clock-worker" "clock-session" "M-a")
+          (let [d (decision/decide (assoc (operator "mention-while-offered"
+                                                    "Please work on M-b.")
+                                          :inherited-clock inherited))]
+            (is (= [1 "M-b"]
+                   ((juxt :source #(get-in % [:clock :mission-id])) d)))
+            (is (nil? (get-in d [:evidence :inherited-not-taken])))))))))
+
 (deftest requisition-target-is-authoritative-only-when-unambiguous
   (with-docs
     (fn [root _ _]
