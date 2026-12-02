@@ -24,6 +24,13 @@
 (def ^:dynamic *repo-roots* nil)
 (def ^:dynamic *turn* nil)
 (defonce ^:private !catalog (atom nil))
+
+;; Bump when the shape of a catalog target changes. The cache key carries it,
+;; so a hot reload of this namespace rebuilds the catalog instead of serving
+;; targets built by the old code (2026-12-02: after reloading the
+;; :completed? change the live server still answered from a cached catalog
+;; without the flag, until the atom was cleared by hand).
+(def ^:private catalog-shape 2)
 (defonce ^:private !active-turns (atom {}))
 (defonce ^:private !supersession-cache (atom {}))
 
@@ -329,7 +336,7 @@
         files (concat top-level nested)
         signature (mapv (fn [f] [(canonical f) (.lastModified ^java.io.File f)
                                  (.length ^java.io.File f)]) files)]
-    (if (= [roots signature] (:key @!catalog))
+    (if (= [roots signature catalog-shape] (:key @!catalog))
       (:targets @!catalog)
       (let [targets (mapv (fn [f]
                             (let [target (clock/resolve-clock-target-file (str f))
@@ -338,7 +345,7 @@
                                      ;; A completed requisition is not
                                      ;; clockable by any route (see decide).
                                      :completed? (requisition-completed? f)))) files)]
-        (reset! !catalog {:key [roots signature] :targets targets})
+        (reset! !catalog {:key [roots signature catalog-shape] :targets targets})
         targets))))
 
 (defn- unclocked [reason evidence]
