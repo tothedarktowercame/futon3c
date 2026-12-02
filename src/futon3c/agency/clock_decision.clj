@@ -5,6 +5,7 @@
    in futon1b, or, while futon1b is down, in the local outbox (see `spool!`)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [futon3c.agency.clock-store :as clock]
             [futon3c.agency.clock-lineage :as lineage]
             [futon3c.arxana.digest :as digest]
@@ -283,6 +284,20 @@
 
 (defn- canonical [path] (.getCanonicalPath (io/file path)))
 
+(defn- requisition-completed?
+  "True when the file's **Requisition:** line (first line after the H1; see
+  scripts/kimi-task.sh set_requisition) says the requisition is completed.
+  kimi-task.sh writes only in-progress and completed; completed is terminal
+  whatever its trailing state (done|failed|cancelled). The whole file is
+  already read at catalog build time (parse!), so this re-read of a few KB
+  adds no per-decision cost."
+  [^java.io.File f]
+  (try
+    (boolean
+     (some #(str/starts-with? % "**Requisition:** completed")
+           (str/split-lines (slurp f :encoding "UTF-8"))))
+    (catch Throwable _ false)))
+
 (defn- catalog
   []
   ;; Share the mission parser and configured roots with mission control. Resolve
@@ -317,7 +332,10 @@
       (let [targets (mapv (fn [f]
                             (let [target (clock/resolve-clock-target-file (str f))
                                   parsed (parse! roots (str f) nil)]
-                              (assoc target :paths (:mission/code-paths parsed)))) files)]
+                              (assoc target :paths (:mission/code-paths parsed)
+                                     ;; A completed requisition is not
+                                     ;; clockable by any route (see decide).
+                                     :completed? (requisition-completed? f)))) files)]
         (reset! !catalog {:key [roots signature] :targets targets})
         targets))))
 
@@ -331,6 +349,19 @@
     1 {:status :clocked :source source :clock (:clock (first targets))
        :evidence evidence}
     (unclocked :ambiguous (assoc evidence :candidates (mapv :id targets)))))
+
+(defn- completed-target?
+  "The catalog entry for ID (missions never carry a requisition line, so this
+  only bites E-/T- documents whose line says completed)."
+  [id]
+  (when id
+    (some (fn [t] (and (= id (:id t)) (:completed? t))) (catalog))))
+
+(defn- completed-clock?
+  "A offered/standing clock names a completed requisition."
+  [c]
+  (or (completed-target? (:excursion-id c))
+      (completed-target? (:mission-id c))))
 
 (defn- mentioned-ids [text]
   (distinct (re-seq #"(?<![A-Za-z0-9_-])[MCET]-[A-Za-z0-9][A-Za-z0-9_-]*" (or text ""))))
@@ -450,7 +481,9 @@
   "Precedence: operator target, dispatched requisition, explicit mission,
    current session, attributed activity, typed absence. An inherited clock
    fills an empty session only; a clocked session keeps its clock and notes
-   the offer in :inherited-not-taken. Target ambiguity never
+   the offer in :inherited-not-taken. A completed requisition is not
+   clockable by any route (unclocked, or kept-despite, with reason
+   :requisition-completed). Target ambiguity never
    chooses the first filesystem hit."
   [{:keys [agent-id session-id mission-id text edited-path surface inherited-clock phase
            clock-manual]}]
@@ -495,11 +528,31 @@
      (cond
       (seq ids)
       (let [targets (filterv #(some #{(:id %)} ids) (catalog))
-            decided (if (some #(not-any? #{%} (map :id targets)) ids)
-                      (unclocked :unresolvable-target {:targets (vec ids)
-                                                       :provenance provenance})
-                      (choose-target targets 1 {:targets (vec ids)
-                                                :provenance provenance}))]
+            completed (keep #(when (:completed? %) (:id %)) targets)
+            live (filterv #(and (some #{(:id %)} ids) (not (:completed? %)))
+                          targets)
+            live-ids (mapv :id live)
+            ;; A completed requisition is not clockable. When it is the only
+            ;; thing named the decision is :unclocked :requisition-completed
+            ;; (kept-despite a live clock, per the wrap below); when a live
+            ;; target is also named it is clocked and the completed id is
+            ;; recorded, not silently dropped.
+            decided (cond
+                      (some #(not-any? #{%} (into live-ids completed)) ids)
+                      (unclocked :unresolvable-target
+                                 {:targets (vec ids) :provenance provenance})
+
+                      (and (seq completed) (empty? live))
+                      (unclocked :requisition-completed
+                                 {:targets (vec ids) :target (first completed)
+                                  :provenance provenance})
+
+                      :else
+                      (choose-target live 1
+                                     (cond-> {:targets (vec live-ids)
+                                              :provenance provenance}
+                                       (seq completed)
+                                       (assoc :completed-ignored completed))))]
         ;; A name that does not resolve, or several that do, keeps a current
         ;; clock instead of emptying it; the refusal stays in the evidence.
         ;; (claude-8, 2026-09-24: "M-f11" shorthand in a bell wiped a correct
@@ -527,7 +580,11 @@
                                  :offered (:clock inherited-clock))))}
 
       (and inherited-clock (not= :activity phase)
-           (not= "auto-bellback" surface))
+           (not= "auto-bellback" surface)
+           ;; A bell cannot hand a completed requisition to an empty seat:
+           ;; the offer is simply not taken (discovery-clock-leak.md,
+           ;; claude-16's E-kimi-task-485 chain).
+           (not (completed-clock? (:clock inherited-clock))))
       {:status :clocked :source :inherited :clock (:clock inherited-clock)
        :evidence (assoc (:evidence inherited-clock) :provenance :inherited)}
 
@@ -535,14 +592,15 @@
       (let [path (canonical edited-path)
             targets (filterv
                      (fn [t]
-                       (or (= path (:file t))
-                           (some (fn [declared]
-                                   (let [f (io/file declared)]
-                                     ;; Canonical parser emits absolute paths.
-                                     (and (.isAbsolute f)
-                                          (.startsWith (.toPath (io/file path))
-                                                       (.toPath (io/file (canonical f)))))))
-                                 (:paths t))))
+                       (and (not (:completed? t))
+                            (or (= path (:file t))
+                                (some (fn [declared]
+                                        (let [f (io/file declared)]
+                                          ;; Canonical parser emits absolute paths.
+                                          (and (.isAbsolute f)
+                                               (.startsWith (.toPath (io/file path))
+                                                            (.toPath (io/file (canonical f)))))))
+                                      (:paths t)))))
                      (catalog))]
         (if (seq targets)
           (choose-target targets 3 {:path path :provenance :edited-path})

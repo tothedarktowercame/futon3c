@@ -309,6 +309,44 @@
                    ((juxt :source #(get-in % [:clock :mission-id])) d)))
             (is (nil? (get-in d [:evidence :inherited-not-taken])))))))))
 
+(deftest a-completed-requisition-is-not-clockable-by-any-route
+  (with-docs
+    (fn [root _ _]
+      (spit (io/file root "holes" "missions" "M-a.md") "# M-a\n")
+      (let [dir (doto (io/file root "holes" "excursions") .mkdirs)]
+        (spit (io/file dir "E-done.md")
+              "# E-done — fixture\n\n**Requisition:** completed — 2026-12-01T03:00:00Z, job fixture-job, state done\n")
+        (spit (io/file dir "E-live.md")
+              "# E-live — fixture\n\n**Requisition:** in-progress — dispatched 2026-12-02T03:00:00Z to kimi-1 as fixture-job\n"))
+      (testing "an empty seat naming a completed requisition is unclocked with the reason"
+        (clock/reset-store!)
+        (let [d (decision/decide (operator "name-completed" "Please work on E-done."))]
+          (is (= [:unclocked :requisition-completed]
+                 ((juxt :status :reason) d)))
+          (is (= "E-done" (get-in d [:evidence :target])))))
+      (testing "a seat on M-a keeps M-a; kept-despite names reason and target"
+        (clock/reset-store!)
+        (clock/set-dispatch-mission! "clock-worker" "clock-session" "M-a")
+        (let [d (decision/decide (operator "name-completed-live" "Please work on E-done."))]
+          (is (= [:clocked 2 "M-a"]
+                 ((juxt :status :source #(get-in % [:clock :mission-id])) d)))
+          (is (= :requisition-completed (kept-because d)))
+          (is (= "E-done" (get-in d [:evidence :kept-despite :target])))))
+      (testing "an empty seat does not inherit a completed requisition"
+        (clock/reset-store!)
+        (let [d (decision/decide (assoc (context "bell-completed")
+                                        :inherited-clock {:clock {:excursion-id "E-done"}
+                                                          :evidence {:caller-id "claude-16"}}))]
+          (is (= :unclocked (:status d)))
+          (is (not= :inherited (:source d)))))
+      (testing "an in-progress requisition clocks exactly as today"
+        (clock/reset-store!)
+        (let [d (decision/decide (assoc (context "bell-in-progress")
+                                        :inherited-clock {:clock {:excursion-id "E-live"}
+                                                          :evidence {:caller-id "claude-27"}}))]
+          (is (= [:clocked :inherited "E-live"]
+                 ((juxt :status :source #(get-in % [:clock :excursion-id])) d))))))))
+
 (deftest requisition-target-is-authoritative-only-when-unambiguous
   (with-docs
     (fn [root _ _]
