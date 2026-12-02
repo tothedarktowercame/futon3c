@@ -25,6 +25,9 @@ MA_BASE = "http://localhost:7070"
 POSITIVE_VERDICTS = {"answered", "noted"}
 NEGATIVE_VERDICTS = {"not-answered", "deferred", "declined"}
 WANT_INTENTS = {"ask-action", "propose"}
+# A fragment needs some words to be a want; numbered-list markers ("1.")
+# arrive from 象 as fragments of their own.
+WORDS_RE = re.compile(r"[^\W\d_]{2,}")
 MARK_RE = re.compile(r"^\s*(?:[*-]\s*)?([🔴🟡🟢✅])\s*(.*)$")
 
 
@@ -144,7 +147,7 @@ def wants_from_frame(frame):
         intents = {fragment.get("combined")}
         intents.update(label.get("intent") for label in fragment.get("labels", []))
         intent = next((name for name in ("ask-action", "propose") if name in intents), None)
-        if intent and fragment.get("text"):
+        if intent and WORDS_RE.search(fragment.get("text") or ""):
             wants.append({"intent": intent, "text": fragment["text"],
                           "sentence": fragment.get("sentence")})
     return wants
@@ -181,22 +184,20 @@ def classify_want(frame, want):
         if _act_matches(want, item):
             positive.append({"kind": "closed_this_turn", "source": turn_source,
                              "act": item.get("act")})
-    reply = frame.get("reply") or {}
-    if want.get("sentence") in set(reply.get("unanswered") or []):
-        negative.append({"kind": "reply-unanswered", "source": reply.get("evidence_id") or turn_source,
-                         "sentence": want.get("sentence")})
-    observed = frame.get("observed") or {}
-    for line in observation_lines(observed):
-        evidence = {"kind": "ma", "mark": line["mark"], "line": line["line"],
-                    "source": observed.get("evidence_id")}
-        if line["mark"] == "🔴":
-            negative.append(evidence)
-        elif line["mark"] == "✅":
-            positive.append(evidence)
     if negative:
-        return "dropped", negative
+        return "open", negative
     if positive:
         return "kept", positive
+    # A reply that quotes none of the want's words has not acknowledged it.
+    # That is weaker than dropped: the work may still have been done.
+    # 馬's observation lines do not classify a want: 🔴/🟡/🟢 are Mastra's
+    # priorities (🔴 = important), not outcomes, and a ✅ line says which
+    # work finished without saying which want it answers. They go to step 3.
+    reply = frame.get("reply") or {}
+    if want.get("sentence") in set(reply.get("unanswered") or []):
+        return "unacknowledged", [{"kind": "reply-unanswered",
+                                   "source": reply.get("evidence_id") or turn_source,
+                                   "sentence": want.get("sentence")}]
     return "unknown", [{"kind": "no-disposition-record", "source": turn_source}]
 
 
@@ -220,6 +221,7 @@ def carried_steps(previous_json):
 
 def build_brief(frames, since, until, carried=None):
     wants, perspectives = [], []
+    by_key = {}
     sessions = set()
     for frame in frames:
         record = frame.get("record") or {}
@@ -228,24 +230,80 @@ def build_brief(frames, since, until, carried=None):
         sessions.add(session)
         for want in wants_from_frame(frame):
             state, evidence = classify_want(frame, want)
-            wants.append({**want, "state": state, "evidence": evidence,
-                          "source": frame["turn"]["evidence_id"],
-                          "session": session, "agent": agent,
-                          "at": frame["turn"]["at"]})
+            # The same words sent to the same agent again (a driver loop's
+            # stock prompt, a resent request) are one want; the latest
+            # sending decides its state and every sending is kept as a source.
+            key = (agent, want["text"])
+            item = {**want, "state": state, "evidence": evidence,
+                    "source": frame["turn"]["evidence_id"],
+                    "session": session, "agent": agent,
+                    "at": frame["turn"]["at"], "repeats": 1,
+                    "sources": [frame["turn"]["evidence_id"]]}
+            earlier = by_key.get(key)
+            if earlier is None:
+                by_key[key] = item
+                wants.append(item)
+                continue
+            earlier["repeats"] += 1
+            earlier["sources"].append(item["source"])
+            if item["at"] >= earlier["at"]:
+                for field in ("state", "evidence", "source", "session", "at"):
+                    earlier[field] = item[field]
         observed = frame.get("observed") or {}
         for line in observation_lines(observed):
             perspectives.append({"agent": agent, "session": session,
                                  "turn_source": frame["turn"]["evidence_id"],
                                  "source": observed.get("evidence_id"), **line})
-    order = {"dropped": 0, "unknown": 1, "kept": 2}
+    settle_open_ports(frames, wants)
+    order = {"open": 0, "unacknowledged": 1, "unknown": 2, "kept": 3}
     wants.sort(key=lambda item: (order[item["state"]], item["at"], item["source"]))
     counts = {name: sum(item["state"] == name for item in wants)
-              for name in ("kept", "dropped", "unknown")}
+              for name in order}
     counts.update({"wants": len(wants), "sessions": len(sessions)})
     return {"schema": "par-brief/v1", "since": iso_z(since), "until": iso_z(until),
             "counts": counts, "intentions": wants,
             "carried_from_yesterday": list(carried or []),
             "perspectives": perspectives, "takeaways": [], "next_steps": []}
+
+
+def settle_open_ports(frames, wants):
+    """A port is open in the turn that opens it, so that turn's still_open
+    says nothing yet. Judge it by the session's later turns: closed in a
+    later turn -> kept; still open in the session's last turn in the window
+    -> open; gone without a close -> unknown."""
+    by_session = {}
+    for frame in sorted(frames, key=lambda f: f["turn"]["at"]):
+        session = (frame.get("record") or {}).get("session_id") or "(unknown session)"
+        by_session.setdefault(session, []).append(frame)
+    for want in wants:
+        opened = [e for e in want["evidence"] if e.get("kind") == "still_open"]
+        if not opened:
+            continue
+        acts = {e.get("act") for e in opened if e.get("act")}
+        later = [f for f in by_session.get(want["session"], [])
+                 if f["turn"]["at"] > want["at"]]
+        closed = [(f, item) for f in later
+                  for item in (f.get("ports") or {}).get("closed_this_turn") or []
+                  if item.get("act") in acts]
+        if closed:
+            frame, item = closed[0]
+            want["state"] = "kept"
+            want["evidence"] = [{"kind": "closed_later", "act": item.get("act"),
+                                 "source": frame["turn"]["evidence_id"]}]
+            continue
+        last = later[-1] if later else None
+        still = last and any(item.get("act") in acts for item in
+                             (last.get("ports") or {}).get("still_open") or [])
+        if not later:
+            want["state"] = "unknown"
+            want["evidence"] = [{"kind": "no-later-turn", "source": want["source"]}]
+        elif still:
+            want["evidence"] = [{"kind": "still_open_at_window_end", "act": e.get("act"),
+                                 "source": last["turn"]["evidence_id"]} for e in opened]
+        else:
+            want["state"] = "unknown"
+            want["evidence"] = [{"kind": "left_ports_without_close",
+                                 "source": last["turn"]["evidence_id"]}]
 
 
 def _source_list(evidence):
@@ -277,12 +335,18 @@ def render_markdown(brief):
         lines.append("_None recorded._")
     lines.extend(["", "### Wants stated in this window", ""])
     for item in brief["intentions"]:
-        lines.append('- **%s** — “%s” — session `%s`, agent `%s`, %s; source `%s`' %
-                     (item["state"], item["text"], item["session"], item["agent"],
-                      item["at"], item["source"]))
+        repeats = item.get("repeats", 1)
+        lines.append('- **%s** — “%s”%s — session `%s`, agent `%s`, %s; source `%s`' %
+                     (item["state"], item["text"],
+                      " (sent %d times)" % repeats if repeats > 1 else "",
+                      item["session"], item["agent"], item["at"], item["source"]))
     if not brief["intentions"]:
         lines.append("_No ask/propose acts found._")
-    lines.extend(["", "## 2. What is happening", "", "### Hanging threads", ""])
+    lines.extend(["", "## 2. What is happening", "", "### Hanging threads", "",
+                  "_States come from the record: **open** = still an open port at the "
+                  "session's last turn in the window; **unacknowledged** = the reply "
+                  "quotes none of its words. Ports are not always closed when work is "
+                  "done, so check each against the session before calling it dropped._", ""])
     hanging = [item for item in brief["intentions"] if item["state"] != "kept"]
     for item in hanging:
         lines.append('- **%s:** “%s” — evidence %s' %
