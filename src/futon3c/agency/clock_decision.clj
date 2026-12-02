@@ -294,8 +294,10 @@
   [^java.io.File f]
   (try
     (boolean
+     ;; Head of the file only: a task file embeds its packet, and a packet
+     ;; may quote another task's requisition line in its body.
      (some #(str/starts-with? % "**Requisition:** completed")
-           (str/split-lines (slurp f :encoding "UTF-8"))))
+           (take 6 (str/split-lines (slurp f :encoding "UTF-8")))))
     (catch Throwable _ false)))
 
 (defn- catalog

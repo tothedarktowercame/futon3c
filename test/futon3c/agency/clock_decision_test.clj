@@ -989,3 +989,15 @@
         ;; Each expected key is also its value: making any two decision
         ;; branches report the same provenance breaks this single assertion.
         (is (= (zipmap (keys cases) (keys cases)) cases))))))
+
+(deftest requisition-line-is-read-from-the-head-of-the-file-only
+  ;; Review addition (claude-27): a task file embeds its packet, and a packet
+  ;; can quote another task's "completed" line. Only the file's own line,
+  ;; just under its title, decides.
+  (let [completed? @#'futon3c.agency.clock-decision/requisition-completed?
+        tmp (fn [text] (doto (java.io.File/createTempFile "E-req" ".md")
+                         (.deleteOnExit) (spit text)))]
+    (is (true? (completed? (tmp "# E-a\n\n**Requisition:** completed — 2026-12-01, state done\n\nbody\n"))))
+    (is (false? (completed? (tmp "# E-b\n\n**Requisition:** in-progress — 2026-12-02\n\n## Packet\n\nprose\n\nmore\n**Requisition:** completed — quoted from another task\n"))))
+    (is (false? (completed? (tmp "# M-c\n\nno requisition line\n"))))))
+
