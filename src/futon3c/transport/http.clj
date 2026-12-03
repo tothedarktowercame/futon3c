@@ -12837,7 +12837,7 @@
         (json-response 404 {:ok false :reason :unknown-action :action action}))
       (catch clojure.lang.ExceptionInfo e (xiang-refusal e)))))
 
-(defn- xiang-scope-settled [svc session-id]
+(defn- xiang-scope-settled* [svc session-id]
   (if-let [fixture (get-in svc [:config :scope-acts session-id])]
     {:acts fixture :records nil}
     (let [store (get-in svc [:config :store])
@@ -12856,6 +12856,29 @@
                        (sort-by #(get-in % [:record :created_at]))
                        vec)]
       {:acts (xiang-acts/session-acts settled) :records settled})))
+
+(defonce ^:private !xiang-scope-settled (atom {}))
+
+(def ^:private xiang-scope-settled-ttl-ms 3000)
+
+(defn- xiang-scope-settled
+  "xiang-scope-settled*, kept for three seconds per session. Listing the
+   store stats every turn file of every session (0.45 s on 2026-12-03), and
+   the scope ledger asks about some twenty turns of one session in a row. A
+   turn settled inside the three seconds shows on the next request after
+   them. Fixture sessions are never kept."
+  [svc session-id]
+  (if (get-in svc [:config :scope-acts session-id])
+    (xiang-scope-settled* svc session-id)
+    (let [now (System/currentTimeMillis)
+          hit (get @!xiang-scope-settled session-id)]
+      (if (and hit (< (- now (long (:at hit))) (long xiang-scope-settled-ttl-ms)))
+        (:value hit)
+        (let [value (xiang-scope-settled* svc session-id)]
+          (swap! !xiang-scope-settled
+                 (fn [m] (assoc (if (>= (count m) 16) {} m)
+                                session-id {:at now :value value})))
+          value)))))
 
 (defn- xiang-scope-act-view [act]
   (cond-> {:id (:id act)

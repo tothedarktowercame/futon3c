@@ -222,6 +222,24 @@
           ;; this one directly.
           :else (compute-opens! k acts))))))
 
+(def ^:private within-cache
+  "WITHIN edges by act stream, as opens-cache holds OPEN edges: the rules
+   compare every act with its turn's others (0.3 s for 1527 acts), and the
+   ledger asks about twenty turns of one unchanged stream in a row."
+  (atom {}))
+
+(defn- within-edges-cached [acts]
+  (let [acts (vec acts)
+        k (hash acts)
+        hit (get @within-cache k)]
+    (if (and hit (= (:acts hit) acts))
+      (:edges hit)
+      (let [edges (vec (within-edges acts))]
+        (swap! within-cache (fn [cache]
+                              (assoc (if (>= (count cache) 8) {} cache)
+                                     k {:acts acts :edges edges})))
+        edges))))
+
 (defn scope-for-turn
   "Edges displayed for TURN-ID: that turn's acts plus the previous reply."
   [acts turn-id]
@@ -235,7 +253,7 @@
       (throw (ex-info (str "Unknown turn " turn-id)
                       {:reason :unknown-turn :turn turn-id})))
     (vec (filter #(contains? allowed (:act %))
-                 (concat (within-edges acts) (opens-edges acts))))))
+                 (concat (within-edges-cached acts) (opens-edges acts))))))
 
 (defn acts-for-turn
   "The act projection displayed with SCOPE-FOR-TURN's edges."
