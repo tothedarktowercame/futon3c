@@ -108,7 +108,11 @@
       (spit file (str "@flexiarg demo/reporter\n"
                       "@bits 01010101\n"
                       "@wibble invented\n"
-                      "! conclusion:\n  reporter fixture\n"))
+                      "! conclusion:\n  reporter fixture\n"
+                      "+ IF:\n  condition\n"
+                      "+ HOWEVER:\n  tension\n"
+                      "+ THEN:\n  action\n"
+                      "+ BECAUSE:\n  reason\n"))
       (let [result (atom nil)
             output (with-out-str (reset! result (sut/collect-file file)))
             directives (get-in @result [:vars 0 :pattern/directives])]
@@ -210,10 +214,11 @@
                             (fn [payload]
                               {:ok? true :count (count payload) :relations payload})]
                 (reset! result (file-ingest/ingest-flexiarg! {:path (.getPath file)}))))]
-        {:pattern (first @entities) :output output :stats @result})
+        {:pattern (first @entities) :entities @entities
+         :output output :stats @result})
       (finally (.delete file)))))
 
-(deftest flexiarg-ingest-records-and-reports-missing-required-parts
+(deftest flexiarg-ingest-admits-only-complete-patterns
   (let [complete-body (str "! conclusion:\n  A claim.\n"
                            "+ IF:\n  A condition.\n"
                            "+ HOWEVER:\n  A tension.\n"
@@ -243,25 +248,27 @@
         conclusion-only (ingest-inline-pattern
                          "demo/conclusion-only"
                          "! conclusion:\n  A claim.\n")]
-    (testing "complete patterns carry an explicit empty finding and no log"
-      (is (= [] (get-in complete [:pattern :props "pattern/missing-parts"])))
+    (testing "complete patterns are libraries without a redundant finding prop"
+      (is (= "pattern/library" (get-in complete [:pattern :type])))
+      (is (not (contains? (get-in complete [:pattern :props])
+                          "pattern/missing-parts")))
       (is (= "unstated" (get-in complete [:pattern :props "pattern/style"])))
-      (is (not (str/includes? (:output complete) "FLEXIARG PATTERN INCOMPLETE"))))
-    (testing "an absent BECAUSE is admitted and reported once"
-      (is (= ["because"]
-             (get-in no-because [:pattern :props "pattern/missing-parts"])))
-      (is (= 1 (count (re-seq #"FLEXIARG PATTERN INCOMPLETE" (:output no-because)))))
+      (is (not (str/includes? (:output complete) "FLEXIARG PATTERN REFUSED"))))
+    (testing "an absent BECAUSE refuses the pattern and all of its clauses"
+      (is (empty? (:entities no-because)))
+      (is (= 1 (count (re-seq #"FLEXIARG PATTERN REFUSED" (:output no-because)))))
       (is (str/includes? (:output no-because)
-                         "FLEXIARG PATTERN INCOMPLETE demo/no-because missing [\"because\"]")))
+                         "FLEXIARG PATTERN REFUSED demo/no-because missing [\"because\"]")))
     (testing "required labels are case-insensitive"
-      (is (= [] (get-in lower-case [:pattern :props "pattern/missing-parts"])))
-      (is (not (str/includes? (:output lower-case) "FLEXIARG PATTERN INCOMPLETE"))))
-    (testing "a present header with a blank body is still missing"
-      (is (= ["because"]
-             (get-in blank-because [:pattern :props "pattern/missing-parts"]))))
-    (testing "all absent clauses retain canonical finding order"
-      (is (= ["if" "however" "then" "because"]
-             (get-in conclusion-only [:pattern :props "pattern/missing-parts"]))))))
+      (is (= "pattern/library" (get-in lower-case [:pattern :type])))
+      (is (not (str/includes? (:output lower-case) "FLEXIARG PATTERN REFUSED"))))
+    (testing "a present header with a blank body is refused"
+      (is (empty? (:entities blank-because)))
+      (is (str/includes? (:output blank-because) "missing [\"because\"]")))
+    (testing "all absent clauses are reported in canonical order"
+      (is (empty? (:entities conclusion-only)))
+      (is (str/includes? (:output conclusion-only)
+                         "missing [\"if\" \"however\" \"then\" \"because\"]")))))
 
 (defn- otherwise-complete-body
   [part text]
@@ -283,39 +290,56 @@
       (let [result (ingest-inline-pattern
                     (str "demo/placeholder-however-" suffix)
                     (otherwise-complete-body :however text))]
-        (is (= ["however"]
-               (get-in result [:pattern :props "pattern/missing-parts"])))
-        (is (= 1 (count (re-seq #"FLEXIARG PATTERN INCOMPLETE" (:output result))))))))
+        (is (empty? (:entities result)))
+        (is (= 1 (count (re-seq #"FLEXIARG PATTERN REFUSED" (:output result))))))))
   (testing "a real HOWEVER merely mentioning see substructure remains present"
     (let [result (ingest-inline-pattern
                   "demo/real-however"
                   (otherwise-complete-body
                    :however
                    "A real tension remains after review; see substructure for measured examples."))]
-      (is (= [] (get-in result [:pattern :props "pattern/missing-parts"])))
-      (is (not (str/includes? (:output result) "FLEXIARG PATTERN INCOMPLETE")))))
+      (is (= "pattern/library" (get-in result [:pattern :type])))
+      (is (not (str/includes? (:output result) "FLEXIARG PATTERN REFUSED")))))
   (testing "the generated THEN scaffold is deliberately not classified as missing"
     (let [result (ingest-inline-pattern
                   "demo/generated-then"
                   (otherwise-complete-body
                    :then
                    "Operate an explicit move on the named axis (see substructure below); …"))]
-      (is (= [] (get-in result [:pattern :props "pattern/missing-parts"])))))
+      (is (= "pattern/library" (get-in result [:pattern :type])))))
   (testing "the exact IF scaffold is missing"
     (let [result (ingest-inline-pattern
                   "demo/placeholder-if"
                   (otherwise-complete-body
                    :if
                    "The applicability scope of the pattern (see substructure)."))]
-      (is (= ["if"] (get-in result [:pattern :props "pattern/missing-parts"])))))
-  (testing "specifications retain honest findings and style without pattern warnings"
+      (is (empty? (:entities result)))
+      (is (str/includes? (:output result) "missing [\"if\"]"))))
+  (testing "specifications are admitted under their own entity type without warnings"
     (let [result (ingest-inline-pattern
                   "demo/specification"
                   "@style specification\n")]
-      (is (= ["conclusion" "if" "however" "then" "because"]
-             (get-in result [:pattern :props "pattern/missing-parts"])))
+      (is (= "pattern/specification" (get-in result [:pattern :type])))
+      (is (not (contains? (get-in result [:pattern :props])
+                          "pattern/missing-parts")))
       (is (= "specification" (get-in result [:pattern :props "pattern/style"])))
-      (is (not (str/includes? (:output result) "FLEXIARG PATTERN INCOMPLETE"))))))
+      (is (not (str/includes? (:output result) "FLEXIARG PATTERN REFUSED"))))))
+
+(deftest multiarg-admits-complete-pattern-and-refuses-incomplete-sibling
+  (let [result (ingest-inline-pattern
+                "demo/kept"
+                (str (otherwise-complete-body nil nil)
+                     "\n@arg demo/refused\n"
+                     "! conclusion:\n  Refused claim.\n"
+                     "+ IF:\n  Condition.\n"
+                     "+ HOWEVER:\n  Tension.\n"
+                     "+ THEN:\n  Action.\n"))
+        names (set (map :name (:entities result)))]
+    (is (contains? names "demo/kept"))
+    (is (not (contains? names "demo/refused")))
+    (is (not-any? #(str/starts-with? % "demo/refused/") names))
+    (is (str/includes? (:output result)
+                       "FLEXIARG PATTERN REFUSED demo/refused missing [\"because\"]"))))
 
 (deftest clojure-dispatch-keeps-code-ingest-path
   (let [calls (atom [])]

@@ -1468,9 +1468,15 @@
    the whole batch if any endpoint is absent. Cross-list categories remain a
    property of the pattern entity and are never emitted as relations."
   [{:keys [path]}]
-  (let [vars (:vars (flexiarg/collect-file path))
-        stats (atom {:patterns 0 :clauses 0 :relations 0 :failed 0
+  (let [{:keys [vars refused-patterns]} (flexiarg/collect-file path)
+        stats (atom {:patterns 0 :specifications 0 :refused 0
+                     :clauses 0 :relations 0 :failed 0
                      :facets []})]
+    (doseq [v refused-patterns]
+      (let [missing-parts (mapv name (:pattern/missing-parts v))]
+        (println (format "FLEXIARG PATTERN REFUSED %s missing %s (%s)"
+                         (:pattern/id v) (pr-str missing-parts) path))
+        (swap! stats update :refused inc)))
     (doseq [v vars]
       (let [pid (:pattern/id v)
             facets (->> canonical-pattern-facets
@@ -1479,18 +1485,19 @@
                                   {:facet facet :text text})))
                         vec)
             cross-list (vec (:pattern/cross-list v))
-            missing-parts (mapv name (:pattern/missing-parts v))
             pattern-style (if (str/blank? (:pattern/style v))
                             "unstated"
                             (:pattern/style v))
+            specification? (= "specification" pattern-style)
             semantic-targets {:semantic-why (vec (:pattern/why v))
                               :semantic-see-also (vec (:pattern/see-also v))}
             entity-specs (into [{:id pid
                                  :name pid
-                                 :type "pattern/library"
+                                 :type (if specification?
+                                         "pattern/specification"
+                                         "pattern/library")
                                  :external-id pid
                                  :props {"pattern/cross-list" cross-list
-                                         "pattern/missing-parts" missing-parts
                                          "pattern/style" pattern-style}
                                  :source (or (:pattern/title v) pid)}]
                                (map (fn [{:keys [facet text]}]
@@ -1533,11 +1540,7 @@
                                     :source "multi-watcher-flexiarg"}}))
                   (filter (comp id-shaped? second) semantic-pairs))
             skipped-semantic (mapv second (remove (comp id-shaped? second) semantic-pairs))]
-        (when (and (seq missing-parts)
-                   (not= "specification" pattern-style))
-          (println (format "FLEXIARG PATTERN INCOMPLETE %s missing %s (%s)"
-                           pid (pr-str missing-parts) path)))
-        (swap! stats update :patterns inc)
+        (swap! stats update (if specification? :specifications :patterns) inc)
         (swap! stats update :clauses + (count facets))
         (swap! stats update :facets into (mapv (comp name :facet) facets))
         (when (seq skipped-semantic)

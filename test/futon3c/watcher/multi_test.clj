@@ -36,6 +36,14 @@
     (spit f body)
     f))
 
+(defn- complete-pattern-text [pattern-id claim]
+  (str "@arg " pattern-id "\n"
+       "! conclusion:\n  " claim "\n"
+       "+ IF:\n  condition\n"
+       "+ HOWEVER:\n  tension\n"
+       "+ THEN:\n  action\n"
+       "+ BECAUSE:\n  reason\n"))
+
 (defn- attachment-edge [edge-id memory-id pattern-id reviewer]
   {:hx/id edge-id
    :hx/type :memory/assert
@@ -71,7 +79,7 @@
                   (fn [names entity-types]
                     (swap! entity-lookups inc)
                     (is (= ["demo/sample"] names))
-                    (is (= ["pattern/library"] entity-types))
+                    (is (= ["pattern/library" "pattern/specification"] entity-types))
                     [])
                   sut/retract-documents!
                   (fn [documents]
@@ -199,7 +207,8 @@
 (deftest multiarg-deletion-retracts-complete-prior-manifest-only
   (let [fixture (temp-pattern-file
                  "throwaway.multiarg"
-                 "@arg throwaway/one\n! conclusion: One\n\n@arg throwaway/two\n! conclusion: Two\n")
+                 (str (complete-pattern-text "throwaway/one" "One") "\n"
+                      (complete-pattern-text "throwaway/two" "Two")))
         manifest (sut/declaration-manifest (.getPath fixture))
         retracted (atom [])]
     (try
@@ -261,11 +270,12 @@
 (deftest changed-multiarg-reconciles-only-dropped-declaration-after-ingest
   (let [fixture (temp-pattern-file
                  "changed.multiarg"
-                 "@arg throwaway/keep\n! conclusion: Keep\n\n@arg throwaway/drop\n! conclusion: Drop\n")
+                 (str (complete-pattern-text "throwaway/keep" "Keep") "\n"
+                      (complete-pattern-text "throwaway/drop" "Drop")))
         root (.getPath (.getParentFile fixture))]
     (try
       (let [prior (sut/enriched-snapshot root)]
-        (spit fixture "@arg throwaway/keep\n! conclusion: Keep changed\n")
+        (spit fixture (complete-pattern-text "throwaway/keep" "Keep changed"))
         (let [current (sut/incremental-snapshot root prior)
               prior-manifest (get-in prior [(.getPath fixture) :declaration-manifest])
               current-manifest (get-in current [(.getPath fixture) :declaration-manifest])
@@ -284,6 +294,45 @@
               :prior-manifest prior-manifest
               :current-manifest current-manifest}))
           (is (= [:ingest [:retract "throwaway/drop"]] @calls))))
+      (finally
+        (.delete fixture)
+        (.delete (.getParentFile fixture))))))
+
+(deftest incomplete-pattern-drops-from-manifest-and-reconciles-as-success
+  (let [fixture (temp-pattern-file
+                 "admission.multiarg"
+                 (str (complete-pattern-text "throwaway/keep" "Keep") "\n"
+                      (complete-pattern-text "throwaway/refuse" "Refuse")))
+        root (.getPath (.getParentFile fixture))]
+    (try
+      (let [prior-manifest (sut/declaration-manifest (.getPath fixture))]
+        (spit fixture
+              (str (complete-pattern-text "throwaway/keep" "Keep") "\n"
+                   "@arg throwaway/refuse\n"
+                   "! conclusion:\n  Refuse\n"
+                   "+ IF:\n  condition\n"
+                   "+ HOWEVER:\n  tension\n"
+                   "+ THEN:\n  action\n"))
+        (let [current-manifest (sut/declaration-manifest (.getPath fixture))
+              retracted (atom [])
+              result (with-redefs [sut/ingest-event!
+                                   (fn [_] {:status :pattern :failed 0 :refused 1})
+                                   sut/retract-pattern-id!
+                                   (fn [pattern-id]
+                                     (swap! retracted conj pattern-id)
+                                     {:ok true :count 8})]
+                       (sut/reconcile-pattern-change!
+                        {:path (.getPath fixture) :root root :label "throwaway"
+                         :run-id 1 :event-n 1 :source "test"
+                         :prior-manifest prior-manifest
+                         :current-manifest current-manifest}))]
+          (is (= ["throwaway/keep" "throwaway/refuse"] prior-manifest))
+          (is (= ["throwaway/keep"] current-manifest)
+              "a refused pattern never enters the declaration manifest")
+          (is (= ["throwaway/refuse"] @retracted))
+          (is (= ["throwaway/refuse"] (:dropped result)))
+          (is (= 1 (get-in result [:ingest :refused]))
+              "refusal is a successful ingest result, not :failed")))
       (finally
         (.delete fixture)
         (.delete (.getParentFile fixture))))))
@@ -531,6 +580,7 @@
                     sut/ingest-event! (fn [& _] {:status :ok})
                     sut/handle-deletion! (fn [& _] nil)
                     sut/handle-rename! (fn [& _] nil)
+                    roots/watch-roots [{:path "/tmp/repo" :label "demo"}]
                     futon3c.watcher.pattern-index/on-file-event! (fn [p] (swap! seen conj p))]
         (reset! sut/!state {:stopping? false})
         (try
@@ -568,7 +618,8 @@
                     (fn [{:keys [files-changed]}]
                       (when (pos? files-changed)
                         (throw (ex-info "heartbeat unavailable"
-                                        {:error/type :heartbeat/unavailable}))))]
+                                        {:error/type :heartbeat/unavailable}))))
+                    roots/watch-roots [{:path (.getPath root) :label "fixture"}]]
         (reset! sut/!state {:stopping? false :heartbeat-health {}})
         (try
           (let [opts {:roots [{:path (.getPath root) :label "fixture"}]
@@ -602,7 +653,8 @@
       (with-redefs [sut/ingest-event! (fn [_]
                                         (swap! dispatches inc)
                                         (throw (ex-info "dispatch failed" {})))
-                    sut/heartbeat! (fn [_] (swap! heartbeats inc))]
+                    sut/heartbeat! (fn [_] (swap! heartbeats inc))
+                    roots/watch-roots [{:path (.getPath root) :label "fixture"}]]
         (reset! sut/!state {:stopping? false :heartbeat-health {}})
         (try
           (let [opts {:roots [{:path (.getPath root) :label "fixture"}]
@@ -647,6 +699,7 @@
                                     :ingest-paths [] :first-cycle? false})
                   sut/detect-cross-root-moves (constantly [])
                   sut/heartbeat! (fn [& _])
+                  roots/watch-roots [{:path "/tmp/repo" :label "demo"}]
                   inbox-zero/run-cycle!
                   (fn [options]
                     (is (= [{:path "/tmp/repo" :label "demo"}] (:roots options)))
@@ -911,7 +964,8 @@
       (with-redefs [sut/ingest-event! (fn [_]
                                         (swap! dispatches inc)
                                         {:status :error :error "store timeout"})
-                    sut/heartbeat! (fn [_] nil)]
+                    sut/heartbeat! (fn [_] nil)
+                    roots/watch-roots [{:path (.getPath root) :label "fixture"}]]
         (reset! sut/!state {:stopping? false :heartbeat-health {}})
         (try
           (let [opts {:roots [{:path (.getPath root) :label "fixture"}]

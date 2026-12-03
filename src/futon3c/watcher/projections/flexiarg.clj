@@ -142,6 +142,12 @@
   (let [packets (projection/parse-file path {:report? false})
         _ (projection/report-unknown-directives! packets)
         ok-packets (filter #(= :ok (:pattern/status %)) packets)
+        projected (mapv packet->var ok-packets)
+        specification? #(= "specification" (:pattern/style %))
+        admitted? #(or (specification? %)
+                       (empty? (:pattern/missing-parts %)))
+        admitted (filterv admitted? projected)
+        refused (remove admitted? projected)
         headers (keep packet->header ok-packets)
         first-header (first headers)]
     (when first-header
@@ -149,4 +155,6 @@
        :aliases {}
        :is-test? false
        :tests []
-       :vars (mapv packet->var ok-packets)})))
+       :vars admitted
+       :refused-patterns
+       (mapv #(select-keys % [:pattern/id :pattern/missing-parts]) refused)})))

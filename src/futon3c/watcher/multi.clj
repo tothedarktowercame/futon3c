@@ -704,7 +704,8 @@
    end the retraction loop early and report success with rows still standing.
    Measured 2026-08-17: 16 of 31 retractions silently no-opped that way."
   ([names]
-   (fetch-pattern-entity-ids names ["pattern/library" "pattern/clause"]))
+   (fetch-pattern-entity-ids names ["pattern/library" "pattern/specification"
+                                    "pattern/clause"]))
   ([names entity-types]
    (let [names (vec names)
          fetch-page (fn [entity-type after]
@@ -821,7 +822,8 @@
         canonical-result (retract-documents! canonical-documents)]
     (loop [batch 1 total (:count canonical-result)]
       (let [entity-ids (fetch-pattern-entity-ids [pattern-id]
-                                                 ["pattern/library"])]
+                                                 ["pattern/library"
+                                                  "pattern/specification"])]
         (if (empty? entity-ids)
           {:ok true :count total :batches batch :pattern-id pattern-id}
           (do
