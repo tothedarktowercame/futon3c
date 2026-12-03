@@ -69,6 +69,80 @@
                   :else nil)))
             acts)))))
 
+(defn- act-epoch
+  "Whole seconds, as the kernel's visibility test reads an act's time."
+  [x]
+  (if (number? x) (long x) (.getEpochSecond (java.time.Instant/parse x))))
+
+(defn- groups-of [acts]
+  (group-by (juxt :turn :record) acts))
+
+(defn- first-change
+  "The earliest second at which an act of any (turn, record) group that
+   differs between OLD-GROUPS and NEW-GROUPS is dated; nil when no group
+   differs."
+  [old-groups new-groups]
+  (reduce (fn [earliest k]
+            (let [o (get old-groups k) n (get new-groups k)]
+              (if (= o n)
+                earliest
+                (reduce (fn [earliest act]
+                          (let [e (act-epoch (:at act))]
+                            (if (or (nil? earliest) (< e earliest)) e earliest)))
+                        earliest (concat o n)))))
+          nil
+          (into (set (keys old-groups)) (keys new-groups))))
+
+(def ^:private closure-cache
+  "Per-turn closed ports for the last few act streams: [{:groups .. :closed
+   {turn #{port-id ..}}} ..], newest first. A turn's answer is the ports open
+   one second before its first act minus those open at its last act. The
+   kernel's openo consults only acts visible at the asked time, and every
+   link it follows (target, cites, carries-out, the sole-port inference
+   within one (turn, record) group) is held by a visible act. So a turn's
+   answer cannot change unless some group that differs has an act dated at
+   or before that turn's last second. A session that gained a turn therefore
+   recomputes that turn only, instead of every turn (145 s for a 389-turn
+   session on 2026-12-03)."
+  (atom []))
+
+(defn- closed-by-turn
+  "{turn #{port-id ..}} for ACTS, asking the kernel only about turns whose
+   answer could differ from a cached stream's. CTX is a delay of the
+   ports-context."
+  [acts ctx]
+  (let [groups (groups-of acts)
+        through (reduce (fn [m act]
+                          (update m (:turn act) (fnil max Long/MIN_VALUE) (act-epoch (:at act))))
+                        {} acts)
+        best (->> @closure-cache
+                  (map (fn [entry] {:entry entry
+                                    :first-change (first-change (:groups entry) groups)}))
+                  (sort-by #(or (:first-change %) Long/MAX_VALUE) >)
+                  first)
+        cached (get-in best [:entry :closed])
+        reusable? (fn [turn]
+                    (and (contains? cached turn)
+                         (or (nil? (:first-change best))
+                             (< (long (through turn)) (long (:first-change best))))))
+        reused (atom 0)
+        closed (into {}
+                     (map (fn [turn]
+                            [turn (if (reusable? turn)
+                                    (do (swap! reused inc) (get cached turn))
+                                    (let [{:keys [before after]} (turn-acts/turn-closure @ctx turn)]
+                                      (set/difference before after)))]))
+                     (distinct (map :turn acts)))]
+    (swap! closure-cache
+           (fn [entries]
+             (->> entries
+                  ;; the stream this one continues is superseded
+                  (remove #(and (pos? @reused) (identical? % (:entry best))))
+                  (cons {:groups groups :closed closed})
+                  (take 8)
+                  vec)))
+    closed))
+
 (defn- close-pairs
   "The kernel's per-turn close result joined to explicit/inferred answer ids.
    One ports-context serves every turn: the inferred pairs are the same for
@@ -81,10 +155,7 @@
         explicit (lx/explicit-answers acts)
         inferred (map (juxt :answer :opener) (:inferred ctx))
         pairs (distinct (concat explicit inferred))
-        closed (into #{} (mapcat (fn [turn]
-                                   (let [{:keys [before after]} (turn-acts/turn-closure ctx turn)]
-                                     (set/difference before after))))
-                     (distinct (map :turn acts)))]
+        closed (into #{} (mapcat val) (closed-by-turn acts (delay ctx)))]
     (for [[answer opener] pairs
           :when (and (contains? closed opener)
                      (get by-id answer) (get by-id opener)

@@ -106,3 +106,45 @@
       (is (thrown? clojure.lang.ExceptionInfo (futon3c.xiang.scope-rules/opens-edges acts))))
     (with-redefs [futon3c.xiang.scope-rules/close-pairs (fn [_] [])]
       (is (= [] (futon3c.xiang.scope-rules/opens-edges acts))))))
+
+(defn- reset-scope-caches! []
+  (reset! @#'scopes/opens-cache {})
+  (reset! @#'scopes/closure-cache []))
+
+(defn- from-scratch [stream]
+  (reset-scope-caches!)
+  (set (scopes/opens-edges stream)))
+
+(deftest per-turn-cache-agrees-with-full-recomputation
+  ;; Grow the session one turn at a time with the caches kept, and compare
+  ;; each step with a computation that starts from empty caches.
+  (let [prefixes (map (fn [n] (vec (mapcat :acts (take n fixture))))
+                      (range 1 (inc (count fixture))))
+        expected (mapv from-scratch prefixes)]
+    (reset-scope-caches!)
+    (doseq [[stream want] (map vector prefixes expected)]
+      (is (= want (set (scopes/opens-edges stream)))))))
+
+(deftest a-new-turn-asks-the-kernel-about-that-turn-only
+  (let [all-but-last (vec (mapcat :acts (butlast fixture)))
+        asked (atom [])
+        real ta/turn-closure]
+    (reset-scope-caches!)
+    (scopes/opens-edges all-but-last)
+    (with-redefs [ta/turn-closure (fn [ctx turn & more] (swap! asked conj turn) (apply real ctx turn more))]
+      (scopes/opens-edges acts))
+    ;; the two-argument form calls the three-argument one through the var
+    (is (= [(:turn (last fixture))] (distinct @asked)))))
+
+(deftest a-changed-earlier-turn-is-recomputed
+  ;; An answer added to an early turn after the cache was filled must show.
+  (let [opener (first (filter #(and (= "operator" (:author %)) (lx/port-act? %)) acts))
+        late-answer {:id "late-answer" :kind :withdraw :author "operator"
+                     :turn (:turn opener) :record (:record opener)
+                     :at (:at opener) :target (:id opener) :text "withdrawn"}
+        changed (conj acts late-answer)
+        want (from-scratch changed)]
+    (reset-scope-caches!)
+    (scopes/opens-edges acts)
+    (is (= want (set (scopes/opens-edges changed))))
+    (is (not= (from-scratch acts) want) "the added answer changes the edges")))
