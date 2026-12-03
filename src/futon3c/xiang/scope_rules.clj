@@ -100,6 +100,23 @@
    stream is compared by value, so a changed act is a miss."
   (atom {}))
 
+(def ^:private opens-in-flight
+  "One computation per act stream. Before this, each request that missed the
+   cache ran close-pairs itself. The ledger's client gives up after 10 s and
+   asks for the next turn; the abandoned request kept computing, so a long
+   session put one core.logic run per turn on the carrier threads at once and
+   none of them finished (Agency stall, 2026-12-03). Later callers now wait on
+   the first caller's CompletableFuture, which parks a virtual thread without
+   holding its carrier."
+  (atom {}))
+
+(defn- compute-opens! [k acts]
+  (let [edges (mapv (fn [[act opener]] (edge act opener "OPEN")) (close-pairs acts))]
+    (swap! opens-cache (fn [cache]
+                         (assoc (if (>= (count cache) 8) {} cache)
+                                k {:acts acts :edges edges})))
+    edges))
+
 (defn opens-edges
   "Return classical close-to-opener edges for ports the kernel says closed."
   [acts]
@@ -108,11 +125,31 @@
         hit (get @opens-cache k)]
     (if (and hit (= (:acts hit) acts))
       (:edges hit)
-      (let [edges (mapv (fn [[act opener]] (edge act opener "OPEN")) (close-pairs acts))]
-        (swap! opens-cache (fn [cache]
-                             (assoc (if (>= (count cache) 8) {} cache)
-                                    k {:acts acts :edges edges})))
-        edges))))
+      (let [mine (java.util.concurrent.CompletableFuture.)
+            flights (swap! opens-in-flight
+                           (fn [m] (if (contains? m k) m (assoc m k {:acts acts :result mine}))))
+            {flight-acts :acts ^java.util.concurrent.CompletableFuture result :result} (get flights k)]
+        (cond
+          (identical? result mine)
+          (try
+            (let [edges (compute-opens! k acts)]
+              (.complete mine edges)
+              edges)
+            (catch Throwable t
+              (.completeExceptionally mine t)
+              (throw t))
+            (finally
+              (swap! opens-in-flight dissoc k)))
+
+          (= flight-acts acts)
+          (try
+            (.get result)
+            (catch java.util.concurrent.ExecutionException e
+              (throw (or (.getCause e) e))))
+
+          ;; A different act stream with the same hash is in flight: compute
+          ;; this one directly.
+          :else (compute-opens! k acts))))))
 
 (defn scope-for-turn
   "Edges displayed for TURN-ID: that turn's acts plus the previous reply."

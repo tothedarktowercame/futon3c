@@ -86,3 +86,23 @@
     (is (seq expected) "the fixture has at least one closed port")
     (is (= expected (set (map (juxt :act :within) edges))))
     (is (every? #(= "OPEN" (:rule %)) edges))))
+
+(deftest concurrent-cold-requests-share-one-computation
+  ;; The stall of 2026-12-03: every request that missed the cache ran the
+  ;; kernel itself. Eight callers on one uncached act stream must start one.
+  (let [calls (atom 0)
+        acts [{:id (str "single-flight-" (random-uuid)) :turn "t1" :kind :ask :author "operator"}]]
+    (with-redefs [futon3c.xiang.scope-rules/close-pairs
+                  (fn [_] (swap! calls inc) (Thread/sleep 300) [])]
+      (let [results (mapv deref (doall (repeatedly 8 #(future (futon3c.xiang.scope-rules/opens-edges acts)))))]
+        (is (= 1 @calls))
+        (is (every? #(= [] %) results))
+        (futon3c.xiang.scope-rules/opens-edges acts)
+        (is (= 1 @calls) "a later request is served from the cache")))))
+
+(deftest failed-computation-is-not-left-in-flight
+  (let [acts [{:id (str "single-flight-" (random-uuid)) :turn "t1" :kind :ask :author "operator"}]]
+    (with-redefs [futon3c.xiang.scope-rules/close-pairs (fn [_] (throw (ex-info "boom" {})))]
+      (is (thrown? clojure.lang.ExceptionInfo (futon3c.xiang.scope-rules/opens-edges acts))))
+    (with-redefs [futon3c.xiang.scope-rules/close-pairs (fn [_] [])]
+      (is (= [] (futon3c.xiang.scope-rules/opens-edges acts))))))
