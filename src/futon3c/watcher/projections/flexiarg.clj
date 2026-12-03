@@ -22,6 +22,23 @@
 (def ^:private required-parts
   [:conclusion :if :however :then :because])
 
+(def ^:private generated-placeholder-parts
+  ;; Found by the 2026-12-03 library census of generated pattern scaffolds.
+  {:if "The applicability scope of the pattern (see substructure)"
+   :however "The structural tension above manifests in the following concrete shapes (see substructure)"})
+
+(defn- normalise-part-text
+  [text]
+  (-> (or text "")
+      (str/replace #"\s+" " ")
+      str/trim
+      (str/replace #"\.$" "")))
+
+(defn- placeholder-part?
+  [part text]
+  (= (get generated-placeholder-parts part)
+     (normalise-part-text text)))
+
 (defn missing-parts
   "Required flexiarg pattern parts that are absent or blank, in canonical order.
 
@@ -33,9 +50,11 @@
                           (map (juxt (comp str/lower-case :name-key) :text))
                           (:pattern/clauses packet))
         present? (fn [part]
-                   (not (str/blank? (if (= :conclusion part)
-                                      (:pattern/conclusion packet)
-                                      (get clause-text (name part))))))]
+                   (let [text (if (= :conclusion part)
+                                (:pattern/conclusion packet)
+                                (get clause-text (name part)))]
+                     (and (not (str/blank? text))
+                          (not (placeholder-part? part text)))))]
     (filterv (complement present?) required-parts)))
 
 (defn- has-toulmin-slots?

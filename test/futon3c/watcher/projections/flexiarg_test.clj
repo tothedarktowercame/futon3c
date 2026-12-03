@@ -245,6 +245,7 @@
                          "! conclusion:\n  A claim.\n")]
     (testing "complete patterns carry an explicit empty finding and no log"
       (is (= [] (get-in complete [:pattern :props "pattern/missing-parts"])))
+      (is (= "unstated" (get-in complete [:pattern :props "pattern/style"])))
       (is (not (str/includes? (:output complete) "FLEXIARG PATTERN INCOMPLETE"))))
     (testing "an absent BECAUSE is admitted and reported once"
       (is (= ["because"]
@@ -261,6 +262,60 @@
     (testing "all absent clauses retain canonical finding order"
       (is (= ["if" "however" "then" "because"]
              (get-in conclusion-only [:pattern :props "pattern/missing-parts"]))))))
+
+(defn- otherwise-complete-body
+  [part text]
+  (str "! conclusion:\n  A claim.\n"
+       "+ IF:\n  " (if (= part :if) text "A real condition.") "\n"
+       "+ HOWEVER:\n  " (if (= part :however) text "A real tension.") "\n"
+       "+ THEN:\n  " (if (= part :then) text "A real action.") "\n"
+       "+ BECAUSE:\n  A real rationale.\n"))
+
+(deftest generated-placeholder-parts-are-missing-but-specifications-are-quiet
+  (testing "the exact HOWEVER scaffold is missing across punctuation and wrapping"
+    (doseq [[suffix text]
+            [["period" (str "The structural tension above manifests in the following "
+                            "concrete shapes (see substructure).")]
+             ["no-period" (str "The structural tension above manifests in the following "
+                               "concrete shapes (see substructure)")]
+             ["wrapped" (str "The structural tension above manifests in the following\n  "
+                             "concrete shapes (see substructure).")]]]
+      (let [result (ingest-inline-pattern
+                    (str "demo/placeholder-however-" suffix)
+                    (otherwise-complete-body :however text))]
+        (is (= ["however"]
+               (get-in result [:pattern :props "pattern/missing-parts"])))
+        (is (= 1 (count (re-seq #"FLEXIARG PATTERN INCOMPLETE" (:output result))))))))
+  (testing "a real HOWEVER merely mentioning see substructure remains present"
+    (let [result (ingest-inline-pattern
+                  "demo/real-however"
+                  (otherwise-complete-body
+                   :however
+                   "A real tension remains after review; see substructure for measured examples."))]
+      (is (= [] (get-in result [:pattern :props "pattern/missing-parts"])))
+      (is (not (str/includes? (:output result) "FLEXIARG PATTERN INCOMPLETE")))))
+  (testing "the generated THEN scaffold is deliberately not classified as missing"
+    (let [result (ingest-inline-pattern
+                  "demo/generated-then"
+                  (otherwise-complete-body
+                   :then
+                   "Operate an explicit move on the named axis (see substructure below); …"))]
+      (is (= [] (get-in result [:pattern :props "pattern/missing-parts"])))))
+  (testing "the exact IF scaffold is missing"
+    (let [result (ingest-inline-pattern
+                  "demo/placeholder-if"
+                  (otherwise-complete-body
+                   :if
+                   "The applicability scope of the pattern (see substructure)."))]
+      (is (= ["if"] (get-in result [:pattern :props "pattern/missing-parts"])))))
+  (testing "specifications retain honest findings and style without pattern warnings"
+    (let [result (ingest-inline-pattern
+                  "demo/specification"
+                  "@style specification\n")]
+      (is (= ["conclusion" "if" "however" "then" "because"]
+             (get-in result [:pattern :props "pattern/missing-parts"])))
+      (is (= "specification" (get-in result [:pattern :props "pattern/style"])))
+      (is (not (str/includes? (:output result) "FLEXIARG PATTERN INCOMPLETE"))))))
 
 (deftest clojure-dispatch-keeps-code-ingest-path
   (let [calls (atom [])]

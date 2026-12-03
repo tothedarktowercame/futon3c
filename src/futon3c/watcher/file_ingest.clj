@@ -1480,6 +1480,9 @@
                         vec)
             cross-list (vec (:pattern/cross-list v))
             missing-parts (mapv name (:pattern/missing-parts v))
+            pattern-style (if (str/blank? (:pattern/style v))
+                            "unstated"
+                            (:pattern/style v))
             semantic-targets {:semantic-why (vec (:pattern/why v))
                               :semantic-see-also (vec (:pattern/see-also v))}
             entity-specs (into [{:id pid
@@ -1487,7 +1490,8 @@
                                  :type "pattern/library"
                                  :external-id pid
                                  :props {"pattern/cross-list" cross-list
-                                         "pattern/missing-parts" missing-parts}
+                                         "pattern/missing-parts" missing-parts
+                                         "pattern/style" pattern-style}
                                  :source (or (:pattern/title v) pid)}]
                                (map (fn [{:keys [facet text]}]
                                       (let [clause-name (str pid "/" (name facet))]
@@ -1529,7 +1533,8 @@
                                     :source "multi-watcher-flexiarg"}}))
                   (filter (comp id-shaped? second) semantic-pairs))
             skipped-semantic (mapv second (remove (comp id-shaped? second) semantic-pairs))]
-        (when (seq missing-parts)
+        (when (and (seq missing-parts)
+                   (not= "specification" pattern-style))
           (println (format "FLEXIARG PATTERN INCOMPLETE %s missing %s (%s)"
                            pid (pr-str missing-parts) path)))
         (swap! stats update :patterns inc)
