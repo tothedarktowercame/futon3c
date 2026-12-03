@@ -19,10 +19,28 @@
          :name nm
          :qname (str "flexiarg." (str/replace ns-part "/" ".") "/" nm)}))))
 
+(def ^:private required-parts
+  [:conclusion :if :however :then :because])
+
+(defn missing-parts
+  "Required flexiarg pattern parts that are absent or blank, in canonical order.
+
+  The shared projection supplies a canonical conclusion and case-normalized
+  clause :name-key values, so aliases and mixed-case headers have already been
+  resolved before this check."
+  [packet]
+  (let [clause-text (into {}
+                          (map (juxt (comp str/lower-case :name-key) :text))
+                          (:pattern/clauses packet))
+        present? (fn [part]
+                   (not (str/blank? (if (= :conclusion part)
+                                      (:pattern/conclusion packet)
+                                      (get clause-text (name part))))))]
+    (filterv (complement present?) required-parts)))
+
 (defn- has-toulmin-slots?
   [packet]
-  (let [keys (into #{} (map :name-key) (:pattern/clauses packet))]
-    (every? keys ["if" "however" "then" "because"])))
+  (empty? (missing-parts packet)))
 
 (defn- collect-symbols
   "Collect explicit pattern references from both structured references and
@@ -65,7 +83,8 @@
         directives (:pattern/directives packet)
         sigils (vec (:pattern/sigils packet))
         pending? (boolean (some unresolved-sigil? sigils))
-        doc-quality (has-toulmin-slots? packet)]
+        doc-quality (has-toulmin-slots? packet)
+        missing (missing-parts packet)]
     {:vertex/type :var
      :var/ns (:ns header)
      :var/name (:name header)
@@ -79,6 +98,7 @@
      :pattern/title (:pattern/title packet)
      :pattern/source-path (:pattern/source-path packet)
      :pattern/conclusion (:pattern/conclusion packet)
+     :pattern/missing-parts missing
      :pattern/cross-list (vec (:pattern/cross-list packet))
      :pattern/directives directives
      :pattern/projection-version (:pattern/projection-version packet)

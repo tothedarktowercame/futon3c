@@ -146,15 +146,17 @@
                                            :root "/home/joe/code/futon3"
                                            :label "futon3-d"})
             names (set (map :name @entities))
-            relation-types (set (map :type @relations))
             pid "baldwin/two-claims-not-one"
             facets #{"conclusion" "context" "if" "however"
-                     "then" "because" "next-steps"}]
+                     "then" "because" "next-steps"}
+            clause-relations (filter #(str/starts-with? (:dst %) (str pid "/"))
+                                     @relations)
+            relation-types (set (map :type clause-relations))]
         (is (= :pattern (:status result)))
         (is (= facets (set (:facets result))))
         (is (= (conj (set (map #(str pid "/" %) facets)) pid) names))
         (is (= (set (map #(str ":pattern/has-" %) facets)) relation-types))
-        (is (= 7 (count @relations)))
+        (is (= 7 (count clause-relations)))
         (is (not (contains? names (str pid "/counterfactual"))))
         (is (empty? @hyperedges))))))
 
@@ -187,6 +189,78 @@
                  [":pattern/has-semantic-see-also" "demo/peer"]}
                (set (map (juxt :type :dst) @relations))))
         (is (= 3 (:relations result)))))))
+
+(defn- ingest-inline-pattern
+  [pattern-id body]
+  (let [file (io/file (System/getProperty "java.io.tmpdir")
+                      (str "flexiarg-incomplete-" (java.util.UUID/randomUUID)
+                           ".flexiarg"))
+        entities (atom [])
+        result (atom nil)]
+    (try
+      (spit file (str "@flexiarg " pattern-id "\n" body))
+      (let [output
+            (with-out-str
+              (with-redefs [file-ingest/post-entities-batch!
+                            (fn [payload]
+                              (swap! entities into payload)
+                              {:ok? true :count (count payload)
+                               :entities (mapv #(assoc % :id (:id %)) payload)})
+                            file-ingest/post-relations-batch!
+                            (fn [payload]
+                              {:ok? true :count (count payload) :relations payload})]
+                (reset! result (file-ingest/ingest-flexiarg! {:path (.getPath file)}))))]
+        {:pattern (first @entities) :output output :stats @result})
+      (finally (.delete file)))))
+
+(deftest flexiarg-ingest-records-and-reports-missing-required-parts
+  (let [complete-body (str "! conclusion:\n  A claim.\n"
+                           "+ IF:\n  A condition.\n"
+                           "+ HOWEVER:\n  A tension.\n"
+                           "+ THEN:\n  An action.\n"
+                           "+ BECAUSE:\n  A rationale.\n")
+        complete (ingest-inline-pattern "demo/complete" complete-body)
+        no-because (ingest-inline-pattern
+                    "demo/no-because"
+                    (str "! conclusion:\n  A claim.\n"
+                         "+ IF:\n  A condition.\n"
+                         "+ HOWEVER:\n  A tension.\n"
+                         "+ THEN:\n  An action.\n"))
+        lower-case (ingest-inline-pattern
+                    "demo/lower-case"
+                    (str "! conclusion:\n  A claim.\n"
+                         "+ if:\n  A condition.\n"
+                         "+ however:\n  A tension.\n"
+                         "+ then:\n  An action.\n"
+                         "+ because:\n  A rationale.\n"))
+        blank-because (ingest-inline-pattern
+                       "demo/blank-because"
+                       (str "! conclusion:\n  A claim.\n"
+                            "+ IF:\n  A condition.\n"
+                            "+ HOWEVER:\n  A tension.\n"
+                            "+ THEN:\n  An action.\n"
+                            "+ BECAUSE:\n"))
+        conclusion-only (ingest-inline-pattern
+                         "demo/conclusion-only"
+                         "! conclusion:\n  A claim.\n")]
+    (testing "complete patterns carry an explicit empty finding and no log"
+      (is (= [] (get-in complete [:pattern :props "pattern/missing-parts"])))
+      (is (not (str/includes? (:output complete) "FLEXIARG PATTERN INCOMPLETE"))))
+    (testing "an absent BECAUSE is admitted and reported once"
+      (is (= ["because"]
+             (get-in no-because [:pattern :props "pattern/missing-parts"])))
+      (is (= 1 (count (re-seq #"FLEXIARG PATTERN INCOMPLETE" (:output no-because)))))
+      (is (str/includes? (:output no-because)
+                         "FLEXIARG PATTERN INCOMPLETE demo/no-because missing [\"because\"]")))
+    (testing "required labels are case-insensitive"
+      (is (= [] (get-in lower-case [:pattern :props "pattern/missing-parts"])))
+      (is (not (str/includes? (:output lower-case) "FLEXIARG PATTERN INCOMPLETE"))))
+    (testing "a present header with a blank body is still missing"
+      (is (= ["because"]
+             (get-in blank-because [:pattern :props "pattern/missing-parts"]))))
+    (testing "all absent clauses retain canonical finding order"
+      (is (= ["if" "however" "then" "because"]
+             (get-in conclusion-only [:pattern :props "pattern/missing-parts"]))))))
 
 (deftest clojure-dispatch-keeps-code-ingest-path
   (let [calls (atom [])]
