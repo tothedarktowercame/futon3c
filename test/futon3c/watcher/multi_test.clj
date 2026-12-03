@@ -79,7 +79,7 @@
                   (fn [names entity-types]
                     (swap! entity-lookups inc)
                     (is (= ["demo/sample"] names))
-                    (is (= ["pattern/library" "pattern/specification"] entity-types))
+                    (is (= ["pattern/library" "pattern/specification" "pattern/argument"] entity-types))
                     [])
                   sut/retract-documents!
                   (fn [documents]

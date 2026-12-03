@@ -323,6 +323,12 @@
       (is (not (contains? (get-in result [:pattern :props])
                           "pattern/missing-parts")))
       (is (= "specification" (get-in result [:pattern :props "pattern/style"])))
+      (is (not (str/includes? (:output result) "FLEXIARG PATTERN REFUSED")))))
+  (testing "a set-level argument file is a document too, under its own type"
+    (let [result (ingest-inline-pattern
+                  "demo/ARGUMENT"
+                  "@style argument\n")]
+      (is (= "pattern/argument" (get-in result [:pattern :type])))
       (is (not (str/includes? (:output result) "FLEXIARG PATTERN REFUSED"))))))
 
 (deftest multiarg-admits-complete-pattern-and-refuses-incomplete-sibling

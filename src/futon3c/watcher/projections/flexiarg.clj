@@ -136,6 +136,10 @@
      :pattern/pattern-ref (:pattern-ref directives)
      :pattern/slots (packet-slots packet)}))
 
+(def non-pattern-styles
+  "`@style` values of library files that are documents, not patterns."
+  #{"specification" "argument"})
+
 (defn collect-file
   "Project one .flexiarg/.multiarg file into the substrate-2 metadata shape."
   [path]
@@ -143,7 +147,10 @@
         _ (projection/report-unknown-directives! packets)
         ok-packets (filter #(= :ok (:pattern/status %)) packets)
         projected (mapv packet->var ok-packets)
-        specification? #(= "specification" (:pattern/style %))
+        ;; A file that declares itself a specification or a set-level argument
+        ;; (ARGUMENT.flexiarg) is a document, not a pattern: admitted under its
+        ;; own entity type, with no completeness requirement.
+        specification? #(contains? non-pattern-styles (:pattern/style %))
         admitted? #(or (specification? %)
                        (empty? (:pattern/missing-parts %)))
         admitted (filterv admitted? projected)

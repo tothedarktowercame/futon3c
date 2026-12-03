@@ -705,7 +705,7 @@
    Measured 2026-08-17: 16 of 31 retractions silently no-opped that way."
   ([names]
    (fetch-pattern-entity-ids names ["pattern/library" "pattern/specification"
-                                    "pattern/clause"]))
+                                    "pattern/argument" "pattern/clause"]))
   ([names entity-types]
    (let [names (vec names)
          fetch-page (fn [entity-type after]
@@ -823,7 +823,8 @@
     (loop [batch 1 total (:count canonical-result)]
       (let [entity-ids (fetch-pattern-entity-ids [pattern-id]
                                                  ["pattern/library"
-                                                  "pattern/specification"])]
+                                                  "pattern/specification"
+                                                  "pattern/argument"])]
         (if (empty? entity-ids)
           {:ok true :count total :batches batch :pattern-id pattern-id}
           (do

@@ -1488,13 +1488,13 @@
             pattern-style (if (str/blank? (:pattern/style v))
                             "unstated"
                             (:pattern/style v))
-            specification? (= "specification" pattern-style)
+            specification? (contains? flexiarg/non-pattern-styles pattern-style)
             semantic-targets {:semantic-why (vec (:pattern/why v))
                               :semantic-see-also (vec (:pattern/see-also v))}
             entity-specs (into [{:id pid
                                  :name pid
                                  :type (if specification?
-                                         "pattern/specification"
+                                         (str "pattern/" pattern-style)
                                          "pattern/library")
                                  :external-id pid
                                  :props {"pattern/cross-list" cross-list
