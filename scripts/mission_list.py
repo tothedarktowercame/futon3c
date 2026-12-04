@@ -16,13 +16,21 @@ H = os.path.expanduser("~")
 BATCH = os.environ.get("BATCH_DIR", H + "/notes/claude-27/batch-concern")
 e = html.escape
 files = sorted(set(glob.glob(H + "/code/futon*/holes/missions/M-*.md") + glob.glob(H + "/code/futon*/holes/M-*.md")))
-DONE = {"CLOSED", "DONE", "COMPLETE", "SUPERSEDED", "ABANDONED", "ARCHIVED"}
+DONE = {"CLOSED", "DONE", "COMPLETE", "COMPLETED", "SUPERSEDED", "ABANDONED", "ARCHIVED"}
 def status_of(path):
+    """One status per document from its own status line: done, open, or none-stated.
+    Accepts '**Status:** X', 'Status: X' and '**STATUS: X**'; a lifecycle phase word
+    (IDENTIFY, MAP, DERIVE, ...) is open."""
     t = open(path, errors="replace").read(4000)
-    m = re.search(r"\*\*Status:?\*\*:?\s*([^\n]*)", t)
-    if not m: return "unknown", ""
-    raw = m.group(1).strip(); word = (re.match(r"[A-Za-z-]+", raw) or [""])[0].upper() if re.match(r"[A-Za-z-]+", raw) else ""
+    m = re.search(r"(?im)^[\s>*_#-]*status[*_]*\s*:[*_\s]*([^\n]*)", t)
+    if not m: return "none stated", ""
+    raw = m.group(1).strip()
+    word = (re.search(r"[A-Za-z]+", raw) or [""])[0].upper() if re.search(r"[A-Za-z]+", raw) else ""
     return ("done" if word in DONE else "open"), raw[:80]
+def kind_of(name):
+    """A file named M-x.y is a companion document of mission M-x (a report, a runbook,
+    a design note), not a mission of its own."""
+    return "companion document" if "." in name else "mission"
 pack = json.load(open(H + "/code/futon2/resources/wm/concern/pack-v2.json"))
 NAME = {t["id"].split(":")[1]: t["name"] for t in pack["tokens"] if t["kind"] in ("benefit", "capability", "gap")}
 def card(c):
@@ -51,7 +59,7 @@ for path in files:
         state, what = "reason recorded, no benefit", "%s: %s" % (rea[m]["reason"], rea[m].get("note", ""))
     else:
         state, what = "no reading", ""
-    rows.append({"mission": m, "repo": path.split("/code/")[1].split("/")[0], "status": st, "status-line": raw,
+    rows.append({"mission": m, "kind": kind_of(m), "repo": path.split("/code/")[1].split("/")[0], "status": st, "status-line": raw,
                  "link": state, "benefit": what, "path": path})
 os.makedirs(out_dir, exist_ok=True)
 json.dump({"generated": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "rows": rows}, open(out_dir + "/missions.json", "w"), indent=1)
@@ -61,9 +69,9 @@ with open(out_dir + "/missions.tsv", "w") as f:
 cnt = collections.Counter((r["link"], r["status"]) for r in rows)
 def tbl(head, body):
     return "<table><tr>%s</tr>%s</table>" % ("".join("<th>%s</th>" % h for h in head), "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in r) for r in body))
-summary = tbl(["benefit link", "open", "done", "status unknown", "all"],
-              [[e(k)] + [cnt.get((k, s), 0) for s in ("open", "done", "unknown")] + [sum(v for (a, _), v in cnt.items() if a == k)] for k in ORDER]
-              + [["<b>all</b>"] + [sum(v for (_, s2), v in cnt.items() if s2 == s) for s in ("open", "done", "unknown")] + [len(rows)]])
+summary = tbl(["benefit link", "open", "done", "no status stated", "all"],
+              [[e(k)] + [cnt.get((k, s), 0) for s in ("open", "done", "none stated")] + [sum(v for (a, _), v in cnt.items() if a == k)] for k in ORDER]
+              + [["<b>all</b>"] + [sum(v for (_, s2), v in cnt.items() if s2 == s) for s in ("open", "done", "none stated")] + [len(rows)]])
 sections = ""
 EXPL = {"linked": "Tied to a named benefit in the store. This is what the machine's selection reads.",
         "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
@@ -73,13 +81,13 @@ EXPL = {"linked": "Tied to a named benefit in the store. This is what the machin
 for k in ORDER:
     sub = sorted([r for r in rows if r["link"] == k], key=lambda r: (r["status"] != "open", r["mission"]))
     sections += "<h2 id='%s'>%s (%d)</h2><p>%s</p>" % (k.split(",")[0].replace(" ", "-"), e(k[0].upper() + k[1:]), len(sub), EXPL[k])
-    sections += tbl(["mission", "status", "benefit or reason", "where"], [["<b>%s</b>" % e(r["mission"]), "<span class='%s'>%s</span>" % (r["status"], r["status"]), e(r["benefit"]), e(r["repo"])] for r in sub])
+    sections += tbl(["mission", "status", "benefit or reason", "where"], [["<b>%s</b>%s" % (e(r["mission"]), " <i>(companion document)</i>" if r["kind"] != "mission" else ""), "<span class='%s'>%s</span>" % (r["status"].split()[0], r["status"]), e(r["benefit"]), e(r["repo"])] for r in sub])
 page = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Missions: status and benefit</title>
 <style>body{font:16px/1.5 Georgia,serif;max-width:62rem;margin:2rem auto;padding:0 1rem;color:#222}
 h1{font-size:1.6rem}h2{font-size:1.2rem;margin-top:2rem;border-bottom:1px solid #ccc}
 table{border-collapse:collapse;margin:.8rem 0;font-size:.86rem}td,th{border:1px solid #bbb;padding:.25rem .5rem;vertical-align:top;text-align:left}
-th{background:#f0f0f0}.open{color:#0a5}.done{color:#888}.unknown{color:#b60}</style>
+th{background:#f0f0f0}.open{color:#0a5}.done{color:#888}.none{color:#b60}</style>
 <h1>Missions: status and benefit</h1>
 <p>One list of every mission document in FUTON, with whether it is open or done and which benefit it is tied to.
 A mission that cannot be tied to any benefit is to be reviewed. Whether a proposed benefit is wanted in the work queue is a
