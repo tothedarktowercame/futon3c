@@ -10,7 +10,8 @@
   (let [runs (atom [])
         path "/tmp/scope-reingest-test-doc.md"]
     (reset! @#'sr/last-start {})
-    (with-redefs [sr/reingest-now! (fn [p] (swap! runs conj [p (System/currentTimeMillis)]))]
+    (with-redefs [sr/reingest-now! (fn [p] (swap! runs conj [p (System/currentTimeMillis)]))
+                  sr/lane-owns? (constantly false)]
       (with-redefs-fn {#'sr/debounce-ms 50
                        #'sr/min-interval-ms 1500}
         (fn []
@@ -30,3 +31,13 @@
               (let [[[_ a] [_ b]] @runs]
                 (is (>= (- b a) 1500))
                 (is (< (- b t0) 2600) "further saves did not push the run out")))))))))
+
+(deftest defers-to-the-multi-watcher-lane-when-it-is-on
+  (let [runs (atom 0)]
+    (with-redefs [sr/reingest-now! (fn [_] (swap! runs inc))
+                  sr/lane-owns? (constantly true)]
+      (with-redefs-fn {#'sr/debounce-ms 10}
+        (fn []
+          (is (= :lane-owns (sr/schedule! "/tmp/scope-reingest-test-lane.md")))
+          (Thread/sleep 200)
+          (is (zero? @runs) "nothing scheduled here: the lane does this work"))))))

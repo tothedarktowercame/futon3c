@@ -484,6 +484,21 @@
                 "M-ready" {:stem "M-ready" :last-seen-at 8000}})]
     (is (= ["M-ready"] (mapv :stem ready)))))
 
+(deftest scope-lane-cooldown-holds-a-doc-that-just-ran
+  (testing "2026-12-04: a doc saved every few minutes was re-ingested on every save"
+    (let [pending {"E-busy" {:stem "E-busy" :last-seen-at 1000}
+                   "M-other" {:stem "M-other" :last-seen-at 1000}}
+          interval @#'sut/scope-lane-min-interval-ms
+          start 5000]
+      (is (= ["M-other"]
+             (mapv :stem (#'sut/ready-maintenance-entries
+                          (+ start 10000) pending {"E-busy" start})))
+          "inside the cooldown only the other doc is ready")
+      (is (= #{"E-busy" "M-other"}
+             (set (map :stem (#'sut/ready-maintenance-entries
+                              (+ start interval) pending {"E-busy" start}))))
+          "once the cooldown is over the held save runs"))))
+
 (deftest scope-lane-reingest-detects-ingests-and-broadcasts
   (testing "manual script mechanics are preserved without shelling to Drawbridge"
     (let [calls (atom [])]

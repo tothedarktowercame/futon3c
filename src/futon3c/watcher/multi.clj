@@ -150,6 +150,18 @@
 
 (defonce !pending-missions (atom {}))
 
+;; Per-doc cooldown (2026-12-04). E-interpret-at-the-click (147 KB, 171
+;; scopes) was saved every few minutes and this lane re-ingested it on each
+;; save, 90-160 s a run, keeping futon1b's query permits busy. A doc's runs
+;; now START at least this far apart; saves in between stay pending, so the
+;; last one still lands.
+(def ^:private scope-lane-min-interval-ms
+  (or (some-> (System/getenv "FUTON3C_SCOPE_LANE_MIN_INTERVAL_MS")
+              str/trim not-empty parse-long)
+      (* 30 60 1000)))
+
+(defonce ^:private !scope-lane-last-start (atom {})) ;; stem -> ms of last run start
+
 ;; Single-flight latch for the scope-lane reingest. A reingest runs on a future
 ;; whose deref times out at `maintenance-run-timeout-ms`, but `future-cancel`
 ;; can't interrupt a thread spinning in a native RocksDB scan — so a timed-out
@@ -405,6 +417,7 @@
    cycle."
   [{:keys [stem path queued-at last-seen-at count]}]
   (let [started (now-ms)
+        _ (swap! !scope-lane-last-start assoc stem started)
         _ (reset! !maintenance-inflight true)
         fut (future
               (try
@@ -461,16 +474,21 @@
         (println (format "[mission-scope-lane run] %s ok summary=%s" stem (pr-str summary)))
         run))))
 
-(defn- ready-maintenance-entries [t pending]
-  (->> pending
+(defn- ready-maintenance-entries
+  ([t pending] (ready-maintenance-entries t pending {}))
+  ([t pending last-start]
+   (->> pending
        vals
        (filter #(>= (- t (:last-seen-at %)) maintenance-debounce-ms))
+       (filter #(if-let [s (get last-start (:stem %))]
+                  (>= (- t s) scope-lane-min-interval-ms)
+                  true))
        (sort-by :last-seen-at)
-       vec))
+       vec)))
 
 (defn- drain-mission-maintenance! []
   (let [t (now-ms)
-        ready (ready-maintenance-entries t @!pending-missions)]
+        ready (ready-maintenance-entries t @!pending-missions @!scope-lane-last-start)]
     (swap! !mission-maintenance assoc :last-drain-at (str (Instant/ofEpochMilli t)))
     (if (and (seq ready) @!maintenance-inflight)
       ;; A prior reingest is still alive (possibly a zombie past its deref

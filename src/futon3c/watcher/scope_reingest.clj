@@ -117,13 +117,15 @@
 (defonce ^:private pending (atom {}))        ;; doc-path -> ScheduledFuture
 (defonce ^:private lock (Object.))
 
-(defn schedule!
-  "Debounced async scope-reingest for DOC-PATH. Coalesces rapid saves: a new
-   call cancels the still-pending one and reschedules `debounce-ms` out, or
-   later if the doc's previous run started less than `min-interval-ms` ago (the
-   delay is anchored to that start, so further saves cannot postpone it).
-   Returns immediately — the watcher cycle never blocks on the reingest."
-  [doc-path]
+(defn- lane-owns?
+  "True when the multi-watcher's mission-scope lane is on. It re-detects and
+   re-ingests the same docs on the same saves (and also refreshes the mission
+   record), so running both did every reingest twice (2026-12-04: 15 lane
+   runs and the same saves here, for one doc, in an hour)."
+  []
+  (boolean (some-> (resolve 'futon3c.watcher.multi/scope-lane-enabled?) (apply []))))
+
+(defn- schedule-here! [doc-path]
   (locking lock
     (when-let [^ScheduledFuture old (get @pending doc-path)]
       (.cancel old false))
@@ -139,3 +141,16 @@
                          TimeUnit/MILLISECONDS)]
       (swap! pending assoc doc-path fut)))
   :scheduled)
+
+(defn schedule!
+  "Debounced async scope-reingest for DOC-PATH, unless the multi-watcher's
+   scope lane is on (it does the same work; see `lane-owns?`), in which case
+   this returns :lane-owns and does nothing. Otherwise coalesces rapid saves:
+   a new call cancels the still-pending one and reschedules `debounce-ms` out,
+   or later if the doc's previous run started less than `min-interval-ms` ago
+   (anchored to that start, so further saves cannot postpone it). Returns
+   immediately — the watcher cycle never blocks on the reingest."
+  [doc-path]
+  (if (lane-owns?)
+    :lane-owns
+    (schedule-here! doc-path)))
