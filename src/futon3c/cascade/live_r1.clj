@@ -70,6 +70,12 @@
   (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))]
     (mapv #(name (:id %)) (:cards seed))))
 
+(defn- benefit-cards
+  "The seed's benefit cards by their unqualified id."
+  [seed-path]
+  (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))]
+    (into {} (map (juxt #(name (:id %)) identity)) (:cards seed))))
+
 (defn- record-files
   "Every *.jsonl in the records dir except deduced.jsonl, sorted by name."
   [records-dir]
@@ -556,7 +562,8 @@
                                           :zero-evidence); never a default."
   ([item-id] (item-r1 item-id {}))
   ([item-id opts]
-   (let [paths (try (item-paths opts)
+   (let [seed-path (:seed-path opts default-seed-path)
+         paths (try (item-paths opts)
                     (catch clojure.lang.ExceptionInfo e
                       (if (= :links-unread (:type (ex-data e))) e (throw e))))
          path (when (map? paths) (get paths (str/lower-case (str item-id))))
@@ -582,7 +589,20 @@
          (if bad
            {:status :refused :item item-id :reason (or (:reason bad) :no-answer)
             :benefits benefits}
-           {:status :linked :item item-id :benefits benefits :via (:via path)
-            :below (- 1 (reduce * 1 (map #(get-in % [:marginals :avail :capability]) answers)))
-            :log-hash (:log-hash result)
-            :calibration (into #{} (mapcat :calibration) answers)}))))))
+           (let [cards (benefit-cards seed-path)]
+             {:status :linked :item item-id :benefits benefits :via (:via path)
+              :benefit-notes
+              (mapv (fn [benefit answer]
+                      (if-let [card (get cards benefit)]
+                        {:benefit benefit
+                         :avail (get-in answer [:marginals :avail])
+                         :reach (get-in answer [:marginals :reach])
+                         :missing (mapv name (:missing card))}
+                        {:benefit benefit
+                         :avail (get-in answer [:marginals :avail])
+                         :reach (get-in answer [:marginals :reach])
+                         :card :absent}))
+                    benefits answers)
+              :below (- 1 (reduce * 1 (map #(get-in % [:marginals :avail :capability]) answers)))
+              :log-hash (:log-hash result)
+              :calibration (into #{} (mapcat :calibration) answers)})))))))
