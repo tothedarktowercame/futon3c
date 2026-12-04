@@ -85,7 +85,12 @@ def code_of(m):
     if c is None: return None, ""
     f, g, t = c.get("store-file-edge", 0), c.get("git-commit-message", 0), c.get("source-text-mention", 0)
     return (f, g, t), ("%d files named · %d commits · %d source files" % (f, g, t) if (f or g or t) else "none found")
-ORDER = ["linked", "accepted, not loaded", "proposed", "for Joe's review", "no card named", "no reading", "link could not be read"]
+# Joe's own rulings on missions no card fits (a new benefit, an existing card, or discard).
+rulings = {}
+rp = H + "/storage/cascade-live/mission-list/joe-rulings.json"
+if os.path.exists(rp):
+    rulings = {r["mission"]: r for r in json.load(open(rp))["rulings"]}
+ORDER = ["linked", "accepted, not loaded", "ruled by Joe", "proposed", "for Joe's review", "no card named", "no reading", "link could not be read"]
 rows = []
 for path in files:
     m = os.path.basename(path)[:-3]; st, raw = status_of(path); r = r1.get(m, {})
@@ -102,6 +107,11 @@ for path in files:
     elif concern_card(m):
         state = "proposed"
         what = card(concern_card(m)) + (" — earlier reason recorded: " + rea[m]["reason"] if m in rea else "")
+    elif m in rulings:
+        x = rulings[m]; c = x.get("proposed-card") or {}
+        state = "ruled by Joe"
+        what = "%s (%s): %s — %s. Gain: %s. Not yet in the cards or the store." % (
+            x["ruling"], x["date"], c.get("title", x.get("card", "")), c.get("id", ""), c.get("gain", ""))
     elif m in second and second[m]["verdict"] == "card":
         state = "proposed"
         what = card(second[m]["card"]) + " — second reading; room: %s; pattern: %s" % (second[m]["room"], second[m]["pattern"])
@@ -149,6 +159,7 @@ EXPL = {"linked": "Tied to a named benefit in the store. This is what the machin
         "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
         "proposed": "One reader on 2026-12-04 named the card this mission serves. Not accepted. Where a second reader tried to show the row wrong, the verdict is given. An earlier recorded reason, such as 'stale', is shown beside it.",
         "for Joe's review": "Two readings found no card on the list that fits. The second reader placed the mission in a room of the Cascade Live page and under one of the twenty patterns, and says what benefit it would be if it were listed. Joe decides: add a benefit, or discard the mission.",
+        "ruled by Joe": "Joe has said what benefit this mission serves. Where that is a new benefit, its card is drafted and is not yet in the cards the machine reads, so the mission is not yet selectable.",
         "link could not be read": "When this page was made, the function selection uses refused or failed for this mission. The row is not filed under any other heading. The next rebuild asks again.",
         "no card named": "A reader read the mission and its main statement names no benefit or capability card. These go to a second reading against the FUTON rooms of the Cascade Live page and the twenty patterns; only what still has no benefit after that goes to Joe.",
         "no reading": "Nobody has recorded what this document is for."}
