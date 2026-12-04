@@ -1581,6 +1581,15 @@
             (println "[file-ingest] giraffe-reread stopped; notification not scheduled:" path)))))
     result))
 
+(defn- request-mission-list-refresh! [path]
+  ;; Loose coupling avoids making the large ingest namespace part of the page
+  ;; producer's dependency graph. Loading and scheduling happen off-thread.
+  (future
+    (try
+      (when-let [request! (requiring-resolve 'futon3c.cascade.mission-list/request-refresh!)]
+        (request! (-> path io/file .getName (str/replace #"\.md$" ""))))
+      (catch Throwable _ nil))))
+
 (defn dispatch!
   "Top-level entry point used by the watcher's per-cycle loop. Takes
    {:path :root :label} (no root-ctx — this function fetches it via
@@ -1607,6 +1616,7 @@
         ;; keep the scope-surface current too (debounced + async — never blocks here)
         (scope-reingest/schedule! path)
         (notify-reread! path)
+        (request-mission-list-refresh! path)
         (assoc stats :status :mission-doc :duration-ms dur :path path))
 
       ticket-doc?
