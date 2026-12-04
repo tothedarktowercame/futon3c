@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""mission_list.py R1.json OUT_DIR OUT.html — one list of every mission document, with its
+status and the benefit it is tied to. Joe, 2026-12-04: "We want one clearly articulated list
+of missions, where we know what the status is (open, done) and each should be linked to a
+benefit. If they cannot be linked to any benefit whatsoever they should be reviewed."
+
+R1.json is the answer of futon3c.cascade.live-r1/item-r1 for each mission id (what selection
+reads), produced in a scratch JVM; this script does not compute links. Other inputs: the
+mission documents' own Status lines; ~/storage/cascade-live/link-decisions.json and
+link-reasons.json (accepted readings); a batch of proposals with its second reader's
+verdicts (BATCH_DIR, default ~/notes/claude-27/batch-concern); the card names in
+futon2/resources/wm/concern/pack-v2.json. Reads only."""
+import collections, csv, glob, html, json, os, re, sys, time
+r1_path, out_dir, out_html = sys.argv[1:4]
+H = os.path.expanduser("~")
+BATCH = os.environ.get("BATCH_DIR", H + "/notes/claude-27/batch-concern")
+e = html.escape
+files = sorted(set(glob.glob(H + "/code/futon*/holes/missions/M-*.md") + glob.glob(H + "/code/futon*/holes/M-*.md")))
+DONE = {"CLOSED", "DONE", "COMPLETE", "SUPERSEDED", "ABANDONED", "ARCHIVED"}
+def status_of(path):
+    t = open(path, errors="replace").read(4000)
+    m = re.search(r"\*\*Status:?\*\*:?\s*([^\n]*)", t)
+    if not m: return "unknown", ""
+    raw = m.group(1).strip(); word = (re.match(r"[A-Za-z-]+", raw) or [""])[0].upper() if re.match(r"[A-Za-z-]+", raw) else ""
+    return ("done" if word in DONE else "open"), raw[:80]
+pack = json.load(open(H + "/code/futon2/resources/wm/concern/pack-v2.json"))
+NAME = {t["id"].split(":")[1]: t["name"] for t in pack["tokens"] if t["kind"] in ("benefit", "capability", "gap")}
+def card(c):
+    c = c.split(":")[-1]; k = c[2:] if c.startswith("R-") else c
+    return "%s (%s)" % (c, NAME.get(k, "")) if NAME.get(k) else c
+r1 = {r["item"]: r for r in json.load(open(r1_path))}
+dec = json.load(open(H + "/storage/cascade-live/link-decisions.json"))["links"]
+rea = json.load(open(H + "/storage/cascade-live/link-reasons.json"))["reasons"]
+prop, verdict = {}, {}
+if os.path.exists(BATCH + "/batch-14.proposals.tsv"):
+    for r in list(csv.reader(open(BATCH + "/batch-14.proposals.tsv"), delimiter="\t"))[1:]: prop[r[0]] = r
+    f = open(BATCH + "/batch-14.falsification.md").read() if os.path.exists(BATCH + "/batch-14.falsification.md") else ""
+    for m in re.finditer(r"\| *\d+ \| `([^`]+)` .*?\*\*(HOLDS[^*]*|FAILS[^*]*)\*\*", f): verdict[m.group(1)] = m.group(2).strip(". ")
+ORDER = ["linked", "accepted, not loaded", "proposed", "reason recorded, no benefit", "no reading"]
+rows = []
+for path in files:
+    m = os.path.basename(path)[:-3]; st, raw = status_of(path); r = r1.get(m, {})
+    if r.get("status") == "linked":
+        state, what = "linked", "; ".join(card(b) for b in (r.get("benefits") or []))
+    elif m in dec:
+        state, what = "accepted, not loaded", card(dec[m]["target"])
+    elif m in prop:
+        v = verdict.get(m); state = "proposed"
+        what = card(prop[m][1]) + (" — second reader: " + v if v else "")
+    elif m in rea:
+        state, what = "reason recorded, no benefit", "%s: %s" % (rea[m]["reason"], rea[m].get("note", ""))
+    else:
+        state, what = "no reading", ""
+    rows.append({"mission": m, "repo": path.split("/code/")[1].split("/")[0], "status": st, "status-line": raw,
+                 "link": state, "benefit": what, "path": path})
+os.makedirs(out_dir, exist_ok=True)
+json.dump({"generated": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "rows": rows}, open(out_dir + "/missions.json", "w"), indent=1)
+with open(out_dir + "/missions.tsv", "w") as f:
+    w = csv.writer(f, delimiter="\t"); w.writerow(["mission", "repo", "status", "link", "benefit", "status-line"])
+    for r in rows: w.writerow([r[k] for k in ("mission", "repo", "status", "link", "benefit", "status-line")])
+cnt = collections.Counter((r["link"], r["status"]) for r in rows)
+def tbl(head, body):
+    return "<table><tr>%s</tr>%s</table>" % ("".join("<th>%s</th>" % h for h in head), "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in r) for r in body))
+summary = tbl(["benefit link", "open", "done", "status unknown", "all"],
+              [[e(k)] + [cnt.get((k, s), 0) for s in ("open", "done", "unknown")] + [sum(v for (a, _), v in cnt.items() if a == k)] for k in ORDER]
+              + [["<b>all</b>"] + [sum(v for (_, s2), v in cnt.items() if s2 == s) for s in ("open", "done", "unknown")] + [len(rows)]])
+sections = ""
+EXPL = {"linked": "Tied to a named benefit in the store. This is what the machine's selection reads.",
+        "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
+        "proposed": "A reading of 2026-12-04 proposes a card. Not accepted. Where a second reader tried to show the row wrong, the verdict is given.",
+        "reason recorded, no benefit": "An accepted reading gave a reason and no benefit. 'stale' means only that the document had not changed in 60 days; that rule is under review.",
+        "no reading": "Nobody has recorded what this mission is for. Most are closed missions with no unticked rows, which the 2026-12-04 reading did not cover."}
+for k in ORDER:
+    sub = sorted([r for r in rows if r["link"] == k], key=lambda r: (r["status"] != "open", r["mission"]))
+    sections += "<h2 id='%s'>%s (%d)</h2><p>%s</p>" % (k.split(",")[0].replace(" ", "-"), e(k[0].upper() + k[1:]), len(sub), EXPL[k])
+    sections += tbl(["mission", "status", "benefit or reason", "where"], [["<b>%s</b>" % e(r["mission"]), "<span class='%s'>%s</span>" % (r["status"], r["status"]), e(r["benefit"]), e(r["repo"])] for r in sub])
+page = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Missions: status and benefit</title>
+<style>body{font:16px/1.5 Georgia,serif;max-width:62rem;margin:2rem auto;padding:0 1rem;color:#222}
+h1{font-size:1.6rem}h2{font-size:1.2rem;margin-top:2rem;border-bottom:1px solid #ccc}
+table{border-collapse:collapse;margin:.8rem 0;font-size:.86rem}td,th{border:1px solid #bbb;padding:.25rem .5rem;vertical-align:top;text-align:left}
+th{background:#f0f0f0}.open{color:#0a5}.done{color:#888}.unknown{color:#b60}</style>
+<h1>Missions: status and benefit</h1>
+<p>One list of every mission document in FUTON, with whether it is open or done and which benefit it is tied to.
+A mission that cannot be tied to any benefit is to be reviewed. Whether a proposed benefit is wanted in the work queue is a
+separate decision: this page is for seeing what each mission is said to be for.</p>
+<p>Generated %s from %d mission documents. Status is the mission's own status line. The link is what the machine's
+selection reads, then accepted and proposed readings in that order.</p>
+%s
+<p>Jump to: %s</p>
+%s
+<p style="font-size:.8rem;color:#666">Generator: <code>futon3c/scripts/mission_list.py</code>. Data:
+<code>storage/cascade-live/mission-list/missions.tsv</code>.</p></html>""" % (
+    time.strftime("%Y-%m-%d %H:%MZ", time.gmtime()), len(rows), summary,
+    " · ".join("<a href='#%s'>%s</a>" % (k.split(",")[0].replace(" ", "-"), e(k)) for k in ORDER), sections)
+open(out_html, "w").write(page)
+print(len(rows), dict(collections.Counter(r["link"] for r in rows)), dict(collections.Counter(r["status"] for r in rows)))
