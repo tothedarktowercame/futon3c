@@ -27,6 +27,22 @@
 (def ^:private futon6-root (or (System/getenv "FUTON6_ROOT") (str home "/code/futon6")))
 (def ^:private debounce-ms 4000)
 
+;; A doc that is being edited all the time must not be re-ingested on every
+;; save (2026-12-04): E-interpret-at-the-click (147 KB, 171 scopes) was saved
+;; every few minutes and re-ingested 66 times in 24 h. Each run re-puts every
+;; scope entity and hyperedge, so futon1b gained ~16k superseded hyperedge
+;; versions a day (its history audit fell 24 h behind) and the entity batches
+;; ran 1-6 min each, holding query permits until the client timed out. Runs
+;; for one doc now START at least this far apart; the last save still lands,
+;; just later.
+(def ^:private min-interval-ms
+  (or (some-> (System/getenv "FUTON3C_SCOPE_REINGEST_MIN_INTERVAL_MS")
+              str/trim not-empty parse-long)
+      (* 30 60 1000)))
+
+(defonce ^:private last-start (atom {}))   ;; doc-path -> ms of last run start
+(defonce ^:private ingested-hash (atom {})) ;; id -> hash of last tree ingested ok
+
 (defn- doc->id [doc-path]
   (-> (io/file doc-path) .getName (str/replace #"\.md$" "")))
 
@@ -51,6 +67,12 @@
               (get "scope-count-by-binder-type")
               keys))))
 
+(defn- tree-hash
+  "Hash of the freshly-detected scope-tree JSON for ID, or nil if absent."
+  [id]
+  (let [f (io/file futon6-root "data/mission-scope-trees" (str id ".json"))]
+    (when (.exists f) (hash (slurp f)))))
+
 (defn reingest-now!
   "Synchronously re-detect + per-binder ingest + true-up the scope-surface for
    DOC-PATH. Never throws — logs and returns a result map. Exposed for the
@@ -69,12 +91,17 @@
             (do (println (format "[scope-reingest] %s FAILED detect (exit %s): %s"
                                  id exit (str/trim (or out ""))))
                 {:status :failed :id id :reason :detect})
-            (let [binders (vec (binders-of id))]
-              (doseq [b binders] (with-out-str (main "--binder" b id)))
-              (with-out-str (main "--true-up" id))
-              (println (format "[scope-reingest] %s ok (%d binders: %s)"
-                                id (count binders) (str/join " " binders)))
-              {:status :ok :id id :binders binders})))
+            (let [h (tree-hash id)]
+              (if (and h (= h (get @ingested-hash id)))
+                (do (println (format "[scope-reingest] %s skip: scope tree unchanged" id))
+                    {:status :skipped :id id :reason :unchanged})
+                (let [binders (vec (binders-of id))]
+                  (doseq [b binders] (with-out-str (main "--binder" b id)))
+                  (with-out-str (main "--true-up" id))
+                  (when h (swap! ingested-hash assoc id h))
+                  (println (format "[scope-reingest] %s ok (%d binders: %s)"
+                                    id (count binders) (str/join " " binders)))
+                  {:status :ok :id id :binders binders})))))
         (catch Throwable t
           (println (format "[scope-reingest] %s FAILED: %s" id (.getMessage t)))
           {:status :failed :id id :error (.getMessage t)})))))
@@ -92,8 +119,10 @@
 
 (defn schedule!
   "Debounced async scope-reingest for DOC-PATH. Coalesces rapid saves: a new
-   call cancels the still-pending one and reschedules `debounce-ms` out. Returns
-   immediately — the watcher cycle never blocks on the (seconds-long) reingest."
+   call cancels the still-pending one and reschedules `debounce-ms` out, or
+   later if the doc's previous run started less than `min-interval-ms` ago (the
+   delay is anchored to that start, so further saves cannot postpone it).
+   Returns immediately — the watcher cycle never blocks on the reingest."
   [doc-path]
   (locking lock
     (when-let [^ScheduledFuture old (get @pending doc-path)]
@@ -101,7 +130,12 @@
     (let [task (reify Runnable
                  (run [_]
                    (swap! pending dissoc doc-path)
+                   (swap! last-start assoc doc-path (System/currentTimeMillis))
                    (reingest-now! doc-path)))
-          fut (.schedule executor task (long debounce-ms) TimeUnit/MILLISECONDS)]
+          cooldown (if-let [t (get @last-start doc-path)]
+                     (- (+ t min-interval-ms) (System/currentTimeMillis))
+                     0)
+          fut (.schedule executor task (long (max debounce-ms cooldown))
+                         TimeUnit/MILLISECONDS)]
       (swap! pending assoc doc-path fut)))
   :scheduled)
