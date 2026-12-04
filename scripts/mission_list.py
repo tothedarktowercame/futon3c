@@ -59,6 +59,17 @@ second = {}
 sp = H + "/storage/cascade-live/mission-list/second-pass.json"
 if os.path.exists(sp):
     second = {r["mission"]: r for r in json.load(open(sp))}
+# Ties from a mission to code (survey ML-S1, 2026-12-04): files the mission names (in the
+# store as file->mission edges), commits whose message names the mission, and source files
+# that name it (the last two computed from git and the checkouts, not stored).
+cov = {}
+cp = H + "/storage/cascade-live/mission-list/ML-S1-coverage.json"
+if os.path.exists(cp): cov = json.load(open(cp))
+def code_of(m):
+    c = cov.get(m)
+    if c is None: return None, ""
+    f, g, t = c.get("store-file-edge", 0), c.get("git-commit-message", 0), c.get("source-text-mention", 0)
+    return (f, g, t), ("%d files named · %d commits · %d source files" % (f, g, t) if (f or g or t) else "none found")
 ORDER = ["linked", "accepted, not loaded", "proposed", "for Joe's review", "no card named", "no reading"]
 rows = []
 for path in files:
@@ -88,7 +99,8 @@ for path in files:
     else:
         state, what = "no reading", ("earlier reason recorded: %s" % rea[m]["reason"] if m in rea else "")
     rows.append({"mission": m, "kind": kind_of(m), "repo": path.split("/code/")[1].split("/")[0], "status": st, "status-line": raw,
-                 "link": state, "benefit": what, "path": path})
+                 "link": state, "benefit": what, "path": path,
+                 "code": code_of(m)[0], "code-text": code_of(m)[1]})
 os.makedirs(out_dir, exist_ok=True)
 json.dump({"generated": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "rows": rows}, open(out_dir + "/missions.json", "w"), indent=1)
 with open(out_dir + "/missions.tsv", "w") as f:
@@ -100,6 +112,17 @@ def tbl(head, body):
 summary = tbl(["benefit link", "open", "done", "no status stated", "all"],
               [[e(k)] + [cnt.get((k, s), 0) for s in ("open", "done", "none stated")] + [sum(v for (a, _), v in cnt.items() if a == k)] for k in ORDER]
               + [["<b>all</b>"] + [sum(v for (_, s2), v in cnt.items() if s2 == s) for s in ("open", "done", "none stated")] + [len(rows)]])
+ms = [r for r in rows if r["kind"] == "mission"]
+def tied(st, i): return sum(1 for r in ms if r["status"] == st and r["code"] and r["code"][i])
+def anyt(st): return sum(1 for r in ms if r["status"] == st and r["code"] and any(r["code"]))
+codesum = "<h2>Tied to code</h2><p>For each mission (companion documents left out): the files it names, which substrate-2 holds as edges from file to mission; the commits whose message names it; and the source files that name it. The last two are computed from git and the checkouts and are not stored. A tie says the mission and the code refer to each other. It does not show that the code was written for the mission or that it shipped.</p>" + tbl(
+    ["", "open", "done"],
+    [["missions", sum(1 for r in ms if r["status"] == "open"), sum(1 for r in ms if r["status"] == "done")],
+     ["names files that are in the store", tied("open", 0), tied("done", 0)],
+     ["named in a commit message", tied("open", 1), tied("done", 1)],
+     ["named in source text", tied("open", 2), tied("done", 2)],
+     ["any of the three", anyt("open"), anyt("done")],
+     ["none of the three", sum(1 for r in ms if r["status"] == "open") - anyt("open"), sum(1 for r in ms if r["status"] == "done") - anyt("done")]])
 sections = ""
 EXPL = {"linked": "Tied to a named benefit in the store. This is what the machine's selection reads.",
         "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
@@ -111,7 +134,7 @@ for k in ORDER:
     sub = sorted([r for r in rows if r["link"] == k], key=lambda r: (r["status"] != "open", r["mission"]))
     if not sub: continue
     sections += "<h2 id='%s'>%s (%d)</h2><p>%s</p>" % (re.sub(r"[^a-z]+", "-", k.split(",")[0]), e(k[0].upper() + k[1:]), len(sub), EXPL[k])
-    sections += tbl(["mission", "status", "benefit or reason", "where"], [["<b>%s</b>%s" % (e(r["mission"]), " <i>(companion document)</i>" if r["kind"] != "mission" else ""), "<span class='%s'>%s</span>" % (r["status"].split()[0], r["status"]), e(r["benefit"]), e(r["repo"])] for r in sub])
+    sections += tbl(["mission", "status", "benefit or reason", "tied to code", "where"], [["<b>%s</b>%s" % (e(r["mission"]), " <i>(companion document)</i>" if r["kind"] != "mission" else ""), "<span class='%s'>%s</span>" % (r["status"].split()[0], r["status"]), e(r["benefit"]), e(r["code-text"]), e(r["repo"])] for r in sub])
 page = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Missions: status and benefit</title>
 <style>body{font:16px/1.5 Georgia,serif;max-width:62rem;margin:2rem auto;padding:0 1rem;color:#222}
@@ -125,11 +148,12 @@ separate decision: this page is for seeing what each mission is said to be for.<
 <p>Generated %s from %d mission documents. Status is the mission's own status line. The link is what the machine's
 selection reads, then accepted and proposed readings in that order.</p>
 %s
+%s
 <p>Jump to: %s</p>
 %s
 <p style="font-size:.8rem;color:#666">Generator: <code>futon3c/scripts/mission_list.py</code>. Data:
 <code>storage/cascade-live/mission-list/missions.tsv</code>.</p></html>""" % (
-    time.strftime("%Y-%m-%d %H:%MZ", time.gmtime()), len(rows), summary,
+    time.strftime("%Y-%m-%d %H:%MZ", time.gmtime()), len(rows), summary, codesum,
     " · ".join("<a href='#%s'>%s</a>" % (re.sub(r"[^a-z]+", "-", k.split(",")[0]), e(k)) for k in ORDER if any(r["link"] == k for r in rows)), sections)
 open(out_html, "w").write(page)
 print(len(rows), dict(collections.Counter(r["link"] for r in rows)), dict(collections.Counter(r["status"] for r in rows)))
