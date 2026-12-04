@@ -311,7 +311,8 @@
       ;; B17: P(cap) = 2/3 (6 of 15 states, reading at 3/4); B42 uniform: 6/15 = 2/5
       (let [result (live-r1/item-r1 "m-one" opts)
             answer (get-in (live-r1/cached-answers opts) [:benefits "B17"])
-            old-result (dissoc result :benefit-notes)]        (is (= {:status :linked :below 1/3 :benefits ["B17"]}
+            old-result (dissoc result :benefit-notes)]
+        (is (= {:status :linked :below 1/3 :benefits ["B17"]}
                (select-keys result [:status :below :benefits])))
         (is (= "6d4edbc4e348e06fd76ea66fbb2aac174734b35a814f1f187d21813ea7870fc3"
                (:log-hash result)))
