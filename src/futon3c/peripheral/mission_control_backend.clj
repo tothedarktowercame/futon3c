@@ -720,10 +720,14 @@
                    normalize-path-separators)
           repo+slug (or (some->> (re-find #"(?i)(?:^|/)(futon[0-9a-z.-]+|vsat(?:\.wiki)?|npt)/holes/(?:missions/)?M-([A-Za-z0-9][A-Za-z0-9-]*)\.md" text)
                                  rest)
-                        (when-let [slug (second (re-find #"\bM-([A-Za-z0-9][A-Za-z0-9-]*)\.md\b" text))]
-                          [(name repo-name) slug])
-                        (when-let [slug (second (re-find #"\bM-([A-Za-z0-9][A-Za-z0-9-]*)\b" text))]
-                          [(name repo-name) slug]))]
+                        ;; Otherwise the FIRST mission id on the line, with or without
+                        ;; ".md" ("M-giraffe (closing check). Gauntlet: M-other.md" names
+                        ;; M-giraffe). A repo in parentheses straight after the id
+                        ;; ("M-G-over-cascades (futon2)") says where the mission lives;
+                        ;; without it the excursion's own repo is assumed.
+                        (when-let [[_ slug hinted-repo]
+                                   (re-find #"(?i)\bM-([A-Za-z0-9][A-Za-z0-9-]*)(?:\.md)?(?:\]\])?\s*(?:\((futon[0-9a-z.-]+|vsat(?:\.wiki)?|npt)\b)?" text)]
+                          [(or hinted-repo (name repo-name)) slug]))]
       (when repo+slug
         (let [[repo slug] repo+slug]
           (str repo "-d/mission/" slug))))))

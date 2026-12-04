@@ -159,6 +159,12 @@
       (testing "a mission kept directly under holes/ in another repo keeps that repo"
         (is (= "futon7-d/mission/interim-director"
                (parent-of "E-d.md" "**Parent mission:** `~/code/futon7/holes/M-interim-director.md` (Stage-2)"))))
+      (testing "the first mission named is the parent, not a later one that has .md"
+        (is (= "futonx-d/mission/giraffe"
+               (parent-of "E-f.md" "**Parent:** M-giraffe (closing check). Gauntlet: `M-peripheral-gauntlet.md`"))))
+      (testing "a repo in parentheses after the id says where the mission lives"
+        (is (= "futon2-d/mission/G-over-cascades"
+               (parent-of "E-g.md" "**Parent:** M-G-over-cascades (futon2) — grain-2 grounding."))))
       (testing "a parent excursion is not read as a parent mission"
         (is (nil? (parent-of "E-e.md" "**Parent excursion:** `holes/excursions/E-math-prototype-pilot.md`"))))
       (finally
