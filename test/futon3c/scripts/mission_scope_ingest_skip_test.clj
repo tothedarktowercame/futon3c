@@ -49,3 +49,26 @@
     (is (not (unchanged-hyperedge? stored-hx (update desired-hx :hx/endpoints reverse)))
         "end order changed")
     (is (not (unchanged-hyperedge? stored-hx (update desired-hx :hx/endpoints conj {:role :concept :entity-id "c"}))))))
+
+(deftest flush-drops-entities-whose-final-content-is-unchanged
+  (testing "an id ensured twice in a run (nil state first, then linked) is not re-sent when it ends as stored"
+    (let [sent (atom [])
+          stored {:id "M/p" :name "p" :type :scope/pattern :external-id "M/p"
+                  :source "mission-scope-tree"
+                  :props {:pattern/state :linked :mission "M"}}
+          final {:id "M/p" :name "p" :type "scope/pattern" :external-id "M/p"
+                 :source "mission-scope-tree" :penholder "api"
+                 :props {:pattern/state "linked" :mission "M"}}
+          changed (assoc-in (assoc final :id "M/q" :external-id "M/q") [:props :pattern/state] "detached")
+          fresh (assoc final :id "M/new" :external-id "M/new")]
+      (reset! @#'msi/!entity-stored {"M/p" stored
+                                     "M/q" (assoc stored :id "M/q" :external-id "M/q")
+                                     "M/new" nil})
+      (with-redefs [msi/http-edn (fn [_ _ _ body]
+                                   (swap! sent into (map :id (:entities body)))
+                                   {:status 200 :body {:results []}})]
+        (binding [msi/*write-buffer* {:entities (atom {"M/p" final "M/q" changed "M/new" fresh})
+                                      :hyperedges (atom [])}]
+          (#'msi/flush-writes! nil "http://x")))
+      (is (= #{"M/q" "M/new"} (set @sent))
+          "the changed entity and the new one are sent; the unchanged one is not"))))

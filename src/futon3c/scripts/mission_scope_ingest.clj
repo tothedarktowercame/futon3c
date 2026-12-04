@@ -41,6 +41,10 @@
 (def ^:private !pattern-library-cache (atom nil))
 (def ^:private !entity-cache (atom {}))
 (def ^:private !run-telemetry (atom {}))
+;; id -> the entity as futon1b held it when this run first read it. Kept apart
+;; from !entity-cache, which the write buffer overwrites (read-through), so
+;; flush-writes! can drop entities whose final buffered content is unchanged.
+(def ^:private !entity-stored (atom {}))
 
 (defn- bump-telemetry! [k]
   (swap! !run-telemetry update k (fnil inc 0)))
@@ -113,6 +117,7 @@
           entity (when (<= 200 (:status resp) 299)
                    (get-in resp [:body :entity]))]
       (bump-telemetry! (if entity :get-entity-hit-count :get-entity-miss-count))
+      (swap! !entity-stored (fn [m] (if (contains? m id-or-name) m (assoc m id-or-name entity))))
       ;; Cache nil deliberately: absent exact ids are the common and expensive
       ;; case before `resolve-pattern-node` falls through to the library index.
       (swap! !entity-cache assoc id-or-name entity)
@@ -205,13 +210,18 @@
                          :else v))
                  x))
 
-(defn- unchanged-entity?
+(defn- same-entity?
   "True when PAYLOAD would rewrite EXISTING with the same content."
   [existing payload]
   (and (some? existing)
-       (not *write-buffer-has?*)
        (= (canon (select-keys existing [:id :name :type :external-id :source :props]))
           (canon (select-keys payload [:id :name :type :external-id :source :props])))))
+
+(defn- unchanged-entity?
+  "same-entity?, except for an id this run has already buffered: that ensure
+   merges and writes as before, and flush-writes! compares the final result."
+  [existing payload]
+  (and (not *write-buffer-has?*) (same-entity? existing payload)))
 
 (defn- ensure-entity!
   "GET-merge-put one entity. A put that would store what is already there is
@@ -229,7 +239,8 @@
                                             (contains? @(:entities *write-buffer*) id))]
           (unchanged-entity? existing payload))
       (do (bump-telemetry! :entity-unchanged-skip-count) existing)
-      (post-entity! client base-url penholder payload))))
+      (do (bump-telemetry! :entity-write-count)
+          (post-entity! client base-url penholder payload)))))
 
 (defn- post-hyperedge! [client base-url penholder payload]
   (cond
@@ -255,7 +266,16 @@
    throws — the mission fails exactly as the per-item path would fail it."
   [client base-url]
   (let [{:keys [entities hyperedges]} *write-buffer*
-        ents (vec (vals @entities))
+        ;; An id ensured more than once in a run (pattern and source scopes:
+        ;; once before their link state is known, once after) is buffered
+        ;; with its FINAL content; drop it if that equals what was stored
+        ;; before the run (2026-12-04: 44 pattern + 24 source entities were
+        ;; rewritten unchanged on every run).
+        stored @!entity-stored
+        all-ents (vec (vals @entities))
+        ents (filterv #(not (same-entity? (get stored (:id %)) %)) all-ents)
+        _ (dotimes [_ (- (count all-ents) (count ents))]
+            (bump-telemetry! :entity-unchanged-flush-skip-count))
         hxs (vec @hyperedges)
         sent (atom {:entity-requests 0 :hyperedge-requests 0})]
     (doseq [chunk (partition-all batch-chunk-size ents)]
@@ -348,6 +368,7 @@
   (reset! !hyperedge-type-cache {})
   (reset! !pattern-library-cache nil)
   (reset! !entity-cache {})
+  (reset! !entity-stored {})
   (reset! !run-telemetry {}))
 
 (defn- walk-hyperedges
