@@ -44,7 +44,15 @@ if os.path.exists(BATCH + "/batch-14.proposals.tsv"):
     for r in list(csv.reader(open(BATCH + "/batch-14.proposals.tsv"), delimiter="\t"))[1:]: prop[r[0]] = r
     f = open(BATCH + "/batch-14.falsification.md").read() if os.path.exists(BATCH + "/batch-14.falsification.md") else ""
     for m in re.finditer(r"\| *\d+ \| `([^`]+)` .*?\*\*(HOLDS[^*]*|FAILS[^*]*)\*\*", f): verdict[m.group(1)] = m.group(2).strip(". ")
-ORDER = ["linked", "accepted, not loaded", "proposed", "reason recorded, no benefit", "no reading"]
+# One reader's concern reading per mission (2026-12-04 runs): mission -> primary card.
+concern = {}
+for f in sorted(glob.glob(H + "/storage/cascade-live/mission-list/concern-summary-*.json")):
+    for m in json.load(open(f))["per"]:
+        concern[m["target"]] = m
+def concern_card(m):
+    c = (concern.get(m) or {}).get("primary") or ""
+    return c if c.split(":")[0] in ("benefit", "capability") else None
+ORDER = ["linked", "accepted, not loaded", "proposed", "no card named", "no reading"]
 rows = []
 for path in files:
     m = os.path.basename(path)[:-3]; st, raw = status_of(path); r = r1.get(m, {})
@@ -55,10 +63,16 @@ for path in files:
     elif m in prop:
         v = verdict.get(m); state = "proposed"
         what = card(prop[m][1]) + (" — second reader: " + v if v else "")
-    elif m in rea:
-        state, what = "reason recorded, no benefit", "%s: %s" % (rea[m]["reason"], rea[m].get("note", ""))
+    elif concern_card(m):
+        state = "proposed"
+        what = card(concern_card(m)) + (" — earlier reason recorded: " + rea[m]["reason"] if m in rea else "")
+    elif m in concern:
+        c = concern[m]; sec = ", ".join(card(x) for x in (c.get("secondary") or []))
+        state = "no card named"
+        what = ("reader named " + c["primary"] + "; " if c.get("primary") else "reader's main statement did not pass the quote check; ") + \
+               ("secondary: " + sec if sec else "no secondary") + ("; earlier reason recorded: " + rea[m]["reason"] if m in rea else "")
     else:
-        state, what = "no reading", ""
+        state, what = "no reading", ("earlier reason recorded: %s" % rea[m]["reason"] if m in rea else "")
     rows.append({"mission": m, "kind": kind_of(m), "repo": path.split("/code/")[1].split("/")[0], "status": st, "status-line": raw,
                  "link": state, "benefit": what, "path": path})
 os.makedirs(out_dir, exist_ok=True)
@@ -75,9 +89,9 @@ summary = tbl(["benefit link", "open", "done", "no status stated", "all"],
 sections = ""
 EXPL = {"linked": "Tied to a named benefit in the store. This is what the machine's selection reads.",
         "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
-        "proposed": "A reading of 2026-12-04 proposes a card. Not accepted. Where a second reader tried to show the row wrong, the verdict is given.",
-        "reason recorded, no benefit": "An accepted reading gave a reason and no benefit. 'stale' means only that the document had not changed in 60 days; that rule is under review.",
-        "no reading": "Nobody has recorded what this mission is for. Most are closed missions with no unticked rows, which the 2026-12-04 reading did not cover."}
+        "proposed": "One reader on 2026-12-04 named the card this mission serves. Not accepted. Where a second reader tried to show the row wrong, the verdict is given. An earlier recorded reason, such as 'stale', is shown beside it.",
+        "no card named": "A reader read the mission and its main statement names no benefit or capability card. These go to a second reading against the FUTON rooms of the Cascade Live page and the twenty patterns; only what still has no benefit after that goes to Joe.",
+        "no reading": "Nobody has recorded what this document is for."}
 for k in ORDER:
     sub = sorted([r for r in rows if r["link"] == k], key=lambda r: (r["status"] != "open", r["mission"]))
     sections += "<h2 id='%s'>%s (%d)</h2><p>%s</p>" % (k.split(",")[0].replace(" ", "-"), e(k[0].upper() + k[1:]), len(sub), EXPL[k])
