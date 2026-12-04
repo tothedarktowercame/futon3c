@@ -552,10 +552,14 @@
 (defn item-r1
   "What selection reads for one task (mathlib4 DarkTower/WarMachine/SelectionR1.lean):
   the benefits the item serves (item-paths: seed, accepted benefit links, and capability
-  links through the cards' :foundations), and :below, the probability that at least one of
-  them is below CAPABILITY, 1 - prod_b P_b(avail = capability) (benefits independent under
-  R1, which holds one belief per benefit). Exact ratio.
-  {:status :linked :item :benefits [..] :via [..] :below q :log-hash h :calibration #{..}}
+  links through the cards' :foundations), and, per benefit, :by-benefit, the
+  figure selection is to read (Lean SelectionR1.belowMass: one benefit's own
+  1 - P_b(avail = capability), an exact ratio). :below is the older combined
+  figure 1 - prod_b P_b(avail = capability) over the item's benefits (benefits
+  independent under R1, which holds one belief per benefit): kept until its
+  reader is changed; not to be used by new code. Exact ratios.
+  {:status :linked :item :benefits [..] :via [..] :by-benefit [..] :below q
+   :log-hash h :calibration #{..}}
   {:status :unlinked :item :why {:reason r} | {:ambiguous t} | {:no-row true}}
       -- the item serves no named benefit, and says why (or that no reader has looked)
   {:status :refused :item :reason ..}  -- a linked benefit has no answer (e.g. :no-A-table,
@@ -602,6 +606,11 @@
                          :avail (get-in answer [:marginals :avail])
                          :reach (get-in answer [:marginals :reach])
                          :card :absent}))
+                    benefits answers)
+              :by-benefit
+              (mapv (fn [benefit answer]
+                      {:benefit benefit
+                       :below (- 1 (get-in answer [:marginals :avail :capability]))})
                     benefits answers)
               :below (- 1 (reduce * 1 (map #(get-in % [:marginals :avail :capability]) answers)))
               :log-hash (:log-hash result)

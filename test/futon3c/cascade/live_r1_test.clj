@@ -311,8 +311,7 @@
       ;; B17: P(cap) = 2/3 (6 of 15 states, reading at 3/4); B42 uniform: 6/15 = 2/5
       (let [result (live-r1/item-r1 "m-one" opts)
             answer (get-in (live-r1/cached-answers opts) [:benefits "B17"])
-            old-result (dissoc result :benefit-notes)]
-        (is (= {:status :linked :below 1/3 :benefits ["B17"]}
+            old-result (dissoc result :benefit-notes)]        (is (= {:status :linked :below 1/3 :benefits ["B17"]}
                (select-keys result [:status :below :benefits])))
         (is (= "6d4edbc4e348e06fd76ea66fbb2aac174734b35a814f1f187d21813ea7870fc3"
                (:log-hash result)))
@@ -328,17 +327,40 @@
                (get-in result [:benefit-notes 0 :reach])))
         (is (= {:status :linked :item "m-one" :benefits ["B17"]
                 :via [{:via :seed :target "benefit:B17"}]
+                :by-benefit [{:benefit "B17" :below 1/3}]
                 :below 1/3 :log-hash (:log-hash (live-r1/cached-answers opts))
                 :calibration #{:placeholder}}
                old-result)))
+      ;; PC-C2a (b): one linked benefit -- :by-benefit :below equals :below
+      (let [one (live-r1/item-r1 "m-one" opts)]
+        (is (= (:below one) (get-in one [:by-benefit 0 :below]))))
+      ;; PC-C2a (a): two benefits with different capability marginals -- one
+      ;; entry per benefit in :benefits order, each 1 - that benefit's own
+      ;; P(capability), neither equal to the combined :below
+      (let [both (live-r1/item-r1 "M-both" opts)]
+        (is (= [{:benefit "B17" :below 1/3} {:benefit "B42" :below 3/5}]
+               (:by-benefit both)))
+        (is (= ["B17" "B42"] (mapv :benefit (:by-benefit both))))
+        (is (not= (:below both) (get-in both [:by-benefit 0 :below])))
+        (is (not= (:below both) (get-in both [:by-benefit 1 :below])))
+        ;; PC-C2a (c): the first benefit's own figure is the same whether the
+        ;; item has one link or two
+        (is (= (get-in (live-r1/item-r1 "m-one" opts) [:by-benefit 0])
+               (get-in both [:by-benefit 0]))))
       (is (= (- 1 (* 2/3 2/5)) (:below (live-r1/item-r1 "M-both" opts))))
+      ;; PC-C2a (d): unlinked and refused results carry no :by-benefit key
+      (is (nil? (:by-benefit (live-r1/item-r1 "M-nobody" opts))))
+      (is (not (contains? (live-r1/item-r1 "M-nobody" opts) :by-benefit)))
       (is (= :unlinked (:status (live-r1/item-r1 "M-nobody" opts))))
+      (is (not (contains? (live-r1/item-r1 "M-nobody" opts) :by-benefit)))
       (spit (:a-path opts) (pr-str {"cap" {:axis :avail :value :capability :r 1 :calibration :placeholder}}))
       (spit-jsonl (:records-dir opts) "test.jsonl" [(record "c1" "cap" "B17")
                                                     (record "c2" "cap" "B17" :polarity "negative")])
       (live-r1/reset-cache!)
       (is (= {:status :refused :reason :zero-evidence}
-             (select-keys (live-r1/item-r1 "M-one" opts) [:status :reason]))))))
+             (select-keys (live-r1/item-r1 "M-one" opts) [:status :reason])))
+      ;; PC-C2a (d): a refused result carries no :by-benefit key either
+      (is (not (contains? (live-r1/item-r1 "M-one" opts) :by-benefit))))))
 
 (deftest item-r1-note-for-cardless-subject
   (testing "an R-K subject retains its marginals and says that no benefit card exists"
