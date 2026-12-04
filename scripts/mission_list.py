@@ -85,11 +85,14 @@ def code_of(m):
     if c is None: return None, ""
     f, g, t = c.get("store-file-edge", 0), c.get("git-commit-message", 0), c.get("source-text-mention", 0)
     return (f, g, t), ("%d files named · %d commits · %d source files" % (f, g, t) if (f or g or t) else "none found")
-ORDER = ["linked", "accepted, not loaded", "proposed", "for Joe's review", "no card named", "no reading"]
+ORDER = ["linked", "accepted, not loaded", "proposed", "for Joe's review", "no card named", "no reading", "link could not be read"]
 rows = []
 for path in files:
     m = os.path.basename(path)[:-3]; st, raw = status_of(path); r = r1.get(m, {})
-    if r.get("status") == "linked":
+    if r.get("status") in ("refused", "error"):
+        # the link could not be read just now; say so, do not file the mission elsewhere
+        state, what = "link could not be read", "selection's reader answered %s: %s" % (r.get("status"), r.get("why") or "no reason given")
+    elif r.get("status") == "linked":
         state, what = "linked", "; ".join(card(b) for b in (r.get("benefits") or []))
     elif m in dec:
         state, what = "accepted, not loaded", card(dec[m]["target"])
@@ -146,6 +149,7 @@ EXPL = {"linked": "Tied to a named benefit in the store. This is what the machin
         "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
         "proposed": "One reader on 2026-12-04 named the card this mission serves. Not accepted. Where a second reader tried to show the row wrong, the verdict is given. An earlier recorded reason, such as 'stale', is shown beside it.",
         "for Joe's review": "Two readings found no card on the list that fits. The second reader placed the mission in a room of the Cascade Live page and under one of the twenty patterns, and says what benefit it would be if it were listed. Joe decides: add a benefit, or discard the mission.",
+        "link could not be read": "When this page was made, the function selection uses refused or failed for this mission. The row is not filed under any other heading. The next rebuild asks again.",
         "no card named": "A reader read the mission and its main statement names no benefit or capability card. These go to a second reading against the FUTON rooms of the Cascade Live page and the twenty patterns; only what still has no benefit after that goes to Joe.",
         "no reading": "Nobody has recorded what this document is for."}
 for k in ORDER:

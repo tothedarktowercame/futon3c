@@ -34,7 +34,8 @@
                :benefits (:benefits r)
                :via (pr-str (:via r))
                :below (when (number? (:below r)) (double (:below r)))
-               :why (pr-str (:why r))})
+               ;; a refused answer carries :reason, an unlinked one :why; keep whichever is there
+               :why (pr-str (or (:why r) (:reason r)))})
             (catch Throwable e
               {:item id :status "error" :why (or (ex-message e) (str e))})))
         ids))
@@ -51,7 +52,15 @@
       (let [ids (mission-ids)
             r1-path (str *output-dir* "/r1.json")]
         (io/make-parents r1-path)
-        (spit r1-path (json/generate-string (r1-dump *r1-of* ids) {:pretty true}))
+        ;; A store read can fail for a moment; ask once more for any id that was refused or
+        ;; errored, so a passing failure is not published as that mission's state
+        ;; (first live refresh, 2026-12-04: one of 379 came back refused and was linked
+        ;; when asked again).
+        (let [first-pass (r1-dump *r1-of* ids)
+              again (set (keep #(when (#{"refused" "error"} (:status %)) (:item %)) first-pass))
+              second-pass (into {} (map (juxt :item identity)) (r1-dump *r1-of* (vec again)))]
+          (spit r1-path (json/generate-string (mapv #(get second-pass (:item %) %) first-pass)
+                                              {:pretty true})))
         (let [result (*run-script* r1-path *output-dir* *output-html*)
               entry (assoc base :missions (count ids)
                            :seconds (/ (- (System/nanoTime) started) 1.0e9)
