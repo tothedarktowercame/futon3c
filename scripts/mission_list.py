@@ -110,8 +110,12 @@ for path in files:
     elif m in rulings:
         x = rulings[m]; c = x.get("proposed-card") or {}
         state = "ruled by Joe"
-        what = "%s (%s): %s — %s. Gain: %s. Not yet in the cards or the store." % (
-            x["ruling"], x["date"], c.get("title", x.get("card", "")), c.get("id", ""), c.get("gain", ""))
+        if c:
+            what = "%s (%s): %s — %s. Gain: %s. Not yet in the cards or the store." % (
+                x["ruling"], x["date"], c.get("title", ""), c.get("id", ""), c.get("gain", ""))
+        else:
+            what = "%s (%s): %s. %s Not yet written to the store." % (
+                x["ruling"], x["date"], card(x.get("card", "")), x.get("specific", ""))
     elif m in second and second[m]["verdict"] == "card":
         state = "proposed"
         what = card(second[m]["card"]) + " — second reading; room: %s; pattern: %s" % (second[m]["room"], second[m]["pattern"])
