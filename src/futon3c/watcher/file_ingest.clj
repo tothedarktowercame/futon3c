@@ -136,18 +136,19 @@
         (catch Exception e
           (println "[futon1b dual-write] failed:" (.getMessage e)))))))
 
-(defonce ^:private !last-posted
-  "Client-side no-op guard (2026-07-10, E-futon1a-to-futon1b F9): the watcher
-   used to re-POST unchanged hyperedges every pass (sampled live: 63 versions,
-   2 distinct contents on one code/v05/contains doc). Map of hx-key → hash of
-   the last successfully-posted payload; an identical re-post is skipped
-   before any HTTP. Keyed by (or id [type endpoints]) and storing the LATEST
-   hash so A→B→A still posts A. Bypassed for retracts and *valid-time-ms*
-   replays (temporal intent). Bounded: reset when it exceeds 500k entries —
-   the server-side no-op guard in futon1a catches whatever this misses.
-   defonce (2026-12-04): as a plain def every reload of this namespace emptied
-   it (335 entries after 4.5 days' uptime), so each save of a large file sent
-   every unchanged structure edge to futon1b's no-op read (0.2-2 s each)."
+(defonce ^{:private true
+            :doc "Client-side no-op guard (2026-07-10, E-futon1a-to-futon1b F9): the watcher
+     used to re-POST unchanged hyperedges every pass (sampled live: 63 versions,
+     2 distinct contents on one code/v05/contains doc). Map of hx-key → hash of
+     the last successfully-posted payload; an identical re-post is skipped
+     before any HTTP. Keyed by (or id [type endpoints]) and storing the LATEST
+     hash so A→B→A still posts A. Bypassed for retracts and *valid-time-ms*
+     replays (temporal intent). Bounded: reset when it exceeds 500k entries —
+     the server-side no-op guard in futon1a catches whatever this misses.
+     defonce (2026-12-04): as a plain def every reload of this namespace emptied
+     it (335 entries after 4.5 days' uptime), so each save of a large file sent
+     every unchanged structure edge to futon1b's no-op read (0.2-2 s each)."}
+  !last-posted
   (atom {}))
 
 (def ^:private last-posted-cap 500000)
