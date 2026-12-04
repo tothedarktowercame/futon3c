@@ -6,6 +6,7 @@
             [clojure.java.shell :as sh]
             [clojure.set :as set]
             [clojure.string :as str]
+            [clojure.walk :as walk]
             [futon3c.mission-ids :as mission-ids]
             [futon3c.watcher.roots :as watch-roots])
   (:import (java.net URI URLEncoder)
@@ -135,6 +136,12 @@
    futon1b's hyperedge batch hard limit is 500 (hyperedge-batch-max)."
   (or (some-> (System/getenv "FUTON3C_SUBSTRATE_BATCH_CHUNK") parse-long) 150))
 
+(def ^:dynamic *write-buffer-has?*
+  "True while checking an id the current run has already buffered a write for:
+   a later ensure of that id must merge and write as before, not compare
+   against the pre-run store state."
+  false)
+
 (def ^:dynamic *write-buffer*
   "When bound to {:entities (atom {}) :hyperedges (atom [])}, post-entity! and
    post-hyperedge! defer their writes into it instead of POSTing per item, and
@@ -185,15 +192,44 @@
         (ok! {:op :entity :payload payload})
         (get-in [:body :entity]))))
 
+(defn- canon
+  "Comparable form of a stored or outgoing document: keywords become strings
+   (futon1b stores some string values as keywords) and nil-valued map entries
+   are dropped (futon1b keeps them, payloads omit them). Anything else that
+   differs, including a non-nil key on only one side, still compares unequal,
+   so a mismatch costs a redundant write, never a skipped change."
+  [x]
+  (walk/postwalk (fn [v]
+                   (cond (keyword? v) (subs (str v) 1)
+                         (map? v) (into {} (remove (comp nil? val)) v)
+                         :else v))
+                 x))
+
+(defn- unchanged-entity?
+  "True when PAYLOAD would rewrite EXISTING with the same content."
+  [existing payload]
+  (and (some? existing)
+       (not *write-buffer-has?*)
+       (= (canon (select-keys existing [:id :name :type :external-id :source :props]))
+          (canon (select-keys payload [:id :name :type :external-id :source :props])))))
+
 (defn- ensure-entity!
+  "GET-merge-put one entity. A put that would store what is already there is
+   skipped (2026-12-04): every save of a mission doc re-put every scope entity,
+   and E-interpret-at-the-click's 66 reingests a day kept futon1b's
+   entities/batch busy for minutes at a time, holding its query permits."
   [client base-url penholder {:keys [id name type external-id source props]}]
   (let [existing (get-entity client base-url id)
-        merged-props (merge (or (:props existing) {}) (or props {}))]
-    (post-entity! client base-url penholder
-                  (cond-> {:id id :name name :type type}
-                    external-id (assoc :external-id external-id)
-                    source (assoc :source source)
-                    (seq merged-props) (assoc :props merged-props)))))
+        merged-props (merge (or (:props existing) {}) (or props {}))
+        payload (cond-> {:id id :name name :type type}
+                  external-id (assoc :external-id external-id)
+                  source (assoc :source source)
+                  (seq merged-props) (assoc :props merged-props))]
+    (if (binding [*write-buffer-has?* (and *write-buffer*
+                                            (contains? @(:entities *write-buffer*) id))]
+          (unchanged-entity? existing payload))
+      (do (bump-telemetry! :entity-unchanged-skip-count) existing)
+      (post-entity! client base-url penholder payload))))
 
 (defn- post-hyperedge! [client base-url penholder payload]
   (cond
@@ -1347,6 +1383,16 @@
                    :operator-gate/text (:gate-text scope)
                    :operator-gate/source-line (:source-line scope)))})
 
+(defn- unchanged-hyperedge?
+  "True when DESIRED (an outgoing payload) would rewrite STORED (a row read
+   back from futon1b) with the same type, ends and props."
+  [stored desired]
+  (and (some? stored)
+       (= (canon {:id (:hx/id stored) :type (:hx/type stored)
+                  :ends (:hx/ends stored) :props (:hx/props stored)})
+          (canon {:id (:hx/id desired) :type (:hx/type desired)
+                  :ends (:hx/endpoints desired) :props (:props desired)}))))
+
 (defn- scope-hyperedge [mission-entity scope-entity slot-entities scope]
   {:hx/id (str "hx|mission-scope|" (:scope-id scope))
    :hx/type (str "mission-scope/" (:binder-type scope))
@@ -2094,6 +2140,14 @@
         dangling-sources (atom #{})
         linked-patterns (atom #{})
         dangling-patterns (atom #{})
+        ;; Stored rows for this mission+binder, read BEFORE the retractions
+        ;; below, so a scope hyperedge identical to its stored row is not
+        ;; re-put (2026-12-04: re-puts of unchanged scope hyperedges made
+        ;; ~16k superseded versions a day in futon1b).
+        stored-hxs (if (and binder-filter (not (archival-binder? binder-filter)))
+                     (into {} (map (juxt :hx/id identity))
+                           (mission-scope-hyperedges client base-url binder-filter mission))
+                     {})
         existing-pattern-hxs (when (= "pattern" binder-filter)
                                (into {}
                                      (map (juxt :hx/id identity))
@@ -2170,7 +2224,9 @@
               _ (when (= "pattern" (:binder-type scope))
                   (record-pattern-edge-plan! mission scope desired-hx
                                              (get existing-pattern-hxs (:hx/id desired-hx))))
-              hx (post-hyperedge! client base-url penholder desired-hx)]
+              hx (if (unchanged-hyperedge? (get stored-hxs (:hx/id desired-hx)) desired-hx)
+                   (do (bump-telemetry! :hyperedge-unchanged-skip-count) desired-hx)
+                   (post-hyperedge! client base-url penholder desired-hx))]
           (swap! hx-ids conj (:hx/id hx)))
         (when-let [parent (:parent scope)]
           (when (contains? selected-ids parent)

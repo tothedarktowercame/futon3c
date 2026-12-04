@@ -52,6 +52,21 @@ for f in sorted(glob.glob(H + "/storage/cascade-live/mission-list/concern-summar
 def concern_card(m):
     c = (concern.get(m) or {}).get("primary") or ""
     return c if c.split(":")[0] in ("benefit", "capability") else None
+# Each benefit reading is stored with the sha256 of the mission text it read. If the
+# document's text has changed since, the reading is out of date for that mission. This is
+# the only case in which a reader has to be called again.
+import hashlib
+reading_sha = {}
+for f in glob.glob(H + "/storage/cascade-live/concern-graphs/general-run-concern/concern-*.edn"):
+    t = open(f, errors="replace").read()
+    m1 = re.search(r':target "([^"]+)"', t); m2 = re.search(r':mission-sha256 "([0-9a-f]+)"', t); m3 = re.search(r':as-of "([^"]+)"', t)
+    if m1 and m2:
+        prev = reading_sha.get(m1.group(1))
+        if not prev or (m3 and m3.group(1) > prev[1]): reading_sha[m1.group(1)] = (m2.group(1), m3.group(1) if m3 else "")
+def reading_state(m, path):
+    r = reading_sha.get(m)
+    if not r: return "none"
+    return "current" if hashlib.sha256(open(path, "rb").read()).hexdigest() == r[0] else "text changed since"
 # Second reading of missions whose first reading named no card, against the cards, the FUTON
 # rooms of the Cascade Live page and the twenty patterns (verdict: card / room-only /
 # no obvious benefit).
@@ -100,7 +115,7 @@ for path in files:
         state, what = "no reading", ("earlier reason recorded: %s" % rea[m]["reason"] if m in rea else "")
     rows.append({"mission": m, "kind": kind_of(m), "repo": path.split("/code/")[1].split("/")[0], "status": st, "status-line": raw,
                  "link": state, "benefit": what, "path": path,
-                 "code": code_of(m)[0], "code-text": code_of(m)[1]})
+                 "code": code_of(m)[0], "code-text": code_of(m)[1], "reading": reading_state(m, path)})
 os.makedirs(out_dir, exist_ok=True)
 json.dump({"generated": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "rows": rows}, open(out_dir + "/missions.json", "w"), indent=1)
 with open(out_dir + "/missions.tsv", "w") as f:
@@ -123,6 +138,9 @@ codesum = "<h2>Tied to code</h2><p>For each mission (companion documents left ou
      ["named in source text", tied("open", 2), tied("done", 2)],
      ["any of the three", anyt("open"), anyt("done")],
      ["none of the three", sum(1 for r in ms if r["status"] == "open") - anyt("open"), sum(1 for r in ms if r["status"] == "done") - anyt("done")]])
+nstale = [r["mission"] for r in rows if r["reading"] == "text changed since"]
+stale_note = "<h2>Readings out of date</h2><p>%d of %d documents have text that changed after their benefit was read%s. Only these need a reader again; everything else on this page is taken from the documents and the store when the page is made.</p>" % (
+    len(nstale), len(rows), (": " + ", ".join(e(x) for x in nstale[:40]) + (" …" if len(nstale) > 40 else "")) if nstale else "")
 sections = ""
 EXPL = {"linked": "Tied to a named benefit in the store. This is what the machine's selection reads.",
         "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
@@ -134,7 +152,7 @@ for k in ORDER:
     sub = sorted([r for r in rows if r["link"] == k], key=lambda r: (r["status"] != "open", r["mission"]))
     if not sub: continue
     sections += "<h2 id='%s'>%s (%d)</h2><p>%s</p>" % (re.sub(r"[^a-z]+", "-", k.split(",")[0]), e(k[0].upper() + k[1:]), len(sub), EXPL[k])
-    sections += tbl(["mission", "status", "benefit or reason", "tied to code", "where"], [["<b>%s</b>%s" % (e(r["mission"]), " <i>(companion document)</i>" if r["kind"] != "mission" else ""), "<span class='%s'>%s</span>" % (r["status"].split()[0], r["status"]), e(r["benefit"]), e(r["code-text"]), e(r["repo"])] for r in sub])
+    sections += tbl(["mission", "status", "benefit or reason", "tied to code", "where"], [["<b>%s</b>%s" % (e(r["mission"]), " <i>(companion document)</i>" if r["kind"] != "mission" else ""), "<span class='%s'>%s</span>" % (r["status"].split()[0], r["status"]), e(r["benefit"]) + (" <span class='none'>[text changed since the reading]</span>" if r["reading"] == "text changed since" else ""), e(r["code-text"]), e(r["repo"])] for r in sub])
 page = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Missions: status and benefit</title>
 <style>body{font:16px/1.5 Georgia,serif;max-width:62rem;margin:2rem auto;padding:0 1rem;color:#222}
@@ -149,11 +167,12 @@ separate decision: this page is for seeing what each mission is said to be for.<
 selection reads, then accepted and proposed readings in that order.</p>
 %s
 %s
+%s
 <p>Jump to: %s</p>
 %s
 <p style="font-size:.8rem;color:#666">Generator: <code>futon3c/scripts/mission_list.py</code>. Data:
 <code>storage/cascade-live/mission-list/missions.tsv</code>.</p></html>""" % (
-    time.strftime("%Y-%m-%d %H:%MZ", time.gmtime()), len(rows), summary, codesum,
+    time.strftime("%Y-%m-%d %H:%MZ", time.gmtime()), len(rows), summary, codesum, stale_note,
     " · ".join("<a href='#%s'>%s</a>" % (re.sub(r"[^a-z]+", "-", k.split(",")[0]), e(k)) for k in ORDER if any(r["link"] == k for r in rows)), sections)
 open(out_html, "w").write(page)
 print(len(rows), dict(collections.Counter(r["link"] for r in rows)), dict(collections.Counter(r["status"] for r in rows)))
