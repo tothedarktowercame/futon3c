@@ -52,7 +52,14 @@ for f in sorted(glob.glob(H + "/storage/cascade-live/mission-list/concern-summar
 def concern_card(m):
     c = (concern.get(m) or {}).get("primary") or ""
     return c if c.split(":")[0] in ("benefit", "capability") else None
-ORDER = ["linked", "accepted, not loaded", "proposed", "no card named", "no reading"]
+# Second reading of missions whose first reading named no card, against the cards, the FUTON
+# rooms of the Cascade Live page and the twenty patterns (verdict: card / room-only /
+# no obvious benefit).
+second = {}
+sp = H + "/storage/cascade-live/mission-list/second-pass.json"
+if os.path.exists(sp):
+    second = {r["mission"]: r for r in json.load(open(sp))}
+ORDER = ["linked", "accepted, not loaded", "proposed", "for Joe's review", "no card named", "no reading"]
 rows = []
 for path in files:
     m = os.path.basename(path)[:-3]; st, raw = status_of(path); r = r1.get(m, {})
@@ -66,6 +73,13 @@ for path in files:
     elif concern_card(m):
         state = "proposed"
         what = card(concern_card(m)) + (" — earlier reason recorded: " + rea[m]["reason"] if m in rea else "")
+    elif m in second and second[m]["verdict"] == "card":
+        state = "proposed"
+        what = card(second[m]["card"]) + " — second reading; room: %s; pattern: %s" % (second[m]["room"], second[m]["pattern"])
+    elif m in second:
+        x = second[m]; state = "for Joe's review"
+        what = "%s. No card fits. Room: %s; pattern: %s. It would be this benefit if listed: %s" % (
+            x["verdict"], x["room"], x["pattern"], x.get("would-be-benefit") or x.get("note") or "")
     elif m in concern:
         c = concern[m]; sec = ", ".join(card(x) for x in (c.get("secondary") or []))
         state = "no card named"
@@ -90,11 +104,13 @@ sections = ""
 EXPL = {"linked": "Tied to a named benefit in the store. This is what the machine's selection reads.",
         "accepted, not loaded": "A link Joe accepted is in the decision file but has not reached the store.",
         "proposed": "One reader on 2026-12-04 named the card this mission serves. Not accepted. Where a second reader tried to show the row wrong, the verdict is given. An earlier recorded reason, such as 'stale', is shown beside it.",
+        "for Joe's review": "Two readings found no card on the list that fits. The second reader placed the mission in a room of the Cascade Live page and under one of the twenty patterns, and says what benefit it would be if it were listed. Joe decides: add a benefit, or discard the mission.",
         "no card named": "A reader read the mission and its main statement names no benefit or capability card. These go to a second reading against the FUTON rooms of the Cascade Live page and the twenty patterns; only what still has no benefit after that goes to Joe.",
         "no reading": "Nobody has recorded what this document is for."}
 for k in ORDER:
     sub = sorted([r for r in rows if r["link"] == k], key=lambda r: (r["status"] != "open", r["mission"]))
-    sections += "<h2 id='%s'>%s (%d)</h2><p>%s</p>" % (k.split(",")[0].replace(" ", "-"), e(k[0].upper() + k[1:]), len(sub), EXPL[k])
+    if not sub: continue
+    sections += "<h2 id='%s'>%s (%d)</h2><p>%s</p>" % (re.sub(r"[^a-z]+", "-", k.split(",")[0]), e(k[0].upper() + k[1:]), len(sub), EXPL[k])
     sections += tbl(["mission", "status", "benefit or reason", "where"], [["<b>%s</b>%s" % (e(r["mission"]), " <i>(companion document)</i>" if r["kind"] != "mission" else ""), "<span class='%s'>%s</span>" % (r["status"].split()[0], r["status"]), e(r["benefit"]), e(r["repo"])] for r in sub])
 page = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Missions: status and benefit</title>
@@ -114,6 +130,6 @@ selection reads, then accepted and proposed readings in that order.</p>
 <p style="font-size:.8rem;color:#666">Generator: <code>futon3c/scripts/mission_list.py</code>. Data:
 <code>storage/cascade-live/mission-list/missions.tsv</code>.</p></html>""" % (
     time.strftime("%Y-%m-%d %H:%MZ", time.gmtime()), len(rows), summary,
-    " · ".join("<a href='#%s'>%s</a>" % (k.split(",")[0].replace(" ", "-"), e(k)) for k in ORDER), sections)
+    " · ".join("<a href='#%s'>%s</a>" % (re.sub(r"[^a-z]+", "-", k.split(",")[0]), e(k)) for k in ORDER if any(r["link"] == k for r in rows)), sections)
 open(out_html, "w").write(page)
 print(len(rows), dict(collections.Counter(r["link"] for r in rows)), dict(collections.Counter(r["status"] for r in rows)))
