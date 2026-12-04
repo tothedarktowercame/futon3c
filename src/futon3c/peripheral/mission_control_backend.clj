@@ -718,7 +718,7 @@
     (let [text (-> raw
                    (str/replace "`" "")
                    normalize-path-separators)
-          repo+slug (or (some->> (re-find #"(?i)(?:^|/)(futon[0-9a-z.-]+|vsat(?:\.wiki)?|npt)/holes/missions/M-([A-Za-z0-9][A-Za-z0-9-]*)\.md" text)
+          repo+slug (or (some->> (re-find #"(?i)(?:^|/)(futon[0-9a-z.-]+|vsat(?:\.wiki)?|npt)/holes/(?:missions/)?M-([A-Za-z0-9][A-Za-z0-9-]*)\.md" text)
                                  rest)
                         (when-let [slug (second (re-find #"\bM-([A-Za-z0-9][A-Za-z0-9-]*)\.md\b" text))]
                           [(name repo-name) slug])
@@ -754,7 +754,14 @@
                     (extract-header header-text "End-to-end owner")
                     (extract-header header-text "Owner")
                     (extract-header header-text "Author"))
-          parent-raw (extract-header header-text "Parent mission")
+          ;; Excursion authors write the parent under several keys. Of 169 open
+          ;; excursions on 2026-12-04, 2 used "Parent mission", 8 "Parent", 1
+          ;; "Part of" and 1 "Parent / relates". "Parent excursion" is a different
+          ;; relation and is not read here.
+          parent-raw (or (extract-header header-text "Parent mission")
+                         (extract-header header-text "Parent")
+                         (extract-header header-text "Parent / relates")
+                         (extract-header header-text "Part of"))
           parent-endpoint (normalize-parent-mission-endpoint parent-raw repo-name)
           summary (mission-summary lines)
           cross-refs (extract-cross-refs text excursion-id)

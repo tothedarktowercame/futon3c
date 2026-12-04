@@ -137,6 +137,33 @@
       (finally
         (rm-rf! tmp)))))
 
+(deftest parse-excursion-md-reads-parent-under-other-keys
+  (let [tmp (temp-dir!)
+        parent-of (fn [fname header]
+                    (let [dir (io/file tmp "futonx" "holes" "excursions")
+                          path (io/file dir fname)]
+                      (.mkdirs dir)
+                      (spit path (str "# Excursion: X\n\n**Status:** OPEN\n" header "\n"))
+                      (:excursion/parent-mission
+                       (mcb/parse-excursion-md (.getAbsolutePath path) :futonx))))]
+    (try
+      (testing "**Parent:** with a bare mission file name"
+        (is (= "futonx-d/mission/aif-stack"
+               (parent-of "E-a.md" "**Parent:** `M-aif-stack.md`. **Registration machinery:** `M-other.md`."))))
+      (testing "**Part of:** with a bare mission id"
+        (is (= "futonx-d/mission/ways-of-working"
+               (parent-of "E-b.md" "**Part of:** M-ways-of-working (Joe, 2026-11-03)."))))
+      (testing "**Parent / relates:** with a wiki link"
+        (is (= "futonx-d/mission/populate-substrate-2"
+               (parent-of "E-c.md" "**Parent / relates:** [[M-populate-substrate-2]] (this excursion)"))))
+      (testing "a mission kept directly under holes/ in another repo keeps that repo"
+        (is (= "futon7-d/mission/interim-director"
+               (parent-of "E-d.md" "**Parent mission:** `~/code/futon7/holes/M-interim-director.md` (Stage-2)"))))
+      (testing "a parent excursion is not read as a parent mission"
+        (is (nil? (parent-of "E-e.md" "**Parent excursion:** `holes/excursions/E-math-prototype-pilot.md`"))))
+      (finally
+        (rm-rf! tmp)))))
+
 (deftest parse-excursion-md-keeps-vertex-when-parent-missing
   (let [tmp (temp-dir!)]
     (try
