@@ -130,6 +130,29 @@ view, and export control.  Recognition does not assert these are implemented.
 **Follow-up owner:** Triangle Cubed policy owner, with FUTON agents helping turn the account into a
 testable policy.
 
+### T1 — disclosure and listener-placement follow-up
+
+This speech-to-text passage is preserved as pending because several phrases are unclear and it
+cannot safely be treated as approval:
+
+> I'm sure I don't say that by accent yeah, it's unlikely and yeah, we can post that we can retrack
+> whatever life we care about now so, um so I was just thinking about the concept of Of a, like a
+> disclosure agreement as opposed to, yeah, we can retract it don't worry we will send your answer
+> and then this is all just you should implement another listener that I mean, I think within the
+> context of work, right? I feel like it should be a blanket type disclosure agreement that's super
+> lenient and maybe Maybe, maybe rather than put The listeners on people's machines and their
+> computers directly that way you create some separation we can put it on the web-based tooling
+> that are the surfaces where work can be done although the sad part about it is that A lot of
+> people like to work in Mike desktop binaries sort of thing.
+
+**Proposed amendment for confirmation:** Within work, use a broad and lenient disclosure agreement.
+Create separation by placing listeners on the web-based work surfaces rather than directly on
+people's computers where possible.  This leaves an unresolved coverage problem because many people
+prefer desktop applications.
+
+The words “we can post that” are not recorded as public-publication permission because the nearby
+speech is ambiguous and no specific retained wording or destination was identified.
+
 ## Interviewer notes
 
 - The consent answer above is recorded verbatim.
