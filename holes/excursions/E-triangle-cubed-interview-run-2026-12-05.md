@@ -73,6 +73,63 @@ the practice unacceptable.  The final policy is unresolved.
 **Still needed for the row:** who may read raw interactions, and who may read the cleaned or
 released record.
 
+### T1 — visibility follow-up transcript
+
+The following is locally recorded under Murch's consent and remains pending read-back:
+
+> I feel like the user should be able to stipulate whether or not they want in their workflow the
+> friction to approve and release the cleanup record, the automated cleaning step should happen
+> automatically as a part of the harness, right? And we can have some policy around what the
+> cleaning entails beyond that, Who should read the raw record? Certainly the managerial layer of
+> agents as they're looking for they're mining sources for needs and products to be built baa so
+> that's who's going to be reading the raw record I feel like people, individuals throughout the
+> company with sufficient clearance, which is an unresolved statement of what that definitionally
+> means could theoretically be able to read the RAS, but most likely they'll be chatting with some
+> agentic layer, which does a poignant summary of it in like a very you know, minimum viable, those
+> sort of thing of like summary basis so I feel like most things should be open once they're
+> released to be approved by the person, unless it's for some reason a sensitive project, but I'm
+> not even sure what class of project would be sensitive at this point um but my intent is for us to
+> be selective about who can actually join the Triangle Cubed, which is a deviation from some of the
+> projects that have tried to do similar initiatives where they had like a more open and permeable
+> boundary and so because we're more selective on the front end, I think we can be a little bit more
+> lenient on the access rights and we should probably have built into our tooling surfaces, the
+> ability or the you know how some apps can, like, Control, export, export controls, and like, um the
+> ability to like, download shit I feel like we might need some of that, so there can't be like a
+> bulk download of all the records um so that's probably a different control layer that needs to be
+> solved when we think about the overarching infrastructure but, um, yeah so it's not a clear one
+> word answer, but that's some of my thinking around these questions so far
+
+### T1 — revised proposed row
+
+**Reading proposed:** recognised with qualifications; pending Murch's approval.
+
+**Murch's wording, condensed for read-back:** Work-related interactions may be recorded when
+workers understand the surveillance and its purpose includes tracking and rewarding contribution.
+Discovering friction during ordinary work could earn credit and create a durable asset without
+extra reporting.  Acceptance must be tested with real users.  Automated cleanup should be part of
+the harness; the user may choose whether their workflow includes an approval step before release.
+Managerial agents may read raw records to find needs and products.  People with sufficient
+clearance might read raw records, but “sufficient clearance” is unresolved; most people would
+instead receive a minimal agent-produced summary.  Released records should generally be open after
+the contributor approves them, subject to a still-undefined sensitive-project exception.  Selective
+membership may permit more lenient internal access, while export and bulk-download controls are
+still needed.
+
+**Population / holder:** people working in a Triangle Cubed cube who interact with the system.
+
+**Who may see it:** raw — managerial agents and possibly sufficiently cleared people; cleaned or
+released — generally open after contributor approval.  Clearance, sensitive-project classes, and
+export controls remain unresolved.
+
+**Present practice or example:** no tested user practice was named; this is a policy hypothesis to
+test with actual users.
+
+**FUTON relation:** candidate harness cleanup, contribution-credit record, access policy, summarised
+view, and export control.  Recognition does not assert these are implemented.
+
+**Follow-up owner:** Triangle Cubed policy owner, with FUTON agents helping turn the account into a
+testable policy.
+
 ## Interviewer notes
 
 - The consent answer above is recorded verbatim.
