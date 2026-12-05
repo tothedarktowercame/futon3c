@@ -218,6 +218,40 @@ time, so its reading is **deferred** without inference about its content.
 The run pauses here for lunch.  It has met the excursion's minimum acceptance condition because T1
 and T2 each have dated readings attributed to Murch, with T1's visibility boundary recorded.
 
+## Initial Triangle Cubed R-node projection
+
+This is a first fit of the interview evidence into the Triangle Cubed row of the existing
+WM / FUTON / Triangle Cubed R-node treatment.  It is a projection, not a claim that the named
+mechanisms exist.  Only T1 and T2 are witnessed; the uncertainty material remains pending later
+read-back.  Blank R-nodes remain blank rather than being completed by analogy.
+
+| R-node | Triangle Cubed pattern suggested by the answers | Interview source | Evidence state | What remains open |
+|---|---|---|---|---|
+| R1 — belief state | Keep explicit organisational beliefs about who contributed, who may see a record, and whether work is done. | T1; pending uncertainty note | mixed: T1 witnessed, uncertainty example pending | the record shape, ownership, retention, and deletion rules |
+| R2 — structured observation | Treat a disclosed work interaction, discovered friction, and its contributor as a structured observation rather than disposable chat. | T1 | witnessed policy account | which surfaces emit observations; how desktop work enters |
+| R3 — belief update | A focused answer can revise an uncertain organisational belief, including a contested completion claim or collaborator preference. | pending uncertainty note | pending read-back; explicitly not programmed | update rule and provenance of the answer |
+| R3a — prediction-error projection | Surface disagreement or near-uniform uncertainty as a question for the person who can disambiguate it. | pending uncertainty note | pending read-back; explicitly not programmed | trigger threshold, question selection, and interruption cost |
+| R6 — candidate action space and selection | Agents belong among the business entities that may participate in, and be selected for, organisational work. | T2: “Agents can be first class entities in the business.” | witnessed concise reading | powers, duties, representation, and selection constraints |
+| R7 — evidence-channel precision | Distinguish raw interaction, automatically cleaned record, minimal agent summary, and contributor-approved release; do not treat them as equally reliable or equally visible. | T1 | witnessed policy account | definition of “sufficient clearance”; sensitive-project class |
+| R9 — no self-certification | Contributor approval governs release, but does not by itself certify the truth or completion of the work described; contested “done” should be decomposed. | T1 plus pending uncertainty note | release boundary witnessed; completion example pending | independent checks and adjudication path |
+| R11 — hierarchical shared budget | Passive contribution records may make discovered friction a durable asset and support downstream credit or reward. | T1 | witnessed hypothesis, not tested practice | valuation, allocation, anti-gaming, and whether users accept the trade |
+| R12 — two-layer calibration | Managerial agents may inspect raw material while most people receive a minimal summary; actual user acceptance must calibrate the policy layer against lived practice. | T1 | witnessed policy account | user trial and comparison of raw, cleaned, and summary loss |
+| R15 — hierarchy and timescale | Selective Triangle Cubed membership and a managerial agent layer define organisational scope; records may carry contribution forward beyond the interaction that produced it. | T1 | witnessed policy account | membership authority, appeal, record lifetime, and cross-cube scope |
+| R16 — grounded actuation | Begin with web-based Triangle Cubed work surfaces where notice, listeners, cleanup, and export controls can be made concrete. | T1 | witnessed preferred implementation, not implemented | demonstrable surface, desktop boundary, and bulk-download control |
+| R17 — structure learning | Let accumulated interactions reveal recurring needs and products, and let direct answers add conditional collaborator preferences. | T1 plus pending uncertainty note | need-mining witnessed; preference example pending | promotion rule from an episode to durable organisational structure |
+| R20 — interoceptive tripwires | Treat privacy-boundary crossings, PII, undisclosed surveillance, unacceptable friction, and bulk export as conditions that can stop or redirect the workflow. | T1 | witnessed concerns; controls unresolved | legal review, automated cleanup policy, stop conditions, and audit |
+
+### Placement notes
+
+- T1 is not one cell.  Its principal home is R2 (work interaction becomes an observation), with
+  constraints carried by R7, R12, R16, and R20 and a proposed value path at R11.
+- T2 is provisionally placed at R6 because it changes who can be an organisational actor in the
+  candidate space.  It is an ontology commitment, not yet an account of agent authority.
+- The uncertainty-triggered-question material is the cleanest R3/R3a candidate, but it remains
+  visibly pending because it was not read back before lunch.
+- No interview evidence yet warrants a Triangle Cubed placement at R4, R5, R8, R10, R13, or R14.
+  Those absences are useful prompts for later questions, not red assessments of the layer.
+
 ## Interviewer notes
 
 - The consent answer above is recorded verbatim.
