@@ -866,3 +866,11 @@
     (is (= #{:reader/configuration} (set (keys (meta invoke)))))
     (is (= 8192 (get-in (meta (make-invoke {:model "configured-model"}))
                         [:reader/configuration :output-budget])))))
+
+(deftest default-sampling-keeps-thinking-on
+  ;; 2026-12-05: glm-5.3/glm-5.4 answer HTTP 400 code 1210 to thinking
+  ;; {:type "disabled"} or reasoning_effort "none" ("This model always engages
+  ;; in thinking and cannot be disabled; please use low, high, or max").
+  (testing "the default request turns thinking on with an effort Z.AI accepts"
+    (is (= "enabled" (get-in zai/default-sampling [:thinking :type])))
+    (is (contains? #{"low" "high" "max"} (:reasoning-effort zai/default-sampling)))))

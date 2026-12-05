@@ -1028,10 +1028,16 @@
   "The sampling block Z.AI wants. A provider sharing this harness supplies its
    own :sampling map; a key whose value is nil omits that field from the request
    body entirely, which is how a provider that REFUSES a field (Kimi rejects any
-   explicit temperature) gets a valid request rather than a 400."
+   explicit temperature) gets a valid request rather than a 400.
+
+   Thinking is on and effort is \"low\" (2026-12-05): glm-5.3 and glm-5.4 now
+   refuse thinking {:type \"disabled\"} and reasoning_effort \"none\" with HTTP 400
+   code 1210, \"This model always engages in thinking and cannot be disabled;
+   please use low, high, or max\". \"low\" is the nearest to the old setting.
+   ZAI_THINKING_TYPE / ZAI_REASONING_EFFORT still override both."
   {:temperature 0.2
-   :thinking {:type "disabled"}
-   :reasoning-effort "none"})
+   :thinking {:type "enabled"}
+   :reasoning-effort "low"})
 
 (defn- chat!
   [client {:keys [api-key base-url model max-tokens timeout-ms memory-mode
