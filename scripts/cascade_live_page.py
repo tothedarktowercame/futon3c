@@ -1441,6 +1441,17 @@ def _store_lexicon_entry(slug):
     return None
 
 
+_FORM_PATTERNS = {}
+
+
+def _form_pattern(form):
+    """The form as a whole word, any case; compiled once."""
+    pat = _FORM_PATTERNS.get(form)
+    if pat is None:
+        pat = _FORM_PATTERNS[form] = re.compile(r"(?<![\w-])%s(?![\w-])" % re.escape(form), flags=re.I)
+    return pat
+
+
 def build_things(cards, add, index):
     """A card for each lexicon entity the page's own text mentions, plus the few a reader of FUTON
     must meet. What each is, where it lives and how alive it is are the lexicon's, not retyped."""
@@ -1468,8 +1479,12 @@ def build_things(cards, add, index):
         if card.kind not in ("part", "capability", "step", "entry"):
             continue
         text = " ".join([card.title, card.does] + [n for n in card.notes if isinstance(n, str)])
+        low = text.lower()
         for slug, fs in forms.items():
-            if any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(f), text, flags=re.I) for f in fs):
+            # A plain-letter form can only match where it occurs as a substring, so the
+            # word-boundary search runs for those alone (2026-12-05: 65,000 searches a
+            # writing, 8 of its 9 CPU seconds, almost all of them certain misses).
+            if any(_form_pattern(f).search(text) for f in fs if not f.isascii() or f.lower() in low):
                 used.setdefault(slug, []).append(card.id)
     # A thing a capability on this page belongs to gets a card too, so that every "a capability
     # of" row is a link (Joe, 2026-11-30: futon1b had no link where substrate-2 had one).
@@ -1773,6 +1788,8 @@ def build_priorities(cards, add, index, boxes, belief_card):
 
 R1_URL = "http://localhost:7070/api/alpha/cascade-live/r1"
 R1_SEEN = {}  # what the War Machine's R1 answered at this writing
+R1_WAIT = 3  # seconds a writing waits for R1
+R1_KEPT = os.path.expanduser("~/storage/cascade-live/cache/r1-answer.json")
 
 
 def build_r1(cards, add, index):
@@ -1786,11 +1803,33 @@ def build_r1(cards, add, index):
                     "records this page is written from. When it picks work, an item counts for more if "
                     "something it serves is probably not yet so."))
     cards[WM].contains.append(card.id)
-    text = _http(R1_URL, timeout=40)
+    # The War Machine keeps its R1 answer and works it out again when its records change, which
+    # took 12 to 13 s on 2026-12-05. A writing waits R1_WAIT for it; past that it shows the last
+    # answer it was given and says when that was. A kept answer is never shown without its time.
+    text = _http(R1_URL, timeout=R1_WAIT)
     try:
         d = json.loads(text) if text else None
     except ValueError:
         d = None
+    kept_at = None
+    if d and d.get("status") == "ok" and isinstance(d.get("benefits"), dict):
+        try:
+            os.makedirs(os.path.dirname(R1_KEPT), exist_ok=True)
+            tmp = "%s.%d" % (R1_KEPT, os.getpid())
+            json.dump({"at": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "answer": d}, open(tmp, "w"))
+            os.replace(tmp, R1_KEPT)
+        except OSError:
+            pass
+    else:
+        try:
+            kept = json.load(open(R1_KEPT))
+            if isinstance((kept.get("answer") or {}).get("benefits"), dict) and kept.get("at"):
+                d, kept_at = kept["answer"], kept["at"]
+        except (OSError, ValueError):
+            pass
+    if kept_at:
+        card.notes.append("The War Machine was still working out its answer when this page was written (it was given "
+                          "%d seconds). What is shown is the answer it gave at %s." % (R1_WAIT, kept_at))
     if not d or d.get("status") != "ok" or not isinstance(d.get("benefits"), dict):
         card.ins = [Gap("the War Machine did not answer when asked for R1")]
         card.outs = [Gap("so no belief is shown")]

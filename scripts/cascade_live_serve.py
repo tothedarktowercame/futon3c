@@ -10,10 +10,11 @@ When the page is asked for:
      each file in its own source table, the store's count of each cascade record type (one
      question), and the name of Giraffe's newest run. This look is made at most once every
      LOOK_EVERY seconds.
-  2. The file on disk is sent at once, whatever its age. The reader does not wait.
-  3. If something changed or the page is older than MAX_AGE, the generator then runs after the
-     reply (measured 27 to 156 s on 2026-12-05). One writing at a time. The next request gets
-     the new file. Only when no page exists at all does a reader wait for the writing.
+  2. If something changed or the page is older than MAX_AGE, the generator runs (1 to 4 s
+     since 2026-12-05; before that 27 to 156 s). The reader waits at most WAIT seconds for it.
+  3. The reader is then sent what is on disk: the new page if the writing finished, the last
+     one otherwise, with the writing carrying on after the reply. One writing at a time. Only
+     when no page exists at all does a reader wait for the whole writing.
      The reply carries an ETag; a browser that already has this writing gets 304 and no body.
   4. After a new writing is sent, the browser walk and the outside checker run once in the
      background and replace cascade-live.verdict.json. Until they finish the page's promise
@@ -31,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 PAGE = os.environ.get("CASCADE_LIVE_OUT", "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html")
 MAX_AGE = 600
+WAIT = 5  # seconds a reader waits for a writing before being sent the page already on disk
 LOOK_EVERY = 15
 sys.path.insert(0, HERE)
 import cascade_store  # noqa: E402
@@ -147,7 +149,8 @@ def write_in_background():
             note("background writing failed: %r" % (e,))
         finally:
             _state["writing"] = False
-    threading.Thread(target=run, daemon=True).start()
+    _state["writer"] = threading.Thread(target=run, daemon=True)
+    _state["writer"].start()
     return True
 
 
@@ -159,15 +162,22 @@ def read_page():
 
 
 def fresh_page():
-    """(bytes, etag, how). A reader never waits for a writing when a page exists: the file on
-    disk is sent at once and, if a writing is due, it runs after the reply (2026-12-05: writings
-    were taking 27 to 156 s and the reader sat through them). The next request gets the new one.
-    Only when there is no page at all does the reader wait."""
+    """(bytes, etag, how). When a page exists the reader waits at most WAIT for a look or a
+    writing that is due, then gets whatever is on disk: the new page if the writing finished
+    (the usual case since 2026-12-05, a writing being 1 to 4 s), the last one otherwise, with
+    the writing carrying on after the reply. Only when there is no page at all does the reader
+    wait for the whole writing."""
     if os.path.exists(PAGE):
         started = write_in_background()
+        writer = _state.get("writer")
+        if writer is not None:
+            writer.join(WAIT)
         body, etag = read_page()
-        return body, etag, ("sent as it was; looking whether a new writing is due" if started
-                            else "sent as it was; a look or a writing is already running")
+        if _state.get("writing"):
+            how = "sent as it was; a writing is still running after %d s" % WAIT
+        else:
+            how = "current as of this request" if started else "sent as it was"
+        return body, etag, how
     how = write_if_due()
     body, etag = read_page()
     return body, etag, how

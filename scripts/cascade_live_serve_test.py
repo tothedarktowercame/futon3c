@@ -15,6 +15,7 @@ S.KEY_FILE = os.path.join(tmp, "key.json")
 S.source_key = lambda: "k"
 S.check_in_background = lambda: None
 SLOW = 2.0
+S.WAIT = 0.3  # shorter than a writing: the slow-writing cases
 runs = []
 
 
@@ -58,7 +59,7 @@ old = time.time() - S.MAX_AGE - 5
 os.utime(S.PAGE, (old, old))
 status, body, h, took = get()
 assert (status, body) == (200, "writing 1"), (status, body)
-assert took < SLOW / 2, "the reader waited %.2f s for a writing" % took
+assert took < SLOW / 2, "the reader waited %.2f s for a writing" % took  # WAIT, not the writing
 assert len(runs) == 2, runs
 
 # 3. Asked again while that writing runs: still at once, and no second writing starts.
@@ -84,4 +85,14 @@ n = len(runs)
 get(); wait_idle()
 assert len(runs) == n, "a writing ran with nothing changed"
 
-print("ok: 6 cases")
+# 7. A writing quicker than the wait: the same request gets the new page.
+wait_idle()
+S.WAIT = SLOW + 2
+old = time.time() - S.MAX_AGE - 5
+os.utime(S.PAGE, (old, old))
+n = len(runs)
+status, body, _h, took = get()
+assert len(runs) == n + 1 and body == "writing %d" % len(runs), (body, runs)
+assert SLOW <= took < S.WAIT, took
+
+print("ok: 7 cases")
