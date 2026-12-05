@@ -1,6 +1,7 @@
 # E-triangle-cubed-interview — read the Triangle Cubed layer with Murch
 
-**Status:** PARKED — run when Murch Ewings is present and free to read it with Joe
+**Status:** READY — Murch Ewings is expected shortly; begin only after he says he has time and
+agrees what may be recorded
 **Created:** 2026-12-05
 **Owner:** Joe, with Murch as the outside reader of the Triangle Cubed account
 **Trigger:** Murch says he has time for the walkthrough
@@ -57,6 +58,29 @@ Those sources license questions, not answers.  Nothing below is a statement on M
    participation alone is not assent.
 6. Record implementation and evidence questions separately.  Recognition of a desirable outcome
    does not say FUTON provides it.
+
+## Interactive launch protocol
+
+The operator can start the live run by saying **“Murch is ready”**.  The interviewer then:
+
+1. introduces the purpose in two sentences and asks whether Murch is happy for answers to be
+   recorded in this repository;
+2. explains the four readings — recognised, reworded, rejected, deferred — and says that stopping
+   after one card is a valid run;
+3. asks whether Murch wants to choose a card or start with T1;
+4. presents only one card at a time: tentative benefit, ground, then question;
+5. after the answer, proposes a recording-sheet row and asks Murch to correct or approve that row
+   before moving on;
+6. writes approved rows to a dated companion file named
+   `E-triangle-cubed-interview-run-YYYY-MM-DD.md`, keeping direct wording visibly distinct from
+   interviewer notes;
+7. asks separately whether the answer may appear on the public Cascade page.  Permission to record
+   it locally is not permission to publish it.
+
+At any point, **“off record”** stops capture immediately; **“skip”** marks the card deferred without
+asking why; **“read back”** reads the retained wording and visibility boundary; and **“return”** ends
+the excursion and reports which cards have witnessed readings.  Do not create the dated run file
+until Murch consents to recording.
 
 ## Interview cards
 
