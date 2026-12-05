@@ -1086,7 +1086,10 @@ def build():
             for side, rows in (("input", card.ins), ("output", card.outs)):
                 if not rows:
                     rows.append(Gap("no %s recorded" % side))
-                index["io"] += [(card.id, "%s: no %s recorded" % (card.title, side), "a record in the store")
+                # Every gap on these cards is indexed here and nowhere else. A builder that
+                # also indexed its own (R1 when the War Machine does not answer) counted them
+                # twice, and the writing refused.
+                index["io"] += [(card.id,) + GAP_INDEX.get(r.text, ("%s: no %s recorded" % (card.title, side), "a record in the store"))
                                 for r in rows if isinstance(r, Gap)]
     for edge in (G._read_json(PROCESS_EDGES) or {}).get("edges") or []:
         a, b = edge.get("from"), edge.get("to")
@@ -1787,6 +1790,9 @@ def build_priorities(cards, add, index, boxes, belief_card):
 
 
 R1_URL = "http://localhost:7070/api/alpha/cascade-live/r1"
+# How the gap index words a gap that is not the plain "nothing recorded": gap text -> (what, how to fill).
+GAP_INDEX = {t: ("R1: the War Machine did not answer", "GET /api/alpha/cascade-live/r1 on Agency")
+             for t in ("the War Machine did not answer when asked for R1", "so no belief is shown")}
 R1_SEEN = {}  # what the War Machine's R1 answered at this writing
 R1_WAIT = 3  # seconds a writing waits for R1
 R1_KEPT = os.path.expanduser("~/storage/cascade-live/cache/r1-answer.json")
@@ -1833,7 +1839,6 @@ def build_r1(cards, add, index):
     if not d or d.get("status") != "ok" or not isinstance(d.get("benefits"), dict):
         card.ins = [Gap("the War Machine did not answer when asked for R1")]
         card.outs = [Gap("so no belief is shown")]
-        index["io"] += [(card.id, "R1: the War Machine did not answer", "GET /api/alpha/cascade-live/r1 on Agency")] * 2
         return
     R1_SEEN.update({"targets": len(d["benefits"]), "from": d.get("targets-from"), "hash": str(d.get("log-hash", ""))[:12]})
     card.ins = [("asked of the War Machine's own code (Agency, /api/alpha/cascade-live/r1); it read its links and "
