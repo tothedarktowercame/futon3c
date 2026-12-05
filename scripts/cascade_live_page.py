@@ -542,12 +542,12 @@ def _dispatch_row(row):
 def dispatch_manifest(cards, built):
     """The card graph behind the HTML, for non-HTML dispatch surfaces.
 
-    Paths are presentation aliases; card ids remain the stable identity.  `watch' is retained as
-    the operator-facing alias for the PERCEIVE/Notice step, so the browser can say which current
+    Paths are presentation aliases; card ids remain the stable identity.  `w' is the
+    operator-facing alias for the PERCEIVE/Notice step, so the browser can say which current
     page node it denotes rather than silently minting a second concept.
     """
     paths = {"C w": WM, "C f": ENTRY, "C t": ORG,
-             "C f watch": "step-PERCEIVE", "C f believe": "step-BELIEVE",
+             "C f w": "step-PERCEIVE", "C f believe": "step-BELIEVE",
              "C f weigh": "step-EVALUATE", "C f choose": "step-SELECT",
              "C f act": "step-ACT", "C f assurance": "band-assurance"}
     nodes = {}
