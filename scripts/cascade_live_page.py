@@ -46,6 +46,8 @@ import futon_guide as G  # noqa: E402
 
 HOME = os.path.expanduser("~")
 OUT = os.environ.get("CASCADE_LIVE_OUT", "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html")
+DISPATCH_OUT = os.environ.get("CASCADE_DISPATCH_OUT",
+                              os.path.join(HOME, "storage/cascade-live/cascade-live.dispatch.json"))
 DAG = [os.path.join(HOME, "storage/cascade-live/lean-dag/aif-lean-dag.edn"),
        os.path.join(HOME, "code/p4ng/empirics-futon/aif-lean-dag.edn")]
 ENTRY = "futon"
@@ -523,6 +525,61 @@ class Card:
         if self.parent:
             out.append(self.parent)
         return out
+
+
+def _dispatch_row(row):
+    """Turn a rendered card row back into small, lossless dispatch data."""
+    if isinstance(row, Gap):
+        return {"text": row.text, "gap": True}
+    if isinstance(row, str):
+        return {"text": row}
+    pieces = []
+    for words, target in segments(row):
+        pieces.append({"text": str(words), "target": target} if target else {"text": str(words)})
+    return {"text": "".join(piece["text"] for piece in pieces), "pieces": pieces}
+
+
+def dispatch_manifest(cards, built):
+    """The card graph behind the HTML, for non-HTML dispatch surfaces.
+
+    Paths are presentation aliases; card ids remain the stable identity.  `watch' is retained as
+    the operator-facing alias for the PERCEIVE/Notice step, so the browser can say which current
+    page node it denotes rather than silently minting a second concept.
+    """
+    paths = {"C w": WM, "C f": ENTRY, "C t": ORG,
+             "C f watch": "step-PERCEIVE", "C f believe": "step-BELIEVE",
+             "C f weigh": "step-EVALUATE", "C f choose": "step-SELECT",
+             "C f act": "step-ACT", "C f assurance": "band-assurance"}
+    nodes = {}
+    for cid, card in cards.items():
+        rows = (card.ins + card.outs + card.notes
+                + [row for _label, section in card.sections for row in section])
+        gaps = [_dispatch_row(row) for row in rows if isinstance(row, Gap)]
+        evidence = [_dispatch_row(row) for row in rows if not isinstance(row, (Gap, Code))]
+        sources = []
+        state_source = getattr(card.state, "source", None) if card.state else None
+        if state_source:
+            sources.append(state_source)
+        nodes[cid] = {"id": cid, "title": card.title, "kind": card.kind,
+                      "parent": card.parent, "tag": card.tag, "summary": card.does,
+                      "children": list(card.contains), "sources": sources,
+                      "missions": [], "evidence": evidence, "gaps": gaps}
+    # This missing relation is the point of the alignment slice, not a guessed attribution.
+    nodes["step-PERCEIVE"]["gaps"].append({
+        "text": "No completed-mission relation currently attributes shipped code to this layer.",
+        "gap": True, "relation": "mission-built-feature"})
+    return {"schema": "cascade-dispatch/v1", "generated_at": built,
+            "source": os.path.basename(OUT), "paths": paths, "nodes": nodes,
+            "facets": {"m": "missions", "c": "sources", "e": "evidence", "g": "gaps"}}
+
+
+def write_dispatch_manifest(cards, built):
+    tmp = DISPATCH_OUT + ".tmp"
+    os.makedirs(os.path.dirname(DISPATCH_OUT), exist_ok=True)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dispatch_manifest(cards, built), f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, DISPATCH_OUT)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2412,11 +2469,14 @@ def main(argv):
     if len(argv) == 2 and argv[1] == "--check":
         return 0
     facts["history"] = gap_history(facts["index"])
+    built = int(time.time())
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(render_page(tab_list, cards, facts))
     os.replace(tmp, OUT)
+    write_dispatch_manifest(cards, built)
     print("wrote " + OUT)
+    print("wrote " + DISPATCH_OUT)
     return 0
 
 
