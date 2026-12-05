@@ -173,6 +173,34 @@ agreement.  Acceptance with actual users, clearance, sensitive-project classes, 
 coverage, export controls, and bulk-download controls remain unresolved.  This disposition does
 not grant public-publication permission or assert that the FUTON mechanisms are implemented.
 
+## Out-of-sequence pending notes
+
+### Disclosure law and uncertainty-triggered questions
+
+This answer arrived after T2 was presented but does not address whether cube hand-offs are
+person-to-person or agent-mediated.  It is therefore not recorded as a T2 reading.
+
+**Locally retained points pending later read-back:**
+
+- The disclosure and sign-on agreement needs legal review; Murch named Berklee Law's clinics and
+  Northeastern as possible relevant affiliations or resources.
+- GDPR-style deletion may require records to be attributable to the relevant system user so the
+  system can identify what must be deleted.  This is Murch's provisional account, not legal advice.
+- When the system has high uncertainty among plausible interpretations, it should ask a focused
+  human question and update its belief from the answer.
+- A disagreement over whether work is done could be decomposed by asking which part is done and
+  which part is not.
+- If work history does not distinguish a person's preference among engineers, the system could ask
+  directly; the answer may be conditional on the kind of work, such as architecture versus
+  modelling.
+- Murch described this as aligned with the intended model and a good use case for inference, while
+  saying it is not programmed yet.
+
+**Candidate FUTON relation:** uncertainty-triggered clarification, conditional preference records,
+and decomposition of contested claims.  No implementation claim is made.
+
+**T2 status:** unanswered.
+
 ## Interviewer notes
 
 - The consent answer above is recorded verbatim.
