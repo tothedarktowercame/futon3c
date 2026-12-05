@@ -3,7 +3,7 @@
 **Excursion:** `E-triangle-cubed-interview`
 **Participants:** Murch Ewings and Joe Corneli
 **Interviewer:** Codex-2, through Joe's Emacs REPL
-**Status:** IN PROGRESS
+**Status:** PAUSED FOR LUNCH — T1 and T2 witnessed; T3 deferred to another conversation
 
 ## Recording boundary
 
@@ -17,11 +17,13 @@ the retained wording and visibility boundary, or **“return”** to end the exc
 
 ## Witnessed readings
 
-T1 has a witnessed reading.  Public publication permission has not been granted.
+T1 and T2 have witnessed readings.  T3 is deferred to another conversation.  Public publication
+permission has not been granted.
 
 | Card | Reading | Murch's wording | Population / holder | Who may see it? | Present practice or example | FUTON relation | Follow-up owner |
 |---|---|---|---|---|---|---|---|
 | T1 | recognised with qualifications | Work-related interactions can passively create credit and durable assets from discovered friction. Acceptance must be tested. Automated cleanup belongs in the harness, and agentic surveillance and its uses belong in the disclosure and employee welcome agreement. Web-based Triangle Cubed work surfaces are the easier implementation because listeners and notice can be built in. | people working in a Triangle Cubed cube | Raw: managerial agents and possibly sufficiently cleared people. Released: generally open after contributor approval. | policy hypothesis; web surfaces offer a bounded first implementation | cleanup, contribution credit, access policy, summaries, listener placement, export controls | Triangle Cubed policy owner with FUTON implementation support |
+| T2 | recognised, reworded | “Agents can be first class entities in the business.” | cubes and their agents | not discussed | Murch's concise answer to the hand-off question | agents may participate in inter-cube work as business entities; legitimacy details remain unresolved | future policy conversation |
 
 ## Pending read-back
 
@@ -199,7 +201,22 @@ person-to-person or agent-mediated.  It is therefore not recorded as a T2 readin
 **Candidate FUTON relation:** uncertainty-triggered clarification, conditional preference records,
 and decomposition of contested claims.  No implementation claim is made.
 
-**T2 status:** unanswered.
+**T2 status at the time of this note:** unanswered; superseded by the witnessed lunch-break
+disposition below.
+
+## Pause disposition
+
+Joe reported at the lunch break that both he and Murch found the detailed T2 hand-off question
+somewhat boring.  This is feedback on the interview question and its grain, not a rejection of the
+tentative benefit.  Murch's retained answer is: **“Agents can be first class entities in the
+business.”**  T2 is therefore recorded as recognised and reworded; the permission and record
+details asked by the original question remain unresolved.
+
+T3, **Earning daily use**, was not asked.  Joe requested that the interview return to it another
+time, so its reading is **deferred** without inference about its content.
+
+The run pauses here for lunch.  It has met the excursion's minimum acceptance condition because T1
+and T2 each have dated readings attributed to Murch, with T1's visibility boundary recorded.
 
 ## Interviewer notes
 
