@@ -17,10 +17,11 @@ the retained wording and visibility boundary, or **“return”** to end the exc
 
 ## Witnessed readings
 
-No card has been answered yet.
+T1 has a witnessed reading.  Public publication permission has not been granted.
 
 | Card | Reading | Murch's wording | Population / holder | Who may see it? | Present practice or example | FUTON relation | Follow-up owner |
 |---|---|---|---|---|---|---|---|
+| T1 | recognised with qualifications | Work-related interactions can passively create credit and durable assets from discovered friction. Acceptance must be tested. Automated cleanup belongs in the harness, and agentic surveillance and its uses belong in the disclosure and employee welcome agreement. Web-based Triangle Cubed work surfaces are the easier implementation because listeners and notice can be built in. | people working in a Triangle Cubed cube | Raw: managerial agents and possibly sufficiently cleared people. Released: generally open after contributor approval. | policy hypothesis; web surfaces offer a bounded first implementation | cleanup, contribution credit, access policy, summaries, listener placement, export controls | Triangle Cubed policy owner with FUTON implementation support |
 
 ## Pending read-back
 
@@ -152,6 +153,25 @@ prefer desktop applications.
 
 The words “we can post that” are not recorded as public-publication permission because the nearby
 speech is ambiguous and no specific retained wording or destination was identified.
+
+### T1 — confirmation and retained amendment
+
+Murch confirmed and extended the listener-placement amendment:
+
+> But the easier implementation would be around web-based tooling because then you could bake in
+> all the listeners and then people would know that when you're interacting with a triangle cube
+> surface, you're it is being surveilled for the purposes that we've already discussed and maybe
+> that makes it a little less weird and awkward but yeah, I think that should be baked into the
+> disclosure and like the employee welcome agreement, right? People when they join a company, they
+> have like these welcome agreements anyway, like you agree to blah, We can have one about agentic
+> surveillance and privacy around all the potential uses now.
+
+**Disposition:** T1 recognised with qualifications.  Web-based Triangle Cubed work surfaces are
+the preferred first implementation because listeners and notice can be built into the surface.
+Agentic surveillance, privacy, and potential uses belong in the disclosure and employee welcome
+agreement.  Acceptance with actual users, clearance, sensitive-project classes, desktop-tool
+coverage, export controls, and bulk-download controls remain unresolved.  This disposition does
+not grant public-publication permission or assert that the FUTON mechanisms are implemented.
 
 ## Interviewer notes
 
