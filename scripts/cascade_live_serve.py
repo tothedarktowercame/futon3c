@@ -10,9 +10,11 @@ When the page is asked for:
      each file in its own source table, the store's count of each cascade record type (one
      question), and the name of Giraffe's newest run. This look is made at most once every
      LOOK_EVERY seconds.
-  2. If nothing changed and the page is younger than MAX_AGE, the file on disk is sent as it is.
-  3. Otherwise the generator runs (a few seconds: what it asks of the store is itself kept for
-     reuse) and the new file is sent. One writing at a time; others asking meanwhile wait for it.
+  2. The file on disk is sent at once, whatever its age. The reader does not wait.
+  3. If something changed or the page is older than MAX_AGE, the generator then runs after the
+     reply (measured 27 to 156 s on 2026-12-05). One writing at a time. The next request gets
+     the new file. Only when no page exists at all does a reader wait for the writing.
+     The reply carries an ETag; a browser that already has this writing gets 304 and no body.
   4. After a new writing is sent, the browser walk and the outside checker run once in the
      background and replace cascade-live.verdict.json. Until they finish the page's promise
      strip reads "not yet checked" for that writing, which is true.
@@ -103,49 +105,95 @@ def check_in_background():
     threading.Thread(target=run, daemon=True).start()
 
 
-def fresh_page():
-    """The page's bytes, written again first if it is due. Returns (bytes, how)."""
+def write_if_due():
+    """Look whether a writing is due and, if so, write. Holds the lock; one writing at a time."""
     with _lock:
         now = time.time()
         try:
             age = now - os.path.getmtime(PAGE)
         except OSError:
             age = None
-        how = "sent as it was"
         due = age is None or age > MAX_AGE
         if not due and now - _state["looked"] >= LOOK_EVERY:
             _state["looked"] = now
             due = source_key() != written_key()
-        if due:
-            t0 = time.time()
-            r = subprocess.run([sys.executable, os.path.join(HERE, "cascade_live_page.py")], cwd=REPO,
-                               capture_output=True, text=True, timeout=300)
-            if r.returncode == 0:
-                how = "written again in %.1f s" % (time.time() - t0)
-                keep_key(source_key())
-                _state["looked"] = time.time()
-                check_in_background()
-            else:
-                how = "the generator failed; this is the last good writing"
-                note("generator failed: %s" % (r.stdout.strip().splitlines() or [r.stderr.strip()[-200:]])[-1][:200])
-            note(how)
-        with open(PAGE, "rb") as f:
-            return f.read(), how
+        if not due:
+            return "sent as it was"
+        t0 = time.time()
+        r = subprocess.run([sys.executable, os.path.join(HERE, "cascade_live_page.py")], cwd=REPO,
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode == 0:
+            how = "written again in %.1f s" % (time.time() - t0)
+            keep_key(source_key())
+            _state["looked"] = time.time()
+            check_in_background()
+        else:
+            how = "the generator failed; this is the last good writing"
+            note("generator failed: %s" % (r.stdout.strip().splitlines() or [r.stderr.strip()[-200:]])[-1][:200])
+        note(how)
+        return how
+
+
+def write_in_background():
+    """Start write_if_due unless one is already running. Never waits."""
+    if _state.get("writing"):
+        return False
+    _state["writing"] = True
+
+    def run():
+        try:
+            write_if_due()
+        except Exception as e:  # the reader already has the last writing
+            note("background writing failed: %r" % (e,))
+        finally:
+            _state["writing"] = False
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def read_page():
+    """(bytes, etag) of the file on disk. The generator replaces the file whole, so this is one writing."""
+    with open(PAGE, "rb") as f:
+        st = os.fstat(f.fileno())
+        return f.read(), '"%x-%x"' % (st.st_mtime_ns, st.st_size)
+
+
+def fresh_page():
+    """(bytes, etag, how). A reader never waits for a writing when a page exists: the file on
+    disk is sent at once and, if a writing is due, it runs after the reply (2026-12-05: writings
+    were taking 27 to 156 s and the reader sat through them). The next request gets the new one.
+    Only when there is no page at all does the reader wait."""
+    if os.path.exists(PAGE):
+        started = write_in_background()
+        body, etag = read_page()
+        return body, etag, ("sent as it was; looking whether a new writing is due" if started
+                            else "sent as it was; a look or a writing is already running")
+    how = write_if_due()
+    body, etag = read_page()
+    return body, etag, how
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] == "/_status":
-            body = json.dumps({"page": PAGE, "max-age": MAX_AGE, "checking": _state["checking"], "log": _state["log"]}, indent=1).encode()
+            body = json.dumps({"page": PAGE, "max-age": MAX_AGE, "checking": _state["checking"], "writing": bool(_state.get("writing")), "log": _state["log"]}, indent=1).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
             return
         try:
-            body, how = fresh_page()
+            body, etag, how = fresh_page()
         except Exception as e:
             self.send_error(503, "the page could not be read or written: %r" % (e,))
             return
+        if etag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Cascade-Live", how)
+            self.end_headers()
+            return
         self.send_response(200)
+        self.send_header("ETag", etag)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Cascade-Live", how)
