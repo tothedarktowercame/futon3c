@@ -1,0 +1,15 @@
+{:fixture/version 1
+ :historical {:repo/sha "0e47cdc24e3d526007572f81abe57909ac04e72c"
+              :reason "The introducing commit contains both novelty functions."
+              :files {"src/futon2/aif/cascade_coapply_g.clj" "c59e9883d536753c9339de92618a73728325f564c4eebade2f37efae7ca52150"}}
+ :current {:repo/sha "c99edf7cc3929645f0f7f6681f63612104478b2b"
+           :files {"src/futon2/aif/cascade_coapply_g.clj" "a40c5e3752d3e1146c72633ec1ff645fdabaa393e5aacc575540fd8310390787"}}
+ :docbook {:repo/sha "9572ed258b6c3aa7c29598673bb7042cf12fa366"
+           :files {}
+           :mojibake false}
+ :lean {:repo/sha "5420d54066d59b2e9e19a3d83ed4f8e52a791969"
+        :files [{:file "DarkTower/WarMachine/PatternThetaNovelty.lean"
+                 :sha256 "461ec31069f0df5c30a015188687b3d7507fc08da15e32f9138de459074546b9"}
+                {:file "DarkTower/WarMachine/CascadeCoApplyGNovelty.lean"
+                 :sha256 "6d2e7aba6ef47045ab7630e603143befda80ff863b712755cc08871079334e7f"}]}
+ :symbols {"src/futon2/aif/cascade_coapply_g.clj" ["beta-novelty" "expected-novelty"]}}

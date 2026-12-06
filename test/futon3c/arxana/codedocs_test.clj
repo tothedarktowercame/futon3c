@@ -7,6 +7,7 @@
             [futon1b-server :as f1-server]
             [futon3c.arxana.artifact :as artifact]
             [futon3c.arxana.codedocs :as codedocs]
+            [futon3c.arxana.codedocs-demo :as codedocs-demo]
             [futon3c.arxana.codedocs-relocation :as codedocs-relocation]
             [futon3c.arxana.correspond :as corr]
             [futon3c.arxana.digest :as digest]
@@ -21,8 +22,12 @@
 (def futon4-root "/home/joe/code/futon4")
 (def mathlib4-root "/home/joe/code/mathlib4")
 (def fixture-path "test/resources/arxana/codedocs/fixture.edn")
+(def novelty-fixture-path "test/resources/arxana/codedocs/novelty-fixture.edn")
 
 (defn- fixture [] (edn/read-string (slurp fixture-path)))
+(defn- lean-files [f]
+  (or (get-in f [:lean :files])
+      [{:file (get-in f [:lean :file]) :sha256 (get-in f [:lean :sha256])}]))
 
 (defn- git-bytes [repo sha path]
   (let [process (.start (ProcessBuilder. (into-array String ["git" "-C" repo "show" (str sha ":" path)])))
@@ -85,15 +90,38 @@
       (is (= expected (digest/sha256-hex
                        (git-bytes futon4-root (get-in f [:docbook :repo/sha]) path)))
           path))
-    (is (= (get-in f [:lean :sha256])
-           (digest/sha256-hex
-            (git-bytes mathlib4-root (get-in f [:lean :repo/sha])
-                       (get-in f [:lean :file])))))
+    (doseq [{:keys [file sha256]} (lean-files f)]
+      (is (= sha256
+             (digest/sha256-hex
+              (git-bytes mathlib4-root (get-in f [:lean :repo/sha]) file)))))
     (is (false? (get-in f [:docbook :mojibake])))
     (is (not= "not-the-pinned-digest"
               (digest/sha256-hex
                (git-bytes futon2-root (get-in f [:historical :repo/sha])
                           "src/futon2/aif/full_loop_runtime.clj"))))))
+
+(deftest novelty-fixture-pins-and-projects-both-citations
+  (let [f (edn/read-string (slurp novelty-fixture-path))]
+    (doseq [version [:historical :current]
+            [path expected] (get-in f [version :files])]
+      (is (= expected (digest/sha256-hex
+                       (git-bytes futon2-root (get-in f [version :repo/sha]) path)))))
+    (doseq [{:keys [file sha256]} (lean-files f)]
+      (is (= sha256 (digest/sha256-hex
+                     (git-bytes mathlib4-root (get-in f [:lean :repo/sha]) file)))))
+    (with-stack
+      (fn [cfg _]
+        (let [prepared (codedocs-demo/prepare! {:cfg cfg} novelty-fixture-path)
+              revision (get-in prepared [:files "src/futon2/aif/cascade_coapply_g.clj"
+                                         :current/revision-id])
+              view (get-in (call cfg "novelty-view" :codedocs/view
+                                 {:artifact/revision-id revision}) [:ok])
+              by-symbol (into {} (map (juxt :symbol identity) (:definitions view)))]
+          (is (empty? (get-in by-symbol ["beta-novelty" :docs])))
+          (is (= ["DarkTower.WarMachine.PatternThetaNovelty.novelty_eq"]
+                 (mapv :declaration/fqn (get-in by-symbol ["beta-novelty" :lean]))))
+          (is (= ["DarkTower.WarMachine.CascadeCoApplyGNovelty.expectedNovelty"]
+                 (mapv :declaration/fqn (get-in by-symbol ["expected-novelty" :lean])))))))))
 
 (deftest shared-finder-covers-private-and-metadata-forms
   (let [text "(defn- ^:private hidden [x] x)\n(def ^:dynamic *port* 1)\n"

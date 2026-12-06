@@ -20,8 +20,17 @@
     (when-not (zero? (.waitFor p)) (throw (ex-info "git show failed" {:repo repo :sha sha :path path})))
     (String. bytes StandardCharsets/UTF_8)))
 
-(defn prepare! [h]
-  (let [cfg (:cfg h) repo (corr/in-memory-repository) f (edn/read-string (slurp fixture-path))
+(defn- lean-files [fixture]
+  (if-let [files (get-in fixture [:lean :files])]
+    files
+    [{:file (get-in fixture [:lean :file])
+      :sha256 (get-in fixture [:lean :sha256])}]))
+
+(defn prepare!
+  ([h] (prepare! h fixture-path))
+  ([h selected-fixture]
+  (let [cfg (:cfg h) repo (corr/in-memory-repository)
+        f (edn/read-string (slurp selected-fixture))
         old-sha (get-in f [:historical :repo/sha]) new-sha (get-in f [:current :repo/sha])
         code (into {} (for [[path symbols] (:symbols f)
                             :let [plan {:artifact-id (str "codedocs:futon2/" path) :symbols symbols
@@ -39,11 +48,12 @@
                                                :symbols (get-in f [:symbols source])})))
         _ (codedocs/link-code-docs! cfg current-by-path docs)
         lean-sha (get-in f [:lean :repo/sha])
-        lean-text (git-text (:mathlib4 roots) lean-sha (get-in f [:lean :file]))
-        _ (codedocs/ingest-lean! cfg {:artifact-id "codedocs:mathlib4/SelfHealRoute.lean"
-                                      :sha lean-sha :text lean-text
-                                      :symbols (set (keys current-by-symbol))
-                                      :code-scopes current-by-symbol})]
+        _ (doseq [{:keys [file]} (lean-files f)]
+            (codedocs/ingest-lean!
+             cfg {:artifact-id (str "codedocs:mathlib4/" file)
+                  :sha lean-sha :text (git-text (:mathlib4 roots) lean-sha file)
+                  :symbols (set (keys current-by-symbol))
+                  :code-scopes current-by-symbol}))]
     (doseq [[_ versions] code
             :let [old (first versions) cur (second versions)
                   source (get-in (service/dispatch cfg {:protocol/version "arxana.v1" :message/id (str "demo:get:" (:revision-id old))
@@ -59,16 +69,20 @@
                   (for [[path versions] code]
                     [path {:historical/revision-id (:revision-id (first versions))
                            :current/revision-id (:revision-id (second versions))}]))
-     :checkout/path (:futon2 roots)}))
+     :checkout/path (:futon2 roots)
+     :fixture/path selected-fixture})))
 
-(defn start! [port]
+(defn start!
+  ([port] (start! port fixture-path))
+  ([port selected-fixture]
   (let [h (base/start! port)]
-    (try (assoc h :codedocs/prepared (prepare! h))
-         (catch Throwable t (base/stop! h) (throw t)))))
+    (try (assoc h :codedocs/prepared (prepare! h selected-fixture))
+         (catch Throwable t (base/stop! h) (throw t))))))
 (def stop! base/stop!)
 
-(defn -main [& [port-str ready-path]]
-  (let [port (Long/parseLong (or port-str (str default-port))) h (start! port)
+(defn -main [& [port-str ready-path selected-fixture]]
+  (let [port (Long/parseLong (or port-str (str default-port)))
+        h (start! port (or selected-fixture fixture-path))
         stopped? (atom false) stop #(when (compare-and-set! stopped? false true) (stop! h))
         ready (merge {:status :ready :pid (.pid (ProcessHandle/current)) :port port}
                      (:codedocs/prepared h))]
