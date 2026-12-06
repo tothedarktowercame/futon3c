@@ -116,12 +116,46 @@
                                          :current/revision-id])
               view (get-in (call cfg "novelty-view" :codedocs/view
                                  {:artifact/revision-id revision}) [:ok])
-              by-symbol (into {} (map (juxt :symbol identity) (:definitions view)))]
+              by-symbol (into {} (map (juxt :symbol identity) (:definitions view)))
+              beta-lean (first (get-in by-symbol ["beta-novelty" :lean]))
+              base-check (first (:checks f))]
           (is (empty? (get-in by-symbol ["beta-novelty" :docs])))
           (is (= ["DarkTower.WarMachine.PatternThetaNovelty.novelty_eq"]
                  (mapv :declaration/fqn (get-in by-symbol ["beta-novelty" :lean]))))
+          (is (= :agree (get-in beta-lean [:vector-checks 0 :result])))
+          (is (= 8 (count (get-in beta-lean [:vector-checks 0 :rows]))))
           (is (= ["DarkTower.WarMachine.CascadeCoApplyGNovelty.expectedNovelty"]
-                 (mapv :declaration/fqn (get-in by-symbol ["expected-novelty" :lean])))))))))
+                 (mapv :declaration/fqn (get-in by-symbol ["expected-novelty" :lean]))))
+          (let [wrong (assoc-in base-check [:evidence :sha256] "wrong")
+                wrong-result (first (codedocs-demo/attach-vector-checks!
+                                     cfg {:checks [wrong]} []))
+                unattached-result (first (codedocs-demo/attach-vector-checks!
+                                          cfg {:checks [base-check]} []))]
+            (is (= :evidence-sha256-mismatch (:reason wrong-result)))
+            (is (= :unattached (:status unattached-result))))
+          (let [correspondence (record cfg (:correspondence/id beta-lean))
+                endpoint (fn [role]
+                           (get-in (first (filter #(= role (:role %))
+                                                  (:endpoints correspondence)))
+                                   [:target :entity/id]))
+                citation {:fqn (:declaration/fqn beta-lean)
+                          :symbol "beta-novelty" :correspondence correspondence
+                          :lean-scope (record cfg (endpoint :source))
+                          :code-scope (record cfg (endpoint :target))}
+                differ-check (-> base-check
+                                 (assoc-in [:evidence :path]
+                                           "test/resources/arxana/codedocs/novelty-check-differ.edn")
+                                 (assoc-in [:evidence :sha256]
+                                           "062d1ba8e508662b024f24c8dded716620907f2ff160362d8ee7147e952b119a"))
+                attached (first (codedocs-demo/attach-vector-checks!
+                                 cfg {:checks [differ-check]} [citation]))
+                changed-view (get-in (call cfg "novelty-view-differ" :codedocs/view
+                                           {:artifact/revision-id revision}) [:ok])
+                changed-checks (->> (:definitions changed-view)
+                                    (filter #(= "beta-novelty" (:symbol %))) first
+                                    :lean first :vector-checks)]
+            (is (= :attached (:status attached)))
+            (is (= #{:agree :differ} (set (map :result changed-checks))))))))))
 
 (deftest shared-finder-covers-private-and-metadata-forms
   (let [text "(defn- ^:private hidden [x] x)\n(def ^:dynamic *port* 1)\n"

@@ -3,6 +3,7 @@
   (:require [clojure.edn :as edn]
             [futon3c.arxana.codedocs :as codedocs]
             [futon3c.arxana.codedocs-relocation :as relocation]
+            [futon3c.arxana.digest :as digest]
             [futon3c.arxana.formal-f1-demo :as base]
             [futon3c.arxana.correspond :as corr]
             [futon3c.arxana.service :as service])
@@ -26,6 +27,59 @@
     [{:file (get-in fixture [:lean :file])
       :sha256 (get-in fixture [:lean :sha256])}]))
 
+(defn- check-content [check evidence]
+  {:lean-declaration (:lean-declaration check)
+   :clojure-var (:clojure-var check)
+   :rows (mapv (fn [{:keys [a b lean-novelty-eq clojure agree?]}]
+                 {:a (pr-str a) :b (pr-str b)
+                  :lean-value (pr-str lean-novelty-eq)
+                  :clojure-value (pr-str clojure) :agree? agree?})
+               (:rows evidence))
+   :refusals (mapv (fn [{:keys [counts clojure]}]
+                     {:inputs (pr-str counts) :clojure-result (pr-str clojure)})
+                   (:refusals evidence))
+   :result (if (:all-agree? evidence) :agree :differ)
+   :recompute-command (:recompute-command check)
+   :evidence-file-sha256 (get-in check [:evidence :sha256])
+   :futon2-commit (:futon2-commit check)
+   :script-sha256 (:script-sha256 check)})
+
+(defn attach-vector-checks!
+  "Attach saved checks to citation correspondences, or return typed findings.
+  Evidence bytes are never evaluated until their declared SHA-256 matches."
+  [cfg fixture citations]
+  (mapv
+   (fn [check]
+     (let [path (get-in check [:evidence :path])
+           expected (get-in check [:evidence :sha256])
+           bytes (when (.exists (java.io.File. path))
+                   (java.nio.file.Files/readAllBytes (.toPath (java.io.File. path))))
+           found (when bytes (digest/sha256-hex bytes))
+           citation (first (filter #(and (= (:lean-declaration check) (:fqn %))
+                                         (= (:clojure-var check) (:symbol %)))
+                                   citations))]
+       (cond
+         (nil? bytes)
+         {:status :refused :reason :evidence-file-missing :path path}
+
+         (not= expected found)
+         {:status :refused :reason :evidence-sha256-mismatch
+          :path path :expected expected :found found}
+
+         (nil? citation)
+         {:status :unattached :reason :citation-correspondence-missing
+          :lean-declaration (:lean-declaration check) :clojure-var (:clojure-var check)}
+
+         :else
+         (let [evidence (edn/read-string (String. bytes StandardCharsets/UTF_8))
+               result (codedocs/append-alignment-vector-check!
+                       cfg (:correspondence citation) (check-content check evidence)
+                       [(get-in citation [:lean-scope :asserted-content :artifact/revision-id])
+                        (get-in citation [:code-scope :asserted-content :artifact/revision-id])])]
+           (merge {:lean-declaration (:fqn citation) :clojure-var (:symbol citation)}
+                  result)))))
+   (:checks fixture)))
+
 (defn prepare!
   ([h] (prepare! h fixture-path))
   ([h selected-fixture]
@@ -48,12 +102,15 @@
                                                :symbols (get-in f [:symbols source])})))
         _ (codedocs/link-code-docs! cfg current-by-path docs)
         lean-sha (get-in f [:lean :repo/sha])
-        _ (doseq [{:keys [file]} (lean-files f)]
-            (codedocs/ingest-lean!
-             cfg {:artifact-id (str "codedocs:mathlib4/" file)
-                  :sha lean-sha :text (git-text (:mathlib4 roots) lean-sha file)
-                  :symbols (set (keys current-by-symbol))
-                  :code-scopes current-by-symbol}))]
+        lean-results (mapv
+                      (fn [{:keys [file]}]
+                        (codedocs/ingest-lean!
+                         cfg {:artifact-id (str "codedocs:mathlib4/" file)
+                              :sha lean-sha :text (git-text (:mathlib4 roots) lean-sha file)
+                              :symbols (set (keys current-by-symbol))
+                              :code-scopes current-by-symbol}))
+                      (lean-files f))
+        check-results (attach-vector-checks! cfg f (mapcat :citations lean-results))]
     (doseq [[_ versions] code
             :let [old (first versions) cur (second versions)
                   source (get-in (service/dispatch cfg {:protocol/version "arxana.v1" :message/id (str "demo:get:" (:revision-id old))
@@ -70,7 +127,8 @@
                     [path {:historical/revision-id (:revision-id (first versions))
                            :current/revision-id (:revision-id (second versions))}]))
      :checkout/path (:futon2 roots)
-     :fixture/path selected-fixture})))
+     :fixture/path selected-fixture
+     :checks check-results})))
 
 (defn start!
   ([port] (start! port fixture-path))

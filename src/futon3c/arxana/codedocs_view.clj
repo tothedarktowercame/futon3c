@@ -91,8 +91,17 @@
         text (:text (revision-text read! revision-id))
         doc-range (get-in range-att [:content :doc-comment-range])
         doc (when (and text doc-range) (substring-codepoints text doc-range))
+        vector-checks (->> (attestations read! truncations (:id correspondence))
+                           (filter #(= "codedocs/alignment-vector-check"
+                                       (get-in % [:method :id])))
+                           (mapv (fn [att]
+                                   (assoc (:content att)
+                                          :attestation/id (:id att)
+                                          :standing {:basis (:basis att)
+                                                     :standing (:standing att)}))))
         ids (vec (sort (keep identity [scope-id (:id range-att)
-                                       (:id correspondence) (:id link-att)])))]
+                                       (:id correspondence) (:id link-att)])))
+        ids (vec (sort (distinct (concat ids (map :attestation/id vector-checks)))))]
     {:scope/id scope-id
      :declaration/fqn (get-in scope [:asserted-content :declaration/fqn])
      :doc/first-sentence (first-sentence doc)
@@ -101,6 +110,7 @@
      :attestation/id (:id link-att)
      :range/attestation-id (:id range-att)
      :standing {:basis (:basis link-att) :standing (:standing link-att)}
+     :vector-checks vector-checks
      :record/ids ids}))
 
 (defn- scopes-on-revision [read! truncations revision-id]

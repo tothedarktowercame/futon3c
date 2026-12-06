@@ -1,0 +1,15 @@
+{:quantity "novelty of one pattern's success chance, from its counts"
+ :lean "DarkTower.WarMachine.PatternThetaNovelty: novelty, novelty_eq"
+ :clojure "futon2.aif.cascade-coapply-g/beta-novelty"
+ :rows [{:a 1/2 :b 1/2 :lean-definition 1/2 :lean-novelty-eq 1/2 :clojure 9/10 :agree? false}
+        {:a 3/2 :b 1/2 :lean-definition 1/4 :lean-novelty-eq 1/4 :clojure 1/4 :agree? true}
+        {:a 1/2 :b 3/2 :lean-definition 1/4 :lean-novelty-eq 1/4 :clojure 1/4 :agree? true}
+        {:a 5/2 :b 7/2 :lean-definition 1/12 :lean-novelty-eq 1/12 :clojure 1/12 :agree? true}
+        {:a 1 :b 1 :lean-definition 1/4 :lean-novelty-eq 1/4 :clojure 1/4 :agree? true}
+        {:a 5 :b 7 :lean-definition 1/24 :lean-novelty-eq 1/24 :clojure 1/24 :agree? true}
+        {:a 21/2 :b 1/2 :lean-definition 1/22 :lean-novelty-eq 1/22 :clojure 1/22 :agree? true}
+        {:a 100 :b 1 :lean-definition 1/202 :lean-novelty-eq 1/202 :clojure 1/202 :agree? true}]
+ :refusals [{:counts [0 1] :clojure :invalid-pattern-counts}
+            {:counts [1 0] :clojure :invalid-pattern-counts}
+            {:counts [-1 2] :clojure :invalid-pattern-counts}]
+ :all-agree? false}

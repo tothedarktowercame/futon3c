@@ -10,6 +10,7 @@
 (def code-doc-match-method {:id "codedocs/source-path+symbol" :version 1})
 (def lean-finder-method {:id "codedocs/lean-declaration" :version 1})
 (def lean-citation-method {:id "codedocs/lean-backtick-citation" :version 1})
+(def alignment-vector-check-method {:id "codedocs/alignment-vector-check" :version 1})
 
 (def definition-forms
   ["defn-" "defn" "def" "defmulti" "defmethod" "defprotocol" "defrecord" "deftype"])
@@ -328,12 +329,35 @@
     :source-refs [{:artifact/revision-id revision-id}
                   {:entity/id (:id lean-scope)} {:entity/id (:id code-scope)}]}))
 
+(defn alignment-vector-check-attestation
+  "Record a saved same-input check separately from the citation that locates
+  the pair. Standing is unverified: the bytes and provenance are pinned, but
+  this demo deliberately does not rerun or independently certify the check."
+  [correspondence content source-revision-ids]
+  (records/make-attestation
+   {:subject-clusion-id (:id correspondence)
+    :producer "futon3c.arxana.codedocs"
+    :basis :exact :standing :unverified :coverage :complete
+    :method alignment-vector-check-method
+    :content content
+    :source-refs (mapv (fn [id] {:artifact/revision-id id}) source-revision-ids)}))
+
 (defn- request [mid operation body]
   {:protocol/version "arxana.v1" :message/id mid :operation operation
    :principal/id "codedocs/materializer" :body body})
 
 (defn- call [cfg mid operation body]
   (service/dispatch cfg (request mid operation body)))
+
+(defn append-alignment-vector-check!
+  [cfg correspondence content source-revision-ids]
+  (let [attestation (alignment-vector-check-attestation
+                     correspondence content source-revision-ids)
+        response (call cfg (str "codedocs:alignment-vector-check:" (:id attestation))
+                       :evidence/append {:record attestation})]
+    (if (:ok response)
+      {:status :attached :attestation attestation}
+      {:status :refused :reason :attestation-write-refused :response response})))
 
 (defn- register-position! [repo artifact-id revision-id scope range]
   (let [subject-id (:id scope)

@@ -12,4 +12,11 @@
                  :sha256 "461ec31069f0df5c30a015188687b3d7507fc08da15e32f9138de459074546b9"}
                 {:file "DarkTower/WarMachine/CascadeCoApplyGNovelty.lean"
                  :sha256 "6d2e7aba6ef47045ab7630e603143befda80ff863b712755cc08871079334e7f"}]}
+ :checks [{:lean-declaration "DarkTower.WarMachine.PatternThetaNovelty.novelty_eq"
+           :clojure-var "beta-novelty"
+           :evidence {:path "test/resources/arxana/codedocs/novelty-check.edn"
+                      :sha256 "541e7abf1f26631d8829edb52cca1947936b53b339e857de018996ef81e23dd3"}
+           :futon2-commit "5f95d81161525a93e599e88585933670bfdb748c"
+           :script-sha256 "98d3fa5e9c2ff70633d748da748282becaa000c252980a203937cec892b331bb"
+           :recompute-command "clojure -M scripts/wm_alignment_novelty.clj --edn"}]
  :symbols {"src/futon2/aif/cascade_coapply_g.clj" ["beta-novelty" "expected-novelty"]}}
