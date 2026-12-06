@@ -30,15 +30,20 @@
 (defn- check-content [check evidence]
   {:lean-declaration (:lean-declaration check)
    :clojure-var (:clojure-var check)
-   :rows (mapv (fn [{:keys [a b lean-novelty-eq clojure agree?]}]
+   ;; Agreement is computed here from the two values; the saved file's own
+   ;; :agree? and :all-agree? flags are not trusted.
+   :rows (mapv (fn [{:keys [a b lean-novelty-eq clojure]}]
                  {:a (pr-str a) :b (pr-str b)
                   :lean-value (pr-str lean-novelty-eq)
-                  :clojure-value (pr-str clojure) :agree? agree?})
+                  :clojure-value (pr-str clojure)
+                  :agree? (= lean-novelty-eq clojure)})
                (:rows evidence))
    :refusals (mapv (fn [{:keys [counts clojure]}]
                      {:inputs (pr-str counts) :clojure-result (pr-str clojure)})
                    (:refusals evidence))
-   :result (if (:all-agree? evidence) :agree :differ)
+   :result (if (and (seq (:rows evidence))
+                    (every? #(= (:lean-novelty-eq %) (:clojure %)) (:rows evidence)))
+             :agree :differ)
    :recompute-command (:recompute-command check)
    :evidence-file-sha256 (get-in check [:evidence :sha256])
    :futon2-commit (:futon2-commit check)

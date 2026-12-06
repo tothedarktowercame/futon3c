@@ -669,3 +669,13 @@
                               :historical (:ok historical-view)})))))
     (testing "record write order does not affect either projection"
       (is (= (first @runs) (second @runs))))))
+
+(deftest vector-check-agreement-comes-from-the-values-not-the-saved-flags
+  (let [check-content @#'codedocs-demo/check-content
+        lying {:rows [{:a 1/2 :b 1/2 :lean-novelty-eq 1/2 :clojure 9/10 :agree? true}
+                      {:a 1 :b 1 :lean-novelty-eq 1/4 :clojure 1/4 :agree? true}]
+               :all-agree? true}
+        content (check-content {} lying)]
+    (is (= :differ (:result content)))
+    (is (= [false true] (mapv :agree? (:rows content))))
+    (is (= :differ (:result (check-content {} {:rows [] :all-agree? true}))))))
