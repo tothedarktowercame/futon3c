@@ -1,9 +1,9 @@
 # M-pattern-donkey: show that retrieved patterns are useful, and make picking them improvable
 
-**Status:** DERIVE (begun 2026-12-07; MAP closed the same day)
+**Status:** ARGUE (written 2026-12-07; DERIVE closed the same day on Joe's word)
 
 **Type**: Mission
-**Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4; agreed by Joe the same day on its summary, with an amendment) → MAP (run and closed 2026-12-07 by claude-4) → DERIVE. Phases per `futon4/holes/mission-lifecycle.md`.
+**Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4; agreed by Joe the same day on its summary, with an amendment) → MAP (run and closed 2026-12-07 by claude-4) → DERIVE (closed 2026-12-07) → ARGUE. Phases per `futon4/holes/mission-lifecycle.md`.
 **Owner**: not yet named by Joe. Written by claude-4 at Joe's request (2026-12-07: "we could formalise a plan in M-pattern-donkey.md").
 **Related:** [M-象-2000](M-象-2000.md) (owns 驴's rerank, the turn records and the prompt-line seam; owner claude-16), [M-repl-circus](M-repl-circus.md) (closed; open items in [E-circus-in-practice](../excursions/E-circus-in-practice.md)), [E-prove-memory-useful](../excursions/E-prove-memory-useful.md) (the same gap, for memories), futon3a `holes/TN-pattern-index-sidecar-2026-11-11.md`, `futon3/library/pattern-mining/`.
 
@@ -453,7 +453,111 @@ This mission extends existing behaviour. To preserve, each with a test that alre
   D9 probes the property directly, with a failing baseline required.
 - Confidence: high for the choice; the test itself may come out null.
 
-**DERIVE exit: Not met.** Since the first statement: D2, D3, I5 and the prompt half of D4 are built; D6 has a provisional decision; the wiring diagram is drawn for the built part and checks clean. Remaining before exit: Joe has not read this section, and D6 is his to overturn.
+### The hole this mission fills (stated at DERIVE exit)
+
+`futon-theory/derive-exits-on-a-minted-sorry` asks that DERIVE end on an explicit have → want arrow, so that ARGUE has a stated target.
+
+- **Have:** a pattern is retrieved on every operator turn and, since 2026-12-07, its text is in the header, the agent's answer is stored, and 驴 is told of recent rejections. None of this has been shown to change what an agent does.
+- **Want:** a measured difference in agent behaviour that is attributable to the pattern shown, and a picking process whose misses are recorded and reduce over time.
+- **Gap kind:** evidence, not mechanism. The mechanism for operator turns exists; what is absent is the test (D9) and the readings over time (C6).
+
+The arrow is written here and not in the arrow store; I did not find the command that mints one.
+
+**DERIVE exit: Met.** (Joe, 2026-12-07: "the continuity between one turn and another is a reasonable thing to maintain, it's not fully self-contained for 驴 but that's OK", which accepts D6's basis, and "the next step here is not building but ARGUE".)
+
+## ARGUE
+
+Written 2026-12-07 by claude-4 at Joe's request: "ARGUE to prove that the solution you derived is inevitable". The method is elimination: for each decision, the constraints that bear on it and the alternatives they rule out. Where a decision is not forced, that is said. Three decisions are revised by what the survey found.
+
+### The constraints
+
+Each is from Joe's words in HEAD, from a ruling, or from a MAP measurement.
+
+- **K1. Reading must be shown, not assumed.** The occasion was a pattern in the header that was not read (pilot row 1).
+- **K2. The agent "should fix the retrieval method or the pattern"** when a pattern is irrelevant (Joe, HEAD).
+- **K3. Picking must be "traceable and improveable"** (Joe, HEAD).
+- **K4. Usefulness is the claim to be tested**, not delivery or reported use (Joe: "haven't managed to show that they are useful").
+- **K5. Order of work: interactive turns first**, unattended later; a cascade earns unattended use by its interactive record (Joe, 2026-12-07).
+- **K6. Cost per turn is small**: the header render has 250 ms and may not wait on a model; 驴 already makes one call per operator turn.
+- **K7. The operator decides whether it runs** (Joe: "a toggle, so that I could decide").
+- **K8. Existing readers must keep working** (the fidelity contract).
+- **K9. Do not build beside what exists** (`war-room/wr-4-inhabit-before-building`).
+
+### The argument, decision by decision
+
+| Decision | Forced by | Alternatives ruled out | Grade |
+|---|---|---|---|
+| Pattern text in the header (I1) | K1, K6 | A name alone: was not read. A tool the agent may call: reading becomes optional again. | Forced |
+| D1 fixed-form line from the agent | K1, K6 | A second model judging use: a call per turn, and it cannot know whether the pattern changed what the agent did. Free text: seven forms in one day, unparseable. 狗's echo test alone: detects mention, not use. | Forced |
+| D2 use stored on the turn record in the four existing words | K3, K8, K9 | A new vocabulary: two already exist with these words. The War Machine event or `record-pattern-outcome!` directly: both refuse a record without ids an interactive turn does not have. | Forced, given those two schemas stay as they are |
+| D3 parse at settle | K6 | At render: the reply does not exist yet. In 狗's hook: 狗's off-switch would stop it. | Forced as to when; the namespace is a choice |
+| D4 rejections to 驴 as text in its prompt | K2, K6 | Agents editing the retriever on a miss: many seats, one retriever, conflicts on single cases (tension 3). Retraining the embedding: slow, and 驴 is already the better picker. | Forced for the prompt half. The store half is *not* forced: see R1 |
+| D5 bells get their own pick, later | K5, MAP surprise 3 | Leaving the stale pick: 75% rejected. 驴 per bell at once: new spend before the cheap fix is measured. | Order forced by K5; the embedding-first choice is a judgement |
+| D6 the operator's next turn closes a use | K4, Joe 2026-12-04 "silence counts as nothing" | A commit: shows work, not that it served. A checkbox: most turns tick none. | Accepted by Joe as reasonable; not the only possible reading |
+| D7 picking served from futon3a, logged | K3 | — | **Not forced.** K3 needs a log of what the picker saw and chose. `lu_ranked` already records pool size, picks and quotes. Under K9 the five functions are justified only if a logged pool on the turn record proves insufficient. Revised: see R4 |
+| D8 one toggle | K7 | Two existing switch files: the operator would have to know both. | Forced; amended by R3 |
+| D9 the paired effect test | K4 | Use-line rates: a proxy (PSR-2). Before-and-after comparison of sessions: no control. | Forced that there be a paired test with a failing baseline. The task sources are a choice |
+| D10 prediction on 驴's existing call | Joe's interest; K6 | A separate predictor: a new call per turn. | **Not forced.** It is an experiment with a stated kill threshold (C8), and nothing else depends on it |
+
+So the operator-turn loop (text, line, record, rejections to the prompt, toggle) is forced by the constraints, and the effect test is forced in kind. Three things are not: the futon3a service, the store half of D4, and prediction.
+
+### Revisions the survey makes to DERIVE
+
+- **R1. A rejection is classified before it is fed anywhere** (`workshop/revise-patterns-from-observed-use`). That pattern's THEN: record the pattern version, then "classify the finding before proposing a response: application error, scope mismatch, ineffective advice, rule conflict, apparatus fault, or insufficient evidence". As built, every rejection goes to 驴 as if it were a retrieval miss. The pilot log already separates three kinds by hand (the pick, the pattern's text, the header). Of the five rejections on 12-07, four were scope mismatches and belong with 驴; the 14th row (a pattern describing a superseded state machine) was a fault in the pattern's text and should go to the pattern's owner, not lower its rank. Revision: the use line's reason is classified, by the agent in a word or by 馬, and only scope mismatches reach 驴. The pattern version it asks for is I5, already built.
+- **R2. The loop needs its gain measured from the start** (`war-room/wr-27-a-loop-is-born-instrumented-for-its-gain`): "the fraction of returned signals that change subsequent acquisition or action". The rejections were wired into 驴's prompt with the ids recorded (`rejections_shown`) but with no reading of whether they changed a pick. Revision: the weekly report (C6) includes, of the picks made with rejections listed, the share where a listed pattern was in the candidate pool and was not picked, against the same share for picks made without. Without this the feedback criterion C4 could be met by a constructed case while the live loop does nothing.
+- **R3. The off switch states what turns it back on** (`war-room/wr-26`): the toggle writes a countable re-arm condition into the switch file, not only in this document.
+- **R4. D7 is reduced.** First add the candidate pool (ids) to `lu_ranked`, which makes a pick traceable on the record at no new service. The futon3a functions are built only for a use the record cannot serve: an interactive agent asking for a better pattern mid-turn, which is K2's "fix the retrieval method" done by the agent itself.
+
+### Pattern cross-reference
+
+| Pattern | Where it applies | How |
+|---|---|---|
+| war-machine/ambient-pattern-retrieval | D2, D4 | Activation history logged and read by the picker (PSR-1) |
+| peripherals/pattern-becomes-peripheral | I1 | The pattern sits in the header, where the work starts |
+| pattern-mining/probe-the-claimed-property-not-the-acceptance-proxy | D9 | The use line is the proxy; the paired test probes the property (PSR-2) |
+| workshop/revise-patterns-from-observed-use | D4, I5 | Revises D4 (R1) |
+| measurement/ghost-as-typed-sorry | I3 | Absence of a use line is a typed source; already built that way |
+| peripherals/read-existing-seam-before-implementing | D2, D3, D7 | Supports reusing the settle event and the turn record; counts against D7 as first drawn (R4). The unused `record-pattern-outcome!` was found only in DERIVE, which is this pattern not followed in MAP |
+| cascade-construction/run-it-on-a-real-case | D9 | Tasks are real recorded decisions, not constructed ones |
+| workshop/distinguishing-cases-before-adoption | D9 | Asks for "a nearby contrasting case where that response should not be required": the discarded both-pass pairs are that case, and should be kept and reported, not thrown away |
+| futon-theory/derive-exits-on-a-minted-sorry | DERIVE exit | The have → want statement above |
+| cascade-live/unattended-work-waits-at-a-named-point | D5, C9 | Read in pilot row 13; bears on what an unattended turn does when no pattern fits. Not yet used in the design |
+| coordination/pattern-search-protocol, musn/pattern-action-rpc | D7 | Earlier designs for logging candidates and actions by RPC. Neither has a live writer; they are precedent for R4's caution, not support for D7 |
+
+Searched with ten queries over the embedding index through the running JVM; the patterns above are those whose IF and THEN I read and found to bear on a decision. Read and set aside: `control/agential-pattern-hygiene` (about maintaining a pattern's evidence sections), `aif/permission-to-revise-the-prediction-after-acting`, `features/operator-turns-enter-the-observation-vector`.
+
+### Theoretical coherence
+
+The anchoring in IDENTIFY holds for four of its six items and has shifted for one.
+
+- Ambient retrieval, pattern-as-peripheral, probe-the-property and E-prove-memory-useful (delivery, effect, absence) each map to a built piece or a planned test, as the table shows.
+- **Shifted:** active inference. IDENTIFY anchored it in prediction (D10). Joe's later remark, that 驴 "flips" from pattern retrieval into a predictive-processing machine, puts the prediction error at the centre and not at the edge. In the design as argued, the use line is already an error signal on the pick (the pick predicted the pattern would fit; the line says whether it did), and D10 adds a second one on the next step. The design serves the theory only if those errors change the picker, which is what R2 measures.
+- **Not served yet:** `forward-model/the-forward-model-is-a-pattern-cascade`. Nothing in the design builds or reads a cascade; picks are single patterns per turn. C9 names a cascade and the design has no entity for one. This is a gap between IDENTIFY and DERIVE, carried to VERIFY as an open item and not papered over here.
+
+### Rationale citation
+
+- `@why war-room/wr-27-a-loop-is-born-instrumented-for-its-gain` for the loop as a whole, with R2 as the instrument it requires.
+- `@why war-room/wr-4-inhabit-before-building` for reusing the header, the turn record and the settle event, and for R4.
+- `@why war-room/wr-26-a-capability-switched-off-carries-its-re-arm-condition-in-writing-at-the-switch` for D8 as amended.
+- `war-room/wr-2-pattern-library-stays-canonical` bears on the header's last sentence ("If the pattern's text is wrong, edit the file"): edits go to the futon3 library and nowhere else. Nothing in the design copies pattern text.
+
+### Trade-offs
+
+- **The agent grades itself.** The use line is the agent's own report, and an agent can write "applied" to anything. Accepted because no other party knows, and because the claim of usefulness does not rest on the line: it rests on D9.
+- **驴 picks from the previous round.** The pattern shown answers the completed exchange, not the words just typed. Joe accepts this continuity. The cost is that a change of subject gets a pattern for the old subject for one turn.
+- **Bells wait.** The turns where agents behaved worst are served last. Accepted on Joe's order of work; the measured 75% miss rate on bells stands until then.
+- **About 150 to 300 words of header on every turn**, read whether or not the pattern fits.
+- **One more record field** (`pattern_use`) beside two unused outcome schemas, rather than satisfying either.
+
+### Generalization
+
+The same loop (show the text, ask for a fixed-form answer, store it, feed rejections to the picker, test the effect in pairs) applies to memories, which is E-prove-memory-useful's subject: 狗's recall is shown in the same header and has a use check but no request to the agent and no rejection path. To apply it there, the header would ask for a line about the memory shown, and the reasons would go to 狗's recall. For the War Machine the four words are already shared; what would change is D6, since a click has a mission row to close and a turn has only the operator's next words.
+
+### Plain-language argument
+
+We keep a library of advice, and on every turn the system picks one piece of it for the agent. Until today the agent was shown only the title and usually ignored it. Now the agent is shown the advice itself and must say in one line whether it used it, and if not, why not; that answer is kept, and the picker is told about recent refusals so it can choose better. Whether any of this makes the agents work better is not yet known, and the only way to find out is to give the same real task to two agents, one with the advice and one without, and see whether the first does better. Everything else in the plan is either needed to run that comparison honestly or is marked as optional.
+
+**ARGUE exit: Not met.** The operator-turn loop and the need for a paired test follow from the constraints. Three parts do not (D7 as first drawn, the store half of D4, D10), four revisions are proposed and not yet folded into DERIVE's text, and the design has no entity for a cascade although C9 requires one. Joe has not read this section.
 
 ## Pilot log
 
@@ -478,6 +582,7 @@ One row per round in which a pattern was shown to claude-4 on 2026-12-07 (sessio
 | 15 | futon-theory/symbolic-individuation | 驴, previous round | adapted | The THEN pointed to "substructure below", which the header did not show | Sub-sections listed, `628de2eb7` |
 | 16 | devmap-coherence/ifr-f0-sati | 驴, previous round | adapted | Conclusion and THEN identical, printed twice; replies used seven forms for the use line | `628de2eb7`; fixed form, `136574a11` |
 
-| 17 | iching/hexagram-49-ge | 驴, previous round | adapted | The first run of the use parser's tests read "Pattern use: applied x/y" as a use of a pattern named "use" | Id must contain a slash, `ef5bf2dbf`. Use parser, text sha and rejections-in-prompt built this round. Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
+| 17 | iching/hexagram-49-ge | 驴, previous round | adapted | The first run of the use parser's tests read "Pattern use: applied x/y" as a use of a pattern named "use" | Id must contain a slash, `ef5bf2dbf`. Use parser, text sha and rejections-in-prompt built this round. |
+| 18 | operator/say-a-continue-means-follow-the-path | 驴, previous round | applied | Checked: row 17's turn gained `pattern_use` (source `line`, adapted) through the live listener, and this turn's pick carries `shown_text`. ARGUE's survey found the design feeds every rejection to 驴 without classifying it, and has no gain measure | Recorded as revisions R1 to R4 in ARGUE; not built Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
 
 Totals for the day (rows 1 to 16): 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.
