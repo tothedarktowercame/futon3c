@@ -295,6 +295,8 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
 6. **象 costs more than 馬 and 驴 together** ($113 of November's $200; 驴 $4). The budget constraint on this mission's 驴 work is small; the constraint on the Circus as a whole is 象.
 7. **My statement in HEAD that bells have no turn record was wrong.** They have records with no pattern set. Corrected in place with a pointer here.
 8. **M-象-2000, which owns this seam, is owned by the coordinator whose programme was the occasion for this mission.**
+9. *(Found in DERIVE, 2026-12-07.)* **futon3c already has a writer for pattern outcomes, with the same four words, and it has never been called.** `turn-service/record-pattern-outcome!` (`a70fb143e`, 2026-10-31) records applied, adapted, rejected or obvious for a pattern on a settled turn. It refuses a pattern that is not in the turn's candidate sidecar and requires evidence ids in the witness. No turn record has a `pattern_outcomes` field. MAP's survey did not find it.
+10. *(Found in DERIVE, 2026-12-07.)* **A bell's turn record has no pick.** Of 376 records from the last 30 hours, only the 75 operator ones carry `proposed_patterns`, although bell headers show a pattern and bell replies answer it. The use parser therefore writes nothing for bells. This is invariant I2 failing on bells, and it belongs with D5.
 
 ### What MAP changes for DERIVE
 
@@ -342,9 +344,9 @@ A **Use** has: `pattern`, `outcome` (one of `applied`, `adapted`, `rejected`, `o
 
 - **I1.** A header carries the instruction to read a pattern only when the pattern's text is beside it. (Holds; tested.)
 - **I2.** Every header block has a Pick on the turn record naming the same pattern.
-- **I3.** Every settled turn that had a Pick has exactly one Use. Absence is one of the two typed sources, never a missing field.
+- **I3.** Every settled turn that had a Pick has exactly one Use. Absence is a typed source, never a missing field. (Holds for operator turns since `ef5bf2dbf`; bells have no Pick, see MAP surprise 10.)
 - **I4.** A Use with outcome `rejected` has a non-empty text.
-- **I5.** A Pick records the sha256 of the text shown, so a later reading can tell whether the pattern has since been edited.
+- **I5.** A Pick records the sha256 of the text shown, so a later reading can tell whether the pattern has since been edited. (Holds since `ef5bf2dbf`: `shown_text` on the render; tested by editing the file between two renders.)
 - **I6.** With the mode off, the header is byte-identical to a header with no pattern segment, and no 驴 call, use parse or tool call runs.
 - **I7.** The `Prompt:` line keeps its two existing forms (`retrieved, score …` and `驴 …`), which `scripts/turn_frames.py` and voxterm `xiang_cascade.py` read.
 
@@ -373,11 +375,13 @@ next operator turn
 **D1. The use line has one fixed form, asked for in the header.**
 IF agents are to report use, and on the first day 108 of 132 replies did so unprompted in format; HOWEVER they opened the line at least seven ways, which cannot be parsed, and a judgement by a second model would cost a call per turn and add its own error; THEN the header asks for `Pattern <id>: applied | adapted | rejected | obvious — <text>` and the parser reads exactly that; BECAUSE the agent that did the work is the only party that knows whether the pattern changed what it did, and a fixed form costs nothing. *Done 2026-12-07, `136574a11`.*
 
-**D2. Uses are stored on the turn record first, in the War Machine's vocabulary.**
-IF `futon2.aif.pattern-application` already defines the event; HOWEVER it refuses an event unless a recruitment manifest recruited that pattern for a named mission row, and an interactive turn has neither; THEN the Use is written as a field on the turn record with the same four words and the same rejection rule, and conversion to the War Machine event waits for D6; BECAUSE forcing a manifest and row onto every turn would be inventing records to satisfy a schema.
+**D2. Uses are stored on the turn record first, in the War Machine's vocabulary.** *Built 2026-12-07, `ef5bf2dbf`: field `pattern_use`.*
+IF `futon2.aif.pattern-application` already defines the event; HOWEVER it refuses an event unless a recruitment manifest recruited that pattern for a named mission row, and an interactive turn has neither; THEN the Use is written as a field on the turn record with the same four words and the same rejection rule, and conversion to the War Machine event waits for D6; BECAUSE forcing a manifest and row onto every turn would be inventing records to satisfy a schema. The same holds for futon3c's own `record-pattern-outcome!` (MAP surprise 9), which needs evidence ids the reply line does not carry; a `pattern_use` with source `line` is what a later step can promote to either.
 
-**D3. The use parse runs where 狗's use check runs.**
-IF Joe's order of the animals means each presupposes those below; HOWEVER the natural place by his 2026-11-11 ruling is 猴, which is not yet reading turns; THEN the parse is added to the `:settled` post-hook beside 狗's use check, and moves to 猴 when 猴 reads frames; BECAUSE that hook already holds the reply text and writes to the same record, and 狗's named-or-echoed test is the fallback when no line is given.
+**D3. The use parse runs when the turn settles.** *Built 2026-12-07, `ef5bf2dbf`: `futon3c.agency.pattern-use`.*
+IF Joe's order of the animals means each presupposes those below; HOWEVER the natural place by his 2026-11-11 ruling is 猴, which is not yet reading turns; THEN the parse runs on the same `:settled` event as 狗's use check, and moves to 猴 when 猴 reads frames; BECAUSE at that event the reply text is on the record. As built it is its own listener and not a part of 狗's hook, so that 狗's off-switch does not also stop it. When no line is given the fallback is `named` (the reply contains the pattern's id); 狗's echo test was not reused, since it is tuned to memory bodies.
+
+Sources a use can have, as built: `line`; `line-other-pattern` (a well-formed line about a different pattern than the one shown; both ids kept); `named`; `no-line` (also given, with a reason, to a rejection that states none); `none-shown` (a pick whose text was not printed); `no-reply`. Checked against the 75 operator records of the last 30 hours without writing: 7 `line`, 21 `named`, 44 `none-shown`, 3 `no-reply`. The 44 and 21 are from before the text and the fixed form were in the header.
 
 **D4. Rejections reach 驴 as text.**
 IF a pattern rejected for a kind of situation should rank lower there; HOWEVER 驴's store ranks by nearness to earlier situations and has few positives (it returned no pattern 90 times in 109); THEN uses are written to that store as they are parsed, and the rerank prompt lists the session's last few rejections with their reasons; BECAUSE the store then learns from use on every turn, and the prompt lets 驴 avoid a repeat within the session before the store has enough to rank by.
@@ -385,8 +389,8 @@ IF a pattern rejected for a kind of situation should rank lower there; HOWEVER �
 **D5. A bell gets a pick made from its own text.** *Order: after D1 to D4 hold on operator turns (Joe, 2026-12-07).*
 IF bells are 3.7 times operator turns and the pattern in their header was rejected 71 times in 95; HOWEVER that pattern is the receiving seat's last turn-end pick, made for a different task, and a 驴 call per bell is new spend (about $0.40 a day at today's volume); THEN at dispatch the bell's text is searched with the embedding and that pick is shown; 驴 is added for bells only if the embedding's rejection rate stays high; BECAUSE the cheapest change that removes a known 75% miss should be measured before a model call is added.
 
-**D6. What closes a use on an interactive turn.** *Open.*
-Candidates: the operator's next turn as 象 reads it (an approval mark against a redirect or disagreement); a commit made in the turn; a mission checkbox ticked. Joe's ruling for rows (2026-12-04) is that a use whose row does not close counts against the pattern and "silence counts as nothing". The choice decides what C4 and C9 can claim, so it is not made here.
+**D6. What closes a use on an interactive turn.** *Provisional, by claude-4 as the working lead (2026-12-07); reopenable.*
+IF Joe's ruling for rows (2026-12-04) is that a use whose row does not close counts against the pattern and "silence counts as nothing"; HOWEVER an interactive turn has no row, and the candidates differ in what they measure (a commit shows work was done, a mission checkbox shows a step was finished, and neither shows the operator found the turn right); THEN the closure of a use on an operator turn is the operator's next turn in the same session, as the Circus already reads it: a turn that takes the work forward closes the use, a turn that redirects or corrects counts against it, and no next turn counts as nothing. The link exists (`prev_operator_turn_id`). Commits made in the turn are kept beside it as a second, weaker signal, not as the closure; BECAUSE the operator's next words are the only one of the three signals that says whether the turn served the operator, and 象 and 馬 already produce a reading of them. Not built: which of 象's reply marks count as taking forward and which as redirecting is to be read off a sample of real turns before it is coded.
 
 **D7. Picking is served from futon3a as five functions, logged per call.**
 Search by text; neighbours in the mined graph; a pattern's parts; a pattern's history of picks, verdicts and uses; record a pick. Interactive seats reach them as MCP tools. 驴 is a platform seat and cannot reach a local server, so the whistle code runs the tool loop and calls the same functions directly. The process-pattern boundary from `pattern-mining/README.md` is a parameter of search (`domain`), not a directory convention. The mined graph moves out of `~/notes` into storage that is backed up.
@@ -407,7 +411,13 @@ Search by text; neighbours in the mined graph; a pattern's parts; a pattern's hi
 
 ### Wiring diagram
 
-Required at VERIFY by the lifecycle's test: the deliverable is a loop, more than one party writes fields another reads (header render, agent, post-hook, 驴's store), and records cross a process boundary (JVM to Minus40, JVM to futon3a). The data-flow sketch above is the starting point; the diagram is not yet drawn.
+Required at VERIFY by the lifecycle's test: the deliverable is a loop, more than one party writes fields another reads (header render, agent, post-hook, 驴's store), and records cross a process boundary (JVM to Minus40, JVM to futon3a).
+
+Drawn 2026-12-07 for the part that is built, as a declared ownership map checked by `futon3c.diagramprover.wiring`: [`use-loop-wiring.edn`](../labs/M-pattern-donkey/use-loop-wiring.edn), findings in `use-loop-wiring-findings-20261207.edn` beside it. Seven boxes (turn-service, turn-store, 驴's rerank, the pattern provider, prompt-line, pattern-use, 馬's occurrence check) over ten fields of the turn record.
+
+- The conformance check corrected my first declaration in seven places (for example, `turn-store` and not `turn-service` writes the link to the previous turn; 驴's rerank reads 馬's verdicts). After correction it reports no drift between declaration and source.
+- One structural finding remains, and it is the expected one: **`pattern_use` is written and never read.** That is D4, not yet built. The loop is open at exactly that wire, and the finding should clear when D4 lands.
+- Not in the map yet: the Minus40 store, futon3a, and the bell path. They are added as D4, D7 and D5 are built.
 
 ### Fidelity contract
 
@@ -441,7 +451,7 @@ This mission extends existing behaviour. To preserve, each with a test that alre
   D9 probes the property directly, with a failing baseline required.
 - Confidence: high for the choice; the test itself may come out null.
 
-**DERIVE exit: Not met.** D6 is open, the wiring diagram is not drawn, and Joe has not read this section.
+**DERIVE exit: Not met.** Since the first statement: D2, D3 and I5 are built; D6 has a provisional decision; the wiring diagram is drawn for the built part. Remaining before exit: Joe has not read this section, and D6 is his to overturn.
 
 ## Pilot log
 
@@ -466,4 +476,6 @@ One row per round in which a pattern was shown to claude-4 on 2026-12-07 (sessio
 | 15 | futon-theory/symbolic-individuation | 驴, previous round | adapted | The THEN pointed to "substructure below", which the header did not show | Sub-sections listed, `628de2eb7` |
 | 16 | devmap-coherence/ifr-f0-sati | 驴, previous round | adapted | Conclusion and THEN identical, printed twice; replies used seven forms for the use line | `628de2eb7`; fixed form, `136574a11` |
 
-Totals for the day: 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.
+| 17 | iching/hexagram-49-ge | 驴, previous round | adapted | The first run of the use parser's tests read "Pattern use: applied x/y" as a use of a pattern named "use" | Id must contain a slash, `ef5bf2dbf`. Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
+
+Totals for the day (rows 1 to 16): 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.

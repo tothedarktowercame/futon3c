@@ -1,0 +1,7 @@
+{:written-never-read
+ [{:finding :written-never-read,
+   :field :pattern_use,
+   :writers [:pattern-use]}],
+ :read-never-written [],
+ :multiply-written [],
+ :conformance []}

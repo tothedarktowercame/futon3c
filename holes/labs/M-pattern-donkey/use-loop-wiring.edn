@@ -1,0 +1,45 @@
+;; M-pattern-donkey: declared ownership map for the operator-turn use loop, as
+;; built at futon3c ef5bf2dbf (2026-12-07, claude-4). Fields are fields of a
+;; turn record (~/.emacs-graph/session-turn-analysis/turn-*.json) unless
+;; marked otherwise. Checked with futon3c.diagramprover.wiring, repo-root
+;; /home/joe/code/futon3c.
+;;
+;; What the map is expected to show today: :pattern_use is written and not
+;; read. That is the unbuilt half of the loop (DERIVE D4: uses reach 驴's
+;; store and its rerank prompt). The finding should disappear when D4 lands.
+{:spec/id :pattern-donkey-use-loop
+ :boxes
+ [{:box/id :turn-service
+   ;; records the operator turn and, later, the reply
+   :site {:ns "futon3c.xiang.turn-service"}
+   :writes [:source_text :reply_text :session_id]}
+  {:box/id :turn-store
+   ;; links each operator turn to the previous one in its session at write
+   :site {:ns "futon3c.xiang.turn-store"}
+   :reads [:session_id]
+   :writes [:prev_operator_turn_id]}
+  {:box/id :lu-rerank
+   ;; 驴: reranks the embedding pool against the operator's words (~14 s)
+   :site {:ns "futon3c.xiang.lu-rerank"}
+   ;; (it also reads 馬's verdict time and the session id for its cache key)
+   :reads [:source_text :session_id :pattern_verdicts]
+   :writes [:lu_ranked]}
+  {:box/id :pattern-card-provider
+   ;; chooses the pattern segment; previous-round reads the prior turn's 驴 pick
+   :site {:ns "futon3c.agency.pattern-card-provider"}
+   :reads [:lu_ranked :prev_operator_turn_id :session_id :source_text]}
+  {:box/id :prompt-line
+   ;; writes the pick, and which pattern text the header printed
+   :site {:ns "futon3c.agency.prompt-line"}
+   :writes [:proposed_patterns :shown_text]}
+  {:box/id :pattern-use
+   ;; at :settled, parses the reply's use line
+   :site {:ns "futon3c.agency.pattern-use"}
+   :reads [:proposed_patterns :shown_text :reply_text]
+   :writes [:pattern_use]}
+  {:box/id :ma-occurrence
+   ;; 馬: verdict per proposed pattern
+   :site {:ns "futon3c.xiang.ma-occurrence"}
+   :reads [:proposed_patterns :lu_ranked :source_text :reply_text
+           :session_id :prev_operator_turn_id]
+   :writes [:pattern_verdicts]}]}
