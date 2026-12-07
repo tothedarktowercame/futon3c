@@ -1,6 +1,6 @@
 # M-pattern-donkey: show that retrieved patterns are useful, and make picking them improvable
 
-**Status:** IDENTIFY (2026-12-07)
+**Status:** MAP (2026-12-07)
 
 **Type**: Mission
 **Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4, not yet read by Joe) → MAP (begun 2026-12-07 with the measurements taken that day). Phases per `futon4/holes/mission-lifecycle.md`.
@@ -29,6 +29,12 @@ Joe, 2026-12-07, in the claude-4 REPL (session `b3a54669`), in the order said:
 
 > "the gap is that we're retrieving patterns but haven't managed to show that they are useful (which is a similar issue to ./futon3c/holes/excursions/E-prove-memory-useful.md BTW) and the 'customer pain' is that we end up running sessions where agents behave like idiots when we have the *hypothesis* that we could get not only better but progressively better behaviour out of them if we were actually following our own ideas about recursive self improvement at the harness layer"
 
+Joe, 2026-12-07, after reading the summary of this file:
+
+> "So I agree and I like the long-running session working economy position, but we have to scale up from local behaviour to long running. 驴 is basically the lowest gear in the REPL circus, with 蜴 the highest gear, and we have gear up progressively. What I'd like to see eventually is the full-on automation of the War Machine being scaffolded by cascades that have proven themselves in interactive sessions."
+
+> "蜴 designates a reptile whose body temperature changes and adapts in response to its environment, representing a lizard"
+
 ### What's already felt to be true
 
 - **The instruction is followed when the text is present.** On 2026-12-07 the turn header began to carry the pattern's conclusion, IF and THEN with a request for one line in the reply. claude-16 answered with such a line on its first turn after the change, and claude-4 on each of its turns.
@@ -45,12 +51,14 @@ Joe, 2026-12-07, in the claude-4 REPL (session `b3a54669`), in the order said:
 ### Working-economy position
 
 - **What it underwrites:** long unattended sessions. Joe is in the loop on a small share of turns; on 2026-12-07 claude-16's footer read "57 turns without you".
+- **The order of work (Joe, 2026-12-07):** local behaviour first, long-running later. 驴 is the lowest gear of the REPL Circus and 蜴 the highest; the mission gears up one step at a time. The eventual aim is War Machine automation scaffolded by cascades that have first proven themselves in interactive sessions. So a pattern or cascade earns its place on unattended turns by its record on turns Joe is in.
 - **What underwrites it:** the pattern library (1,749 patterns), the 象 turn records, 驴 and 馬 on the Claude Platform budget, the Minus40 store, and futon3a's index.
 - **Its cost:** about 150 to 300 words of header per turn, plus one 驴 call per operator turn that is already being made.
 
 ### Clarity-gap / carried-forward tensions
 
-1. **Turns without an operator.** Park wakes and bells have no turn record, so 驴 does not run for them and the header carries a stale embedding pick. Those are the turns the occasion above consisted of.
+1. **Turns without an operator.** Park wakes and bells have no turn record, so 驴 does not run for them and the header carries a stale embedding pick. Those are the turns the occasion above consisted of. Joe's order of work puts them after the interactive case is shown to work, not first.
+10. **The gears between 驴 and 蜴 are not written down.** Which animal is which gear, what 蜴 does, and what a cascade must show in interactive use before it is trusted on unattended turns.
 2. **驴 reads the operator's words.** Its picks are grounded in a quoted phrase of Joe's turn. Whether that is the right basis for a pattern meant to guide the agent's next work is not known.
 3. **What "irrelevant" should change.** Joe wants the agent to fix the retrieval or the pattern. Many seats editing one retriever on single misses would conflict; the alternative is a recorded miss that the picker reads. Not decided.
 4. **A platform seat cannot reach a local MCP server.** 驴 runs through the API. The same functions may need two transports.
@@ -64,7 +72,7 @@ Joe, 2026-12-07, in the claude-4 REPL (session `b3a54669`), in the order said:
 
 Operator turns in the claude-4 REPL, 2026-12-07, session `b3a54669-aacf-45fd-b275-dc2dea4a872a`; turn records `turn-U5yaC4`, `turn-vIUtPB`, `turn-WAgrA8`, `turn-mQ2JpO` and the two that follow. Quotations are copied from the turns. The measurements cited were taken the same day by claude-4 from `~/.emacs-graph/session-turn-analysis` and the live Agency JVM.
 
-**HEAD exit: Not met.** Joe has not yet read this HEAD.
+**HEAD exit: Met.** Joe, 2026-12-07, on the summary of this file given in the REPL: "So I agree and I like the long-running session working economy position, but we have to scale up from local behaviour to long running." The amendment is entered above (order of work; tension 10).
 
 ## IDENTIFY
 
@@ -120,7 +128,8 @@ Three changes were made on 2026-12-07 before this file was written. They are the
 
 Thresholds below are starting values, to be reset from measurement in MAP and DERIVE.
 
-- [ ] **C1 Delivery.** In a session with the mode on, every agent turn's record names the pattern whose text was in its header, or states in words that there was none. This includes park wakes and bells. A script over one day's records reports the share; the target is 95%.
+- [ ] **C1 Delivery.** In a session with the mode on, every agent turn that answers an operator turn has a record naming the pattern whose text was in its header, or stating in words that there was none. A script over one day's records reports the share; the target is 95%.
+- [ ] **C1b Delivery on unattended turns.** The same for park wakes and bells. Per Joe's order of work this is taken up after C2, C4 and C5 hold for operator turns.
 - [ ] **C2 Use record.** Each of those turns has a use row: applied, does not fit with the reason, or no line given.
 - [ ] **C3 Trace.** For any pick, one command prints the queries made, the candidates seen, the quote, and the use row that followed.
 - [ ] **C4 Feedback.** A constructed case: a pattern recorded as not fitting three times for one kind of situation ranks lower the next time that situation recurs. Then one live instance of the same.
@@ -128,6 +137,7 @@ Thresholds below are starting values, to be reset from measurement in MAP and DE
 - [ ] **C6 Rate over time.** One script reports, per week, the applied rate from C2 and the effect measure from C5. "Progressively better" is read from that report.
 - [ ] **C7 Toggle.** With the mode off, the header is byte-identical to a header with no pattern, and no 驴 call or use check runs.
 - [ ] **C8 Prediction.** Next-step candidates are recorded at turn end and scored on the next turn. The feature is kept only if it beats 7% at the pattern level or 14% at the family level.
+- [ ] **C9 Hand-over to the War Machine.** One cascade with a recorded interactive history (picked, applied, and effective under C5) is offered to the War Machine as a candidate, with that history attached. What the War Machine requires of it is a MAP question (Q8).
 
 ### Relationship to other missions
 
@@ -154,7 +164,7 @@ Thresholds below are starting values, to be reset from measurement in MAP and DE
 
 Repos: futon3c, futon3a, futon3 (library), minus40. Driver: to be named by Joe. Budget dependency: the Claude Platform allowance that 驴 and 馬 draw on.
 
-**IDENTIFY exit: Not met.** Joe has not yet read the proposal.
+**IDENTIFY exit: Met.** Joe, 2026-12-07, on the summary given in the REPL: "So I agree … but we have to scale up from local behaviour to long running." His amendment split C1 into C1 and C1b and added C9. He agreed to the summary; he has not said he read the file itself.
 
 ## MAP
 
@@ -174,6 +184,7 @@ Facts gathered on 2026-12-07 are entered below. Open questions are unchecked.
 - [ ] **Q10. How often has a header pattern line been written in replies since `09deb2140`,** and how many say "applied"?
 - [ ] **Q11. What do the `futon3/library/pattern-mining/` patterns and README ask of this mission,** including the unanswered admission-standard question?
 - [ ] **Q12. Which tasks from the record have a failing baseline** that a named pattern would have changed? Candidates: the seat-usage case in HEAD; the paper-printer coordinator's missing goal table.
+- [ ] **Q14. What are the gears between 驴 and 蜴,** in order, and where is 蜴 defined? As of 2026-12-07 the character appears in no file under futon3c, futon0, futon3 or futon4 except the animal menu added that day.
 - [ ] **Q13. Is `prev_operator_turn_id` on the record before the header is built in every case?** One live turn showed it was.
 
 ### Ready vs missing (as known so far)
@@ -197,4 +208,4 @@ Facts gathered on 2026-12-07 are entered below. Open questions are unchecked.
 - futon3a was designed to log selections with reasons and has not been written to since August.
 - M-象-2000, which owns this seam, is owned by the coordinator whose programme was the occasion for this mission.
 
-**MAP exit: Not met.** Q6 to Q13 are open.
+**MAP exit: Not met.** Q6 to Q14 are open.
