@@ -236,3 +236,41 @@
                 "Pattern ~x/real (futon3/library/x/real.flexiarg):\n"
                 "  picked for the operator's words: \"working in the background when I type\"\n"
                 "  conclusion: "))))))
+
+(deftest then-with-sub-sections-lists-them-and-stops-at-the-next-part
+  ;; futon-theory/symbolic-individuation, 2026-12-07: the THEN sentence pointed
+  ;; to "substructure below" and the header showed nothing of it.
+  (let [library (temp-library
+                 {"x/sub.flexiarg"
+                  (str "! conclusion: Decompose along the structure already there.\n"
+                       "  + IF:\n    Complexity exceeds holding capacity.\n"
+                       "  + THEN: Operate an explicit move (see substructure below).\n"
+                       "    + HOLDING-CAPACITY:\n      A hundred lines of body.\n"
+                       "    + THE-FUTONIC-VIEW:\n      More body.\n"
+                       "    + EVIDENCE:\n      - a file\n"
+                       "  + BECAUSE:\n    Not shown.\n")})
+        header (header-for library "x/sub")]
+    (is (str/includes?
+         header
+         (str "  THEN: Operate an explicit move (see substructure below)."
+              " [sub-sections, read the file: HOLDING-CAPACITY, THE-FUTONIC-VIEW]\n"
+              "Pattern use:")))
+    (is (not (str/includes? header "A hundred lines of body")))
+    (is (not (str/includes? header "Not shown")))))
+
+(deftest conclusion-equal-to-then-is-printed-once
+  (let [same "verify that vitality signals flow into telemetry"
+        library (temp-library
+                 {"x/same.flexiarg"
+                  (str "! conclusion: \n  " same "\n\n"
+                       "  + IF:\n    FUTON0 claims dependable indicators\n"
+                       "  + THEN:\n    " same "\n")
+                  "x/differ.flexiarg"
+                  "! conclusion: one thing\n  + THEN:\n    another thing\n"})
+        header (header-for library "x/same")]
+    (is (= 1 (count (re-seq (re-pattern same) header))))
+    (is (str/includes? header (str "  IF: FUTON0 claims dependable indicators\n  THEN: " same "\n")))
+    (is (not (str/includes? header "conclusion:")))
+    ;; control: different sentences are both printed
+    (is (str/includes? (header-for library "x/differ")
+                       "  conclusion: one thing\n  THEN: another thing\n"))))

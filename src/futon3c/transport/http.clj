@@ -5585,23 +5585,49 @@
 
 (def ^:private pattern-part-max-chars 700)
 
+(defn- line-indent [line]
+  (count (re-find #"^\s*" (str line))))
+
 (defn- flexiarg-part
   "Text of one labelled part of a flexiarg (`! conclusion:`, `+ IF:`, `+ THEN:`)
    from LINES, joined to one line, or nil when the part is absent or empty.
-   The part runs until the next `+ label:` / `! label:` / `@directive` line."
+   The part runs until the next `+ label:` / `! label:` line indented no deeper
+   than its own label, or an `@directive`.
+
+   A part may hold sub-sections: `+ NAME:` lines indented deeper than the label
+   (98 patterns write `THEN: ... (see substructure below)` and put the content
+   there; futon-theory/symbolic-individuation, 2026-12-07, showed only that
+   sentence). The part's own text is kept and the sub-sections are listed by
+   name, since their bodies run to a hundred lines; the agent is told to read
+   the file."
   [lines label]
   (let [start (re-pattern (str "(?i)^\\s*[!+]\\s*" (java.util.regex.Pattern/quote label)
                                ":\\s*(.*)$"))
         [head & more] (drop-while #(not (re-matches start %)) lines)]
     (when head
-      (let [body (take-while #(not (re-find #"^\s*(?:[!+]\s*[\w-]+:|@\w)" %)) more)
-            text (-> (str/join " " (cons (second (re-matches start head)) body))
+      (let [;; `! conclusion:` sits above the `+` parts, so every part ends it;
+            ;; only a `+` part can hold deeper `+` sub-sections.
+            own (if (re-find #"^\s*!" head) Long/MAX_VALUE (line-indent head))
+            label-line? #(re-find #"^\s*[!+]\s*[\w-]+:" %)
+            body (take-while #(not (or (re-find #"^@\w" %)
+                                       (and (label-line? %) (<= (line-indent %) own))))
+                             more)
+            [direct nested] (split-with (complement label-line?) body)
+            sub-names (->> nested
+                      (keep #(second (re-find #"^\s*[!+]\s*([\w-]+):" %)))
+                      (remove #(re-matches #"(?i)evidence" %))
+                      distinct)
+            text (-> (str/join " " (cons (second (re-matches start head)) direct))
                      (str/replace #"\s+" " ")
-                     str/trim)]
-        (when-not (str/blank? text)
-          (if (> (count text) pattern-part-max-chars)
-            (str (subs text 0 pattern-part-max-chars) " [cut; read the file]")
-            text))))))
+                     str/trim)
+            text (if (> (count text) pattern-part-max-chars)
+                   (str (subs text 0 pattern-part-max-chars) " [cut; read the file]")
+                   text)
+            text (if (seq sub-names)
+                   (str/trim (str text " [sub-sections, read the file: "
+                                  (str/join ", " sub-names) "]"))
+                   text)]
+        (when-not (str/blank? text) text)))))
 
 (defn- pattern-source-lines
   "The lines of pattern ID under library DIR, with the path shown to the agent:
@@ -5640,8 +5666,18 @@
                                (System/getenv "FUTON3_LIBRARY_DIR")
                                (str (System/getProperty "user.home") "/code/futon3/library")))]
           (when-let [{:keys [path lines]} (pattern-source-lines dir id)]
-            (let [parts (keep (fn [label]
-                                (when-let [text (flexiarg-part lines label)]
+            (let [texts (into {} (keep (fn [label]
+                                         (when-let [text (flexiarg-part lines label)]
+                                           [label text])))
+                              ["conclusion" "IF" "THEN"])
+                  ;; Many devmap patterns give the same sentence as conclusion
+                  ;; and THEN (devmap-coherence/ifr-f0-sati, 2026-12-07); print
+                  ;; it once, as the THEN.
+                  texts (if (= (get texts "conclusion") (get texts "THEN"))
+                          (dissoc texts "conclusion")
+                          texts)
+                  parts (keep (fn [label]
+                                (when-let [text (get texts label)]
                                   (str "  " label ": " text "\n")))
                               ["conclusion" "IF" "THEN"])]
               (when (some #(or (str/starts-with? % "  conclusion:")
