@@ -5689,10 +5689,19 @@
                        (str "  picked for the operator's words: \""
                             (str/replace (str quote) #"\s+" " ") "\"\n"))
                      (apply str parts)
-                     "Pattern use: read the pattern above before acting. In your reply, say in"
-                     " one line whether you applied it. If it does not fit this turn, say why"
-                     " and name the pattern id, so the retrieval can be corrected; if the"
-                     " pattern's text is wrong, edit the file.\n")))))))
+                     ;; One fixed form (2026-12-07): on the first day agents
+                     ;; wrote the line on 108 of 132 replies, opening it seven
+                     ;; different ways. The four words are those of
+                     ;; futon2.aif.pattern-application, so a line can become
+                     ;; that event.
+                     "Pattern use: read the pattern above before acting. End your reply with"
+                     " one line in exactly this form:\n"
+                     "  Pattern " id ": applied | adapted | rejected | obvious"
+                     " — <what it changed, or why it does not fit>\n"
+                     "(applied: you followed its THEN. adapted: you used it with a change."
+                     " rejected: it does not fit this turn; give the reason. obvious: you"
+                     " would have done the same without it.) If the pattern's text is"
+                     " wrong, edit the file.\n")))))))
     (catch Throwable _ nil)))
 
 (defn- memory-prompt-fact

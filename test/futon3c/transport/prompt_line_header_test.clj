@@ -274,3 +274,12 @@
     ;; control: different sentences are both printed
     (is (str/includes? (header-for library "x/differ")
                        "  conclusion: one thing\n  THEN: another thing\n"))))
+
+(deftest the-use-line-is-asked-for-in-one-fixed-form
+  (let [library (temp-library {"x/real.flexiarg" seats-flexiarg})
+        header (header-for library "x/real")]
+    (is (str/includes?
+         header
+         (str "End your reply with one line in exactly this form:\n"
+              "  Pattern x/real: applied | adapted | rejected | obvious"
+              " — <what it changed, or why it does not fit>\n")))))
