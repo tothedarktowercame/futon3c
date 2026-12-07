@@ -5590,7 +5590,7 @@
    from LINES, joined to one line, or nil when the part is absent or empty.
    The part runs until the next `+ label:` / `! label:` / `@directive` line."
   [lines label]
-  (let [start (re-pattern (str "^\\s*[!+]\\s*" (java.util.regex.Pattern/quote label)
+  (let [start (re-pattern (str "(?i)^\\s*[!+]\\s*" (java.util.regex.Pattern/quote label)
                                ":\\s*(.*)$"))
         [head & more] (drop-while #(not (re-matches start %)) lines)]
     (when head
@@ -5603,6 +5603,30 @@
             (str (subs text 0 pattern-part-max-chars) " [cut; read the file]")
             text))))))
 
+(defn- pattern-source-lines
+  "The lines of pattern ID under library DIR, with the path shown to the agent:
+   <id>.flexiarg when it exists, else the `@arg <id>` section of a .multiarg
+   file in the id's directory (fulab/pattern-propose lives in
+   fulab/fulab-patterns.multiarg; the first version of this block looked only
+   for the .flexiarg and so showed nothing for it, 2026-12-07)."
+  [^java.io.File dir id]
+  (let [file (io/file dir (str id ".flexiarg"))]
+    (if (.isFile file)
+      {:path (str id ".flexiarg") :lines (str/split-lines (slurp file :encoding "UTF-8"))}
+      (let [subdir (.getParentFile file)
+            head? #(= (str "@arg " id) (str/trim %))]
+        (some (fn [^java.io.File f]
+                (let [section (->> (str/split-lines (slurp f :encoding "UTF-8"))
+                                   (drop-while (complement head?))
+                                   rest
+                                   (take-while #(not (str/starts-with? (str/triml %) "@arg "))))]
+                  (when (seq section)
+                    {:path (str (.getName subdir) "/" (.getName f) ", @arg " id)
+                     :lines (vec section)})))
+              (->> (.listFiles subdir)
+                   (filter #(str/ends-with? (.getName ^java.io.File %) ".multiarg"))
+                   (sort-by #(.getName ^java.io.File %))))))))
+
 (defn- pattern-read-block
   "The header block for a :pattern segment: the pattern's conclusion, IF and THEN
    read from its flexiarg, then the instruction. Nil when the id is not a plain
@@ -5614,17 +5638,15 @@
       (when (and id (re-matches #"[\w-]+(?:/[\w.-]+)+" id) (not (str/includes? id "..")))
         (let [dir (io/file (or *pattern-library-dir*
                                (System/getenv "FUTON3_LIBRARY_DIR")
-                               (str (System/getProperty "user.home") "/code/futon3/library")))
-              file (io/file dir (str id ".flexiarg"))]
-          (when (.isFile file)
-            (let [lines (str/split-lines (slurp file))
-                  parts (keep (fn [label]
+                               (str (System/getProperty "user.home") "/code/futon3/library")))]
+          (when-let [{:keys [path lines]} (pattern-source-lines dir id)]
+            (let [parts (keep (fn [label]
                                 (when-let [text (flexiarg-part lines label)]
                                   (str "  " label ": " text "\n")))
                               ["conclusion" "IF" "THEN"])]
               (when (some #(or (str/starts-with? % "  conclusion:")
                                (str/starts-with? % "  THEN:")) parts)
-                (str "Pattern ~" id " (futon3/library/" id ".flexiarg):\n"
+                (str "Pattern ~" id " (futon3/library/" path "):\n"
                      (apply str parts)
                      "Pattern use: read the pattern above before acting. In your reply, say in"
                      " one line whether you applied it. If it does not fit this turn, say why"

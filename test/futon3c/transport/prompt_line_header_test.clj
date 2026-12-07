@@ -180,3 +180,36 @@
     (is (str/includes? header "  conclusion: short.\n"))
     (is (str/includes? header " [cut; read the file]\n"))
     (is (< (count header) 2500))))
+
+(deftest pattern-in-a-multiarg-file-with-lowercase-labels-is-found
+  ;; The live miss of 2026-12-07: fulab/pattern-propose was retrieved, has no
+  ;; .flexiarg of its own, and writes its labels in lower case.
+  (let [library (temp-library
+                 {"fulab/fulab-patterns.multiarg"
+                  (str "@multiarg fulab\n\n"
+                       "@arg fulab/clock-in\n"
+                       "! conclusion: Clock in first.\n"
+                       "  + then: Start the clock.\n\n"
+                       "@arg fulab/pattern-propose\n"
+                       "@title Agent Pattern Proposal\n"
+                       "! conclusion: Expand the pattern library based on implementation evidence.\n"
+                       "  + if: You want the library to evolve from practice.\n"
+                       "  + however: Agents cannot add patterns unilaterally.\n"
+                       "  + then: The agent records a pattern-proposal draft.\n"
+                       "  + because: This closes the loop.\n\n"
+                       "@arg fulab/after\n"
+                       "! conclusion: Something else.\n")})
+        header (header-for library "fulab/pattern-propose")]
+    (is (str/includes?
+         header
+         (str "Pattern ~fulab/pattern-propose"
+              " (futon3/library/fulab/fulab-patterns.multiarg, @arg fulab/pattern-propose):\n"
+              "  conclusion: Expand the pattern library based on implementation evidence.\n"
+              "  IF: You want the library to evolve from practice.\n"
+              "  THEN: The agent records a pattern-proposal draft.\n"
+              "Pattern use:")))
+    ;; neighbours in the same file stay out
+    (is (not (str/includes? header "Clock in first")))
+    (is (not (str/includes? header "Something else")))
+    ;; an id the multiarg does not hold still yields nothing
+    (is (not (str/includes? (header-for library "fulab/absent") "Pattern use:")))))
