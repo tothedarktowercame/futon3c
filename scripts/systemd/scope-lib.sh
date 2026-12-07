@@ -61,6 +61,17 @@ futon_run_scoped() {
 
   pane="$(futon_scope_pane_label)"
   unit="futon-agent-$(futon_scope_sanitize "$class")-$(futon_scope_sanitize "$label")-$(date +%s)-$$"
+  # A scope moves the cgroup but not the process group: a seat spawned by the
+  # Agency JVM kept Agency's PGID, and so did every shell job the seat ran.
+  # On 2026-12-06 08:13:27 codex-10 stopped its own job with
+  # `kill -TERM -- -<its pgid>`, which was Agency's main PID, and took Agency
+  # down for 17 h. With no controlling terminal (Agency's case), start the seat
+  # in its own session. setsid runs in place here (we are not a group leader),
+  # so the PID Agency waits on is unchanged. Interactive seats keep their tty.
+  local -a detach=()
+  if ! { : </dev/tty; } 2>/dev/null; then
+    detach=(setsid)
+  fi
   exec systemd-run --user --scope --quiet --collect \
     --unit="$unit" --slice=futon-agents.slice \
     --description="Futon $class workload label=$(futon_scope_sanitize "$label") pane=$pane" \
@@ -68,5 +79,5 @@ futon_run_scoped() {
     -p TasksAccounting=yes -p "MemoryHigh=$high" -p "MemoryMax=$max" \
     -p MemorySwapMax=1G -p "TasksMax=$tasks" -p OOMPolicy=kill \
     -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=60% \
-    -- "$@"
+    -- "${detach[@]}" "$@"
 }
