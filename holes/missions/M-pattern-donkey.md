@@ -218,13 +218,13 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
   | 2 | 象 elephant | a reading of the operator turn, with intent marks | the turn |
   | 3 | 狗 dog | memories for the agent's turn; a check of which were used | the turn, 驴's patterns, the reply |
   | 4 | 馬 horse | tensions and pattern verdicts on the agent's reply | the reply, 象's reading, 驴's patterns |
-  | 5 | 猴 monkey | operator focus | not read for this survey |
+  | 5 | 猴 monkey | operator focus: the turn's cascade, finalised and located in the GCC. Pattern occurrence was ruled to move here from 馬 (Joe, 2026-11-11, M-repl-circus). On 2026-11-11 it was "not in the code"; `src/futon3c/circus/chain_record.clj` now has a 猴 focus field, not read further | settled frames, on a timer |
   | 6 | Giraffe | tickets and relationship reviews | settled turns |
   | 7 | 蜴 lizard | fast, highly efficient work (Joe); no code or document yet | everything below |
 
   The devmaps under `futon3/holes/features/` were read by title only; no mapping from animals to futons is recorded here, since Joe marks the analogy as imperfect.
 
-  *Reading (claude-4), for DERIVE to accept or reject:* if each gear presupposes the ones below, then the use record belongs at the gear that already reads the agent's reply (狗's use check at `:settled`, 馬's verdicts) and not as a new duty for 驴. And "a cascade proven in interactive sessions" (C9) would mean one with a record at every gear below 蜴: picked by 驴, read by 象, used per 狗's check or the agent's line, without an unresolved 馬 tension, and reviewed by Giraffe.
+  *Reading (claude-4), for DERIVE to accept or reject:* if each gear presupposes the ones below, then the use record belongs at a gear that already reads the agent's reply (狗's use check at `:settled`; 猴, which Joe ruled on 2026-11-11 is where pattern occurrence is decided) and not as a new duty for 驴. And "a cascade proven in interactive sessions" (C9) would mean one with a record at every gear below 蜴: picked by 驴, read by 象, used per 狗's check or the agent's line, without an unresolved 馬 tension, and reviewed by Giraffe.
 
 ### Inventory: infrastructure
 
