@@ -5572,6 +5572,66 @@
     (str "pattern " value " (retrieved, score " score tail ")")
     (str "pattern " value (when-not (str/blank? header) (str " (" header ")")))))
 
+;; --- The retrieved pattern's own text in the header (Joe, 2026-12-07) -----------
+;; Until this date the header carried only the pattern's NAME and score. An agent
+;; had to look the file up to know what the pattern says, nothing asked it to, and
+;; claude-4 confirmed it had read none of the five retrieved in its session. The
+;; block below puts the conclusion, IF and THEN under the Prompt: line and asks
+;; for one line in the reply. The Prompt: line itself is unchanged, so its
+;; readers (scripts/turn_frames.py HEADER_RE, voxterm/xiang_cascade.py) still match.
+(def ^:dynamic *pattern-library-dir*
+  "Seam for tests; nil means FUTON3_LIBRARY_DIR, else ~/code/futon3/library."
+  nil)
+
+(def ^:private pattern-part-max-chars 700)
+
+(defn- flexiarg-part
+  "Text of one labelled part of a flexiarg (`! conclusion:`, `+ IF:`, `+ THEN:`)
+   from LINES, joined to one line, or nil when the part is absent or empty.
+   The part runs until the next `+ label:` / `! label:` / `@directive` line."
+  [lines label]
+  (let [start (re-pattern (str "^\\s*[!+]\\s*" (java.util.regex.Pattern/quote label)
+                               ":\\s*(.*)$"))
+        [head & more] (drop-while #(not (re-matches start %)) lines)]
+    (when head
+      (let [body (take-while #(not (re-find #"^\s*(?:[!+]\s*[\w-]+:|@\w)" %)) more)
+            text (-> (str/join " " (cons (second (re-matches start head)) body))
+                     (str/replace #"\s+" " ")
+                     str/trim)]
+        (when-not (str/blank? text)
+          (if (> (count text) pattern-part-max-chars)
+            (str (subs text 0 pattern-part-max-chars) " [cut; read the file]")
+            text))))))
+
+(defn- pattern-read-block
+  "The header block for a :pattern segment: the pattern's conclusion, IF and THEN
+   read from its flexiarg, then the instruction. Nil when the id is not a plain
+   library id, the file is missing, or it has neither a conclusion nor a THEN --
+   an instruction to read a pattern is only issued with the text beside it."
+  [{:segment/keys [value]}]
+  (try
+    (let [id (some-> value str (str/replace #"^~" "") (str/replace #"\?$" ""))]
+      (when (and id (re-matches #"[\w-]+(?:/[\w.-]+)+" id) (not (str/includes? id "..")))
+        (let [dir (io/file (or *pattern-library-dir*
+                               (System/getenv "FUTON3_LIBRARY_DIR")
+                               (str (System/getProperty "user.home") "/code/futon3/library")))
+              file (io/file dir (str id ".flexiarg"))]
+          (when (.isFile file)
+            (let [lines (str/split-lines (slurp file))
+                  parts (keep (fn [label]
+                                (when-let [text (flexiarg-part lines label)]
+                                  (str "  " label ": " text "\n")))
+                              ["conclusion" "IF" "THEN"])]
+              (when (some #(or (str/starts-with? % "  conclusion:")
+                               (str/starts-with? % "  THEN:")) parts)
+                (str "Pattern ~" id " (futon3/library/" id ".flexiarg):\n"
+                     (apply str parts)
+                     "Pattern use: read the pattern above before acting. In your reply, say in"
+                     " one line whether you applied it. If it does not fit this turn, say why"
+                     " and name the pattern id, so the retrieval can be corrected; if the"
+                     " pattern's text is wrong, edit the file.\n")))))))
+    (catch Throwable _ nil)))
+
 (defn- memory-prompt-fact
   "狗 pre-hook segment → Prompt-line fact. Items render as
    `memory ~<project>/<slug> (<why>); also ...` from the segment header;
@@ -5613,7 +5673,9 @@
                                                  (when-not (str/blank? header) (str " " header))))))
                         segments)]
          (when (seq facts)
-           (str "Prompt: " (str/join "; " facts) "\n")))
+           (str "Prompt: " (str/join "; " facts) "\n"
+                (some pattern-read-block
+                      (filter #(= :pattern (:segment/id %)) segments)))))
        (catch Throwable _ nil)))))
 
 (defn- wrap-surface-header

@@ -91,3 +91,92 @@
   (prompt-line/render! {:agent-id "codex-5" :session-id "s1" :surface :http})
   (is (= "withdraw inferred: off (no grant)"
          (:notice/text (turn-notice/take! "codex-5" "s1")))))
+
+;; --- The retrieved pattern's text rides under the Prompt: line (2026-12-07) ----
+
+(defn- temp-library
+  "A library dir holding FILES, a map of relative path -> content."
+  [files]
+  (let [dir (.toFile (java.nio.file.Files/createTempDirectory
+                      "prompt-line-lib" (make-array java.nio.file.attribute.FileAttribute 0)))]
+    (doseq [[path content] files]
+      (let [f (java.io.File. dir path)]
+        (.mkdirs (.getParentFile f))
+        (spit f content)))
+    dir))
+
+(def seats-flexiarg
+  (str "@flexiarg task-selection/spend-what-the-seats-have\n"
+       "@title Spend What The Seats Have\n"
+       "! conclusion: What can be selected depends on which agents have usage now.\n"
+       "\n"
+       "  + context: Work is carried out by agent seats.\n"
+       "\n"
+       "  + IF:\n"
+       "    A candidate's natural author has no usage,\n"
+       "    or a seat is contended.\n"
+       "\n"
+       "  + HOWEVER:\n"
+       "    The plan names an author.\n"
+       "\n"
+       "  + THEN:\n"
+       "    Read current usage before selecting.\n"
+       "\n"
+       "  + BECAUSE:\n"
+       "    A task selected for a seat that cannot run it is queued to fail.\n"))
+
+(defn- header-for [library pattern-id]
+  (prompt-line/register-provider!
+   {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+    :fn (fn [_] (segment {:segment/value (str "~" pattern-id)
+                          :segment/header (str "retrieved " pattern-id " 0.3451; also a, b")}))})
+  (binding [http/*pattern-library-dir* library]
+    (with-redefs-fn
+      {#'futon3c.transport.http/reply-auto-routes? (constantly true)}
+      #(#'http/wrap-surface-header "body" "bell" "claude-17" "codex-5"
+                                   {:bell-id "job-1"} "session-1"))))
+
+(deftest retrieved-pattern-text-follows-the-prompt-line
+  (let [library (temp-library {"task-selection/spend-what-the-seats-have.flexiarg"
+                               seats-flexiarg})
+        header (header-for library "task-selection/spend-what-the-seats-have")
+        prompt "Prompt: pattern ~task-selection/spend-what-the-seats-have (retrieved, score 0.3451; also a, b)\n"
+        block (str "Pattern ~task-selection/spend-what-the-seats-have"
+                   " (futon3/library/task-selection/spend-what-the-seats-have.flexiarg):\n"
+                   "  conclusion: What can be selected depends on which agents have usage now.\n"
+                   "  IF: A candidate's natural author has no usage, or a seat is contended.\n"
+                   "  THEN: Read current usage before selecting.\n"
+                   "Pattern use: read the pattern above before acting.")]
+    ;; the Prompt: line is byte-identical, so its existing readers still match
+    (is (str/includes? header prompt))
+    (is (str/includes? header (str prompt block)))
+    ;; parts not asked for stay out, and a part stops at the next label
+    (is (not (str/includes? header "The plan names an author")))
+    (is (not (str/includes? header "queued to fail")))
+    (is (< (.indexOf header "Pattern use:") (.indexOf header "Reply delivery:")))))
+
+(deftest no-pattern-text-means-no-instruction-to-read-it
+  ;; The bad cases: an id with no file, a file with neither conclusion nor THEN,
+  ;; and an id that would leave the library. Each must leave the header exactly
+  ;; as it was before the block existed -- never "read the pattern above" with
+  ;; nothing above.
+  (let [library (temp-library {"x/empty.flexiarg" "@flexiarg x/empty\n  + IF:\n    only an if.\n"
+                               "x/real.flexiarg" seats-flexiarg})
+        outside (java.io.File. (.getParentFile library) "outside.flexiarg")]
+    (spit outside seats-flexiarg)
+    (doseq [id ["x/missing" "x/empty" "x/../../outside" "../outside"]]
+      (let [header (header-for library id)]
+        (is (str/includes? header (str "Prompt: pattern ~" id " (retrieved")) id)
+        (is (not (str/includes? header "Pattern use:")) id)
+        (is (not (str/includes? header "conclusion:")) id)))
+    ;; control: the same library does produce the block for a real id
+    (is (str/includes? (header-for library "x/real") "Pattern use:"))))
+
+(deftest long-pattern-part-is-cut-and-says-so
+  (let [long-then (str/join " " (repeat 300 "word"))
+        library (temp-library {"x/long.flexiarg"
+                               (str "! conclusion: short.\n  + THEN:\n    " long-then "\n")})
+        header (header-for library "x/long")]
+    (is (str/includes? header "  conclusion: short.\n"))
+    (is (str/includes? header " [cut; read the file]\n"))
+    (is (< (count header) 2500))))
