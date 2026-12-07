@@ -13,6 +13,7 @@
   Injectable :ask like futon3c.xiang.ma-reading / ma-occurrence; nothing here
   writes to any turn record."
   (:require [cheshire.core :as json]
+            [futon3c.agency.pattern-use :as pattern-use]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -174,12 +175,43 @@
     (format "--- pattern %s\nIF: %s\nHOWEVER: %s\nTHEN: %s\nBECAUSE: %s"
             pid (flat "IF") (flat "HOWEVER") (flat "THEN") (flat "BECAUSE"))))
 
+(def rejection-turn-limit "Earlier operator turns searched for rejections." 8)
+(def rejection-limit "Rejections listed in one prompt." 3)
+
+(defn recent-rejections
+  "M-pattern-donkey D4: patterns the agent was shown earlier in this session
+  and reported as not fitting, newest last, as [{:pattern :reason}]. Reads
+  each earlier operator turn's :pattern_use; when the settle hook has not
+  written it yet, the same parse is run on the record's reply. Only a
+  rejection given in the fixed form with a reason counts. Never throws."
+  [store record-id]
+  (try
+    (when-let [record (and store (ts/read-record store record-id))]
+      (let [at (str (:created_at record))]
+        (->> (ts/list-records store :session-id (:session_id record) :limit 500)
+             (filter #(= "operator" (get-in % [:record :origin])))
+             (filter #(< (compare (str (get-in % [:record :created_at])) at) 0))
+             (sort-by #(str (get-in % [:record :created_at])))
+             (take-last rejection-turn-limit)
+             (keep (fn [{:keys [record]}]
+                     (let [use (or (:pattern_use record) (pattern-use/use-for record))]
+                       (when (and (= "line" (:source use)) (= "rejected" (:outcome use))
+                                  (not (str/blank? (str (:text use)))))
+                         {:pattern (str (:pattern use))
+                          :reason (let [t (str/replace (str (:text use)) #"\s+" " ")]
+                                    (if (> (count t) 240) (str (subs t 0 240) "…") t))}))))
+             (take-last rejection-limit)
+             vec)))
+    (catch Throwable _ [])))
+
 (defn prompt-for
   "The 驴 whistle: rank the candidates whose IF names a situation element this
   operator turn actually contains, each pick with a verbatim quote from the
   operator text (string-checked afterwards). Ported from the offline script
-  lu_rerank_offline.py."
-  [source-text pool]
+  lu_rerank_offline.py. REJECTIONS (recent-rejections) are listed when there
+  are any; with none the prompt is byte-identical to the two-argument form."
+  ([source-text pool] (prompt-for source-text pool nil))
+  ([source-text pool rejections]
   (str
    "A reranking task. You write one JSON reply; nothing else.\n\n"
    "Below are candidate patterns and one operator turn. Rank the SIX "
@@ -188,9 +220,17 @@
    "5 words, copied exactly from the operator text, that the pattern's "
    "IF names (it will be checked by string match).\n\n"
    "Operator turn:\n" (str (or source-text "")) "\n\n"
+   (when (seq rejections)
+     (str "Earlier in this session the agent was shown the patterns below and "
+          "reported that they did not fit, for the reason given. Pick one of "
+          "them again only if this turn's situation is different from the one "
+          "it was rejected for, and do not pick another pattern that would "
+          "fail for the same reason.\n"
+          (str/join "\n" (map #(str "- " (:pattern %) ": " (:reason %)) rejections))
+          "\n\n"))
    (str/join "\n\n" (mapv candidate-block pool))
    "\n\nReply with strict JSON only, an array of at most 6 objects in ranked order:\n"
-   "[{\"pattern\": \"family/name\", \"quote\": \"verbatim >=5 words from the operator text\"}]"))
+   "[{\"pattern\": \"family/name\", \"quote\": \"verbatim >=5 words from the operator text\"}]")))
 
 (defn- norm [s] (str/replace (str (or s "")) #"\s+" " "))
 
@@ -242,10 +282,11 @@
           pool (candidate-pool store record-id (:graph opts)
                                (or (:occurrence-config opts)
                                    (mention-writer/default-config)))
+          rejections (when-not (pattern-use/off?) (recent-rejections store record-id))
           t0 (System/nanoTime)
           reply (when (and (:ask opts) (seq pool))
                   (try ((:ask opts) {:seat (:seat opts)
-                                     :prompt (prompt-for source-text pool)
+                                     :prompt (prompt-for source-text pool rejections)
                                      :timeout-ms (:timeout-ms opts)})
                        (catch Throwable t
                          (throw (ex-info "ask-failed"
@@ -255,8 +296,9 @@
         (let [rows (filter map? (or (extract-array reply) []))
               picks (check-picks source-text pool rows (:keep opts))]
           (if (seq picks)
-            {:ranked picks :source "驴" :ms ms
-             :pool-n (count pool)}
+            (cond-> {:ranked picks :source "驴" :ms ms
+                     :pool-n (count pool)}
+              (seq rejections) (assoc :rejections_shown (mapv :pattern rejections)))
             {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                        (embedding-top source-text (:keep opts))))
              :source "embedding-fallback" :ms ms
@@ -375,13 +417,15 @@
                    (not (str/blank? (str (or (:source_text record) ""))))
                    (not (:lu_ranked record)))
           (reset! stage :rerank)
-          (let [{:keys [ranked source ms reason model_outcome]} (rerank opts store (str id))
+          (let [{:keys [ranked source ms reason model_outcome rejections_shown]}
+                (rerank opts store (str id))
                 lu (cond-> {:version 1
                     :at (str (java.time.Instant/now))
                     :ms (long (or ms 0)) :source (str source) :reason reason
                     :ranked (mapv (fn [r] (select-keys r [:id :rank :quote]))
                                   (or ranked []))}
-                     model_outcome (assoc :model_outcome model_outcome))]
+                     model_outcome (assoc :model_outcome model_outcome)
+                     (seq rejections_shown) (assoc :rejections_shown rejections_shown))]
             (reset! stage :store-ranked)
             (ts/update-record! store (str id)
                                #(-> %

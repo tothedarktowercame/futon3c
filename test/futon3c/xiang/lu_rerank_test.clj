@@ -5,6 +5,7 @@
   clojure -M:test -n futon3c.xiang.lu-rerank-test"
   (:require [cheshire.core :as json]
             [clojure.string :as str]
+            [futon3c.agency.pattern-use :as pattern-use]
             [clojure.test :refer [deftest is testing]]
             [futon3c.arxana.pattern-proposals :as proposals]
             [futon3c.arxana.pattern-occurrences :as occurrences]
@@ -397,3 +398,59 @@
       (lu/seed-patterns :stub "turn-now" :stub)
       (lu/seed-patterns :stub "turn-now" :stub)
       (is (= 4 @reads) "an unwritten turn is always read"))))
+
+;; --- M-pattern-donkey D4: the session's rejections reach the prompt -----------
+
+(defn- shown
+  "A record field set: PATTERN was shown with its text and the reply was REPLY."
+  [pattern reply]
+  {:reply_text reply
+   :proposed_patterns [{:patterns [(str "~" pattern)] :job_id "j"
+                        :shown_text {:pattern pattern :sha256 "x"}}]})
+
+(deftest the-sessions-recent-rejections-are-listed-in-the-prompt
+  (let [store (temp-store)
+        seen (atom nil)]
+    (record! store "turn-r1" (merge {:created_at "2026-10-24T00:00:01Z"}
+                                    (shown "rej/first" "Pattern rej/first: rejected — about the sigil index, not this")))
+    (record! store "turn-r2" (merge {:created_at "2026-10-24T00:00:02Z"}
+                                    (shown "ok/used" "Pattern ok/used: applied — followed it")))
+    ;; Not counted: prose, a rejection with no reason, another session, a later turn.
+    (record! store "turn-r3" (merge {:created_at "2026-10-24T00:00:03Z"}
+                                    (shown "rej/prose" "I rejected rej/prose because it did not fit.")))
+    (record! store "turn-r4" (merge {:created_at "2026-10-24T00:00:04Z"}
+                                    (shown "rej/bare" "Pattern rej/bare: rejected —")))
+    (record! store "turn-r5" (merge {:created_at "2026-10-24T00:00:05Z" :session_id "other"}
+                                    (shown "rej/elsewhere" "Pattern rej/elsewhere: rejected — other session")))
+    (record! store "turn-r9" (merge {:created_at "2026-10-24T00:00:09Z"}
+                                    (shown "rej/later" "Pattern rej/later: rejected — after the turn")))
+    ;; Counted from the stored field when the settle hook has written it.
+    (record! store "turn-r6" {:created_at "2026-10-24T00:00:06Z"
+                              :pattern_use {:pattern "rej/stored" :source "line"
+                                            :outcome "rejected" :text "no seat was capped"}})
+    (record! store "turn-now" {:created_at "2026-10-24T00:00:08Z"
+                               :source_text "the operator asked for a rerank of patterns here"})
+    (is (= [{:pattern "rej/first" :reason "about the sigil index, not this"}
+            {:pattern "rej/stored" :reason "no seat was capped"}]
+           (lu/recent-rejections store "turn-now")))
+    (with-redefs [lu/embedding-top (stub-search ["q/a"])
+                  lu/load-graph (constantly nil)]
+      (let [ask (fn [{:keys [prompt]}]
+                  (reset! seen prompt)
+                  (json/generate-string [{:pattern "q/a" :quote "a rerank of patterns here"}]))
+            off (java.io.File/createTempFile "pattern-mining-off" "")]
+        (.delete off)
+        (binding [pattern-use/*off-switch-path* (.getPath off)]
+          (let [result (lu/rerank {:ask ask} store "turn-now")]
+            (is (= ["rej/first" "rej/stored"] (:rejections_shown result)))
+            (is (str/includes? @seen "- rej/first: about the sigil index, not this"))
+            (is (str/includes? @seen "- rej/stored: no seat was capped"))
+            (is (not (str/includes? @seen "rej/prose")))
+            (is (not (str/includes? @seen "rej/elsewhere")))
+            (is (not (str/includes? @seen "rej/later"))))
+          (spit off "")
+          (let [result (lu/rerank {:ask ask} store "turn-now")]
+            (is (nil? (:rejections_shown result)) "mode off")
+            (is (not (str/includes? @seen "rej/first")))
+            (is (= @seen (lu/prompt-for "the operator asked for a rerank of patterns here" ["q/a"]))
+                "with no rejections the prompt is the old prompt")))))))

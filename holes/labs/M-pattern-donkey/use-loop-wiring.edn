@@ -4,9 +4,10 @@
 ;; marked otherwise. Checked with futon3c.diagramprover.wiring, repo-root
 ;; /home/joe/code/futon3c.
 ;;
-;; What the map is expected to show today: :pattern_use is written and not
-;; read. That is the unbuilt half of the loop (DERIVE D4: uses reach 驴's
-;; store and its rerank prompt). The finding should disappear when D4 lands.
+;; First run (ef5bf2dbf): :pattern_use was written and not read, the unbuilt
+;; half of the loop. The prompt half of DERIVE D4 then made 驴's rerank read
+;; it (the session's recent rejections are listed in its prompt), and the
+;; finding cleared. The Minus40 half of D4 is not in this map yet.
 {:spec/id :pattern-donkey-use-loop
  :boxes
  [{:box/id :turn-service
@@ -22,7 +23,7 @@
    ;; 驴: reranks the embedding pool against the operator's words (~14 s)
    :site {:ns "futon3c.xiang.lu-rerank"}
    ;; (it also reads 馬's verdict time and the session id for its cache key)
-   :reads [:source_text :session_id :pattern_verdicts]
+   :reads [:source_text :session_id :pattern_verdicts :pattern_use]
    :writes [:lu_ranked]}
   {:box/id :pattern-card-provider
    ;; chooses the pattern segment; previous-round reads the prior turn's 驴 pick
