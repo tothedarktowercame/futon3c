@@ -3,7 +3,8 @@
             [clojure.test :refer [deftest is use-fixtures]]
             [futon3c.agency.prompt-line :as prompt-line]
             [futon3c.agency.turn-notice :as turn-notice]
-            [futon3c.transport.http :as http]))
+            [futon3c.transport.http :as http]
+            [futon3c.xiang.turn-store :as turn-store]))
 
 (def observed-at "2026-09-27T23:40:51Z")
 
@@ -283,3 +284,32 @@
          (str "End your reply with one line in exactly this form:\n"
               "  Pattern x/real: applied | adapted | rejected | obvious"
               " — <what it changed, or why it does not fit>\n")))))
+
+;; --- I5: the pick records which text was printed (2026-12-07) -------------------
+
+(deftest the-shown-text-sha-is-recorded-on-the-pick-and-follows-the-file
+  (let [library (temp-library {"x/real.flexiarg" seats-flexiarg})
+        store (turn-store/store
+               (str (java.nio.file.Files/createTempDirectory
+                     "shown-text-" (make-array java.nio.file.attribute.FileAttribute 0))))
+        render (fn [id]
+                 (turn-store/write-record-id!
+                  store id {:origin "operator" :agent_id "claude-17" :session_id "session-1"
+                            :turn_id id :created_at "2026-12-07T00:00:00Z" :source_text "t"})
+                 (prompt-line/register-provider!
+                  {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+                   :fn (fn [_] (segment {:segment/value "~x/real"
+                                         :segment/header "retrieved x/real 0.3451"}))})
+                 (binding [http/*pattern-library-dir* library
+                           prompt-line/*turn-record-store* store]
+                   (#'http/prompt-facts-line "claude-17" "session-1" "emacs-repl"
+                                             {:turn-record-id id :job-id "j-1"}))
+                 (:shown_text (peek (:proposed_patterns (turn-store/read-record store id)))))
+        first-shown (render "turn-sha-1")]
+    (is (= "x/real" (:pattern first-shown)))
+    (is (= "x/real.flexiarg" (:path first-shown)))
+    (is (re-matches #"[0-9a-f]{64}" (:sha256 first-shown)))
+    (spit (java.io.File. library "x/real.flexiarg")
+          (str/replace seats-flexiarg "Read current usage" "Read usage"))
+    (is (not= (:sha256 first-shown) (:sha256 (render "turn-sha-2")))
+        "an edited pattern file gives a different sha")))

@@ -1,0 +1,110 @@
+(ns futon3c.agency.pattern-use-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [futon3c.agency.pattern-use :as pattern-use]
+            [futon3c.agency.prompt-line :as prompt-line]
+            [futon3c.xiang.turn-store :as turn-store]))
+
+(defn- temp-store []
+  (turn-store/store
+   (str (java.nio.file.Files/createTempDirectory
+         "pattern-use-" (make-array java.nio.file.attribute.FileAttribute 0)))))
+
+(defn- record
+  "A settled record whose header showed PATTERN with its text, replying REPLY."
+  [pattern reply]
+  {:origin "operator" :agent_id "claude-17" :session_id "s" :turn_id "t"
+   :created_at "2026-12-07T00:00:00Z" :source_text "operator text"
+   :reply_text reply
+   :proposed_patterns [{:patterns [(str "~" pattern)] :job_id "j-1"
+                        :shown_source "驴/previous-round"
+                        :shown_text {:pattern pattern :path (str pattern ".flexiarg")
+                                     :sha256 "abc"}}]})
+
+;; Captured verbatim from turn-8XLBOZ (claude-4, 2026-12-07): the first reply
+;; written to the fixed form.
+(def live-line
+  "Pattern devmap-coherence/ifr-f0-sati: adapted — its THEN asks that the mindful ground be \"observable rather than assumed\"; the pilot log applies that to 驴's work, though the pattern itself is about FUTON0's vitality signals.")
+
+(deftest the-fixed-form-is-read-from-the-end-of-a-reply
+  (let [use (pattern-use/use-for
+             (record "devmap-coherence/ifr-f0-sati" (str "㊥ gist\n\nbody\n\n" live-line)))]
+    (is (= "line" (:source use)))
+    (is (= "adapted" (:outcome use)))
+    (is (= "devmap-coherence/ifr-f0-sati" (:pattern use)))
+    (is (re-find #"^its THEN asks" (:text use)))
+    (is (= "驴/previous-round" (:pick_source use)))))
+
+(deftest each-outcome-word-and-light-markup-are-accepted
+  (doseq [[line outcome] [["Pattern x/y: applied — did it" "applied"]
+                          ["Pattern x/y: obvious - same anyway" "obvious"]
+                          ["**Pattern `x/y`: rejected** — about another thing" "rejected"]
+                          ["Pattern ~x/y: adapted – with a change" "adapted"]]]
+    (is (= outcome (:outcome (pattern-use/use-for (record "x/y" line)))) line)))
+
+(deftest the-last-line-wins-when-a-reply-quotes-the-form-earlier
+  (let [use (pattern-use/use-for
+             (record "x/y" "Pattern x/y: applied — quoted example\nmore\nPattern x/y: rejected — does not fit"))]
+    (is (= "rejected" (:outcome use)))
+    (is (= "does not fit" (:text use)))))
+
+(deftest absences-are-typed-not-missing
+  (testing "a rejection without a reason is not a rejection (I4)"
+    (let [use (pattern-use/use-for (record "x/y" "Pattern x/y: rejected —"))]
+      (is (= "no-line" (:source use)))
+      (is (= "rejected-without-reason" (:reason use)))
+      (is (nil? (:outcome use)))))
+  (testing "prose about the pattern is not a use line"
+    (is (= "named" (:source (pattern-use/use-for
+                             (record "x/y" "I applied the pattern x/y: it worked."))))))
+  (testing "the seven free forms of 2026-12-07 are not read as outcomes"
+    (doseq [line ["Pattern use: applied x/y" "Pattern (x/y): applied"
+                  "Pattern x/y — applied" "Pattern x/y: not applied — no fit"
+                  "Pattern x/y: partially applied"]]
+      (is (nil? (:outcome (pattern-use/use-for (record "x/y" line)))) line)))
+  (testing "no mention at all"
+    (is (= "no-line" (:source (pattern-use/use-for (record "x/y" "done."))))))
+  (testing "no reply"
+    (is (= "no-reply" (:source (pattern-use/use-for (record "x/y" nil))))))
+  (testing "a line about a different pattern keeps both ids"
+    (let [use (pattern-use/use-for (record "x/y" "Pattern a/b: applied — used that"))]
+      (is (= "line-other-pattern" (:source use)))
+      (is (= "x/y" (:pattern use)))
+      (is (= "a/b" (:line_pattern use)))))
+  (testing "a pick whose text was not printed, and no line"
+    (is (= "none-shown"
+           (:source (pattern-use/use-for
+                     (update-in (record "x/y" "done.") [:proposed_patterns 0]
+                                dissoc :shown_text))))))
+  (testing "a header with no pattern has no use"
+    (is (nil? (pattern-use/use-for (assoc (record "x/y" "done.") :proposed_patterns []))))
+    (is (nil? (pattern-use/use-for
+               (assoc (record "x/y" "done.") :proposed_patterns [{:patterns []}]))))))
+
+(deftest the-listener-writes-on-settled-and-not-when-off
+  (let [store (temp-store)
+        off (java.io.File/createTempFile "pattern-mining-off" "")]
+    (.delete off)
+    (turn-store/write-record-id! store "turn-a" (record "x/y" "Pattern x/y: applied — yes"))
+    (binding [pattern-use/*off-switch-path* (.getPath off)]
+      (pattern-use/handle-event {:store store} {:event :recorded :id "turn-a"})
+      (is (nil? (:pattern_use (turn-store/read-record store "turn-a"))))
+      (spit off "")
+      (pattern-use/handle-event {:store store} {:event :settled :id "turn-a"})
+      (is (nil? (:pattern_use (turn-store/read-record store "turn-a"))) "mode off")
+      (.delete off)
+      (pattern-use/handle-event {:store (fn [] store)} {:event :settled :id "turn-a"})
+      (is (= "applied" (:outcome (:pattern_use (turn-store/read-record store "turn-a")))))
+      (is (nil? (pattern-use/handle-event {:store store} {:event :settled :id "turn-gone"}))))))
+
+(deftest shown-text-lands-on-the-render-of-its-job
+  (let [store (temp-store)]
+    (turn-store/write-record-id!
+     store "turn-b" (assoc (record "x/y" nil)
+                           :proposed_patterns [{:patterns ["~x/y"] :job_id "j-1"}
+                                               {:patterns ["~x/y"] :job_id "j-2"}]))
+    (binding [prompt-line/*turn-record-store* store]
+      (prompt-line/note-shown-text! "turn-b" "j-1" {:pattern "x/y" :path "x/y.flexiarg" :sha256 "s1"})
+      (prompt-line/note-shown-text! "turn-gone" "j-1" {:pattern "x/y" :sha256 "s1"})
+      (let [[a b] (:proposed_patterns (turn-store/read-record store "turn-b"))]
+        (is (= "s1" (get-in a [:shown_text :sha256])))
+        (is (nil? (:shown_text b)))))))

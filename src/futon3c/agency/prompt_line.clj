@@ -212,6 +212,36 @@
       (println (str "[prompt-line] proposed_patterns write failed for "
                     (str turn-record-id) ": " (.getMessage t))))))
 
+(defn note-shown-text!
+  "Record on turn-record ID's render for JOB-ID (else its last render) which
+   pattern text the header printed: {:pattern :path :sha256}, as :shown_text.
+   M-pattern-donkey I5: a later reading can tell whether the pattern file has
+   been edited since it was shown. No record or no render: no write. Never
+   throws."
+  [turn-record-id job-id shown]
+  (try
+    (let [id (some-> turn-record-id str)]
+      (when (and (turn-store/record-id? id) (map? shown))
+        (let [store (or *turn-record-store* (turn-store/store))
+              job (some-> job-id str)]
+          (locking write-lock
+            (when (turn-store/read-record store id)
+              (turn-store/update-record!
+               store id
+               (fn [record]
+                 (let [renders (vec (:proposed_patterns record))
+                       idx (or (last (keep-indexed
+                                      (fn [i r] (when (and job (= job (:job_id r))) i))
+                                      renders))
+                               (when (seq renders) (dec (count renders))))]
+                   (if idx
+                     (assoc record :proposed_patterns
+                            (assoc-in renders [idx :shown_text] shown))
+                     record)))))))))
+    (catch Throwable t
+      (println (str "[prompt-line] shown_text write failed for "
+                    (str turn-record-id) ": " (.getMessage t))))))
+
 (defn- write-dog-recall!
   "Write the 狗 pre-hook recall of THIS render onto turn-record ID as
    :dog_recall — the :segment/dog-recall payload of the first :memory

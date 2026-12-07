@@ -5653,6 +5653,25 @@
                    (filter #(str/ends-with? (.getName ^java.io.File %) ".multiarg"))
                    (sort-by #(.getName ^java.io.File %))))))))
 
+(defn- pattern-library-dir ^java.io.File []
+  (io/file (or *pattern-library-dir*
+               (System/getenv "FUTON3_LIBRARY_DIR")
+               (str (System/getProperty "user.home") "/code/futon3/library"))))
+
+(defn- pattern-shown-text
+  "{:pattern :path :sha256} for the source text of a :pattern segment's pattern
+   as it is on disk now -- the whole .flexiarg, or its section of a .multiarg."
+  [{:segment/keys [value]}]
+  (try
+    (let [id (some-> value str (str/replace #"^~" "") (str/replace #"\?$" ""))]
+      (when-let [{:keys [path lines]} (and id (not (str/includes? id ".."))
+                                           (pattern-source-lines (pattern-library-dir) id))]
+        (let [digest (.digest (java.security.MessageDigest/getInstance "SHA-256")
+                              (.getBytes (str/join "\n" lines) "UTF-8"))]
+          {:pattern id :path path
+           :sha256 (apply str (map #(format "%02x" %) digest))})))
+    (catch Throwable _ nil)))
+
 (defn- pattern-read-block
   "The header block for a :pattern segment: the pattern's conclusion, IF and THEN
    read from its flexiarg, then the instruction. Nil when the id is not a plain
@@ -5745,9 +5764,15 @@
                                                  (when-not (str/blank? header) (str " " header))))))
                         segments)]
          (when (seq facts)
-           (str "Prompt: " (str/join "; " facts) "\n"
-                (some pattern-read-block
-                      (filter #(= :pattern (:segment/id %)) segments)))))
+           (let [shown (some (fn [segment]
+                               (when-let [block (pattern-read-block segment)]
+                                 {:block block :segment segment}))
+                             (filter #(= :pattern (:segment/id %)) segments))]
+             ;; I5: the pick records which text was printed beside the request.
+             (when (and shown turn-record-id)
+               (when-let [text (pattern-shown-text (:segment shown))]
+                 (prompt-line/note-shown-text! turn-record-id job-id text)))
+             (str "Prompt: " (str/join "; " facts) "\n" (:block shown)))))
        (catch Throwable _ nil)))))
 
 (defn- wrap-surface-header
