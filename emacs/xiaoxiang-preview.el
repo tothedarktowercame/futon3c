@@ -240,7 +240,11 @@ Type a colon after it to answer the agent's paragraph with that mark: 🈸:yes."
     ("g" "狗" "gou, dog: memories for agent turns")
     ("m" "馬" "ma, horse: tensions on agent replies")
     ("h" "猴" "hou, monkey: operator focus")
-    ("j" "Giraffe" "changjinglu, giraffe: tickets and reviews"))
+    ("j" "Giraffe" "changjinglu, giraffe: tickets and reviews")
+    ;; Joe, 2026-12-07: "蜴 designates a reptile whose body temperature changes
+    ;; and adapts in response to its environment, representing a lizard"; 驴 is
+    ;; the lowest gear of the Circus and 蜴 the highest.
+    ("y" "蜴" "yi, lizard: adapts to its environment; the highest gear"))
   "Key, text and gloss for `xiaoxiang-insert-animal' (the M-repl-circus table).")
 
 (defun xiaoxiang--animal-hydra-hint ()
