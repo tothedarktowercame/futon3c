@@ -1,9 +1,9 @@
 # M-pattern-donkey: show that retrieved patterns are useful, and make picking them improvable
 
-**Status:** MAP (2026-12-07)
+**Status:** DERIVE (2026-12-07; MAP closed the same day)
 
 **Type**: Mission
-**Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4, not yet read by Joe) → MAP (begun 2026-12-07 with the measurements taken that day). Phases per `futon4/holes/mission-lifecycle.md`.
+**Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4; agreed by Joe the same day on its summary, with an amendment) → MAP (run and closed 2026-12-07 by claude-4) → DERIVE. Phases per `futon4/holes/mission-lifecycle.md`.
 **Owner**: not yet named by Joe. Written by claude-4 at Joe's request (2026-12-07: "we could formalise a plan in M-pattern-donkey.md").
 **Related:** [M-象-2000](M-象-2000.md) (owns 驴's rerank, the turn records and the prompt-line seam; owner claude-16), [M-repl-circus](M-repl-circus.md) (closed; open items in [E-circus-in-practice](../excursions/E-circus-in-practice.md)), [E-prove-memory-useful](../excursions/E-prove-memory-useful.md) (the same gap, for memories), futon3a `holes/TN-pattern-index-sidecar-2026-11-11.md`, `futon3/library/pattern-mining/`.
 
@@ -57,7 +57,7 @@ Joe, 2026-12-07, after reading the summary of this file:
 
 ### Clarity-gap / carried-forward tensions
 
-1. **Turns without an operator.** Park wakes and bells have no turn record, so 驴 does not run for them and the header carries a stale embedding pick. Those are the turns the occasion above consisted of. Joe's order of work puts them after the interactive case is shown to work, not first.
+1. **Turns without an operator.** Park wakes and bells have no turn record, so 驴 does not run for them and the header carries a stale embedding pick. Those are the turns the occasion above consisted of. Joe's order of work puts them after the interactive case is shown to work, not first. *(Corrected by MAP Q6, 2026-12-07: bells do have turn records, with origin `agent`; park wakes have none.)*
 10. **The gears between 驴 and 蜴 are not written down.** Which animal is which gear, what 蜴 does, and what a cascade must show in interactive use before it is trusted on unattended turns.
 2. **驴 reads the operator's words.** Its picks are grounded in a quoted phrase of Joe's turn. Whether that is the right basis for a pattern meant to guide the agent's next work is not known.
 3. **What "irrelevant" should change.** Joe wants the agent to fix the retrieval or the pattern. Many seats editing one retriever on single misses would conflict; the alternative is a recorded miss that the picker reads. Not decided.
@@ -168,44 +168,110 @@ Repos: futon3c, futon3a, futon3 (library), minus40. Driver: to be named by Joe. 
 
 ## MAP
 
-Facts gathered on 2026-12-07 are entered below. Open questions are unchecked.
+Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts from the turn records are for records created on 2026-12-07 UTC unless a wider range is given.
 
 ### Survey questions
 
-- [x] **Q1. When is the header's pattern retrieved, and from what?** At the end of the agent's turn, by an embedding search over the first 200 characters of the operator's message plus the first 200 of the reply (`dev.clj`, `perform-context-retrieval!`). It is cached per seat and shown on the next header.
+- [x] **Q1. When is the header's pattern retrieved, and from what?** At the end of the agent's turn, by an embedding search over the first 200 characters of the operator's message plus the first 200 of the reply (`dev.clj`, `perform-context-retrieval!`). It is cached per seat and shown on the next header. The cached pick is dropped after 30 minutes (`pattern_card_provider.clj`, `stale-after`).
 - [x] **Q2. When does 驴 pick, and is the pick shown?** About 14 seconds after the operator turn is recorded (median whistle 11.7 s). The header for that turn has already been built. Before `120bd35d2`, 2 of 53 headers showed it.
-- [x] **Q3. What do 馬's verdicts say?** See the IDENTIFY table. A verdict judges whether the operator's words instantiate the pattern, which is a different question from whether the pattern would help the agent.
+- [x] **Q3. What do 馬's verdicts say?** On the pattern shown in the header: void 9,173; partial 619; occurrence 97 (all records). A verdict judges whether the operator's words instantiate the pattern, which is a different question from whether the pattern would help the agent.
 - [x] **Q4. Does the previous turn predict the next pick?** Over 2,540 consecutive operator-turn pairs in 76 sessions: same top pick 3%; next top pick among the previous picks 6%; among graph neighbours of the previous picks (median 25 candidates) 7%; among next-in-session neighbours only 4%; same family 8%; family among the previous picks' families 14%. The graph's next-in-session edges may have been mined from some of the same sessions.
-- [x] **Q5. What does futon3a already provide?** Search by text exists (`notions_search.py`, `pattern_index.py search`). Pattern parts exist in the index's `pattern` table (read from the script's description, not queried). Recording a pick half exists (`musn-select`, the sidecar) and lacks fields for turn record, quote and candidates. Graph neighbours and pattern history are not in futon3a. There is no MCP code.
-- [ ] **Q6. How many agent turns per day have no turn record** (park wakes, bells), per seat? This sizes tension 1.
-- [ ] **Q7. Can 狗's use check be reused for patterns as it stands,** or does it depend on memory-specific matching ("shared distinctive bigrams")?
-- [ ] **Q8. Where is claude-27's work on patterns in automated use recorded,** and which of its records (selection, scoring before the click, outcome) have an interactive counterpart?
-- [ ] **Q9. What does one 驴 call cost,** and what would a tool loop of several steps cost per operator turn at current volumes?
-- [ ] **Q10. How often has a header pattern line been written in replies since `09deb2140`,** and how many say "applied"?
-- [ ] **Q11. What do the `futon3/library/pattern-mining/` patterns and README ask of this mission,** including the unanswered admission-standard question?
-- [ ] **Q12. Which tasks from the record have a failing baseline** that a named pattern would have changed? Candidates: the seat-usage case in HEAD; the paper-printer coordinator's missing goal table.
-- [ ] **Q14. What are the gears between 驴 and 蜴,** in order, and where is 蜴 defined? As of 2026-12-07 the character appears in no file under futon3c, futon0, futon3 or futon4 except the animal menu added that day.
-- [ ] **Q13. Is `prev_operator_turn_id` on the record before the header is built in every case?** One live turn showed it was.
+- [x] **Q5. What does futon3a already provide?** Search by text exists (`notions_search.py`, `pattern_index.py search`). Pattern parts exist in the index's `pattern` table (read from the script's description, not queried). Recording a pick half exists (`musn-select`, the sidecar) and lacks fields for turn record, quote and candidates. Graph neighbours and pattern history are not in futon3a. There is no MCP code. E-interpret-at-the-click adds: the index has one vector per pattern and none per part, so THEN cannot be searched on its own; the "magnet" (query by a have → want pair) and the cascade lab under `futon3a/holes/labs/M-memes-arrows/` have been dormant since July.
+- [x] **Q6. How many agent turns have no turn record?** Bells do have records: 251 with origin `agent` against 68 with origin `operator`. Of the 251, 237 carry the reply text; none carries a pattern set (`proposed_patterns`) or a 驴 pick, because 驴 ranks only operator-origin records (`lu_rerank.clj`, `rank-one!`). Park wakes and work-order nudges have no record at all: a search of the day's records for their text found none. So unattended turns outnumber operator turns by about 3.7 to 1 in the record, and more than that in fact.
+- [x] **Q7. Can 狗's use check be reused for patterns?** In mechanism, yes. `dog_provider/use-check` is a pure function over the record's recalled items and reply text. It marks an item "named" when the reply names it and "echoed" when the reply shares enough distinctive two-word phrases with the item's body. Neither test is specific to memories. For patterns a stronger signal now exists, the agent's own line, so the check would read that line first and fall back to named or echoed.
+- [x] **Q8. Where is the War Machine work on pattern use, and what has an interactive counterpart?** `futon2/holes/excursions/E-interpret-at-the-click.md` (driver claude-27; 3,333 lines; sections D15 and PUR-1 read, the rest read by heading). It has already built the record of use this mission lacks, and found it empty:
 
-### Ready vs missing (as known so far)
+  | War Machine side (built) | Interactive counterpart | State |
+  |---|---|---|
+  | Recruitment manifest: which patterns were recruited for a mission row before work | The header's pick, stored as `proposed_patterns` on the turn record | Exists for operator turns |
+  | `futon2.aif.pattern-application`: applied, adapted, rejected or obvious, with a witness; a rejection needs a reason | The agent's pattern line in its reply | Written freely since 2026-12-07, not stored as an event |
+  | `scripts/pattern_use.clj`: a command to record one use | None | Its excursion says "nothing writes one while work is done"; 0 files in `~/storage/cascade-live/pattern-applications` |
+  | `futon2.aif.row-closure`: which commit ticked a row | Not settled. Candidates: the operator's next-turn mark, a commit, a mission checkbox | Missing |
+  | `futon2.aif.used-toward`: joins an application to a later closure of the same row | The join of a use line to what followed | Missing |
+
+  Joe's ruling there (2026-12-04) on what counts against a pattern: a rejection with a reason, and a use whose row does not close; "silence counts as nothing". The survey behind D15 is `~/storage/cascade-live/pattern-use-attestation-survey-2026-12-03.md`.
+- [x] **Q9. What does a 驴 call cost?** From the ledger `~/.local/state/futon3c/claude-platform.jsonl`: median $0.0016 a call, about 8,400 tokens in and 1,500 out. November by seat: 象 $113.42, 馬 $82.82, 驴 $3.96, total $200.20 against a $200 monthly limit. So 驴 was 2% of the spend that exhausted the budget. A tool loop of five steps at the same size would cost about $0.008 per operator turn, or about $0.55 a day at 68 operator turns. Extending 驴 to the 251 bell turns a day at the current single-call size would add about $0.40 a day.
+- [x] **Q10. Are agents writing the pattern line?** Yes, on most turns. Of 132 stored replies after the header change (07:42Z on), 108 contain a pattern line.
+
+  | Turn origin | Replies | Applied | Not applied | No line |
+  |---|---:|---:|---:|---:|
+  | Operator | 14 | 9 | 4 | 1 |
+  | Agent (bells) | 118 | 24 | 71 | 23 |
+
+  The lines open in at least seven different ways ("pattern use", "Pattern `id`:", "retrieved pattern", "pattern applicability", "this turn's pattern", …), so they cannot be parsed reliably as written. The count was made by matching lines containing "pattern" with a word for use or fit, and I read 15 of them.
+- [x] **Q11. What does `futon3/library/pattern-mining/` ask of this mission?** Three things. (a) Its one admitted pattern, `probe-the-claimed-property-not-the-acceptance-proxy`, is already this mission's discipline. (b) Process patterns must stay out of the mathematics experiment's retrieval pool, and the README says scoping should be a store predicate (`:domain`) and not a directory. Any picking tool this mission builds has to respect that. (c) Its open question to Joe, what admits a process pattern, has three candidates; the third, "give a helper seat a real past decision with known outcome, with and without the pattern, and score whether it reaches the better call", is the test C5 needs.
+- [x] **Q12. Which tasks have a failing baseline that a named pattern would change?** None has been run. Three sources of candidates exist: (a) the seat-usage decision in HEAD, with `task-selection/spend-what-the-seats-have`; (b) the paper-printer coordinator's missing goal table, with `operator/define-the-progress-metric-in-the-briefing`; (c) the 274 feedback memories across the memory directories, each a past decision Joe corrected, so each has a known better call. Whether a baseline seat actually fails on any of them is what the first pair run would show.
+- [x] **Q13. Is `prev_operator_turn_id` on the record before the header is built?** Yes in every case seen. Of 10 operator turns rendered after `120bd35d2` went live, all 10 had the link, all 10 previous turns had a 驴 pick, and all 10 headers showed `驴/previous-round`.
+- [x] **Q14. What are the gears between 驴 and 蜴?** Not written anywhere. 蜴 appears in no file in the repos, `~/notes` or the memory directories before 2026-12-07. The only earlier "lizard" is Morrison's "Celebration of the Lizard" in two tech notes (`futon5a/holes/tech-notes/TN-radicalization.md`, `futon3c/holes/missions/pilot-handoff/TN-appearance.md`). The M-repl-circus table lists 驴, 象, 狗, 馬 and Giraffe by what each hooks onto and has no ordering by gear. The definition is Joe's to give; DERIVE needs it for C1b and C9.
+
+### Inventory: infrastructure
+
+| Piece | Where | State |
+|---|---|---|
+| Turn-end embedding search | `futon3c/dev/futon3c/dev.clj`; futon3a `notions_search.py` | Live |
+| Pattern index (SQLite, one vector per pattern) | `~/storage/futon3a/pattern-index.sqlite` | Live, rebuilt when the library changes |
+| 驴 rerank per operator turn | `xiang/lu_rerank.clj`, seat `驴-haiku` | Live |
+| 驴's store of verdict rows | Minus40 store on :7093, `xiang/lu_memory.clj` | Live |
+| 驴/m40 read (nearest earlier situations) | `pattern_card_provider.clj` | Live; returned "no-positive-pattern" 90 of 109 times |
+| 馬 verdicts | `xiang/ma_occurrence.clj`, seat `馬-sonnet` | Live again since 2026-12-07 |
+| Header pattern block and instruction | `transport/http.clj` | Live since 2026-12-07 |
+| Previous-round swap | `pattern_card_provider.clj` | Live since 2026-12-07 |
+| Pattern-card selection and withdrawal acts | `agency/pattern_card_*.clj`, futon1b hyperedges | Live; 2 selections in the store as of 2026-09-28 |
+| 狗 recall and use check | `agency/dog_provider.clj` | Live, for memories |
+| Pattern-application event, use command, row closure, used-toward | `futon2.aif.*`, `scripts/pattern_use.clj` | Built; 0 events stored |
+| futon3a sidecar and `musn-select` | `futon3a/src/sidecar`, `scripts/` | Dormant since 2026-08-17 |
+| Mined pattern graph (6,316 edges) | under `~/notes/experiments/2026-10-24-session-cascade/` | Read by 驴; `~/notes` has no backup class |
+| Claude Platform ledger and budget check | `agents/claude_platform.clj` | Live; see Surprises |
+
+### Inventory: data
+
+| Data | Count |
+|---|---:|
+| Library patterns (flexiarg files plus multiarg sections) | 1,749 |
+| Patterns that produce a header block | 1,742 |
+| Turn-record files | about 79,000 |
+| Operator turns with a 驴 pick | 2,616 in 76 sessions |
+| 馬 verdict rows | 19,509 (void 17,541; partial 1,693; occurrence 275) |
+| Pattern lines in replies, 2026-12-07 after 07:42Z | 108 of 132 stored replies |
+| Pattern-application events | 0 |
+| Feedback memories | 274 of 1,038 memory files |
+| Claude Platform ledger rows | 11,781 |
+
+### Ready vs missing
 
 | Ready (no new code) | Missing (the work) |
 |---|---|
-| Pattern text in the header, with instruction | Use row on the turn record (C2) |
-| 驴's rerank per operator turn, with quotes | 驴 or any pick on turns with no operator (C1) |
+| Pattern text in the header, with instruction | A fixed form for the use line, so it can be parsed (C2) |
+| Agents writing a use line on 82% of turns | The line stored as an event; the War Machine's four words and witness are the available schema (C2) |
 | 驴's pick for the completed round in the next header | Joe's display showing the same pick as the agent's header |
-| 馬's verdicts; 驴's store of them in Minus40 | Use rows reaching 驴's store and rerank prompt (C4) |
-| Embedding search and SQLite index in futon3a | Neighbours, history and pick recording as tools; call log (C3) |
-| 狗's use check for memories | The same for patterns |
-| Offline replay script for 驴 | Effect task set (C5); weekly rate script (C6) |
-| Off-switch files for 驴 and for the previous-round swap | One toggle command (C7) |
+| Turn records for bells (origin `agent`) | A pick made for the bell's own content; today the bell header carries the seat's last turn-end pick, and nothing after 30 minutes (C1b) |
+| — | Any record for park wakes and work-order nudges (C1b) |
+| 馬's verdicts; 驴's store of them | Use events reaching 驴's store and rerank prompt (C4) |
+| Embedding search and SQLite index in futon3a | Neighbours, history and pick recording as tools; a call log; per-part vectors (C3) |
+| 狗's use check function | The same check run for patterns as a fallback when no line is given (C2) |
+| Application event, use command, used-toward join in futon2 | A writer for them from interactive turns; a closure notion for turns (C4, C9) |
+| Offline replay script for 驴; three sources of candidate tasks | A first pair run with a failing baseline (C5); a weekly rate script (C6) |
+| Off-switch files for 驴 and the previous-round swap | One toggle command (C7) |
 | Measured prediction baseline | Prediction at turn end and its scoring (C8) |
+| — | The gears from 驴 to 蜴, stated by Joe (C1b, C9) |
 
 ### Surprises
 
-- 驴's better pick existed for nearly every operator turn and was shown for almost none, because of a 14-second race.
-- 馬 was down for most of two weeks and nothing reported it.
-- futon3a was designed to log selections with reasons and has not been written to since August.
-- M-象-2000, which owns this seam, is owned by the coordinator whose programme was the occasion for this mission.
+1. **驴's better pick existed for nearly every operator turn and was shown for almost none,** because of a 14-second race. Fixed by `120bd35d2`; 10 of 10 since.
+2. **Agents already write the use line, at 82%, the day the header asked for it.** The part believed hardest, getting agents to read and answer, turned out to need only the text and the request. What is missing is storage and a fixed form.
+3. **On bell turns the line is mostly "not applied": 71 of 95.** The pattern in a bell's header is the seat's own last turn-end pick, made for a different task. Examples from the day: `problems/r10-scheduled-entrypoint` shown for proof-printer work; `problems/cycle-model-boundary-gaps` shown for a reading-data task. This is a measured retrieval miss rate of 75% on unattended turns, against 4 of 13 on operator turns.
+4. **The record of use this mission needs was built on the War Machine side on 2026-12-04 and has no writer.** The two efforts did not know of each other: this file's first draft proposed a new `pattern_use` field.
+5. **The December outage of 馬 and 驴 was a defect, not a spent budget.** `claude_platform.clj` reads the month's spend from the ledger once, when a seat's invoke function is created, and never again. Functions created in November carried November's $200 into December and refused every call. The ledger shows no charge for 馬 or 驴 from 12-01 to 12-06 while 象 was charged every day, and all three resumed at 02:16Z on 12-07, five minutes after the roster shows seats re-registered. December's real spend by then was under $47. Fixed 2026-12-07 in `claude_platform.clj` (the total is re-read from the ledger when the month changes; test built from this case). The fix reaches a seat when its invoke function is next created, so the three reader seats need a re-registration or a JVM restart before 1 January.
+6. **象 costs more than 馬 and 驴 together** ($113 of November's $200; 驴 $4). The budget constraint on this mission's 驴 work is small; the constraint on the Circus as a whole is 象.
+7. **My statement in HEAD that bells have no turn record was wrong.** They have records with no pattern set. Corrected in place with a pointer here.
+8. **M-象-2000, which owns this seam, is owned by the coordinator whose programme was the occasion for this mission.**
 
-**MAP exit: Not met.** Q6 to Q14 are open.
+### What MAP changes for DERIVE
+
+- C2 should reuse `futon2.aif.pattern-application`'s vocabulary (applied, adapted, rejected with reason, obvious; a witness) and not define a new one.
+- C1b's size is now known: bells are about 3.7 times operator turns, and their miss rate is 75%, so unattended turns need their own pick before reading patterns there can help.
+- C5 has a method to adopt (the pattern-mining README's third candidate) and three sources of tasks.
+- The cost of 驴 is not a constraint at current volumes.
+- Q14 needs Joe.
+
+**MAP exit: Met.** (claude-4, 2026-12-07.) Each of Q1 to Q14 has an answer with its source; Q12's answer is that no task has yet been run, and Q14's is that the gears are not written down. The ready-versus-missing table is complete as far as the survey reached; E-interpret-at-the-click was read in four sections and by heading otherwise.
