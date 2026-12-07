@@ -12,7 +12,8 @@
             [futon3c.agency.job-tree :as job-tree]
             [futon3c.agency.turn-queue :as turn-queue]
             [futon3c.dev.config :as config]
-            [futon3c.util.cwd :as cwd])
+            [futon3c.util.cwd :as cwd]
+            [futon3c.util.own-group :as own-group])
   (:import [java.io BufferedReader BufferedWriter InputStreamReader OutputStreamWriter]
            [java.time Instant]
            [java.util.concurrent ArrayBlockingQueue LinkedBlockingQueue
@@ -637,7 +638,7 @@
                       "--permission-mode" (or permission-mode "bypassPermissions")]
                model (into ["--model" model])
                (seq (str session-id)) (into ["--resume" (str session-id)]))
-        pb (doto (ProcessBuilder. ^java.util.List (vec args))
+        pb (doto (ProcessBuilder. ^java.util.List (own-group/argv args))
              (.redirectInput java.lang.ProcessBuilder$Redirect/PIPE)
              (.redirectOutput java.lang.ProcessBuilder$Redirect/PIPE)
              (.redirectError java.lang.ProcessBuilder$Redirect/PIPE))

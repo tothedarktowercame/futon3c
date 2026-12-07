@@ -13,7 +13,8 @@
    nobody acting."
   (:require [cheshire.core :as json]
             [clojure.string :as str]
-            [futon3c.agency.pattern-index :as pidx])
+            [futon3c.agency.pattern-index :as pidx]
+            [futon3c.util.own-group :as own-group])
   (:import [java.io BufferedReader BufferedWriter InputStreamReader OutputStreamWriter]
            [java.lang ProcessBuilder$Redirect]
            [java.util.concurrent TimeUnit]))
@@ -100,7 +101,7 @@
   (and resident (.isAlive ^Process (:process resident))))
 
 (defn- start-resident! []
-  (let [builder (doto (ProcessBuilder. ^java.util.List (vec (resident-command)))
+  (let [builder (doto (ProcessBuilder. ^java.util.List (own-group/argv (resident-command)))
                   (.redirectError ProcessBuilder$Redirect/INHERIT))
         environment (.environment builder)
         _ (.put environment "HF_HUB_OFFLINE" "1")

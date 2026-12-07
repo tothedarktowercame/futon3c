@@ -29,7 +29,8 @@
    survives Drawbridge reload); a JVM restart loses the registry but the processes
    themselves survive as init-reparented orphans with their log files intact."
   (:require [clojure.java.io :as io]
-            [clojure.string :as str])
+            [clojure.string :as str]
+            [futon3c.util.own-group :as own-group])
   (:import [java.util.concurrent TimeUnit]))
 
 (def ^:private out-dir "/tmp/futon3c-bg")
@@ -80,7 +81,7 @@
   (.mkdirs (io/file out-dir))
   (let [id (str "bg-" (now-ms) "-" (swap! !ctr inc))
         out-file (str out-dir "/" id ".log")
-        pb (doto (ProcessBuilder. ^java.util.List ["bash" "-lc" (str cmd)])
+        pb (doto (ProcessBuilder. ^java.util.List (own-group/argv ["bash" "-lc" (str cmd)]))
              (.redirectErrorStream true)
              (.redirectOutput (io/file out-file)))]
     (when (and dir (not (str/blank? (str dir))))

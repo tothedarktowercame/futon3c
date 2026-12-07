@@ -30,6 +30,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [futon2.data-paths :as data-paths]
+            [futon3c.util.own-group :as own-group]
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as ts])
   (:import [java.net URLEncoder]
@@ -446,7 +447,7 @@
 
 (defn- start-read-resident! [opts]
   (let [builder (doto (java.lang.ProcessBuilder.
-                       ^java.util.List (vec (read-resident-command opts)))
+                       ^java.util.List (own-group/argv (read-resident-command opts)))
                   (.redirectError java.lang.ProcessBuilder$Redirect/INHERIT))
         env (.environment builder)
         _ (.put env "HF_HUB_OFFLINE" "1")
