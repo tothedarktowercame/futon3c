@@ -461,12 +461,85 @@
                            :segment/embedding-ranked embedding-ranked))))))
     (catch Throwable _ nil)))
 
+(def previous-round-off-switch
+  "When this file exists the previous-round swap is off and the header shows
+  what it showed before 2026-12-07 (the turn-end embedding pick, or 驴/m40 by
+  parity)."
+  (str (System/getProperty "user.home") "/code/data/minus40/lu-previous-round-off"))
+
+(def ^:dynamic *previous-round-off-switch* nil)
+
+(defn- previous-round-segment
+  "驴's pick for the operator turn that opened the round just completed, shown
+  in place of the turn-end embedding pick (Joe, 2026-12-07: 'take the starting
+  pattern and swap it for one that suits the previous completed frame better').
+
+  驴 reranks every operator turn about 14 s after it is recorded. The header
+  for that same turn is rendered at once, so on 2026-12-07 only 2 of 53
+  headers carried 驴's pick; the other picks sat on the record unread. By the
+  time the NEXT operator turn is rendered the pick has been there for the
+  whole agent turn. So: read this turn's record, follow
+  :prev_operator_turn_id, and if that record is in the same session and
+  carries a 驴 pick (not the embedding fallback), show it with its quote.
+  Two store reads, no model call, nothing waited for.
+
+  The alternation read still runs, so the record keeps :m40_ranked and
+  :embedding_ranked for 馬's comparison of sources; :shown_source says
+  \"驴/previous-round\". Nil -- and the provider falls through as before --
+  when there is no turn record (park wakes, bells), no previous operator turn,
+  a different session, no 驴 pick, or the off-switch file exists."
+  [{:keys [agent-id session-id] :as ctx}]
+  (try
+    (let [id (some-> (:turn-record-id ctx) str)
+          store (or prompt-line/*turn-record-store* (turn-store/store))]
+      (when (and id (turn-store/record-id? id)
+                 (not (.isFile (io/file (str (or *previous-round-off-switch*
+                                                 previous-round-off-switch))))))
+        (let [record (turn-store/read-record store id)
+              prev-id (some-> (:prev_operator_turn_id record) str)
+              prev (when (and prev-id (turn-store/record-id? prev-id))
+                     (turn-store/read-record store prev-id))
+              lu (:lu_ranked prev)]
+          (when (and (map? prev)
+                     (= (str (:session_id prev)) (str (:session_id record)))
+                     (= "驴" (:source lu))
+                     (seq (:ranked lu)))
+            (let [ranked (mapv #(assoc (select-keys % [:id :rank :quote])
+                                       :source "驴/previous-round")
+                               (:ranked lu))
+                  top (first ranked)
+                  top-id (some-> (:id top) str)
+                  carried (alternation-segment ctx)]
+              (when-not (str/blank? top-id)
+                (cond-> {:segment/id :pattern
+                         :segment/value (str "~" top-id)
+                         :segment/ranked ranked
+                         :segment/quote (some-> (:quote top) str)
+                         :segment/provider "futon3c.agency.pattern-card-provider/provider"
+                         :segment/observed-at (str (or (:at lu) (Instant/now)))
+                         :segment/basis {:evidence-ref prev-id
+                                         :scope {:agent-id (str agent-id)
+                                                 :session-id (str session-id)
+                                                 :basis-status :lu-previous-round}}
+                         :segment/header
+                         (str "驴 on the previous round: " top-id
+                              (when-let [also (seq (keep :id (rest ranked)))]
+                                (str "; also " (str/join ", " also))))
+                         :segment/shown-source "驴/previous-round"}
+                  (:segment/m40 carried)
+                  (assoc :segment/m40 (:segment/m40 carried))
+                  (seq (:segment/embedding-ranked carried))
+                  (assoc :segment/embedding-ranked
+                         (:segment/embedding-ranked carried)))))))))
+    (catch Throwable _ nil)))
+
 (defn provider
   [{:keys [agent-id session-id] :as ctx}]
   (recheck-async! agent-id session-id)
   (or (active-pattern-card ctx)
       (provisional-pattern-card ctx)
       (lu-ranked-segment ctx)
+      (previous-round-segment ctx)
       (alternation-segment ctx)
       (embedding-segment ctx)))
 

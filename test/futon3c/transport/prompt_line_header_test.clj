@@ -220,3 +220,19 @@
                                "! conclusion: 言即行。\n  + THEN:\n    Record the act.\n"})]
     (is (str/includes? (header-for library "象/言即行")
                        "  conclusion: 言即行。\n  THEN: Record the act.\nPattern use:"))))
+
+(deftest lu-quote-is-shown-with-the-pattern-text
+  (let [library (temp-library {"x/real.flexiarg" seats-flexiarg})]
+    (prompt-line/register-provider!
+     {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+      :fn (fn [_] (segment {:segment/value "~x/real"
+                            :segment/quote "working in the\n  background when I type"
+                            :segment/header "驴 on the previous round: x/real; also a"}))})
+    (let [header (binding [http/*pattern-library-dir* library]
+                   (#'http/wrap-surface-header "body" "emacs-repl" "joe" "codex-5" nil "s1"))]
+      (is (str/includes?
+           header
+           (str "Prompt: pattern ~x/real (驴 on the previous round: x/real; also a)\n"
+                "Pattern ~x/real (futon3/library/x/real.flexiarg):\n"
+                "  picked for the operator's words: \"working in the background when I type\"\n"
+                "  conclusion: "))))))

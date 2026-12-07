@@ -429,3 +429,102 @@
     (is (= ["/api/alpha/hyperedges?type=pattern-card%2Fselection&end=session%3Asess-x&limit=1000&include-total=false"]
            @paths))
     (is (not-any? #(re-find #"as-of" %) @paths))))
+
+;; 驴's pick for the round just completed replaces the turn-end embedding pick
+;; (Joe, 2026-12-07). Built from the live case: turn-mQ2JpO's header showed
+;; the embedding's p4ng/pattern-activation while its previous operator turn
+;; (turn-WAgrA8) already carried 驴's war-machine/ambient-pattern-retrieval.
+
+(def prev-lu
+  {:version 1 :at "2026-10-25T00:00:15Z" :ms 11700 :source "驴" :reason nil
+   :ranked [{:id "prev/one" :rank 1
+             :quote "who could potentially be working in the background"}
+            {:id "prev/two" :rank 2 :quote "help retrieve patterns that were relevant"}]})
+
+(defn- two-turn-store
+  "A store with a previous operator turn carrying PREV-FIELDS and a current
+   turn `turn-now` carrying NOW-FIELDS."
+  [prev-fields now-fields]
+  (let [store (turn-store/store
+               (str (java.nio.file.Files/createTempDirectory
+                     "lu-prev-" (make-array java.nio.file.attribute.FileAttribute 0))))
+        base {:origin "operator" :agent_id "claude-17" :session_id "target"
+              :source_text "operator text"}]
+    (turn-store/write-record-id!
+     store "turn-prev" (merge base {:turn_id "turn-prev"
+                                    :created_at "2026-10-25T00:00:00Z"}
+                              prev-fields))
+    (turn-store/write-record-id!
+     store "turn-now" (merge base {:turn_id "turn-now"
+                                   :created_at "2026-10-25T00:05:00Z"
+                                   :prev_operator_turn_id "turn-prev"}
+                             now-fields))
+    store))
+
+(defn- render-now [store & {:keys [off]}]
+  (pattern/observe-results!
+   "claude-17" "target" [{:id "emb/top" :score 0.9 :rank 1}
+                         {:id "emb/two" :score 0.8 :rank 2}]
+   "2026-10-25T00:05:00Z" "e-emb" :provisional)
+  (binding [prompt-line/*turn-record-store* store
+            pattern/*previous-round-off-switch* (or off "/nonexistent/lu-previous-round-off")
+            pattern/*read-near* (fn [_ _] {:ranked [] :neighbours 0 :ms 3
+                                           :source nil :reason "no-positive-pattern"})]
+    (pattern/provider {:agent-id "claude-17" :session-id "target"
+                       :render-at "2026-10-25T00:05:01Z"
+                       :turn-record-id "turn-now"})))
+
+(deftest previous-round-lu-pick-replaces-the-embedding-pick
+  (let [segment (render-now (two-turn-store {:lu_ranked prev-lu} {}))]
+    (is (= "~prev/one" (:segment/value segment)))
+    (is (= "驴 on the previous round: prev/one; also prev/two" (:segment/header segment)))
+    (is (= "who could potentially be working in the background" (:segment/quote segment)))
+    (is (= "驴/previous-round" (:segment/shown-source segment)))
+    (is (= ["驴/previous-round" "驴/previous-round"] (mapv :source (:segment/ranked segment))))
+    (is (= "turn-prev" (get-in segment [:segment/basis :evidence-ref])))
+    ;; 馬's comparison of sources still gets the embedding list and the m40 read
+    (is (= ["emb/top" "emb/two"] (mapv :id (:segment/embedding-ranked segment))))
+    (is (= "no-positive-pattern" (:reason (:segment/m40 segment))))))
+
+(deftest previous-round-swap-does-not-fire-without-a-real-lu-pick
+  ;; Each bad case must leave the header on the embedding pick, as before.
+  (let [off (doto (java.io.File/createTempFile "lu-prev-off" "") (.deleteOnExit))]
+    (doseq [[label store opts]
+            [["the previous turn's 驴 call fell back to the embedding"
+              (two-turn-store {:lu_ranked (assoc prev-lu :source "embedding-fallback")} {})]
+             ["the previous turn has no 驴 result yet" (two-turn-store {} {})]
+             ["驴 kept no picks" (two-turn-store {:lu_ranked (assoc prev-lu :ranked [])} {})]
+             ["the previous turn is in another session"
+              (two-turn-store {:lu_ranked prev-lu :session_id "other"} {})]
+             ["this turn names no previous turn"
+              (two-turn-store {:lu_ranked prev-lu} {:prev_operator_turn_id nil})]
+             ["this turn names a turn that is not stored"
+              (two-turn-store {:lu_ranked prev-lu} {:prev_operator_turn_id "turn-gone"})]
+             ["the off-switch file exists"
+              (two-turn-store {:lu_ranked prev-lu} {}) [:off (.getPath off)]]]]
+      (let [segment (apply render-now store opts)]
+        (is (= "~emb/top" (:segment/value segment)) label)
+        (is (not= "驴/previous-round" (:segment/shown-source segment)) label)))))
+
+(deftest this-turns-own-lu-pick-still-wins-over-the-previous-rounds
+  (let [own (assoc prev-lu :ranked [{:id "own/one" :rank 1 :quote "a b c d e"}])
+        segment (render-now (two-turn-store {:lu_ranked prev-lu} {:lu_ranked own}))]
+    (is (= "~own/one" (:segment/value segment)))))
+
+(deftest a-previous-round-render-is-recorded-with-its-source
+  (let [store (two-turn-store {:lu_ranked prev-lu} {})]
+    (pattern/observe-results!
+     "claude-17" "target" [{:id "emb/top" :score 0.9 :rank 1}]
+     "2026-10-25T00:05:00Z" "e-emb" :provisional)
+    (binding [prompt-line/*turn-record-store* store
+              pattern/*previous-round-off-switch* "/nonexistent/lu-previous-round-off"
+              pattern/*read-near* (fn [_ _] {:ranked [] :neighbours 0 :ms 3
+                                             :source nil :reason "no-positive-pattern"})]
+      (prompt-line/render! {:agent-id "claude-17" :session-id "target"
+                            :render-at "2026-10-25T00:05:01Z"
+                            :turn-record-id "turn-now" :job-id "j-2"})
+      (let [entry (peek (:proposed_patterns (turn-store/read-record store "turn-now")))]
+        (is (= ["~prev/one"] (:patterns entry)))
+        (is (= "驴/previous-round" (:shown_source entry)))
+        (is (= ["prev/one" "prev/two"] (mapv :id (:ranked entry))))
+        (is (= ["emb/top"] (mapv :id (:embedding_ranked entry))))))))

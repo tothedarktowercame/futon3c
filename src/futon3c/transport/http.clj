@@ -5632,7 +5632,7 @@
    read from its flexiarg, then the instruction. Nil when the id is not a plain
    library id, the file is missing, or it has neither a conclusion nor a THEN --
    an instruction to read a pattern is only issued with the text beside it."
-  [{:segment/keys [value]}]
+  [{:segment/keys [value quote]}]
   (try
     (let [id (some-> value str (str/replace #"^~" "") (str/replace #"\?$" ""))]
       (when (and id (re-matches #"[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_.-]+)+" id) (not (str/includes? id "..")))
@@ -5647,6 +5647,11 @@
               (when (some #(or (str/starts-with? % "  conclusion:")
                                (str/starts-with? % "  THEN:")) parts)
                 (str "Pattern ~" id " (futon3/library/" path "):\n"
+                     ;; 驴 grounds each pick in the operator's own words; show
+                     ;; them so the agent can see why this pattern is here.
+                     (when-not (str/blank? (str quote))
+                       (str "  picked for the operator's words: \""
+                            (str/replace (str quote) #"\s+" " ") "\"\n"))
                      (apply str parts)
                      "Pattern use: read the pattern above before acting. In your reply, say in"
                      " one line whether you applied it. If it does not fit this turn, say why"
