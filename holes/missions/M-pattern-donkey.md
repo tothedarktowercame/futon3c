@@ -35,6 +35,10 @@ Joe, 2026-12-07, after reading the summary of this file:
 
 > "蜴 designates a reptile whose body temperature changes and adapts in response to its environment, representing a lizard"
 
+Joe, 2026-12-07, answering MAP's question about the gears:
+
+> "It is really the order of the marks that adds abstraction. 驴 象 狗 馬 猴 Giraffe 蜴 all presuppose the previous ones in that line on some level. So in effect this is the 'dark tower of abstraction'. We could imagine them a little bit analogous to futon0 through futon7 in terms of which wings of enlightenment they support (cf. /home/joe/code/futon3/holes/features) though the analogy may be imperfect. In terms of 'gearing' I am just assuming that 驴 does the slow hard work and 蜴 does fast but highly efficient work and the processing in between is what makes that possible hence the metaphor of gearing up"
+
 ### What's already felt to be true
 
 - **The instruction is followed when the text is present.** On 2026-12-07 the turn header began to carry the pattern's conclusion, IF and THEN with a request for one line in the reply. claude-16 answered with such a line on its first turn after the change, and claude-4 on each of its turns.
@@ -58,7 +62,7 @@ Joe, 2026-12-07, after reading the summary of this file:
 ### Clarity-gap / carried-forward tensions
 
 1. **Turns without an operator.** Park wakes and bells have no turn record, so 驴 does not run for them and the header carries a stale embedding pick. Those are the turns the occasion above consisted of. Joe's order of work puts them after the interactive case is shown to work, not first. *(Corrected by MAP Q6, 2026-12-07: bells do have turn records, with origin `agent`; park wakes have none.)*
-10. **The gears between 驴 and 蜴 are not written down.** Which animal is which gear, what 蜴 does, and what a cascade must show in interactive use before it is trusted on unattended turns.
+10. **The gears between 驴 and 蜴.** The order is now stated by Joe (see the anchor above and MAP Q14): 驴 象 狗 馬 猴 Giraffe 蜴, each presupposing the ones before it. Still open: what 蜴's work consists of beyond "fast but highly efficient", and what a cascade must show at each lower gear before it is trusted on unattended turns.
 2. **驴 reads the operator's words.** Its picks are grounded in a quoted phrase of Joe's turn. Whether that is the right basis for a pattern meant to guide the agent's next work is not known.
 3. **What "irrelevant" should change.** Joe wants the agent to fix the retrieval or the pattern. Many seats editing one retriever on single misses would conflict; the alternative is a recorded miss that the picker reads. Not decided.
 4. **A platform seat cannot reach a local MCP server.** 驴 runs through the API. The same functions may need two transports.
@@ -204,6 +208,24 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
 - [x] **Q13. Is `prev_operator_turn_id` on the record before the header is built?** Yes in every case seen. Of 10 operator turns rendered after `120bd35d2` went live, all 10 had the link, all 10 previous turns had a 驴 pick, and all 10 headers showed `驴/previous-round`.
 - [x] **Q14. What are the gears between 驴 and 蜴?** Not written anywhere. 蜴 appears in no file in the repos, `~/notes` or the memory directories before 2026-12-07. The only earlier "lizard" is Morrison's "Celebration of the Lizard" in two tech notes (`futon5a/holes/tech-notes/TN-radicalization.md`, `futon3c/holes/missions/pilot-handoff/TN-appearance.md`). The M-repl-circus table lists 驴, 象, 狗, 馬 and Giraffe by what each hooks onto and has no ordering by gear. The definition is Joe's to give; DERIVE needs it for C1b and C9.
 
+  **Answered by Joe, 2026-12-07 (after MAP closed):** the order is 驴 象 狗 馬 猴 Giraffe 蜴, and it is the order that adds abstraction: each presupposes the previous ones "on some level". 驴 does the slow hard work, 蜴 does fast and highly efficient work, and the processing in between is what makes that possible. He calls it the "dark tower of abstraction" and compares it, as an imperfect analogy, to futon0 through futon7 and the wings of enlightenment each supports (`futon3/holes/features/`, one devmap per futon).
+
+  Checked against the record: this is the order of the `C-c l` animal menu (`emacs/xiaoxiang-preview.el`, `xiaoxiang-animal-keys`), with 蜴 added last on 2026-12-07. What each one below 蜴 does, from that menu and the M-repl-circus table:
+
+  | Gear | Animal | What it produces | From |
+  |---|---|---|---|
+  | 1 | 驴 donkey | patterns for an operator turn | the operator's words |
+  | 2 | 象 elephant | a reading of the operator turn, with intent marks | the turn |
+  | 3 | 狗 dog | memories for the agent's turn; a check of which were used | the turn, 驴's patterns, the reply |
+  | 4 | 馬 horse | tensions and pattern verdicts on the agent's reply | the reply, 象's reading, 驴's patterns |
+  | 5 | 猴 monkey | operator focus | not read for this survey |
+  | 6 | Giraffe | tickets and relationship reviews | settled turns |
+  | 7 | 蜴 lizard | fast, highly efficient work (Joe); no code or document yet | everything below |
+
+  The devmaps under `futon3/holes/features/` were read by title only; no mapping from animals to futons is recorded here, since Joe marks the analogy as imperfect.
+
+  *Reading (claude-4), for DERIVE to accept or reject:* if each gear presupposes the ones below, then the use record belongs at the gear that already reads the agent's reply (狗's use check at `:settled`, 馬's verdicts) and not as a new duty for 驴. And "a cascade proven in interactive sessions" (C9) would mean one with a record at every gear below 蜴: picked by 驴, read by 象, used per 狗's check or the agent's line, without an unresolved 馬 tension, and reviewed by Giraffe.
+
 ### Inventory: infrastructure
 
 | Piece | Where | State |
@@ -253,7 +275,7 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
 | Offline replay script for 驴; three sources of candidate tasks | A first pair run with a failing baseline (C5); a weekly rate script (C6) |
 | Off-switch files for 驴 and the previous-round swap | One toggle command (C7) |
 | Measured prediction baseline | Prediction at turn end and its scoring (C8) |
-| — | The gears from 驴 to 蜴, stated by Joe (C1b, C9) |
+| The order of the gears, stated by Joe | What 蜴's work consists of; what a cascade must show at each gear (C1b, C9) |
 
 ### Surprises
 
@@ -272,6 +294,6 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
 - C1b's size is now known: bells are about 3.7 times operator turns, and their miss rate is 75%, so unattended turns need their own pick before reading patterns there can help.
 - C5 has a method to adopt (the pattern-mining README's third candidate) and three sources of tasks.
 - The cost of 驴 is not a constraint at current volumes.
-- Q14 needs Joe.
+- Q14 was answered by Joe after MAP closed (the order of the seven animals, and what gearing means). What 蜴 does in detail is carried to DERIVE as tension 10.
 
 **MAP exit: Met.** (claude-4, 2026-12-07.) Each of Q1 to Q14 has an answer with its source; Q12's answer is that no task has yet been run, and Q14's is that the gears are not written down. The ready-versus-missing table is complete as far as the survey reached; E-interpret-at-the-click was read in four sections and by heading otherwise.
