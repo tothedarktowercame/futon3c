@@ -213,3 +213,10 @@
     (is (not (str/includes? header "Something else")))
     ;; an id the multiarg does not hold still yields nothing
     (is (not (str/includes? (header-for library "fulab/absent") "Pattern use:")))))
+
+(deftest pattern-id-in-chinese-is-found
+  ;; 象/言即行 and 32 others were refused by an ASCII-only id check (2026-12-07).
+  (let [library (temp-library {"象/言即行.flexiarg"
+                               "! conclusion: 言即行。\n  + THEN:\n    Record the act.\n"})]
+    (is (str/includes? (header-for library "象/言即行")
+                       "  conclusion: 言即行。\n  THEN: Record the act.\nPattern use:"))))

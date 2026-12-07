@@ -5635,7 +5635,7 @@
   [{:segment/keys [value]}]
   (try
     (let [id (some-> value str (str/replace #"^~" "") (str/replace #"\?$" ""))]
-      (when (and id (re-matches #"[\w-]+(?:/[\w.-]+)+" id) (not (str/includes? id "..")))
+      (when (and id (re-matches #"[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_.-]+)+" id) (not (str/includes? id "..")))
         (let [dir (io/file (or *pattern-library-dir*
                                (System/getenv "FUTON3_LIBRARY_DIR")
                                (str (System/getProperty "user.home") "/code/futon3/library")))]
