@@ -63,6 +63,47 @@
     (is (= "Claude Platform monthly budget exhausted" (:error result)))
     (is (false? @called?))))
 
+(deftest a-new-month-starts-from-that-months-ledger-total
+  ;; The live case of 2026-12: a function created when November was at its
+  ;; limit must work again on 1 December without being re-created.
+  (let [key (private-file "secret")
+        ledger (str (Files/createTempFile "claude-platform-rollover" ""
+                                          (make-array FileAttribute 0)))
+        _ (spit ledger (str (json/generate-string
+                             {:at "2026-11-24T10:00:00Z" :cost-usd 0.199})
+                            "\n"))
+        calls (atom 0)
+        month (atom "2026-11")
+        result-of (fn [invoke] (invoke "a short request" nil))]
+    (with-redefs-fn {#'platform/current-month (fn [] @month)} (fn []
+      (let [invoke (platform/make-invoke-fn
+                    {:key-file key :ledger ledger :monthly-limit-usd 0.20
+                     :max-usd 1.0 :max-tokens 2048
+                     :call-fn (fn [_]
+                                (swap! calls inc)
+                                {:text "ok" :request-id "r"
+                                 :usage {:input_tokens 10 :output_tokens 10}})})]
+        ;; November: at the limit, refused before any call
+        (is (= "Claude Platform monthly budget exhausted" (:error (result-of invoke))))
+        (is (= 0 @calls))
+        ;; December, same function: the November rows no longer count
+        (reset! month "2026-12")
+        (is (= "ok" (:result (result-of invoke))))
+        (is (= 1 @calls))
+        ;; and the limit still holds within the new month
+        (spit ledger (str (json/generate-string
+                           {:at "2026-12-01T00:00:01Z" :cost-usd 0.199}) "\n")
+              :append true)
+        (reset! month "2027-01")
+        (reset! month "2026-12")
+        (let [fresh (platform/make-invoke-fn
+                     {:key-file key :ledger ledger :monthly-limit-usd 0.20
+                      :max-usd 1.0 :max-tokens 2048
+                      :call-fn (fn [_] (swap! calls inc) {:text "ok"})})]
+          (is (= "Claude Platform monthly budget exhausted"
+                 (:error (result-of fresh))))
+          (is (= 1 @calls))))))))
+
 (deftest an-empty-provider-response-is-not-published-or-charged-to-the-ledger
   (let [key (private-file "secret")
         ledger (str (Files/createTempFile "claude-platform-empty" ""

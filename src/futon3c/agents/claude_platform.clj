@@ -143,10 +143,23 @@
     :or {agent-id "claude-platform" model "claude-sonnet-5-5"
          key-file default-key-file ledger default-ledger max-tokens 2048
          max-usd 0.25 monthly-limit-usd 200.0 call-fn call!}}]
-  (let [month-spend (atom (ledger-month-cost ledger))]
+  (let [month-spend (atom (ledger-month-cost ledger))
+        ;; The month the total above belongs to. Until 2026-12-07 the total was
+        ;; read once, here, and never again: functions created in November kept
+        ;; November's $200 into December, and 馬 and 驴 refused every call from
+        ;; 12-01 until the JVM restarted on 12-07 (the ledger shows no charge
+        ;; for either seat on those days, and December's real spend was under
+        ;; $47). When the month changes, re-read the ledger for the new month.
+        spend-month (atom (current-month))]
     (fn [prompt _session-id & _]
       (let [reserved (atom 0.0)]
         (try
+          (let [month (current-month)]
+            (when (not= month @spend-month)
+              (locking spend-month
+                (when (not= month @spend-month)
+                  (reset! month-spend (ledger-month-cost ledger))
+                  (reset! spend-month month)))))
           (let [bound (conservative-cost model prompt max-tokens)]
         (when (> bound max-usd)
           (throw (ex-info "Claude Platform request exceeds per-call budget"
