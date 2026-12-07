@@ -1,6 +1,6 @@
 # M-pattern-donkey: show that retrieved patterns are useful, and make picking them improvable
 
-**Status:** DERIVE (2026-12-07; MAP closed the same day)
+**Status:** DERIVE (begun 2026-12-07; MAP closed the same day)
 
 **Type**: Mission
 **Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4; agreed by Joe the same day on its summary, with an amendment) → MAP (run and closed 2026-12-07 by claude-4) → DERIVE. Phases per `futon4/holes/mission-lifecycle.md`.
@@ -305,3 +305,165 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
 - Q14 was answered by Joe after MAP closed (the order of the seven animals, and what gearing means). What 蜴 does in detail is carried to DERIVE as tension 10.
 
 **MAP exit: Met.** (claude-4, 2026-12-07.) Each of Q1 to Q14 has an answer with its source; Q12's answer is that no task has yet been run, and Q14's is that the gears are not written down. The ready-versus-missing table is complete as far as the survey reached; E-interpret-at-the-click was read in four sections and by heading otherwise.
+
+## DERIVE
+
+Begun 2026-12-07 by claude-4 after Joe: "MAP is likely done enough that we could start to DERIVE and on that basis each turn is a micro-pilot". This is a first statement of the design. Decisions marked *open* are not settled.
+
+### How the work proceeds: each turn is a micro-pilot
+
+Every round in a seat that shows a pattern is a small trial of the whole chain: which pattern was picked, whether its text helped, what the agent said about it, and what was wrong. A defect found in a round is rectified in that round or the next when it is small, and logged either way. The log is the section "Pilot log" at the end of this file. Deliverables and these repairs proceed together; the log is what makes the second visible.
+
+A round's row records: the pattern shown and by which source; the use outcome in the four words; the defect found, if any (in the pick, the pattern's text, or the header); and what was changed.
+
+### Entity types
+
+| Entity | Identity | Source | Status |
+|---|---|---|---|
+| **Pick** | turn record id plus render index | written by the header render as `proposed_patterns` (pattern ids, ranked list, shown source, quote) | exists for operator turns; to be added for bells |
+| **Shown text** | pattern id plus sha256 of the pattern's source at show time | the header block | new: the sha is not yet recorded on the pick |
+| **Use** | turn record id plus pattern id | parsed from the agent's reply | new |
+| **Tool call** | call id, with the turn record it served | futon3a picking tools | new |
+| **Prediction** | turn record id of the round it was made in | 驴, at turn end | new |
+| **Pilot-log row** | date and round | the working agent | new, in this file |
+
+A **Use** has: `pattern`, `outcome` (one of `applied`, `adapted`, `rejected`, `obvious`), `text` (the witness, or the reason), `source` (`line` when parsed from the fixed form; `named` or `echoed` when inferred by 狗's check; `none-shown`; `no-line`), and `at`. The four outcome words and the rule that a rejection needs a reason are `futon2.aif.pattern-application`'s.
+
+### Relation types
+
+- **shown-on**: Pick → turn record. Exists implicitly (the pick is a field of the record).
+- **answers**: Use → Pick. One use per pick; a turn with a pick and no parseable line gets a use with source `no-line`.
+- **weighed-by**: Use → 驴's store. A use becomes one situation→pattern record in Minus40, positive for `applied` and `adapted`, negative with its reason for `rejected`, and not counted for `obvious`.
+- **led-to**: Tool call → Pick, for picks made through the futon3a tools.
+- **scored-by**: Prediction → the next round's Pick.
+- **used-toward**: Use → a closure. Defined on the War Machine side for mission rows. *Open* for interactive turns: see D6.
+
+### Invariant rules
+
+- **I1.** A header carries the instruction to read a pattern only when the pattern's text is beside it. (Holds; tested.)
+- **I2.** Every header block has a Pick on the turn record naming the same pattern.
+- **I3.** Every settled turn that had a Pick has exactly one Use. Absence is one of the two typed sources, never a missing field.
+- **I4.** A Use with outcome `rejected` has a non-empty text.
+- **I5.** A Pick records the sha256 of the text shown, so a later reading can tell whether the pattern has since been edited.
+- **I6.** With the mode off, the header is byte-identical to a header with no pattern segment, and no 驴 call, use parse or tool call runs.
+- **I7.** The `Prompt:` line keeps its two existing forms (`retrieved, score …` and `驴 …`), which `scripts/turn_frames.py` and voxterm `xiang_cascade.py` read.
+
+### Data flow
+
+```
+agent turn ends
+  └─ embedding search (first 200 chars of each side) ──► cached pick for the seat        [exists]
+operator turn recorded
+  ├─ 驴 reranks, ~14 s ──► lu_ranked on this turn's record                               [exists]
+  └─ header built at once:
+        pick = 驴's pick on the PREVIOUS operator turn, else the cached embedding pick    [exists since 120bd35d2]
+        block = conclusion / IF / THEN + the fixed-form request                           [exists since 136574a11]
+        ──► Pick written to the record (to add: sha of the text shown)
+agent replies, ending with:  Pattern <id>: <outcome> — <text>
+turn settles
+  ├─ 狗's post-hook (exists) ──► dog_use
+  └─ use parse (new, same hook) ──► Use on the record
+        └─ on the next 驴 store write (new) ──► situation→pattern record in Minus40
+next operator turn
+  └─ 驴 rerank prompt gains the session's recent rejections with their reasons (new)
+```
+
+### Design decisions
+
+**D1. The use line has one fixed form, asked for in the header.**
+IF agents are to report use, and on the first day 108 of 132 replies did so unprompted in format; HOWEVER they opened the line at least seven ways, which cannot be parsed, and a judgement by a second model would cost a call per turn and add its own error; THEN the header asks for `Pattern <id>: applied | adapted | rejected | obvious — <text>` and the parser reads exactly that; BECAUSE the agent that did the work is the only party that knows whether the pattern changed what it did, and a fixed form costs nothing. *Done 2026-12-07, `136574a11`.*
+
+**D2. Uses are stored on the turn record first, in the War Machine's vocabulary.**
+IF `futon2.aif.pattern-application` already defines the event; HOWEVER it refuses an event unless a recruitment manifest recruited that pattern for a named mission row, and an interactive turn has neither; THEN the Use is written as a field on the turn record with the same four words and the same rejection rule, and conversion to the War Machine event waits for D6; BECAUSE forcing a manifest and row onto every turn would be inventing records to satisfy a schema.
+
+**D3. The use parse runs where 狗's use check runs.**
+IF Joe's order of the animals means each presupposes those below; HOWEVER the natural place by his 2026-11-11 ruling is 猴, which is not yet reading turns; THEN the parse is added to the `:settled` post-hook beside 狗's use check, and moves to 猴 when 猴 reads frames; BECAUSE that hook already holds the reply text and writes to the same record, and 狗's named-or-echoed test is the fallback when no line is given.
+
+**D4. Rejections reach 驴 as text.**
+IF a pattern rejected for a kind of situation should rank lower there; HOWEVER 驴's store ranks by nearness to earlier situations and has few positives (it returned no pattern 90 times in 109); THEN uses are written to that store as they are parsed, and the rerank prompt lists the session's last few rejections with their reasons; BECAUSE the store then learns from use on every turn, and the prompt lets 驴 avoid a repeat within the session before the store has enough to rank by.
+
+**D5. A bell gets a pick made from its own text.** *Order: after D1 to D4 hold on operator turns (Joe, 2026-12-07).*
+IF bells are 3.7 times operator turns and the pattern in their header was rejected 71 times in 95; HOWEVER that pattern is the receiving seat's last turn-end pick, made for a different task, and a 驴 call per bell is new spend (about $0.40 a day at today's volume); THEN at dispatch the bell's text is searched with the embedding and that pick is shown; 驴 is added for bells only if the embedding's rejection rate stays high; BECAUSE the cheapest change that removes a known 75% miss should be measured before a model call is added.
+
+**D6. What closes a use on an interactive turn.** *Open.*
+Candidates: the operator's next turn as 象 reads it (an approval mark against a redirect or disagreement); a commit made in the turn; a mission checkbox ticked. Joe's ruling for rows (2026-12-04) is that a use whose row does not close counts against the pattern and "silence counts as nothing". The choice decides what C4 and C9 can claim, so it is not made here.
+
+**D7. Picking is served from futon3a as five functions, logged per call.**
+Search by text; neighbours in the mined graph; a pattern's parts; a pattern's history of picks, verdicts and uses; record a pick. Interactive seats reach them as MCP tools. 驴 is a platform seat and cannot reach a local server, so the whistle code runs the tool loop and calls the same functions directly. The process-pattern boundary from `pattern-mining/README.md` is a parameter of search (`domain`), not a directory convention. The mined graph moves out of `~/notes` into storage that is backed up.
+
+**D8. One toggle.** `M-x pattern-mining-mode` writes or removes one switch file; every piece above checks it. The two existing switch files remain as finer controls.
+
+**D9. The effect test is the pattern-mining README's third candidate.** A helper seat is given a real past decision with a known better outcome, once with the pattern in its header and once without, and the two are scored blind. Tasks come from the three sources in MAP Q12. A pair in which both seats reach the better call is discarded.
+
+**D10. Prediction rides on the call 驴 already makes.** At turn end 驴 is asked for up to three candidates for the next step. On the next turn the comparison with 驴's actual pick is one set membership test. Baselines: 7% by pattern, 14% by family.
+
+### View and interface
+
+- The header block and fixed-form request (exists).
+- `M-x pattern-mining-mode` (D8).
+- One command that prints the trace for a turn: pick, source, quote, text sha, tool calls, use (C3).
+- A weekly report script: use rate and outcome shares by turn origin, rejection rate by source, effect-test results (C6).
+- Joe's REPL display shows the same pick as the agent's header. *Open:* the turn-end code path does not have the turn record id.
+
+### Wiring diagram
+
+Required at VERIFY by the lifecycle's test: the deliverable is a loop, more than one party writes fields another reads (header render, agent, post-hook, 驴's store), and records cross a process boundary (JVM to Minus40, JVM to futon3a). The data-flow sketch above is the starting point; the diagram is not yet drawn.
+
+### Fidelity contract
+
+This mission extends existing behaviour. To preserve, each with a test that already exists or is named:
+
+| Capability | Preserve / adapt | Tripwire |
+|---|---|---|
+| `Prompt:` line forms read by `turn_frames.py` and `xiang_cascade.py` | preserve | `prompt_line_header_test` asserts the line byte for byte |
+| `proposed_patterns` fields 馬 uses to compare sources (`ranked`, `m40_ranked`, `embedding_ranked`, `shown_source`) | preserve; `shown_source` gains the value `驴/previous-round` | `pattern_card_provider_test`, "a previous-round render is recorded with its source" |
+| `lu_ranked` shape and 驴's verbatim-quote check | preserve | existing `lu_rerank` tests |
+| 狗's `dog_use` | preserve; the use parse is a separate field | to write |
+| Render budget (250 ms, no waiting on a model) | preserve | "failed providers never fail or annotate the turn" |
+| Claude Platform per-call and monthly limits | preserve | `claude_platform_test`, including the month rollover |
+
+### PSR — Pattern Selection Records
+
+#### PSR-1: `war-machine/ambient-pattern-retrieval` for the use record
+
+- Pattern chosen: war-machine/ambient-pattern-retrieval
+- Candidates: war-machine/ambient-pattern-retrieval, peripherals/pattern-becomes-peripheral
+- Rationale: its THEN asks for the activation history to be logged as evidence and used to tune
+  retrieval. D2 and D4 are that: each use is stored, and the store and the rerank prompt read it.
+- Confidence: medium. The pattern speaks of hot and cold zones across the library, which
+  this design does not yet compute.
+
+#### PSR-2: `pattern-mining/probe-the-claimed-property-not-the-acceptance-proxy` for the effect test
+
+- Pattern chosen: pattern-mining/probe-the-claimed-property-not-the-acceptance-proxy
+- Candidates: the same; none other read
+- Rationale: the claimed property is that behaviour improves. The use line is a proxy for it.
+  D9 probes the property directly, with a failing baseline required.
+- Confidence: high for the choice; the test itself may come out null.
+
+**DERIVE exit: Not met.** D6 is open, the wiring diagram is not drawn, and Joe has not read this section.
+
+## Pilot log
+
+One row per round in which a pattern was shown to claude-4 on 2026-12-07 (session `b3a54669`). "Use" is in the four words, assigned afterwards for rounds before the fixed form existed.
+
+| # | Pattern shown | Source | Use | Defect found | Rectified |
+|---|---|---|---|---|---|
+| 1 | task-selection/spend-what-the-seats-have | embedding, name only | not read | The header gave no text, so the pattern was not read; its THEN (read usage first) applied to an instruction sent that turn | Text in the header, `09deb2140` |
+| 2 | peripherals/pattern-becomes-peripheral | embedding | applied | — | — |
+| 3 | fulab/pattern-propose | embedding | rejected: about drafting new patterns | No block appeared: the pattern is a section of a `.multiarg` file with lower-case labels | `4daeeb7dd` |
+| 4 | (coverage count after 3) | — | — | 33 patterns with Chinese ids refused by an ASCII-only check | `0ebe7dc9b` |
+| 5 | pattern-interpretation/cite-the-source-bytes | embedding, park wake | rejected: about sha-pinned interpretations | Park wakes carry the seat's last pick, unrelated to the wake | Open (D5, C1b) |
+| 6 | fulab/clock-out | embedding, park wake | rejected: session was never clocked in | As 5 | Open |
+| 7 | operator/reroute-around-the-capped-seat | embedding, work-order nudge | rejected: no seat was capped | As 5; also conclusion and THEN were the same sentence, printed twice | Duplicate fixed, `628de2eb7` |
+| 8 | p4ng/pattern-activation | embedding | adapted | 驴 had a closer pick on the record that was never shown | Previous-round swap, `120bd35d2` |
+| 9 | war-machine/ambient-pattern-retrieval | 驴, previous round | applied | — | — |
+| 10 | devmap-coherence/prototype-alignment-embedding | 驴, previous round | rejected: about the sigil index | 驴's quote matched the word "embedding", not the situation | Open: the quote check accepts any five-word phrase the IF can be read onto |
+| 11 | forward-model/the-forward-model-is-a-pattern-cascade | 驴, previous round | adapted | — | — |
+| 12 | peripherals/pattern-becomes-peripheral | 驴, previous round | applied | — | — |
+| 13 | cascade-live/unattended-work-waits-at-a-named-point | 驴, previous round | applied | — | — |
+| 14 | futon-theory/mission-lifecycle | 驴, previous round | adapted | The pattern's state machine (greenfield … done) is not the seven-phase lifecycle in `futon4/holes/mission-lifecycle.md` | Open: which is current is Joe's to say |
+| 15 | futon-theory/symbolic-individuation | 驴, previous round | adapted | The THEN pointed to "substructure below", which the header did not show | Sub-sections listed, `628de2eb7` |
+| 16 | devmap-coherence/ifr-f0-sati | 驴, previous round | adapted | Conclusion and THEN identical, printed twice; replies used seven forms for the use line | `628de2eb7`; fixed form, `136574a11` |
+
+Totals for the day: 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.
