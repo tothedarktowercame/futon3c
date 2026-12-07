@@ -7,6 +7,8 @@
 **Owner**: not yet named by Joe. Written by claude-4 at Joe's request (2026-12-07: "we could formalise a plan in M-pattern-donkey.md").
 **Related:** [M-象-2000](M-象-2000.md) (owns 驴's rerank, the turn records and the prompt-line seam; owner claude-16), [M-repl-circus](M-repl-circus.md) (closed; open items in [E-circus-in-practice](../excursions/E-circus-in-practice.md)), [E-prove-memory-useful](../excursions/E-prove-memory-useful.md) (the same gap, for memories), futon3a `holes/TN-pattern-index-sidecar-2026-11-11.md`, `futon3/library/pattern-mining/`.
 
+**Excursions:** [E-seven-animals-seven-factors](../excursions/E-seven-animals-seven-factors.md)
+
 **One-line:** Patterns are retrieved on every operator turn. This mission makes the agent read the one it is given, records whether it was used, feeds that back into the picking, and tests whether any of it changes what agents do.
 
 ## HEAD
@@ -38,6 +40,12 @@ Joe, 2026-12-07, after reading the summary of this file:
 Joe, 2026-12-07, answering MAP's question about the gears:
 
 > "It is really the order of the marks that adds abstraction. 驴 象 狗 馬 猴 Giraffe 蜴 all presuppose the previous ones in that line on some level. So in effect this is the 'dark tower of abstraction'. We could imagine them a little bit analogous to futon0 through futon7 in terms of which wings of enlightenment they support (cf. /home/joe/code/futon3/holes/features) though the analogy may be imperfect. In terms of 'gearing' I am just assuming that 驴 does the slow hard work and 蜴 does fast but highly efficient work and the processing in between is what makes that possible hence the metaphor of gearing up"
+
+Joe, 2026-12-07, correcting the gearing sentence above:
+
+> "驴's buddhist significance is not 'hard slow work' but exactly something like mindful apprehension so that we can understand what is going on in operator-agent exchanges. As I mentioned, the McLuhan style effect of 驴 ultimately 'flips' into a predictive-processing machine, not pattern retrieval."
+
+The analogy between the seven animals and the seven factors of enlightenment is developed in [E-seven-animals-seven-factors](../excursions/E-seven-animals-seven-factors.md).
 
 ### What's already felt to be true
 
@@ -214,7 +222,7 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
 
   | Gear | Animal | What it produces | From |
   |---|---|---|---|
-  | 1 | 驴 donkey | patterns for an operator turn | the operator's words |
+  | 1 | 驴 donkey | patterns for an operator turn; in Joe's later reading, mindful apprehension of what is going on in the exchange | the operator's words |
   | 2 | 象 elephant | a reading of the operator turn, with intent marks | the turn |
   | 3 | 狗 dog | memories for the agent's turn; a check of which were used | the turn, 驴's patterns, the reply |
   | 4 | 馬 horse | tensions and pattern verdicts on the agent's reply | the reply, 象's reading, 驴's patterns |
