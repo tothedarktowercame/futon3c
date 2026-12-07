@@ -383,8 +383,10 @@ IF Joe's order of the animals means each presupposes those below; HOWEVER the na
 
 Sources a use can have, as built: `line`; `line-other-pattern` (a well-formed line about a different pattern than the one shown; both ids kept); `named`; `no-line` (also given, with a reason, to a rejection that states none); `none-shown` (a pick whose text was not printed); `no-reply`. Checked against the 75 operator records of the last 30 hours without writing: 7 `line`, 21 `named`, 44 `none-shown`, 3 `no-reply`. The 44 and 21 are from before the text and the fixed form were in the header.
 
-**D4. Rejections reach 驴 as text.**
+**D4. Rejections reach 驴 as text.** *Prompt half built 2026-12-07, `2dea2b272`; store half not built.*
 IF a pattern rejected for a kind of situation should rank lower there; HOWEVER 驴's store ranks by nearness to earlier situations and has few positives (it returned no pattern 90 times in 109); THEN uses are written to that store as they are parsed, and the rerank prompt lists the session's last few rejections with their reasons; BECAUSE the store then learns from use on every turn, and the prompt lets 驴 avoid a repeat within the session before the store has enough to rank by.
+
+As built: `lu-rerank/recent-rejections` reads the last eight earlier operator turns of the session and lists the last three fixed-form rejections, with reasons, in 驴's prompt; the ids listed are kept on `lu_ranked` as `rejections_shown`, so a later reading can compare picks made with and without them. Only `rejected` in the fixed form with a reason counts. With no rejections, or with the mode off, the prompt is byte-identical to before (tested). Not yet observed live: no session has a fixed-form rejection in its last eight turns as of this commit.
 
 **D5. A bell gets a pick made from its own text.** *Order: after D1 to D4 hold on operator turns (Joe, 2026-12-07).*
 IF bells are 3.7 times operator turns and the pattern in their header was rejected 71 times in 95; HOWEVER that pattern is the receiving seat's last turn-end pick, made for a different task, and a 驴 call per bell is new spend (about $0.40 a day at today's volume); THEN at dispatch the bell's text is searched with the embedding and that pick is shown; 驴 is added for bells only if the embedding's rejection rate stays high; BECAUSE the cheapest change that removes a known 75% miss should be measured before a model call is added.
@@ -416,7 +418,7 @@ Required at VERIFY by the lifecycle's test: the deliverable is a loop, more than
 Drawn 2026-12-07 for the part that is built, as a declared ownership map checked by `futon3c.diagramprover.wiring`: [`use-loop-wiring.edn`](../labs/M-pattern-donkey/use-loop-wiring.edn), findings in `use-loop-wiring-findings-20261207.edn` beside it. Seven boxes (turn-service, turn-store, 驴's rerank, the pattern provider, prompt-line, pattern-use, 馬's occurrence check) over ten fields of the turn record.
 
 - The conformance check corrected my first declaration in seven places (for example, `turn-store` and not `turn-service` writes the link to the previous turn; 驴's rerank reads 馬's verdicts). After correction it reports no drift between declaration and source.
-- One structural finding remains, and it is the expected one: **`pattern_use` is written and never read.** That is D4, not yet built. The loop is open at exactly that wire, and the finding should clear when D4 lands.
+- The first run had one structural finding, the expected one: `pattern_use` was written and never read. The prompt half of D4 (`2dea2b272`) made 驴's rerank read it, and the second run (`use-loop-wiring-findings-20261207b.edn`) has no findings of any of the four kinds.
 - Not in the map yet: the Minus40 store, futon3a, and the bell path. They are added as D4, D7 and D5 are built.
 
 ### Fidelity contract
@@ -451,7 +453,7 @@ This mission extends existing behaviour. To preserve, each with a test that alre
   D9 probes the property directly, with a failing baseline required.
 - Confidence: high for the choice; the test itself may come out null.
 
-**DERIVE exit: Not met.** Since the first statement: D2, D3 and I5 are built; D6 has a provisional decision; the wiring diagram is drawn for the built part. Remaining before exit: Joe has not read this section, and D6 is his to overturn.
+**DERIVE exit: Not met.** Since the first statement: D2, D3, I5 and the prompt half of D4 are built; D6 has a provisional decision; the wiring diagram is drawn for the built part and checks clean. Remaining before exit: Joe has not read this section, and D6 is his to overturn.
 
 ## Pilot log
 
@@ -476,6 +478,6 @@ One row per round in which a pattern was shown to claude-4 on 2026-12-07 (sessio
 | 15 | futon-theory/symbolic-individuation | 驴, previous round | adapted | The THEN pointed to "substructure below", which the header did not show | Sub-sections listed, `628de2eb7` |
 | 16 | devmap-coherence/ifr-f0-sati | 驴, previous round | adapted | Conclusion and THEN identical, printed twice; replies used seven forms for the use line | `628de2eb7`; fixed form, `136574a11` |
 
-| 17 | iching/hexagram-49-ge | 驴, previous round | adapted | The first run of the use parser's tests read "Pattern use: applied x/y" as a use of a pattern named "use" | Id must contain a slash, `ef5bf2dbf`. Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
+| 17 | iching/hexagram-49-ge | 驴, previous round | adapted | The first run of the use parser's tests read "Pattern use: applied x/y" as a use of a pattern named "use" | Id must contain a slash, `ef5bf2dbf`. Use parser, text sha and rejections-in-prompt built this round. Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
 
 Totals for the day (rows 1 to 16): 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.
