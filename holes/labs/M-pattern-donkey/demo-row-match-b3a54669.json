@@ -1,0 +1,712 @@
+{
+ "schema": "session-recruitment-sketch",
+ "session": "b3a54669",
+ "mission": "../../missions/M-pattern-donkey.md",
+ "wants": [
+  {
+   "row": "C1",
+   "text": "Delivery. In a session with the mode on, every agent turn that answers an operator turn has a record naming the pattern whose text was in its header, or stating in words that there was none. A script over one day's records reports the share; the target is 95%.",
+   "frames": [],
+   "said": [],
+   "recruited": [
+    {
+     "pattern": "devmap-coherence/ifr-f1-dhammavicaya",
+     "judgement": "partial",
+     "because": "I did not run any of the futon3a code or read the cascade constructor.",
+     "because-source": {
+      "who": "reply",
+      "frame": 22,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.119,
+      "shared": [
+       "stating"
+      ]
+     }
+    },
+    {
+     "pattern": "cascades/on-the-fly-cascade",
+     "judgement": "partial",
+     "because": "I ran this as a throwaway script over the record files; it is not built or tested",
+     "because-source": {
+      "who": "reply",
+      "frame": 24,
+      "part": "I2"
+     },
+     "use": [
+      27,
+      "adapted"
+     ],
+     "match": {
+      "cosine": 0.066,
+      "shared": [
+       "script",
+       "whose",
+       "records",
+       "record",
+       "session"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C1b",
+   "text": "Delivery on unattended turns. The same for park wakes and bells. Per Joe's order of work this is taken up after C2, C4 and C5 hold for operator turns.",
+   "frames": [
+    26
+   ],
+   "said": [
+    {
+     "frame": 26,
+     "who": "Joe",
+     "words": "If you retroactively look back at all of the patterns that were selected on this session you'd have a collection, in order."
+    },
+    {
+     "frame": 26,
+     "who": "agent",
+     "words": "That is a narrativisation of the kind you describe, taken from the words and not from the `problems/` nodes."
+    }
+   ],
+   "recruited": [
+    {
+     "pattern": "cascade-live/unattended-work-waits-at-a-named-point",
+     "judgement": "partial",
+     "because": "C1b covers park wakes and bells and comes after use",
+     "because-source": {
+      "who": "reply",
+      "frame": 14,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.155,
+      "shared": [
+       "wakes",
+       "delivery",
+       "bells",
+       "hold",
+       "park"
+      ]
+     }
+    },
+    {
+     "pattern": "war-room/wr-18-war-machine-is-demonstrated-not-hypothesised",
+     "judgement": "partial",
+     "because": "The footer says 54 turns without you.",
+     "because-source": {
+      "who": "reply",
+      "frame": 3,
+      "part": "I1"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.116,
+      "shared": [
+       "unattended",
+       "work"
+      ]
+     }
+    },
+    {
+     "pattern": "futon-theory/mission-scoping",
+     "judgement": "partial",
+     "because": "delivery is split. C1 covers turns that answer you",
+     "because-source": {
+      "who": "reply",
+      "frame": 14,
+      "part": "I2"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.06,
+      "shared": [
+       "delivery",
+       "work"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C2",
+   "text": "Use record. Each of those turns has a use row: applied, does not fit with the reason, or no line given.",
+   "frames": [
+    15,
+    28
+   ],
+   "said": [
+    {
+     "frame": 15,
+     "who": "agent",
+     "words": "- **狗's use check:** reusable for patterns as a fallback when no line is given."
+    },
+    {
+     "frame": 28,
+     "who": "agent",
+     "words": "The War Machine builds a cascade from a recruitment record: for each open row of a mission, the patterns a reader judged to bear on it, each with a reason."
+    }
+   ],
+   "recruited": [
+    {
+     "pattern": "features/operator-turns-enter-the-observation-vector",
+     "judgement": "partial",
+     "because": "The verdict judges your sentence, not the agent's work",
+     "because-source": {
+      "who": "reply",
+      "frame": 8,
+      "part": "I2"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.117,
+      "shared": [
+       "fit",
+       "applied",
+       "line"
+      ]
+     }
+    },
+    {
+     "pattern": "futon-theory/derive-exits-on-a-minted-sorry",
+     "judgement": "partial",
+     "because": "DERIVE is begun in the mission file",
+     "because-source": {
+      "who": "reply",
+      "frame": 18,
+      "part": "I1"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.084,
+      "shared": [
+       "given"
+      ]
+     }
+    },
+    {
+     "pattern": "problems/operator-turns-become-inference-observations",
+     "judgement": "partial",
+     "because": "Each verdict row, void ones included, becomes a situation→pattern record",
+     "because-source": {
+      "who": "reply",
+      "frame": 8,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.066,
+      "shared": [
+       "row",
+       "record"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C3",
+   "text": "Trace. For any pick, one command prints the queries made, the candidates seen, the quote, and the use row that followed.",
+   "frames": [],
+   "said": [],
+   "recruited": [
+    {
+     "pattern": "devmap-coherence/prototype-alignment-embedding",
+     "judgement": "occurrence",
+     "because": "It does not keep which candidates 驴 saw, why the others lost",
+     "because-source": {
+      "who": "reply",
+      "frame": 11,
+      "part": "I2"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.097,
+      "shared": [
+       "trace",
+       "made",
+       "quote",
+       "candidates",
+       "pick"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C4",
+   "text": "Feedback. A constructed case: a pattern recorded as not fitting three times for one kind of situation ranks lower the next time that situation recurs. Then one live instance of the same.",
+   "frames": [
+    8,
+    23
+   ],
+   "said": [
+    {
+     "frame": 8,
+     "who": "Joe",
+     "words": "Well, patterns are retrieved from an embedding in the first instance and via a 驴 agent in the second, though I think only the embedding-based one is shown to me."
+    },
+    {
+     "frame": 8,
+     "who": "agent",
+     "words": "- **驴 retrieval reads them back.** It ranks by patterns that were positive in neighbouring situations."
+    },
+    {
+     "frame": 23,
+     "who": "Joe",
+     "words": "The futon3a material you found may be inspiring but I am also not totally fresh on what it does or how it satisfies the requirements of our situation"
+    },
+    {
+     "frame": 23,
+     "who": "agent",
+     "words": "A session's cascade is then the patterns applied or adapted under one clocked mission, joined where a pattern recurs across missions."
+    }
+   ],
+   "recruited": []
+  },
+  {
+   "row": "C5",
+   "text": "Effect. A set of tasks on which a seat without the pattern fails and a seat given it succeeds, with the pattern as the deciding fact. Pairs where both pass do not count. If no such task can be found, that is recorded as the result.",
+   "frames": [
+    6,
+    13
+   ],
+   "said": [
+    {
+     "frame": 6,
+     "who": "agent",
+     "words": "Its stated reason is \"a task selected for a seat that cannot run it is not selected; it is queued to fail.\""
+    },
+    {
+     "frame": 13,
+     "who": "agent",
+     "words": "**Effect:** tasks where a seat without the pattern fails and a seat with it succeeds."
+    }
+   ],
+   "recruited": [
+    {
+     "pattern": "coordination/capability-gate",
+     "judgement": "occurrence",
+     "because": "Which seats are on Fable",
+     "because-source": {
+      "who": "reply",
+      "frame": 5,
+      "part": "I1"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.073,
+      "shared": [
+       "tasks",
+       "seat"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C6",
+   "text": "Rate over time. One script reports, per week, the applied rate from C2 and the effect measure from C5. \"Progressively better\" is read from that report.",
+   "frames": [
+    3
+   ],
+   "said": [
+    {
+     "frame": 3,
+     "who": "agent",
+     "words": "claude-16 gave its clear rate only when you asked."
+    }
+   ],
+   "recruited": [
+    {
+     "pattern": "social/ARGUMENT",
+     "judgement": "occurrence",
+     "because": "adding a rate check to every wake payload",
+     "because-source": {
+      "who": "reply",
+      "frame": 2,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.097,
+      "shared": [
+       "rate"
+      ]
+     }
+    },
+    {
+     "pattern": "control/agential-efficiency-measurement",
+     "judgement": "occurrence",
+     "because": "so it had the data and was not looking at it",
+     "because-source": {
+      "who": "reply",
+      "frame": 2,
+      "part": "I2"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.097,
+      "shared": [
+       "rate",
+       "report",
+       "time"
+      ]
+     }
+    },
+    {
+     "pattern": "peripherals/pattern-becomes-peripheral",
+     "judgement": "occurrence",
+     "because": "we could get not only better but progressively better behaviour out of them",
+     "because-source": {
+      "who": "operator",
+      "frame": 13,
+      "part": "I1"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.097,
+      "shared": [
+       "progressively",
+       "better",
+       "effect"
+      ]
+     }
+    },
+    {
+     "pattern": "gauntlet/teaching-inversion",
+     "judgement": "partial",
+     "because": "Every report ends with the goal count.",
+     "because-source": {
+      "who": "reply",
+      "frame": 3,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.075,
+      "shared": [
+       "report",
+       "read"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C7",
+   "text": "Toggle. With the mode off, the header is byte-identical to a header with no pattern, and no 驴 call or use check runs.",
+   "frames": [
+    9,
+    10,
+    18,
+    19
+   ],
+   "said": [
+    {
+     "frame": 9,
+     "who": "Joe",
+     "words": "Maybe there could be a M-x pattern-mining mode that we turn on and off with a toggle, so that I could decide whether or not we do the pattern mining operations."
+    },
+    {
+     "frame": 9,
+     "who": "agent",
+     "words": "🈸 (one decision) Shall I build steps 1 to 3 now, with the mode off by default until you switch it on?"
+    },
+    {
+     "frame": 10,
+     "who": "agent",
+     "words": "If it is not, the header stays on the embedding pick."
+    },
+    {
+     "frame": 18,
+     "who": "Joe",
+     "words": "㊢: this is interesting as a failure mode that we may want to rectify so that we make continual improvement as we work, alongside the mission deliverables."
+    },
+    {
+     "frame": 18,
+     "who": "agent",
+     "words": "| Not read (the first, before the text was in the header) | 1 |"
+    },
+    {
+     "frame": 19,
+     "who": "agent",
+     "words": "With none, the prompt is byte-identical to before."
+    }
+   ],
+   "recruited": [
+    {
+     "pattern": "musn/read-aif-plus-one",
+     "judgement": "partial",
+     "because": "What reaches me in the turn header is one line",
+     "because-source": {
+      "who": "reply",
+      "frame": 6,
+      "part": "I1"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.073,
+      "shared": [
+       "header"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C8",
+   "text": "Prediction. Next-step candidates are recorded at turn end and scored on the next turn. The feature is kept only if it beats 7% at the pattern level or 14% at the family level.",
+   "frames": [
+    12
+   ],
+   "said": [
+    {
+     "frame": 12,
+     "who": "Joe",
+     "words": "㊬: I suppose the eventual interesting idea here is \"next pattern prediction\" b/c war-machine/ambient-pattern-retrieval into devmap-coherence/prototype-alignment-embedding (the current example) may or may not predict what I am trying to say here in this turn, though it might not be that far off)."
+    },
+    {
+     "frame": 12,
+     "who": "agent",
+     "words": "**Keep it only if it beats the table.** If the predicted set does not beat 7% at the pattern level or 14% at the family level, it is not worth its tokens."
+    }
+   ],
+   "recruited": [
+    {
+     "pattern": "forward-model/the-forward-model-is-a-pattern-cascade",
+     "judgement": "partial",
+     "because": "If the predicted set does not beat 7% at the pattern level",
+     "because-source": {
+      "who": "reply",
+      "frame": 12,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.108,
+      "shared": [
+       "level",
+       "beats",
+       "candidates",
+       "next",
+       "prediction"
+      ]
+     }
+    },
+    {
+     "pattern": "futon-theory/symbolic-individuation",
+     "judgement": "partial",
+     "because": "all presuppose the previous ones in that line on some level",
+     "because-source": {
+      "who": "operator",
+      "frame": 16,
+      "part": "I1"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.075,
+      "shared": [
+       "level"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "row": "C9",
+   "text": "Hand-over to the War Machine. One cascade with a recorded interactive history (picked, applied, and effective under C5) is offered to the War Machine as a candidate, with that history attached. What the War Machine requires of it is a MAP question (Q8).",
+   "frames": [
+    14,
+    20,
+    21
+   ],
+   "said": [
+    {
+     "frame": 14,
+     "who": "Joe",
+     "words": "What I'd like to see eventually is the full-on automation of the War Machine being scaffolded by cascades that have proven themselves in interactive sessions."
+    },
+    {
+     "frame": 14,
+     "who": "agent",
+     "words": "C9 is new: one cascade with a recorded interactive history is offered to the War Machine with that history attached."
+    },
+    {
+     "frame": 20,
+     "who": "agent",
+     "words": "- **Not done.** The have → want arrow that `futon-theory/derive-exits-on-a-minted-sorry` requires is written in the file but not minted in the arrow store; I did not find the command."
+    },
+    {
+     "frame": 21,
+     "who": "Joe",
+     "words": "You could ask claude-27 for help with the cascade aspect"
+    },
+    {
+     "frame": 21,
+     "who": "agent",
+     "words": "What the War Machine would require of a cascade offered from interactive history (criterion C9), and whether an entry point for one exists."
+    }
+   ],
+   "recruited": [
+    {
+     "pattern": "cascades/select-tasks-from-cascade-live",
+     "judgement": "partial",
+     "because": "one cascade with a recorded interactive history is offered to the War Machine",
+     "because-source": {
+      "who": "reply",
+      "frame": 14,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.267,
+      "shared": [
+       "history",
+       "war",
+       "offered",
+       "machine",
+       "interactive"
+      ]
+     }
+    },
+    {
+     "pattern": "iching/hexagram-26-dachu",
+     "judgement": "partial",
+     "because": "interactive first, 驴 the lowest gear and 蜴 the highest",
+     "because-source": {
+      "who": "reply",
+      "frame": 14,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.143,
+      "shared": [
+       "hand-over",
+       "interactive",
+       "war",
+       "machine"
+      ]
+     }
+    },
+    {
+     "pattern": "snatch/widen-the-cascade-only-on-evidence",
+     "judgement": "partial",
+     "because": "The design has no entity for a cascade.",
+     "because-source": {
+      "who": "reply",
+      "frame": 20,
+      "part": "I1"
+     },
+     "use": [
+      22,
+      "adapted"
+     ],
+     "match": {
+      "cosine": 0.093,
+      "shared": [
+       "hand-over",
+       "cascade"
+      ]
+     }
+    },
+    {
+     "pattern": "war-machine/ambient-pattern-retrieval",
+     "judgement": "occurrence",
+     "because": "nothing writes one while work is done",
+     "because-source": {
+      "who": "reply",
+      "frame": 15,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.092,
+      "shared": [
+       "history",
+       "war",
+       "machine",
+       "applied",
+       "recorded"
+      ]
+     }
+    },
+    {
+     "pattern": "futon-theory/the-woven-form",
+     "judgement": "partial",
+     "because": "full-on automation of the War Machine being scaffolded by cascades that have proven themselves in interactive sessions",
+     "because-source": {
+      "who": "operator",
+      "frame": 14,
+      "part": "I1"
+     },
+     "use": [
+      25,
+      "adapted"
+     ],
+     "match": {
+      "cosine": 0.073,
+      "shared": [
+       "war",
+       "machine",
+       "interactive",
+       "cascade",
+       "recorded"
+      ]
+     }
+    },
+    {
+     "pattern": "cascade-construction/separate-construction-from-meaning-review",
+     "judgement": "partial",
+     "because": "I will fold what the answer settles into the mission's entity table",
+     "because-source": {
+      "who": "reply",
+      "frame": 21,
+      "part": "B"
+     },
+     "use": null,
+     "match": {
+      "cosine": 0.071,
+      "shared": [
+       "war",
+       "machine",
+       "question",
+       "cascade"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "unplaced": [
+  "operator/grant-the-go-ahead",
+  "peeragogy/roles",
+  "war-machine/ideal-actual-gap",
+  "agent/student-dispatch",
+  "workshop/progress-is-a-witnessed-state-change",
+  "futon-theory/retrospective-stability",
+  "task-selection/spend-what-the-seats-have",
+  "coordination/pattern-search-protocol",
+  "control/agential-pattern-hygiene",
+  "devmap-coherence/ifr-f3a-piti-audit",
+  "futon-theory/mission-lifecycle",
+  "operator/continue-against-a-named-curriculum",
+  "devmap-coherence/ifr-f0-sati",
+  "iching/hexagram-20-guan",
+  "iching/hexagram-64-weiji",
+  "iching/hexagram-49-ge",
+  "operator/say-a-continue-means-follow-the-path",
+  "math-strategy/missing-dependency-protocol",
+  "operator/span-the-turn-boundary-by-chaining",
+  "problems/undeclared-cascades-cannot-be-audited",
+  "task-selection/the-operator-asked",
+  "structure/block-as-futonic-revolution",
+  "structure/what-problem-is-this-actually-solving",
+  "process-coherence/is-this-even-a-problem",
+  "problems/most-patterns-have-no-globally-recognised-rationale",
+  "library-coherence/from-argument-to-pilot"
+ ]
+}
