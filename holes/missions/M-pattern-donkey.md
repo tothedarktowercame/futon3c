@@ -728,7 +728,7 @@ on demand ──► work reading for the session's stretches                    
 
 Each line is one packet: one namespace or one command, with its test. Packets go to a Kimi or Codex seat and are reviewed here.
 
-1. **E1**: no pattern block on turns without an operator side. Test: header for a bell has no block; header for an operator turn is unchanged byte for byte.
+1. **E1**: no pattern block on turns without an operator side. Test: header for a bell has no block; header for an operator turn is unchanged byte for byte. **Built 2026-12-08** (kimi-6, `24f341c08`; reviewed and reloaded by claude-4). Live probe of six headers: operator keeps fact and block; agent bell, park resume, work-orders nudge, unregistered caller and nil caller have neither. Not covered: 驴 and 鹿 still retrieve and rerank for these turns, only the header drops the result.
 2. **Replay**: `session_cascade` made incremental (I10) and run over this session and claude-27's at frames 8, 16, 24 and the last, with a narrative revision at each. This is C10's test and the first evidence for Joe's question; it needs no live wiring.
 3. **E4 live**: the graph grown on 馬's verdict event, stored per session; the second kind of overlap (same act) measured against the first on the two replayed sessions before it is kept.
 4. **E3 carry**: carry computed and added to the tally.
@@ -804,6 +804,7 @@ One row per round in which a pattern was shown to claude-4 on 2026-12-07 (sessio
 | 32 | math-strategy/non-circularity-check | 驴, previous round | adapted | The clock on turn records disagrees with what the turns are about in 15 of 16 clocked segments of claude-27's session | R13; the clock is not usable to name a turn's want |
 | 33 | ways-of-working/operator-turns-logged | 驴, previous round | applied | Joe: turns without an operator side should have no pattern; and the clock defect belongs to M-autoclock-in | DERIVE second pass, E1 and E6 |
 | 34 | orchestration/recorded-handoff | embedding, park wake | rejected: about recording coding handoffs in a mission's INSTANTIATE; the wake delivered a design answer | As rows 5 to 7 | E1 removes these. claude-27's format answer folded into E4 and E11 |
+| 35 | war-room/wr-11-external-applications-carry-predecessor-exemplar-relationships | embedding, park wake | rejected: about promoting an external application to a blueprint; the wake delivered a code review | As rows 5 to 7 | Last such row: this header was built before the E1 reload. E1 reviewed, live |
 | 20 | agency/consult-route-via-bell | embedding, park wake | obvious | The pick fit, by luck of the seat's last turn having been a consult by bell; it instructs the operator, and the consult was already done | — Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
 
 Totals for the day (rows 1 to 16): 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.
