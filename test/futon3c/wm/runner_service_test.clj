@@ -5,6 +5,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [futon2.aif.meta-injury-store :as injury-store]
+            [futon3c.agency.bg-process :as bg-process]
             [futon3c.agency.registry :as reg]
             [futon3c.social.test-fixtures :as fix]
             [futon3c.transport.http :as http]
@@ -174,6 +175,110 @@
           (is (not (contains? (get-in @seen [:state :result]) :route-check)))
           (is (= {:status :launched :job {:id "bg-route" :pid 42}}
                  (get-in (service/status) [:last-result :route-check]))))))))
+
+;; Item 7 step 3c-ii: the click test is launched beside the route check only
+;; when FUTON_WM_TEST_READER_AGENT is set. bg-process/launch! is stubbed and
+;; the real launchers (not the fixture's stub) build the commands it gets.
+(defn- click-end-launches
+  [reader run-result & {:keys [launch-throws]}]
+  (let [launched (atom [])
+        env-reads (atom [])
+        run! (fn [_] run-result)
+        opts {:wm-agent-id scratch-agent-id
+              :author "wm-author" :reviewer "wm-reviewer"
+              :idempotency-key (str "click-test-launch-" (System/nanoTime))
+              :acceptance-payload {:cast ["wm-author" "wm-reviewer"]}
+              :ordinary-click/issue! (fn [& _] nil)}]
+    (with-redefs [bg-process/launch!
+                  (fn [m]
+                    (when (and launch-throws (str/starts-with? (:label m) "click test"))
+                      (throw (ex-info "launcher down" {})))
+                    (swap! launched conj (select-keys m [:cmd :label :dir :agent-id :env]))
+                    {:id (str "bg-" (count @launched)) :pid 7})]
+      (binding [service/*resolve-var* (resolver run! (constantly {:selected-policy-id "unused"}))
+                service/*launch-route-check!* (.getRawRoot #'service/*launch-route-check!*)
+                service/*launch-click-test!* (.getRawRoot #'service/*launch-click-test!*)
+                service/*getenv* (fn [name] (swap! env-reads conj name) reader)]
+        (let [click-id (:click-id (service/click! opts))
+              completion (service/await-click! click-id)]
+          {:click-id click-id
+           :completion completion
+           :last-result (:last-result (service/status))
+           :env-reads @env-reads
+           :launched @launched})))))
+
+(defn- route-check-launch [click-id last-result]
+  {:cmd (str "python3 -I " @#'service/route-check-script
+             " --binding " (#'service/shell-quote (:run-binding last-result)))
+   :label (str "route check " click-id)
+   :dir (:futon2-repo @#'service/configured-serving-paths)
+   :agent-id service/war-machine-agent-id})
+
+(deftest click-end-with-the-reader-unset-launches-only-the-route-check
+  (doseq [reader [nil "" "  "]]
+    (let [{:keys [click-id completion last-result launched env-reads]}
+          (click-end-launches reader {:attempt-id "click-test-off" :outcome :grounded-change
+                                      :run-record "/fixture/tick-run-record-r.edn"})]
+      (is (= :completed (:status completion)) (pr-str reader))
+      (is (= ["FUTON_WM_TEST_READER_AGENT"] env-reads))
+      (is (= [(route-check-launch click-id last-result)] launched)
+          "exactly the launch a click-end makes today")
+      (is (not (contains? last-result :click-test)))
+      (is (= {:status :launched :job {:id "bg-1" :pid 7}} (:route-check last-result))))))
+
+(deftest click-end-with-the-reader-set-launches-the-test-beside-the-route-check
+  (let [run-result {:attempt-id "click-test-on" :outcome :grounded-change
+                    :run-record "/fixture/tick-run-record-it's.edn"}
+        on (click-end-launches "猴-1" run-result)
+        off (click-end-launches nil run-result)
+        {:keys [click-id completion last-result launched]} on]
+    (is (= :completed (:status completion)))
+    (is (= [(route-check-launch click-id last-result)
+            {:cmd (str "clojure -M -m futon2.aif.want-click-trial-main "
+                       "'/fixture/tick-run-record-it'\\''s.edn'")
+             :label (str "click test " click-id)
+             :dir (:dir (route-check-launch click-id last-result))
+             :agent-id service/war-machine-agent-id
+             :env {"FUTON_WM_AUTHOR_AGENT" "wm-author"}}]
+           launched))
+    (testing "the click's result is the same with the test on or off"
+      (is (= (dissoc (:last-result off) :click-id :run-binding)
+             (dissoc last-result :click-id :run-binding)))
+      (is (= :launched (get-in last-result [:route-check :status]))))))
+
+(deftest click-end-without-a-run-record-launches-no-test
+  (let [{:keys [click-id last-result launched]}
+        (click-end-launches "猴-1" {:attempt-id "click-test-no-record" :outcome :abstained})]
+    (is (= [(route-check-launch click-id last-result)] launched))))
+
+(deftest the-author-goes-into-the-child-env-only-when-known
+  (let [launched (atom [])]
+    (with-redefs [bg-process/launch! (fn [m] (swap! launched conj m) {:id "bg-x" :pid 1})]
+      (binding [service/*getenv* (constantly "猴-1")
+                service/*launch-click-test!* (.getRawRoot #'service/*launch-click-test!*)]
+        (service/launch-click-test-after-close! "/fixture/r.edn" "click-a" "wm-author")
+        (service/launch-click-test-after-close! "/fixture/r.edn" "click-b" nil)
+        (service/launch-click-test-after-close! "/fixture/r.edn" "click-c" " ")
+        (is (nil? (service/launch-click-test-after-close! nil "click-d" "wm-author")))
+        (is (nil? (service/launch-click-test-after-close! " " "click-e" "wm-author")))))
+    (is (= [{"FUTON_WM_AUTHOR_AGENT" "wm-author"} nil nil] (mapv :env @launched)))
+    (is (= ["click test click-a" "click test click-b" "click test click-c"]
+           (mapv :label @launched)))))
+
+(deftest a-failed-test-launch-leaves-the-click-and-the-route-check
+  (let [{:keys [click-id completion last-result launched]}
+        (click-end-launches "猴-1" {:attempt-id "click-test-throws" :outcome :grounded-change
+                                    :run-record "/fixture/r.edn"}
+                            :launch-throws true)]
+    (is (= :completed (:status completion)))
+    (is (= [(route-check-launch click-id last-result)] launched))
+    (is (= :launched (get-in last-result [:route-check :status])))
+    (is (not (contains? last-result :click-test)))
+    (is (= {:status :failed :error-class "clojure.lang.ExceptionInfo" :message "launcher down"}
+           (with-redefs [bg-process/launch! (fn [_] (throw (ex-info "launcher down" {})))]
+             (binding [service/*getenv* (constantly "猴-1")
+                       service/*launch-click-test!* (.getRawRoot #'service/*launch-click-test!*)]
+               (service/launch-click-test-after-close! "/fixture/r.edn" click-id "wm-author")))))))
 
 (deftest http-lost-response-retry-and-per-click-query
   (let [release (promise)

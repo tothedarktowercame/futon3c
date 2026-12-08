@@ -639,6 +639,53 @@
                          :label (str "route check " click-id)
                          :dir (:futon2-repo configured-serving-paths)})))
 
+(def click-test-reader-env
+  "Set in the serving JVM's env, it names the seat that reads a closed want
+  click's test (item 7 step 3c-ii); unset or blank, no test is launched."
+  "FUTON_WM_TEST_READER_AGENT")
+
+(def ^:dynamic *getenv*
+  "Injection seam for the serving process env read at click end."
+  (fn [name] (System/getenv name)))
+
+(defn click-test-command
+  "The shell command that runs one closed click's test in its own short JVM
+  (futon2.aif.want-click-trial-main; it inherits this JVM's env)."
+  [run-record-path]
+  (str "clojure -M -m futon2.aif.want-click-trial-main " (shell-quote run-record-path)))
+
+(def ^:dynamic *launch-click-test!*
+  "Injection seam for the durable, non-blocking click-test launch. AUTHOR,
+  the click's resolved author seat, is passed as FUTON_WM_AUTHOR_AGENT: the
+  serving JVM's env does not carry it (a click's cast comes from its request
+  or the automatic cast), and the test refuses a reader that is the author."
+  (fn [run-record-path click-id author]
+    (bg-process/launch! (cond-> {:cmd (click-test-command run-record-path)
+                                 :agent-id war-machine-agent-id
+                                 :label (str "click test " click-id)
+                                 :dir (:futon2-repo configured-serving-paths)}
+                          (and (string? author) (not (str/blank? author)))
+                          (assoc :env {"FUTON_WM_AUTHOR_AGENT" author})))))
+
+(defn launch-click-test-after-close!
+  "Launch the test of a closed click beside its route check, only when
+  FUTON_WM_TEST_READER_AGENT is set and the click returned a run record
+  path; AUTHOR is the click's author seat. Never awaited; the entry itself refuses a click that is not a want
+  click. Returns nil when nothing was launched, else the launch or its
+  failure; it never throws and never touches the click's result."
+  [run-record-path click-id author]
+  (let [reader (*getenv* click-test-reader-env)]
+    (when (and (string? reader) (not (str/blank? reader))
+               (string? run-record-path) (not (str/blank? run-record-path)))
+      (try
+        {:status :launched
+         :job (select-keys (*launch-click-test!* run-record-path click-id author)
+                           [:id :pid :out-file :started-at])}
+        (catch Throwable throwable
+          {:status :failed
+           :error-class (.getName (class throwable))
+           :message (or (ex-message throwable) (.getName (class throwable)))})))))
+
 (defn status
   "Return the current click service status."
   []
@@ -1534,6 +1581,11 @@
                  (assoc-in current [:last-result :route-check] route-check)
                  current)))
       (println "[wm-click]" (pr-str (assoc summary :click-id click-id :route-check route-check)))
+      ;; Off unless the reader env is set; its outcome is logged only, so the
+      ;; click's result and status are the same with it on or off.
+      (when-let [click-test (launch-click-test-after-close! (:run-record summary) click-id
+                                                                 (:author opts))]
+        (println "[wm-click-test]" (pr-str {:click-id click-id :click-test click-test})))
       (flush)
       (signal-park-deps! [click-end-dep (str click-end-dep "/" click-id)]
                          (assoc summary :click-id click-id :route-check route-check)))
