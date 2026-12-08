@@ -699,6 +699,10 @@ Four consequences for this design, all adopted:
 
 **Stored fields** (so that the adapter is one function): the pattern id; the pattern file's path and full sha256; the frame's turn id, not its index; per use, the outcome word and the agent's text; per part of a double square, the element, the quote, the speaker and the frame's turn id, or the reason none was found; and, where a stretch has been matched to a document row, the mission id and the row's text verbatim.
 
+**E12. A rejection changes later picks through the situation memory that already exists.** *(Added 2026-12-08 on Joe's question: "if wr-11 is a bad selection what do we do about it?")* `futon3c.xiang.lu-memory` already stores one situation→pattern record per 馬 verdict in the minus40 store, and `read-near` scores a pattern over the 10 nearest stored situations (occurrence 1.0, partial 0.5, void -0.5). Measured on the turn records: 3,262 of 3,696 reads returned `no-positive-pattern`, 156 returned a pick. Two gaps explain why a rejection has no lasting effect. (a) The agent's use line is not written to that store; only 馬's verdict is. (b) A negative score can only cancel a positive one; it never removes a candidate that the embedding or 驴 proposed. E12 closes both: the use line is written as a second evidence kind on the same situation (applied and adapted positive, rejected negative, obvious zero), and a candidate whose score over the nearest situations is negative is dropped from the pool before 鹿 ranks. The weights are stated here once and not tuned on the data. Test: replay the 7 recorded rejections with each record excluded from its own neighbours; count how many of the rejected picks would have been dropped, and how many of the 31 used picks would have been dropped wrongly.
+
+**E13. The pick is made for the turn it is shown on.** Of the 7 rejections among 38 fixed-form answers, all were 驴's pick for the previous round shown one round later, and by my reading of the reasons 5 say the turn had moved to a different subject. E12 does not help there, because the pattern did fit the words it was picked for. E13: at header time the current operator message is embedded and the previous-round pick is kept only if it is also among the current message's nearest candidates; otherwise the header shows the current message's own top candidate after the E12 filter. Test: same replay as E12, on the 5.
+
 ### Invariants
 
 I1 to I7 of the first pass hold, with I2 and I3 now about frames only. Added:
@@ -735,6 +739,7 @@ Each line is one packet: one namespace or one command, with its test. Packets go
 5. **E5, E6, E7**: narrator with revision, work reading, the Emacs command.
 6. **E2 additions**: `rejected (text)`, pool ids on `lu_ranked`, the gain line in a weekly report.
 7. **E8**, then **E9**, **E10**, **E11** in that order.
+8. **E12**, **E13** are moved ahead of items 3 to 7 once their replay has been run: the replay needs no new code in the server and says whether either is worth building.
 
 ### What stays open
 
@@ -805,6 +810,7 @@ One row per round in which a pattern was shown to claude-4 on 2026-12-07 (sessio
 | 33 | ways-of-working/operator-turns-logged | 驴, previous round | applied | Joe: turns without an operator side should have no pattern; and the clock defect belongs to M-autoclock-in | DERIVE second pass, E1 and E6 |
 | 34 | orchestration/recorded-handoff | embedding, park wake | rejected: about recording coding handoffs in a mission's INSTANTIATE; the wake delivered a design answer | As rows 5 to 7 | E1 removes these. claude-27's format answer folded into E4 and E11 |
 | 35 | war-room/wr-11-external-applications-carry-predecessor-exemplar-relationships | embedding, park wake | rejected: about promoting an external application to a blueprint; the wake delivered a code review | As rows 5 to 7 | Last such row: this header was built before the E1 reload. E1 reviewed, live |
+| 36 | peripherals/read-existing-seam-before-implementing | 驴, previous round | applied: found `lu-memory` already stores situation→pattern evidence before proposing a new store | 驴's quote is from the previous operator message | E12, E13 added to DERIVE second pass |
 | 20 | agency/consult-route-via-bell | embedding, park wake | obvious | The pick fit, by luck of the seat's last turn having been a consult by bell; it instructs the operator, and the consult was already done | — Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
 
 Totals for the day (rows 1 to 16): 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.
