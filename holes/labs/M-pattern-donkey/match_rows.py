@@ -95,7 +95,7 @@ def main():
             unplaced.append(p['id'])
             continue
         best = max(p['maps'], key=lambda m: len(set(words(m['quote'] + ' ' + m['element'])) & set(rv[i])))
-        recruit[rows[i]['id']].append({'pattern': p['id'], 'judgement': p['status'], 'score': round(s, 3),
+        recruit[rows[i]['id']].append({'pattern': p['id'], 'verdict': p['status'], 'score': round(s, 3),
                                        'shared': shared, 'because': best['quote'], 'who': best['who'],
                                        'frame': best['frame'], 'part': best['part'], 'use': p['use']})
     print(f'# {mission.split("/")[-1]} rows matched to session {session}\n')
@@ -128,10 +128,10 @@ def main():
             print()
         for e in sorted(recruit.get(r['id'], []), key=lambda e: -e['score']):
             use = f'agent at frame {e["use"][0]}: {e["use"][1]}' if e['use'] else 'not answered by the agent'
-            print(f'- `{e["pattern"]}` (馬: {e["judgement"]}; {use}; cosine {e["score"]}; shared: {", ".join(e["shared"])})')
+            print(f'- `{e["pattern"]}` (馬: {e["verdict"]}; {use}; cosine {e["score"]}; shared: {", ".join(e["shared"])})')
             print(f'  - because ({e["who"]}, frame {e["frame"]}, as its {e["part"]}): "{e["because"][:200]}"')
-            want['recruited'].append({'pattern': e['pattern'], 'judgement': e['judgement'], 'because': e['because'],
-                                      'because-source': {'who': e['who'], 'frame': e['frame'], 'part': e['part']},
+            want['recruited'].append({'pattern': e['pattern'], 'verdict': e['verdict'], 'quote': e['because'],
+                                      'quote-source': {'who': e['who'], 'frame': e['frame'], 'part': e['part']},
                                       'use': e['use'], 'match': {'cosine': e['score'], 'shared': e['shared']}})
         if not recruit.get(r['id']):
             print('- no pattern placed here')
