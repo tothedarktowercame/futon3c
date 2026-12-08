@@ -1,9 +1,9 @@
 # M-pattern-donkey: show that retrieved patterns are useful, and make picking them improvable
 
-**Status:** ARGUE (written 2026-12-07; DERIVE closed the same day on Joe's word)
+**Status:** DERIVE, second pass (2026-12-08). ARGUE and two days of piloting sent the design back; the design to implement is the section "DERIVE, second pass"
 
 **Type**: Mission
-**Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4; agreed by Joe the same day on its summary, with an amendment) → MAP (run and closed 2026-12-07 by claude-4) → DERIVE (closed 2026-12-07) → ARGUE. Phases per `futon4/holes/mission-lifecycle.md`.
+**Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4; agreed by Joe the same day on its summary, with an amendment) → MAP (run and closed 2026-12-07 by claude-4) → DERIVE (closed 2026-12-07) → ARGUE (2026-12-07 to 12-08) → back to DERIVE (Joe, 2026-12-08). Phases per `futon4/holes/mission-lifecycle.md`.
 **Owner**: not yet named by Joe. Written by claude-4 at Joe's request (2026-12-07: "we could formalise a plan in M-pattern-donkey.md").
 **Related:** [M-象-2000](M-象-2000.md) (owns 驴's rerank, the turn records and the prompt-line seam; owner claude-16), [M-repl-circus](M-repl-circus.md) (closed; open items in [E-circus-in-practice](../excursions/E-circus-in-practice.md)), [E-prove-memory-useful](../excursions/E-prove-memory-useful.md) (the same gap, for memories), futon3a `holes/TN-pattern-index-sidecar-2026-11-11.md`, `futon3/library/pattern-mining/`.
 
@@ -141,7 +141,7 @@ Three changes were made on 2026-12-07 before this file was written. They are the
 Thresholds below are starting values, to be reset from measurement in MAP and DERIVE.
 
 - [ ] **C1 Delivery.** In a session with the mode on, every agent turn that answers an operator turn has a record naming the pattern whose text was in its header, or stating in words that there was none. A script over one day's records reports the share; the target is 95%.
-- [ ] **C1b Delivery on unattended turns.** The same for park wakes and bells. Per Joe's order of work this is taken up after C2, C4 and C5 hold for operator turns.
+- [ ] **C1b No pattern on turns without an operator side.** *(Reversed 2026-12-08. It read: "Delivery on unattended turns. The same for park wakes and bells." Joe, 2026-12-08: a frame without an operator-side turn "can be ignored in this analysis, and indeed, shouldn't have a pattern retrieved to model it".)* The header of a bell, park wake or work-order nudge carries no pattern block; a count over one day's records shows none.
 - [ ] **C2 Use record.** Each of those turns has a use row: applied, does not fit with the reason, or no line given.
 - [ ] **C3 Trace.** For any pick, one command prints the queries made, the candidates seen, the quote, and the use row that followed.
 - [ ] **C4 Feedback.** A constructed case: a pattern recorded as not fitting three times for one kind of situation ranks lower the next time that situation recurs. Then one live instance of the same.
@@ -149,6 +149,7 @@ Thresholds below are starting values, to be reset from measurement in MAP and DE
 - [ ] **C6 Rate over time.** One script reports, per week, the applied rate from C2 and the effect measure from C5. "Progressively better" is read from that report.
 - [ ] **C7 Toggle.** With the mode off, the header is byte-identical to a header with no pattern, and no 驴 call or use check runs.
 - [ ] **C8 Prediction.** Next-step candidates are recorded at turn end and scored on the next turn. The feature is kept only if it beats 7% at the pattern level or 14% at the family level.
+- [ ] **C10 A developing model of the session.** *(Added 2026-12-08 from Joe's question "whether this system is indeed able to build a model of the 'design' that is being created interactively in a session or not".)* For a session, a graph of its patterns that grows frame by frame and a narrative that is revised as it grows, both viewable on demand. Test: replayed over a past session at four points, the narrative's statement of what the session is about, read by Joe, is right at the last point and visibly sharpens between the first and the last.
 - [ ] **C9 Hand-over to the War Machine.** One cascade with a recorded interactive history (picked, applied, and effective under C5) is offered to the War Machine as a candidate, with that history attached. What the War Machine requires of it is a MAP question (Q8).
 
 ### Relationship to other missions
@@ -313,7 +314,7 @@ Survey run 2026-12-07 by claude-4. Sources are named with each answer. Counts fr
 
 ## DERIVE
 
-Begun 2026-12-07 by claude-4 after Joe: "MAP is likely done enough that we could start to DERIVE and on that basis each turn is a micro-pilot". This is a first statement of the design. Decisions marked *open* are not settled.
+Begun 2026-12-07 by claude-4 after Joe: "MAP is likely done enough that we could start to DERIVE and on that basis each turn is a micro-pilot". This is the first statement of the design. **It is superseded, where they differ, by "DERIVE, second pass" below (2026-12-08).** In particular D5 (bells), D7 (futon3a) and the store half of D4 are dropped there.
 
 ### How the work proceeds: each turn is a micro-pilot
 
@@ -611,7 +612,148 @@ The same loop (show the text, ask for a fixed-form answer, store it, feed reject
 
 We keep a library of advice, and on every turn the system picks one piece of it for the agent. Until today the agent was shown only the title and usually ignored it. Now the agent is shown the advice itself and must say in one line whether it used it, and if not, why not; that answer is kept, and the picker is told about recent refusals so it can choose better. Whether any of this makes the agents work better is not yet known, and the only way to find out is to give the same real task to two agents, one with the advice and one without, and see whether the first does better. Everything else in the plan is either needed to run that comparison honestly or is marked as optional.
 
-**ARGUE exit: Not met.** The operator-turn loop and the need for a paired test follow from the constraints. Three parts do not (D7 as first drawn, the store half of D4, D10), six revisions are proposed and not yet folded into DERIVE's decisions, and who names a turn's want (R5) is open. The cascade gap has a remedy on paper: the entity is defined and C9 is restated. Joe has not read this section.
+**ARGUE exit: closed by returning to DERIVE.** (Joe, 2026-12-08: "we have done ARGUE and that led to some new ideas for DERIVE, and we have also done a bit of piloting which should further inform DERIVE, so we need to go back to DERIVE to firm up what the actual design is that we are going to implement".) ARGUE did not show the first design inevitable; it showed which parts were forced and produced revisions R1 to R13. The lifecycle allows the return.
+
+## DERIVE, second pass
+
+Written 2026-12-08 by claude-4. This section is the design to implement. Where it differs from the first DERIVE section above, this one holds. It folds in R1 to R13; each item says which.
+
+### What is being built, in one paragraph
+
+On every turn Joe takes part in, the agent is shown one pattern with its text and answers for it in one line; the answer is stored and tallied, and the picker is told of recent misfits. From the same records a model of the session is grown: a graph of the patterns found in it, each tied to the words it was found in, and a narrative of that graph which is revised as the session goes on. The model is what lets anyone ask what design a session is making. Whether patterns change what agents do is still settled only by a paired test.
+
+### What is already built and stays
+
+| Piece | Where | Since |
+|---|---|---|
+| Pattern text in the header, with the fixed-form request | `transport/http.clj` | 12-07 |
+| 驴's pick for the previous round shown at once | `agency/pattern_card_provider.clj` | 12-07 |
+| Sha of the text shown, on the pick | `agency/prompt_line.clj` | 12-07 |
+| Use record parsed at settle (`pattern_use`) | `agency/pattern_use.clj` | 12-07 |
+| Recent misfits listed in 驴's rerank prompt | `xiang/lu_rerank.clj` | 12-07 |
+| Per-pattern tally (used, misfit, obvious) | `agency/pattern_tally.clj` (kimi-6) | 12-08 |
+| Wiring map of the use loop, checked clean | `holes/labs/M-pattern-donkey/use-loop-wiring.edn` | 12-07 |
+
+Sketches in `holes/labs/M-pattern-donkey/` that the design below turns into code: `session_cascade.py`, `frame_narrative.py`, `match_rows.py`, `which_mission_docs.py`, `session_story.py`.
+
+### What is dropped
+
+- **A pattern on turns without an operator side** (first pass D5; Joe 2026-12-08). Removed, not improved: see E1.
+- **futon3a as a picking service and its arrow store** (D7, R4, R5, R6). Nothing in the piloting needed them. From futon3a only one rule is kept, in E3.
+- **Uses written to 驴's Minus40 store** (D4's store half). Replaced by the tally.
+- **A belief over the library's `problems/` nodes** (R8). Joe: that namespace is a layer for specifying problems, not a list of them. The first run converged on the wrong one.
+- **The mission clock as the name of what a turn works toward** (R5 as first answered). Wrong in 15 of 16 clocked stretches of claude-27's session (R13).
+- **Matching frames to checkbox rows across all missions** (R13, first attempt). Diffuse.
+
+### Entities
+
+| Entity | What it is | State |
+|---|---|---|
+| **Frame** | One operator turn and its reply. The only unit that gets a pattern, a use, or a place in the model | exists (turn record, origin `operator`) |
+| **Pick, Shown text, Use** | As in the first pass | built |
+| **Double square** | 馬's reading of one pattern on a frame: for each of IF, HOWEVER, BECAUSE, THEN, the situation element, the verbatim quote, who said it and in which frame; or the reason no words were found | exists (`pattern_verdicts`) |
+| **Carry** | For a pattern shown on frame n+1: 馬's verdict on it over the earlier round, paired with the agent's use on n+1. Values: carried (found, then applied or adapted), lapsed (found, then rejected), cold (not found, rejected), taken up (not found, yet applied or adapted) | new; derived, no model call (R7) |
+| **Tally** | Per pattern: used, misfit, obvious, and now the four carry counts | built; carry counts to add |
+| **Session graph** | Per session: nodes are patterns 馬 found, each with its double square; edges join patterns whose quoted words overlap, as a corner (one's THEN is another's input) or as common ground. Grown one frame at a time, never rebuilt from the end | new (R9); sketch exists |
+| **Narrative** | Per session: a text written by a reader seat from the graph's listing, every claim carrying quoted words; each revision is given the previous one and says what changed | new (R10 to R12); two trials |
+| **Work reading** | Per stretch of frames: the mission or excursion documents nearest the frames' words | new (R13); sketch exists |
+| **Prediction** | Per frame: up to three patterns expected next | new; experiment |
+
+### Decisions
+
+**E1. Only frames get a pattern.** *(Reverses D5.)*
+IF bells, park wakes and nudges carry the seat's stale pick and agents reject it three times in four; HOWEVER the first pass meant to fix that by picking from the bell's own text; THEN the header carries a pattern block only when the turn has an operator side, and nothing is retrieved, stored or tallied for the rest; BECAUSE a pattern models an exchange between Joe and an agent, and a turn with no operator voice has no exchange to model (Joe, 2026-12-08). This also closes the open pilot defect "a park wake carries an unrelated pick" (rows 5 to 7, 20, 21, 25, 26) by removal.
+
+**E2. The per-frame loop stays as built.** Pick from the previous round, text shown, one-line answer, use stored, recent misfits to 驴. Two additions, both small:
+- *The answer's reason is sorted before it counts against anything* (R1). A misfit is a scope mismatch by default and goes to 驴. When the agent's reason says the pattern's own text is wrong or out of date, it goes to the pattern (a flag in the tally) and does not lower the pattern's standing as a pick. The agent marks this by writing `rejected (text)` in place of `rejected`; no second reader is used.
+- *The loop reports its gain* (R2, `war-room/wr-27`). The weekly report gives, for picks made with misfits listed, how often a listed pattern was in 驴's candidate pool and not picked, against the same for picks made with none listed. For this `lu_ranked` records the candidate pool's ids.
+
+**E3. Standing comes from the carry, by the pattern-posteriors rule.** *(Replaces D4's store half and R6.)*
+IF a pattern's count of answers says how often agents called it applied; HOWEVER an agent can write "applied" to anything, and 馬's verdict alone is retrospective; THEN a pattern's standing is counted from carries: carried and taken up count for it, lapsed counts against it, cold counts only against the pick; the standing is a bounded multiplier on 驴's candidate order, neutral for a pattern with no record; BECAUSE the carry is two independent readings of consecutive rounds agreeing or disagreeing, and the three rules (neutral at the prior, multiplies only a positive margin, bounded) are the ones M-pattern-posteriors already argued. Not switched on until the tally has enough: at least five carries on at least twenty patterns.
+
+**E4. The session graph is grown at each frame and kept.**
+IF Joe's question is whether the system can model the design a session is making, and "it is a little hard to tell without having some kind of developing graph that builds up the cascade"; HOWEVER the sketch builds the graph once from a finished session, and joins only where 馬 happened to quote overlapping words (13 of 47 patterns attached); THEN when 馬's verdicts for a frame are written, that frame's patterns are added to a stored graph for the session, each attaching to at most two earlier nodes by overlap × (1 + degree); overlap is tried in two ways and both are recorded with their kind: shared quoted words (as in the sketch), and both patterns' quotes falling in the same act of the same frame, using the acts 象 already splits each turn into; BECAUSE attachment in order is what makes it a development and not a summary, and the second kind of overlap is the cheapest answer to the sparseness the sketch showed. Stored as one file per session beside the turn records. No model call.
+
+**E5. The narrative is revised, not rewritten, and only on demand at first.**
+IF the graph alone is not something one can discuss; HOWEVER a narration from scratch each time cannot show how the account changed, and 馬's first narration dropped the readings made in retrospect; THEN a reader seat is given the previous narrative, the listing for the frames since, and the rules (five quoted words per claim; a pattern named only with its part; retrospective readings stated; parts that found no words stated; nothing added), and returns the revised narrative, one line beginning "Changed:", and one beginning "The session is mainly about:"; every revision is kept; BECAUSE the sequence of "mainly about" lines is the developing model in its most readable form, and the quote rule is the check 驴 and 馬 already pass. It runs when asked, and at most every eighth frame once it is trusted; one 馬 call each.
+
+**E6. What the work is comes from the words.** *(Replaces R5.)*
+The work reading (R13) labels each stretch of frames with its nearest documents. It heads the narrative and is given to the narrator as context, marked as a reading and not a fact. It is not written back to any clock. The clock defect Joe names (a dispatching agent is clocked into the Kimi requisition it minted, where the Kimi seat should instead take the dispatcher's clock) belongs to M-autoclock-in, which is marked done; it is reported there and not worked here.
+
+**E7. One command shows the model.** `M-x pattern-donkey-session` in a REPL buffer opens that session's model: the work reading, the latest narrative with its "Changed:" line, the edges in the order they formed, and the picture. It reads the stored graph and narratives; "narrate now" is a key in that buffer. No page, no polling.
+
+**E8. One switch** (D8, R3). `M-x pattern-mining-mode` writes or removes `~/code/data/minus40/pattern-mining-off`, which the use parser and the rerank already honour; when it writes the file it writes into it the condition for switching back on. The graph and the narrative also stop when it exists.
+
+**E9. The effect test is unchanged** (D9). It remains the only part that can show a pattern changed an outcome. It follows E1 to E5, because its tasks are easier to choose once the tally shows which patterns carry.
+
+**E10. Prediction reads the graph forward.** *(Sharpens D10.)* 驴 is asked for up to three next patterns as before; a second, free prediction is the patterns one `@why` or graph edge away from the nodes added in the last two frames. Both are scored against the next frame's picks, against the baselines of 7% by pattern and 14% by family. Kept only if it beats them.
+
+**E11. Hand-over to the War Machine is one export** (R11, R12; C9 as restated in ARGUE). From a session graph and one document's rows: a record in the recruitment shape (row, pattern, judgement, verbatim because, the agent's use). Built last, and only tried once claude-27's branch with the consumer is merged.
+
+### Invariants
+
+I1 to I7 of the first pass hold, with I2 and I3 now about frames only. Added:
+
+- **I8.** A turn with no operator side has no pattern block, no pick and no use.
+- **I9.** Every node, edge and narrative sentence can be traced to quoted words on a turn record. An edge records its kind and the words; a narrative claim that fails the string check is marked, not silently kept.
+- **I10.** The session graph only grows: a frame's arrival adds nodes and edges and changes none already there, so the graph at frame n can be recovered from the graph at any later frame.
+- **I11.** Nothing in the model writes to the turn's clock, the pattern library, or 驴's store.
+
+### Data flow
+
+```
+frame recorded ──► header: 驴's pick for the previous round + text + request     [built]
+agent replies, last line: Pattern <id>: <outcome> — <text>
+turn settles ──► pattern_use                                                     [built]
+馬 writes verdicts for the frame (existing event)
+  ├─► carry for the pattern shown: verdict over the earlier round × use          [E3, new]
+  │     └─► tally (used / misfit / obvious / carried / lapsed / cold / taken up)  [built + new]
+  └─► session graph: add this frame's patterns, attach by overlap × (1+degree)   [E4, new]
+next frame recorded ──► 驴 rerank: misfits listed [built]; standing multiplier [E3, later]
+on demand ──► work reading for the session's stretches                           [E6, new]
+          ──► narrative revision from previous narrative + new listing (馬)      [E5, new]
+          ──► M-x pattern-donkey-session                                         [E7, new]
+```
+
+### Build order
+
+Each line is one packet: one namespace or one command, with its test. Packets go to a Kimi or Codex seat and are reviewed here.
+
+1. **E1**: no pattern block on turns without an operator side. Test: header for a bell has no block; header for an operator turn is unchanged byte for byte.
+2. **Replay**: `session_cascade` made incremental (I10) and run over this session and claude-27's at frames 8, 16, 24 and the last, with a narrative revision at each. This is C10's test and the first evidence for Joe's question; it needs no live wiring.
+3. **E4 live**: the graph grown on 馬's verdict event, stored per session; the second kind of overlap (same act) measured against the first on the two replayed sessions before it is kept.
+4. **E3 carry**: carry computed and added to the tally.
+5. **E5, E6, E7**: narrator with revision, work reading, the Emacs command.
+6. **E2 additions**: `rejected (text)`, pool ids on `lu_ranked`, the gain line in a weekly report.
+7. **E8**, then **E9**, **E10**, **E11** in that order.
+
+### What stays open
+
+- **Whether the graph is a cascade in the War Machine's sense.** It is built from co-reading of words, not from recruitment for a want. E11 is where the two are compared; until then it is called the session graph.
+- **How dense the graph must be to carry a narrative.** On this session 13 of 47 patterns attached. Step 3 measures whether act-level overlap changes that.
+- **Who reads the "mainly about" lines for C10.** The test as written needs Joe to read four lines per replayed session.
+- **The seven replied frames with no use record** (pilot row 23) are still undiagnosed.
+
+### PSR — second pass
+
+#### PSR-3: `snatch/widen-the-cascade-only-on-evidence` for the session graph
+
+- Pattern chosen: snatch/widen-the-cascade-only-on-evidence
+- Candidates: snatch/widen-the-cascade-only-on-evidence, cascades/on-the-fly-cascade
+- Rationale: admit one pattern at a time on stated evidence (E4's attachment on quoted words), with a
+  rule fixed in advance (at most two parents, overlap required). `on-the-fly-cascade` computes a slice
+  per query; E4 keeps what was built, which Joe's "developing graph" asks for.
+- Confidence: medium. The pattern's stop rule has no counterpart yet: the graph never stops growing.
+
+#### PSR-4: `workshop/revise-patterns-from-observed-use` for sorting misfits
+
+- Pattern chosen: workshop/revise-patterns-from-observed-use
+- Candidates: the same; control/agential-pattern-hygiene
+- Rationale: classify before responding. E2 keeps two of its six classes (scope mismatch, the
+  pattern's own text) because those are the two the pilot log actually met.
+- Confidence: medium. Four classes are left out on purpose until a case of one appears.
+
+**DERIVE (second pass) exit: Not met.** The design is stated so that the build order's first three packets could be written from it. Not yet read by Joe; the wiring map covers the per-frame loop only and must be extended to the graph, the carry and the narrative before VERIFY.
 
 ## Pilot log
 
@@ -651,6 +793,7 @@ One row per round in which a pattern was shown to claude-4 on 2026-12-07 (sessio
 | 30 | library-coherence/from-argument-to-pilot | 驴, previous round | applied | The narration dropped the retrospective readings | Recorded in R11 as a rule to add |
 | 31 | cascades/select-tasks-from-cascade-live | 驴, previous round | adapted | I had declined a match as circular; Joe corrected this | R12: match run, walk written |
 | 32 | math-strategy/non-circularity-check | 驴, previous round | adapted | The clock on turn records disagrees with what the turns are about in 15 of 16 clocked segments of claude-27's session | R13; the clock is not usable to name a turn's want |
+| 33 | ways-of-working/operator-turns-logged | 驴, previous round | applied | Joe: turns without an operator side should have no pattern; and the clock defect belongs to M-autoclock-in | DERIVE second pass, E1 and E6 |
 | 20 | agency/consult-route-via-bell | embedding, park wake | obvious | The pick fit, by luck of the seat's last turn having been a consult by bell; it instructs the operator, and the consult was already done | — Also found this round: bells have no pick on record (MAP surprise 10, open); an existing unused outcome writer (MAP surprise 9) |
 
 Totals for the day (rows 1 to 16): 15 patterns shown; applied 4, adapted 5, rejected 5, not read 1. Seven defects rectified in code, four open. Rejections by source: embedding 4 of 7 shown, 驴 on the previous round 1 of 8.
