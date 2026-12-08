@@ -5745,7 +5745,7 @@
 (defn- prompt-facts-line
   ([agent-id session-id surface]
    (prompt-facts-line agent-id session-id surface nil))
-  ([agent-id session-id surface {:keys [turn-record-id job-id]}]
+  ([agent-id session-id surface {:keys [turn-record-id job-id origin] :as opts}]
    (when (and (not (str/blank? (str agent-id)))
              (not (str/blank? (str session-id)))
              (not (prompt-line/analysis-seat? agent-id)))
@@ -5756,6 +5756,14 @@
                                           :surface surface}
                                    turn-record-id (assoc :turn-record-id (str turn-record-id)
                                                          :job-id (some-> job-id str)))))
+             ;; E1 / I8 (M-pattern-donkey, Joe 2026-12-08): a turn without an
+             ;; operator side carries no pattern fact and no pattern block.
+             ;; wrap-surface-header always passes the resolved :origin; an
+             ;; absent :origin key keeps the pre-E1 behaviour for direct callers.
+             segments (if (or (not (contains? opts :origin))
+                              (= "operator" origin))
+                        segments
+                        (remove #(= :pattern (:segment/id %)) segments))
             facts (into [] (keep (fn [{:segment/keys [id header] :as segment}]
                                     (cond
                                       (= :pattern id) (pattern-prompt-fact segment)
@@ -5799,7 +5807,8 @@
            ;; the agent must NOT also manually bell the caller (double-delivery — the
            ;; 2026-06-26 claude-11 dup). Drives the reply contract below.
            auto-routes? (and (:bell-id thread)
-                             (reply-auto-routes? agent-id caller))]
+                             (reply-auto-routes? agent-id caller))
+           origin (resolve-origin caller surface)]
        (str "--- CURRENT TURN ---\n"
             "Surface: " surface "\n"
             ;; Provenance edge (E-patch-agent-evidence-leaks): From/To/Origin are TOTAL —
@@ -5809,13 +5818,14 @@
                        (if (str/blank? c) "unknown-agent" c)) "\n"
             "To: " (let [t (some-> agent-id str str/trim)]
                      (if (str/blank? t) "unknown-agent" t)) "\n"
-            "Origin: " (resolve-origin caller surface) "\n"
+            "Origin: " origin "\n"
             (when-let [edge (:edge thread)]
               (str "Edge: " edge "\n"))
             ;; Caller retained as a legacy alias of From for back-compat with existing parsers.
             (when (and caller (not (str/blank? (str caller))))
               (str "Caller: " caller "\n"))
-            (prompt-facts-line agent-id session-id surface render-target)
+            (prompt-facts-line agent-id session-id surface
+                               (assoc (or render-target {}) :origin origin))
             (when-let [notice (turn-notice/take! agent-id session-id)]
               (str (:notice/text notice) "\n"))
             ;; Reply-delivery contract: when the response auto-routes, say so EXPLICITLY

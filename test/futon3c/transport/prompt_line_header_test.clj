@@ -2,6 +2,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]
             [futon3c.agency.prompt-line :as prompt-line]
+            [futon3c.agency.registry]
             [futon3c.agency.turn-notice :as turn-notice]
             [futon3c.transport.http :as http]
             [futon3c.xiang.turn-store :as turn-store]))
@@ -30,7 +31,7 @@
   (let [header (with-redefs-fn
                  {#'futon3c.transport.http/reply-auto-routes? (constantly true)}
                  #(#'http/wrap-surface-header
-                   "body" "bell" "claude-17" "codex-5"
+                   "body" "emacs-repl" "joe" "codex-5"
                    {:bell-id "job-1"} "session-1"))
         prompt-line-text
         "Prompt: pattern ~peripherals/hot-reload-as-default-fix-path (retrieved, score 0.4426; also a, b)\n"]
@@ -71,7 +72,7 @@
                             "Prompt:"))
         seat))
   (is (str/includes? (#'http/wrap-surface-header
-                      "body" "bell" "joe" "claude-17" nil "s1")
+                      "body" "emacs-repl" "joe" "claude-17" nil "s1")
                      "Prompt: pattern ~x/y"))
   (is (not (prompt-line/analysis-seat? "claude-象"))))
 
@@ -134,7 +135,7 @@
   (binding [http/*pattern-library-dir* library]
     (with-redefs-fn
       {#'futon3c.transport.http/reply-auto-routes? (constantly true)}
-      #(#'http/wrap-surface-header "body" "bell" "claude-17" "codex-5"
+      #(#'http/wrap-surface-header "body" "emacs-repl" "joe" "codex-5"
                                    {:bell-id "job-1"} "session-1"))))
 
 (deftest retrieved-pattern-text-follows-the-prompt-line
@@ -313,3 +314,65 @@
           (str/replace seats-flexiarg "Read current usage" "Read usage"))
     (is (not= (:sha256 first-shown) (:sha256 (render "turn-sha-2")))
         "an edited pattern file gives a different sha")))
+
+;; --- E1: no pattern in the header of a turn without an operator side --------
+;; (M-pattern-donkey, I8; Joe 2026-12-08: a turn without an operator side
+;; "shouldn't have a pattern retrieved to model it".)
+
+(defn- memory-segment []
+  {:segment/id :memory
+   :segment/provider "test/memory"
+   :segment/observed-at observed-at
+   :segment/basis {:evidence-ref "e-memory" :scope {}}
+   :segment/header "~proj/some-memory (why it matters)"})
+
+(defn- register-pattern-and-memory! []
+  (prompt-line/register-provider!
+   {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+    :fn (fn [_] (segment {:segment/value "~x/real"
+                          :segment/header "retrieved x/real 0.3451"}))})
+  (prompt-line/register-provider!
+   {:segment/id :memory :provider "test/memory" :budget-ms 100
+    :fn (fn [_] (memory-segment))}))
+
+(deftest non-operator-turns-carry-no-pattern-fact-or-block
+  (let [library (temp-library {"x/real.flexiarg" seats-flexiarg})]
+    (register-pattern-and-memory!)
+    (binding [http/*pattern-library-dir* library]
+      (doseq [[label surface caller]
+              [["bell from a registered agent" "bell" "claude-17"]
+               ["park-resume turn" "emacs-repl" "parked-resume"]
+               ["work-order nudge" "emacs-repl" "work-orders"]]]
+        (let [header (with-redefs-fn
+                       {#'futon3c.agency.registry/get-agent
+                        (fn [id] (when (= "claude-17" id) {:agent/id "claude-17"}))}
+                       #(#'http/wrap-surface-header
+                         "body" surface caller "codex-5" nil "session-1"))]
+          (is (not (str/includes? header "pattern ~x/real")) label)
+          (is (not (str/includes? header "Pattern ~")) label)
+          (is (not (str/includes? header "Pattern use:")) label)
+          ;; other segments are unaffected
+          (is (str/includes? header "memory ~proj/some-memory (why it matters)")
+              label))))))
+
+(deftest operator-turn-still-carries-the-pattern-fact-and-block
+  (let [library (temp-library {"x/real.flexiarg" seats-flexiarg})]
+    (register-pattern-and-memory!)
+    (binding [http/*pattern-library-dir* library]
+      (let [header (#'http/wrap-surface-header
+                    "body" "emacs-repl" "joe" "codex-5" nil "session-1")]
+        (is (str/includes? header
+                           "Prompt: pattern ~x/real (retrieved, score 0.3451)"))
+        (is (str/includes? header "Pattern ~x/real"))
+        (is (str/includes? header "Pattern use:"))
+        (is (str/includes? header "memory ~proj/some-memory (why it matters)"))))))
+
+(deftest operator-origin-is-byte-identical-to-the-pre-e1-call
+  ;; Direct callers of prompt-facts-line that pass no :origin keep today's
+  ;; behaviour; an explicit "operator" origin must not change a byte.
+  (let [library (temp-library {"x/real.flexiarg" seats-flexiarg})]
+    (register-pattern-and-memory!)
+    (binding [http/*pattern-library-dir* library]
+      (is (= (#'http/prompt-facts-line "codex-5" "session-1" "emacs-repl" nil)
+             (#'http/prompt-facts-line "codex-5" "session-1" "emacs-repl"
+                                       {:origin "operator"}))))))
