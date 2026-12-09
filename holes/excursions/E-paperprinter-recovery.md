@@ -134,6 +134,14 @@ possible if a page is cheap.
 
 ## Record
 
+- 2026-12-09 P2 round 1 (kimi-2, mfuton-share pilot/p2-witness-names a613123d6): 08:05-08:41 UTC,
+  35 min, 1 environment round. Reproduced the b94J02 record byte-identically first (command in the
+  commit's job report); B3.6 red before, silent after; one printed line changed over the 7 pilot
+  declarations; 16 checks otherwise unchanged. Reader verdict (claude-12): the collision is closed
+  but the line reads "Then (∃ n′, A^{n′} = 0) (A^m = 0)", not the informal column's "Then A is
+  nilpotent": the detector went green before the page reached its target. Round 2 dispatched
+  (fold to the expected type IsNilpotent A). Before/after published at
+  wip/paperprinter-aligned/p2-witness/.
 - 2026-12-09 claude-12: P1 accepted. D2.5g (futon4 a909cfaa6, kimi-1) and B3.6/B3.7 (futon4
   719d303, kimi-2) flag 4 more red notes; the board sees 6 of 20 (was 2). Reviewer notes:
   17c1303, 45be496, d98131c. Row 3 reclassified (not a name defect).
