@@ -297,6 +297,18 @@
         appointed (set (keep #(when (= "appoint" (:I %)) (:Bdir %)) (filter reg? ss)))]
     (vec (distinct (remove (some-fn signed defined appointed) (map :A (filter reg? ss)))))))
 
+(defn whole
+  "Triangle Cubed's rules composed with a federation serving `served`: one
+  platform, a co-op, a customer and a membership per kind."
+  [served & {:keys [levy] :as choice}]
+  (let [choice (dissoc choice :levy)]
+    (apply bm/compose "Triangle Cubed and its federation"
+           (apply rules (mapcat identity choice))
+           (fed/platform served :levy levy)
+           (concat (map fed/customer served)
+                   (map #(fed/coop % {:notice 0.0}) served)
+                   (map #(fed/membership (str "the " % " co-op")) served)))))
+
 (defn- tagged [check ss]
   (mapv (fn [s] {:check check :statement (bm/say s) :from (some-> (:from s) name)
                  :status (some-> (:status s) name)})
@@ -308,12 +320,7 @@
   of statements and of each kind of finding."
   [served & {:keys [levy] :as choice}]
   (let [choice (dissoc choice :levy)
-        platform (fed/platform served :levy levy)
-        tc-rules (apply rules (mapcat identity choice))
-        whole (apply bm/compose "Triangle Cubed and its federation" tc-rules platform
-                     (concat (map fed/customer served)
-                             (map #(fed/coop % {:notice 0.0}) served)
-                             (map #(fed/membership (str "the " % " co-op")) served)))
+        whole (apply whole served (mapcat identity (assoc choice :levy levy)))
         one-sided (->> (bm/duality whole)
                        (group-by #(first (.split ^String % ": ")))
                        (map (fn [[pair names]] (str pair " (" (count names) " agreements)"))))
