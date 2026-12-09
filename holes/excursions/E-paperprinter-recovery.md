@@ -51,6 +51,17 @@ Pilot pages only. "If we can't fix these small number of aligned proofs quickly 
 business touching the corpus." No corpus runs, corpus precision reads or corpus censuses until P2
 and P3 succeed; the two corpus precision reads dispatched earlier that day were stopped.
 
+## Before and after are both kept (Joe, 2026-12-09)
+
+Unfixed versions are preserved beside fixed ones, to show the method and reuse it.
+- Before: `~/storage/paperprinter-aligned/before-fixes-2026-12-09/` (aligned pages, board pages,
+  records, claude-16's page sources and builder; README there) and on the web at
+  `wip/paperprinter-aligned/before-2026-12-09/`.
+- After each fix: rebuild the same page sources against the fixed records into
+  `~/storage/paperprinter-aligned/after-<pilot>/`, publish `<page>.before.html` and
+  `<page>.after.html` at `wip/paperprinter-aligned/<pilot>/`, and mark which red notes closed.
+  The live `wip/paperprinter-aligned/<page>.html` is never overwritten without the before copy.
+
 ## Pilots
 
 ### P0 — trust the reference (precondition for everything below)
