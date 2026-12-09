@@ -16,7 +16,8 @@
   row of pegs, and the bins are how the run ends."
   (:require [futon3c.bizmodel.market :as market]
             [futon3c.diagramprover.causal.dag :as dag]
-            [futon3c.diagramprover.causal.dsep :as dsep]))
+            [futon3c.diagramprover.causal.dsep :as dsep]
+            [futon3c.diagramprover.causal.scm :as scm]))
 
 (def both #{"transaction history" "catalogue and price list"})
 
@@ -255,3 +256,188 @@
                      {:from (name f) :to (name t) :mechanism why :found found
                       :changed (:changed k) :of (:of k)}))
      :effects (effects worlds)}))
+
+;; --- a reduced structural causal model ------------------------------------------------
+;;
+;; The diagram above says which assumptions can reach which stage. A structural
+;; model says how: one equation per variable. The equations below were read off
+;; the exact Boolean form of each stage over the 512 runs and then cut down to
+;; the terms that carry a mechanism one can name. The engine's grammar allows
+;; one operation per equation, so a few variables exist only to hold a
+;; sub-expression. Every exogenous variable is an assumption at its second
+;; setting, except that `wage` true is the higher wage.
+
+(def reduced-equations
+  "[variable equation what-it-says exact?]. `exact?` marks equations that
+  reproduce the full model in every run."
+  [[:low_wage "not wage" "the wage is the lower one" true]
+   [:built "start_cash or low_wage"
+    "the first platform is paid for: enough cash, or building is cheap enough" true]
+   [:believed "credibility or consulting"
+    "some businesses believe the team: it is credible, or they are its consulting clients" true]
+   [:easy "migrate_catalogue or discount" "holds a sub-expression" true]
+   [:pull "easy or believed" "holds a sub-expression" true]
+   [:via_history "migrate_history and pull"
+    "with history migrated, any one further inducement moves a business" true]
+   [:good_offer "migrate_catalogue and discount" "holds a sub-expression" true]
+   [:via_catalogue "good_offer and believed"
+    "without history migrated, it takes the catalogue, the deeper discount and belief together" true]
+   [:moves "via_history or via_catalogue" "a business moves in the first month" true]
+   [:pays "built and moves"
+    "the federation pays its way and spreads: it could build, and customers came" false]
+   [:carried "consulting and low_wage"
+    "consulting income covers the platform, at the lower wage" false]
+   [:survives "pays or carried" "the fund lasts the ten years" false]])
+
+(def reduced-leaves-out
+  "Assumptions with no place in the reduced model, and what is lost with each."
+  [[:provider_term "decides the ending in 24 of 256 pairs in the full model"]
+   [:shared_platform "decides how far the federation spreads in 11 of 256 pairs; the reduced model does not tell 'some kinds' from 'every kind'"]])
+
+(def reduced-endings ["fund runs out" "alive, one kind" "pays its way and spreads"])
+
+(defn reduced-dag
+  "The reduced model as a DiagramProver causal DAG carrying its structural equations."
+  []
+  (let [eqs (into {} (map (fn [[v e]] [v e])) reduced-equations)
+        parsed (into {} (for [[v e] eqs] [v (scm/equation-inputs (scm/parse-equation e))]))
+        nodes (into (set (keys eqs)) (mapcat val parsed))]
+    (dag/validate
+     {:variables (into (sorted-map) (for [n nodes] [n {:id n :kind (if (eqs n) "endogenous" "exogenous")}]))
+      :arrows (vec (for [[v ins] parsed i ins] {:from i :to v}))
+      :metadata {:structural_equations (into {} (for [[v e] eqs] [(name v) e]))}})))
+
+(defn- reduced-model [] (scm/validate (reduced-dag)))
+
+(defn- assignment
+  "The exogenous assignment of the reduced model for a run's settings."
+  [model bits]
+  (let [by-id (zipmap (map :id assumptions) bits)]
+    (into {} (for [x (:exogenous model)] [x (= 1 (by-id x))]))))
+
+(defn- ending [values] (cond (not (:survives values)) 0 (:pays values) 2 :else 1))
+
+(defn- full-ending [w] ({0 0 1 1 2 2 3 2} (:bin w)))
+
+(def ^:private stage-of
+  "The reduced model's variable for a stage of the full run."
+  {:built :built :moves :moves :pays :covers :survives :survives})
+
+(defn reduced-fit
+  "The reduced model against every run: for each variable that has a
+  counterpart in the run, in how many runs they agree, and the endings
+  cross-tabulated (rows the reduced model, columns the run)."
+  [& {:as base}]
+  (let [model (reduced-model)
+        worlds (runs (or base {}))
+        pairs (for [w worlds] [(scm/evaluate model (assignment model (:bits w))) w])]
+    {:runs (count worlds)
+     :variables (vec (for [[v peg] stage-of]
+                       {:variable (name v) :stage (name peg)
+                        :agree (count (filter (fn [[vals w]] (= (boolean (vals v)) (get-in w [:pegs peg]))) pairs))}))
+     :endings reduced-endings
+     :ending-agree (count (filter (fn [[vals w]] (= (ending vals) (full-ending w))) pairs))
+     :table (vec (for [r (range 3)]
+                   (vec (for [c (range 3)]
+                          (count (filter (fn [[vals w]] (and (= r (ending vals)) (= c (full-ending w)))) pairs))))))}))
+
+(def good-setting
+  "The setting of each assumption under which runs end better more often."
+  {:migrate_history 1 :migrate_catalogue 1 :discount 1 :wage 0 :shared_platform 1 :consulting 1
+   :credibility 1 :provider_term 0 :start_cash 1})
+
+(defn necessity-and-sufficiency
+  "For each assumption and the outcome 'the fund lasts': with every
+  combination equally likely, the probability that its good setting was
+  necessary (among runs that had it and lasted, the share that would not
+  have lasted without it) and sufficient (among runs that lacked it and did
+  not last, the share that would have lasted with it). Computed in the
+  reduced model by evaluating its equations, and in the full model from the
+  paired runs."
+  [& {:as base}]
+  (let [model (reduced-model)
+        worlds (runs (or base {}))
+        by (into {} (map (juxt :bits identity)) worlds)
+        red (fn [bits] (boolean (:survives (scm/evaluate model (assignment model bits)))))
+        full (fn [bits] (get-in (by bits) [:pegs :survives]))
+        frac (fn [xs] (when (seq xs) (/ (count (filter true? xs)) (double (count xs)))))]
+    (vec (map-indexed
+          (fn [i a]
+            (let [g (good-setting (:id a)) b (- 1 g)
+                  with (filter #(= g ((:bits %) i)) worlds)
+                  without (filter #(= b ((:bits %) i)) worlds)
+                  flip (fn [w v] (assoc (:bits w) i v))
+                  row (fn [y] {:necessary (frac (for [w with :when (y (:bits w))] (not (y (flip w b)))))
+                               :sufficient (frac (for [w without :when (not (y (:bits w)))] (y (flip w g))))})]
+              {:id (name (:id a)) :label (:label a) :good ((:settings a) g)
+               :reduced (row red) :full (row full)}))
+          assumptions))))
+
+(def queries
+  "Counterfactual questions put to the reduced model. :evidence is what was
+  seen, :intervention what is imagined otherwise, :outcome what is asked."
+  [{:ask "The fund ran out. The co-op had not migrated transaction history and had no consulting clients. Would the fund have lasted had it migrated history?"
+    :evidence {:survives false :migrate_history false :consulting false}
+    :intervention {:migrate_history true} :outcome :survives}
+   {:ask "The same, and we also know the starting cash was the larger amount and the discount the deeper one."
+    :evidence {:survives false :migrate_history false :consulting false :start_cash true :discount true}
+    :intervention {:migrate_history true} :outcome :survives}
+   {:ask "The fund lasted, with consulting clients and the lower wage, though no business moved. Would it have lasted without the consulting clients?"
+    :evidence {:survives true :consulting true :wage false :moves false}
+    :intervention {:consulting false} :outcome :survives}
+   {:ask "The federation paid its way on the smaller starting cash. Would it have, at the higher wage?"
+    :evidence {:pays true :start_cash false}
+    :intervention {:wage true} :outcome :pays}
+   {:ask "The first platform could not be paid for, though history was migrated and the discount was the deeper one. Would the fund have lasted had a grant paid for the platform?"
+    :evidence {:built false :migrate_history true :discount true}
+    :intervention {:built true} :outcome :survives}
+   {:ask "The first platform could not be paid for. Would the fund have lasted had a grant paid for it?"
+    :evidence {:built false}
+    :intervention {:built true} :outcome :survives}])
+
+(defn ask
+  "One counterfactual by the engine's three steps (the settings consistent
+  with the evidence; the intervention; the outcome in each), beside the full
+  model's answer where the intervention is on an assumption: of the runs
+  consistent with the evidence, in how many the outcome holds once the
+  assumption is flipped."
+  [{:keys [evidence intervention outcome] :as q} & {:as base}]
+  (let [g (reduced-dag)
+        model (reduced-model)
+        r (scm/counterfactual g q)
+        worlds (runs (or base {}))
+        by (into {} (map (juxt :bits identity)) worlds)
+        index (into {} (map-indexed (fn [i a] [(:id a) i]) assumptions))
+        see (fn [w k] (if-let [i (index k)]
+                        (= 1 ((:bits w) i))
+                        (get-in w [:pegs (stage-of k)])))
+        on-assumptions? (every? index (keys intervention))
+        consistent (filter (fn [w] (every? (fn [[k v]] (= v (see w k))) evidence)) worlds)
+        after (fn [w] (by (reduce (fn [bits [k v]] (assoc bits (index k) (if v 1 0))) (:bits w) intervention)))]
+    {:ask (:ask q)
+     :reduced {:consistent (get-in r [:abduction :consistent-count])
+               :answer (case (:method r)
+                         :deterministic-scm (if (:answer r) "yes" "no")
+                         (case (:reason r)
+                           :counterfactual-underdetermined "it depends on what was not observed"
+                           :evidence-inconsistent "the evidence cannot happen in this model"
+                           (name (:reason r))))
+               :yes (count (filter :value (get-in r [:prediction :worlds])))
+               :exogenous (count (:exogenous model))}
+     :full (when on-assumptions?
+             {:consistent (count consistent)
+              :yes (count (filter #(see (after %) outcome) consistent))})}))
+
+(defn reduced-view
+  "Everything the notebook shows of the reduced model."
+  [& {:as base}]
+  (let [g (reduced-dag)
+        base-args (mapcat identity base)]
+    {:equations (mapv (fn [[v e what exact?]] {:variable (name v) :equation e :says what :exact exact?})
+                      reduced-equations)
+     :exogenous (mapv name (sort (:exogenous (reduced-model))))
+     :arrows (mapv (fn [{:keys [from to]}] [(name from) (name to)]) (:arrows g))
+     :leaves-out (mapv (fn [[v why]] {:assumption (name v) :lost why}) reduced-leaves-out)
+     :fit (apply reduced-fit base-args)
+     :necessity (apply necessity-and-sufficiency base-args)
+     :queries (mapv #(apply ask % base-args) queries)}))
