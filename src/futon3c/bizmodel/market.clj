@@ -22,7 +22,8 @@
   A business moves when  credibility x monthly saving x months counted
   is at least its lock-in x the incumbent's fee."
   (:require [futon3c.bizmodel.core :as bm]
-            [futon3c.bizmodel.federation :as fed])
+            [futon3c.bizmodel.federation :as fed]
+            [futon3c.bizmodel.tc :as tc])
   (:import (java.util Random)))
 
 (def defaults
@@ -42,6 +43,10 @@
    ;;    :client {:discount .. :notice ..}                  co-op <-> client
    ;;    :member {:wage ..}}                                co-op or platform team <-> member
    :contracts {}
+   ;; the first stage (futon3c.bizmodel.tc/consultancy): {:clients n :days .. :rate .. :trust c}.
+   ;; The clients are n businesses of the first kind; each believes the team at least
+   ;; `trust`, and the consultancy's margin goes into the fund every month.
+   :consulting nil
    :shared-platform? true :shared-track? true :expand? true})
 
 (defn- paid
@@ -105,8 +110,10 @@
   (let [event (fn [who what h]
                 {:provider who :receiver "the federation" :action :work
                  :resourceConformsTo "operating hours" :resourceQuantity h :work what})]
-    (into [(event platform-team "building the platform" (:build hours))
-           (event platform-team "operating the platform" (:platform hours))]
+    (into (cond-> [(event platform-team "building the platform" (:build hours))
+                   (event platform-team "operating the platform" (:platform hours))]
+            (pos? (:consulting hours 0.0))
+            (conj (event "the consultancy" "consulting" (:consulting hours))))
           (mapcat (fn [k serve migrate]
                     (let [who (str "the " (:kind k) " co-op")]
                       [(event who "serving customers" serve)
@@ -145,13 +152,27 @@
   "Run the market. Options as in `defaults`. Returns a summary and monthly series."
   [& {:as opts}]
   (let [{:keys [start per-kind months seed horizon onboard react-at react-rate wage build-h entry
-                start-cash reserve-months migrates contracts shared-platform? shared-track? expand?] :as p}
+                start-cash reserve-months migrates contracts consulting
+                shared-platform? shared-track? expand?] :as p}
         (merge defaults opts)
         ;; the wage is a term of the membership contract; the :wage option is what it says
         ;; unless :contracts gives another
         contracts (update-in contracts [:member :wage] #(or % wage))
         wage (paid (fed/membership platform-team (:member contracts)) platform-team)
         path (derive-path start migrates contracts)
+        ;; consulting: income and hours read off the composed consultancy
+        n-clients (long (:clients consulting 0))
+        trust (double (:trust consulting 0.9))
+        cons-model (when (pos? n-clients)
+                     (tc/consultancy n-clients (select-keys consulting [:days :rate])))
+        cons-income (reduce + 0.0 (for [a (:agreements cons-model) c (:stipulatesReciprocal a)]
+                                    (:resourceQuantity c)))
+        cons-h (if cons-model
+                 (hours cons-model {"consulting days"
+                                    (reduce + 0.0 (for [a (:agreements cons-model) c (:stipulates a)]
+                                                    (:resourceQuantity c)))})
+                 0.0)
+        cons-margin (- cons-income (* wage cons-h))
         n-kinds (count path)
         rng (Random. (long seed))
         ;; each business: months left on its term, drawn once
@@ -175,7 +196,7 @@
                :on (vec (repeat n-kinds #{})) :inc inc0 :experience (vec (repeat n-kinds 0.0))
                ;; hours of work done, by who did them
                :hours {:serve (vec (repeat n-kinds 0.0)) :migrate (vec (repeat n-kinds 0.0))
-                       :platform 0.0 :build (* build-h (build-units 0))}}
+                       :platform 0.0 :consulting 0.0 :build (* build-h (build-units 0))}}
            series []]
       (if (or (= t months) (:failed-at st))
         (let [customers (mapv count (:on st))
@@ -208,10 +229,11 @@
               [on spent] (reduce
                           (fn [[on spent] k]
                             (let [c (credibility p (if shared-track? (reduce + experience) (experience k)))
-                                  worth (* c (- (ip k) (price k)) horizon)
+                                  worth (fn [i] (* (if (and (zero? k) (< i n-clients)) (max c trust) c)
+                                                   (- (ip k) (price k)) horizon))
                                   ready (->> (range per-kind)
                                              (remove (on k))
-                                             (filter #(>= worth (* (get-in lock [k %]) (inc0 k))))
+                                             (filter #(>= (worth %) (* (get-in lock [k %]) (inc0 k))))
                                              (sort-by #(get-in lock [k %]))
                                              (take onboard))]
                               [(update on k into ready)
@@ -219,7 +241,7 @@
                           [on 0.0] live)
               joined (mapv - (map count on) n)
               n (mapv count on)
-              surplus (- (reduce + (map #(* (n %) (- (price %) (run-cost %))) live)) pc)
+              surplus (+ cons-margin (- (reduce + (map #(* (n %) (- (price %) (run-cost %))) live)) pc))
               fund (+ fund surplus (- spent))
               experience (mapv + experience (map double n))
               ip (mapv (fn [k] (if (>= (/ (n k) per-kind) react-at)
@@ -227,12 +249,15 @@
                                  (ip k)))
                         (range n-kinds))
               failed? (neg? fund)
-              enter? (and expand? (not failed?) (< entered n-kinds) (>= surplus 0)
+              ;; each stage has to stand on its own: the kinds already entered must cover
+              ;; their costs without the consultancy's margin before another is entered
+              enter? (and expand? (not failed?) (< entered n-kinds) (>= (- surplus cons-margin) 0)
                           (>= fund (+ (build-cost entered) (* reserve-months (platform-cost (inc entered))))))
               st (cond-> (-> (assoc st :fund fund :on on :inc ip :experience experience)
                              (update-in [:hours :serve] #(mapv + % (map (fn [k] (* (n k) (:run-h (path k)))) (range n-kinds))))
                              (update-in [:hours :migrate] #(mapv + % (map (fn [k] (* (joined k) (:migrate-h (path k)))) (range n-kinds))))
-                             (update-in [:hours :platform] + (/ pc wage)))
+                             (update-in [:hours :platform] + (/ pc wage))
+                             (update-in [:hours :consulting] + cons-h))
                    failed? (assoc :failed-at t)
                    enter? (-> (update :fund - (build-cost entered))
                               (update-in [:hours :build] + (* build-h (build-units entered)))
