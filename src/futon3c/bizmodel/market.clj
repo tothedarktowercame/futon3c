@@ -88,6 +88,50 @@
 (defn- credibility [{:keys [c0 e-half]} experience]
   (+ c0 (* (- 1 c0) (- 1 (Math/exp (- (/ experience e-half)))))))
 
+(def platform-team "the federation platform")
+
+(defn- work-events
+  "The run's work as ValueFlows EconomicEvents, one per agent and kind of work, summed over the run."
+  [path hours]
+  (let [event (fn [who what h]
+                {:provider who :receiver "the federation" :action :work
+                 :resourceConformsTo "operating hours" :resourceQuantity h :work what})]
+    (into [(event platform-team "building the platform" (:build hours))
+           (event platform-team "operating the platform" (:platform hours))]
+          (mapcat (fn [k serve migrate]
+                    (let [who (str "the " (:kind k) " co-op")]
+                      [(event who "serving customers" serve)
+                       (event who "migrating customers' records" migrate)]))
+                  path (:serve hours) (:migrate hours)))))
+
+(defn allocate
+  "Who the fund belongs to if ownership follows recorded work. `capture` is the
+  share of each kind of work that gets recorded ({work-name fraction}; anything
+  not named is recorded in full). Returns one row per agent: hours worked, hours
+  recorded, share of recorded hours, and that share of the fund (nothing if the
+  fund is below zero), plus what the ownership rule says of an agent with no
+  recorded work who claims."
+  [result & {:keys [capture]}]
+  (let [events (remove #(zero? (:resourceQuantity %)) (:work result))
+        recorded (map #(update % :resourceQuantity * (get capture (:work %) 1.0)) events)
+        by-agent (fn [evs] (reduce (fn [m e] (update m (:provider e) (fnil + 0.0) (:resourceQuantity e))) {} evs))
+        worked (by-agent events) rec (by-agent recorded)
+        total (reduce + 0.0 (vals rec))
+        fund (max 0.0 (:fund-end result))
+        agents (distinct (map :provider events))
+        rules (fed/ownership "the federation" agents (zipmap agents (repeat 0.0)))
+        facts (set (for [a agents]
+                     (if (pos? (get rec a 0.0))
+                       (str "a work event of " a " is recorded")
+                       (str "no work event of " a " is recorded"))))
+        claims (for [a agents] {:provider a :action :claim})
+        broken (set (keep #(when (= "broken" (:status %)) (:statement %))
+                          (:statements (bm/run-record rules (concat recorded claims) facts))))]
+    (vec (for [a agents
+               :let [share (if (pos? total) (/ (get rec a 0.0) total) 0.0)]]
+           {:agent a :hours (worked a) :recorded (get rec a 0.0) :share share :amount (* share fund)
+            :claim-refused? (boolean (some #(.startsWith ^String % (str a " must not claim")) broken))}))))
+
 (defn simulate
   "Run the market. Options as in `defaults`. Returns a summary and monthly series."
   [& {:as opts}]
@@ -99,18 +143,26 @@
         rng (Random. (long seed))
         ;; each business: months left on its term, drawn once
         left (vec (for [k path] (vec (repeatedly per-kind #(* (:term k) (.nextDouble rng))))))
-        lock (vec (for [[k ls] (map vector path left)] (mapv #(+ % (:unrelieved k)) ls)))
+        ;; :lock {kind [months ..]} replaces the lock-in read off the models (used to check
+        ;; this run against the Python reference, which draws its own)
+        lock (vec (for [[k ls] (map vector path left)]
+                    (or (some-> (get (:lock p) (:kind k)) vec)
+                        (mapv #(+ % (:unrelieved k)) ls))))
+        build-units (fn [i] (if shared-platform? (:extra (path i)) (:size (path i))))
         platform-cost (fn [entered]
                         (* wage (if shared-platform?
                                   (:platform-h (path (dec entered)))
                                   (reduce + (map :own-platform-h (take entered path))))))
-        build-cost (fn [i] (+ entry (* wage build-h (if shared-platform? (:extra (path i)) (:size (path i))))))
+        build-cost (fn [i] (+ entry (* wage build-h (build-units i))))
         run-cost (mapv #(* wage (:run-h %)) path)
         inc0 (mapv :fee path)
         price0 (mapv :price path)]
     (loop [t 0
            st {:entered 1 :entered-at [0] :fund (- start-cash (build-cost 0))
-               :on (vec (repeat n-kinds #{})) :inc inc0 :experience (vec (repeat n-kinds 0.0))}
+               :on (vec (repeat n-kinds #{})) :inc inc0 :experience (vec (repeat n-kinds 0.0))
+               ;; hours of work done, by who did them
+               :hours {:serve (vec (repeat n-kinds 0.0)) :migrate (vec (repeat n-kinds 0.0))
+                       :platform 0.0 :build (* build-h (build-units 0))}}
            series []]
       (if (or (= t months) (:failed-at st))
         (let [customers (mapv count (:on st))
@@ -126,6 +178,7 @@
            :fund-end (:fund st)
            :fund-low {:value (:fund low) :month (:month low)}
            :covers-month covers
+           :work (work-events path (:hours st))
            :path path
            :series series})
         (let [{:keys [entered fund on experience]} st
@@ -151,6 +204,7 @@
                               [(update on k into ready)
                                (+ spent (* (count ready) wage (:migrate-h (path k))))]))
                           [on 0.0] live)
+              joined (mapv - (map count on) n)
               n (mapv count on)
               surplus (- (reduce + (map #(* (n %) (- (price %) (run-cost %))) live)) pc)
               fund (+ fund surplus (- spent))
@@ -162,9 +216,13 @@
               failed? (neg? fund)
               enter? (and expand? (not failed?) (< entered n-kinds) (>= surplus 0)
                           (>= fund (+ (build-cost entered) (* reserve-months (platform-cost (inc entered))))))
-              st (cond-> (assoc st :fund fund :on on :inc ip :experience experience)
+              st (cond-> (-> (assoc st :fund fund :on on :inc ip :experience experience)
+                             (update-in [:hours :serve] #(mapv + % (map (fn [k] (* (n k) (:run-h (path k)))) (range n-kinds))))
+                             (update-in [:hours :migrate] #(mapv + % (map (fn [k] (* (joined k) (:migrate-h (path k)))) (range n-kinds))))
+                             (update-in [:hours :platform] + (/ pc wage)))
                    failed? (assoc :failed-at t)
                    enter? (-> (update :fund - (build-cost entered))
+                              (update-in [:hours :build] + (* build-h (build-units entered)))
                               (update :entered inc)
                               (update :entered-at conj (inc t))))]
           (recur (inc t) st

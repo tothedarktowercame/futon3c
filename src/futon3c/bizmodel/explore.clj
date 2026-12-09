@@ -75,7 +75,15 @@
                  :kinds (count (keep :entered-month (:kinds r)))
                  :second-kind-month (:entered-month (second (:kinds r)))
                  :customers (:customers r) :covers-month (:covers-month r)
-                 :fund-low (-> r :fund-low :value) :fund-end (:fund-end r)}))})
+                 :fund-low (-> r :fund-low :value) :fund-end (:fund-end r)}))
+   :allocation
+   (let [r (market/simulate :start start :migrates #{"transaction history" "catalogue and price list"})
+         rows (fn [capture] (market/allocate r :capture capture))
+         half {"operating the platform" 0.5 "building the platform" 0.5}]
+     {:fund (:fund-end r)
+      :rows (mapv (fn [full h] {:agent (:agent full) :hours (:hours full) :share (:share full)
+                                :amount (:amount full) :share-half (:share h) :amount-half (:amount h)})
+                  (rows {}) (rows half))})})
 
 (defn b64
   "`x` as JSON, base64-encoded, so it survives any transport that mangles quotes."

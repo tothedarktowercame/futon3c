@@ -163,7 +163,14 @@
                         (if .covers-month (format "m%d" .covers-month) "never")
                         (if .second-kind-month (format "m%d" .second-kind-month) "-")
                         (or .fund-low 0)))))
-    (insert "\ncovers: first month the co-ops cover the platform's cost. 2nd kind: month it is entered.\n")))
+    (insert "\ncovers: first month the co-ops cover the platform's cost. 2nd kind: month it is entered.\n")
+    (insert "\n" (propertize "Who the fund belongs to, if ownership follows recorded work" 'face 'bold) "\n")
+    (insert (format "(co-ops migrate history and catalogue; fund at the end %.0f)\n\n" .allocation.fund))
+    (insert (format "%-28s %10s   %-18s   %-18s\n" "" "hours" "all work recorded" "platform work half recorded"))
+    (dolist (r .allocation.rows)
+      (let-alist r
+        (insert (format "%-28s %10.0f   %5.1f%% %10.0f   %5.1f%% %10.0f\n" .agent .hours
+                        (* 100 .share) .amount (* 100 .share-half) .amount-half))))))
 
 (defun bizmodel-explore-market ()
   "Show market runs from the first kind served, under different undertakings."

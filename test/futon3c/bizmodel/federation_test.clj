@@ -3,6 +3,7 @@
   `python3 -I bizmodel_federation.py` in
   futon4/holes/labs/M-implementation-reconsidered (2026-12-09)."
   (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [futon3c.bizmodel.core :as bm]
             [futon3c.bizmodel.explore :as explore]
@@ -155,3 +156,43 @@
     (is (< (second-month both) (second-month apart)) "a platform per kind reaches the second kind later")
     (is (< (:fund-end apart) (:fund-end both)))
     (is (= both (market/summary :migrates all)) "the same seed gives the same run")))
+
+(def ^:private python-run
+  "A run of futon4's federation_gtm.py, with the lock-in it drew (gtm_reference.py)."
+  (delay (edn/read-string (slurp (io/resource "futon3c/bizmodel/gtm_reference.edn")))))
+
+(defn- agrees-with-python? [variant opts]
+  (let [r (apply market/simulate (mapcat identity (assoc opts :lock (:lock @python-run))))
+        py (get-in @python-run [:runs variant])]
+    (and (= (:customers py) (mapv :customers (:series r)))
+         (every? true? (map close? (:fund py) (map :fund (:series r))))
+         (= (:entered py)
+            (into {} (map (juxt :kind :entered-month)) (filter :entered-month (:kinds r)))))))
+
+(deftest market-run-reproduces-the-python-run
+  (testing "on the same businesses: customers every month, the fund every month, and each entry month"
+    (is (agrees-with-python? "shared" {}))
+    (is (agrees-with-python? "platform-per-kind" {:shared-platform? false}))
+    (is (agrees-with-python? "own-track-record" {:shared-track? false}))
+    (is (agrees-with-python? "onboard-7" {:onboard 7})))
+  (testing "and a different setting does not pass for the same run"
+    (is (not (agrees-with-python? "onboard-7" {})))
+    (is (not (agrees-with-python? "shared" {:shared-platform? false})))))
+
+(deftest fund-allocated-by-recorded-work
+  (let [r (market/simulate :migrates #{"transaction history" "catalogue and price list"})
+        full (market/allocate r)
+        half (market/allocate r :capture {"operating the platform" 0.5 "building the platform" 0.5})
+        none (market/allocate r :capture {"operating the platform" 0.0 "building the platform" 0.0})
+        platform (fn [rows] (first (filter #(= market/platform-team (:agent %)) rows)))]
+    (is (= 10 (count full)) "the platform team and nine co-ops")
+    (is (close? 1.0 (reduce + (map :share full))))
+    (is (close? (:fund-end r) (reduce + (map :amount full))) "the whole fund is allocated")
+    (is (close? (reduce + (map :resourceQuantity (:work r))) (reduce + (map :hours full))))
+    (is (not-any? :claim-refused? full))
+    (testing "work that is recorded less earns a smaller share, though the hours were worked"
+      (is (= (:hours (platform full)) (:hours (platform half))))
+      (is (< (:share (platform half)) (:share (platform full)))))
+    (testing "an agent with no recorded work has its claim refused by the ownership rule"
+      (is (:claim-refused? (platform none)))
+      (is (zero? (:amount (platform none)))))))
