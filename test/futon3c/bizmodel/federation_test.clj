@@ -1,0 +1,109 @@
+(ns futon3c.bizmodel.federation-test
+  "Each test reproduces one section of the reference run,
+  `python3 -I bizmodel_federation.py` in
+  futon4/holes/labs/M-implementation-reconsidered (2026-12-09)."
+  (:require [clojure.edn :as edn]
+            [clojure.test :refer [deftest is testing]]
+            [futon3c.bizmodel.core :as bm]
+            [futon3c.bizmodel.federation :as fed]))
+
+(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-6))
+
+(defn- total [m] (reduce + (vals m)))
+
+(deftest locked-in-with-the-incumbent
+  (let [locked (bm/compose "fruit stall, locked in" (fed/customer "fruit stall") (fed/incumbent "fruit stall"))
+        {:keys [months why]} (bm/exit-cost locked "a fruit stall" "the fruit stall suite vendor")]
+    (is (empty? (bm/requests locked)) "the incumbent meets every request")
+    (is (= 11 (dec (count (:agreements locked)))) "one agreement per function, besides the contract")
+    (is (close? 17.4 (reduce + (for [a (:agreements locked) c (:stipulatesReciprocal a)]
+                                 (:resourceQuantity c))))
+        "monthly fee")
+    (is (close? 8.5 months))
+    (is (= ["a fruit stall must not terminate the suite contract before the term ends, or else a fruit stall must pay the 3 months remaining to the fruit stall suite vendor"
+            "the fruit stall suite vendor may withhold transaction history"
+            "the fruit stall suite vendor may withhold catalogue and price list"]
+           why))))
+
+(deftest served-by-the-coop
+  (let [served (bm/compose "fruit stall, served" (fed/customer "fruit stall") (fed/coop "fruit stall")
+                           (fed/platform ["fruit stall"]))
+        {:keys [months why]} (bm/exit-cost served "a fruit stall" "the fruit stall co-op")]
+    (is (empty? (bm/requests served)))
+    (is (close? 1.0 months))
+    (is (= 1 (count why)))))
+
+(deftest a-few-more-needs-each-time
+  (let [path (fed/expansion-path "fruit stall")]
+    (is (= ["fruit stall" "registry" "school" "kitchen" "makerspace" "care home" "clinic"
+            "co-op shop" "credit union"]
+           (map :kind path)))
+    (testing "the shortfall of composing each co-op with the platform so far is the path's extra"
+      (doseq [[i {:keys [kind extra]}] (map-indexed vector path)]
+        (let [gap (bm/shortfall (fed/coop kind) (fed/platform (map :kind (take i path))))]
+          (is (close? (reduce + extra) (total gap)) kind))))
+    (is (every? true? (map close? [5.8 1.0 0.5 0.4 0.2 0.3 0.2 0.2 0.7]
+                           (map #(reduce + (:extra %)) path))))
+    (testing "the kitchen, after fruit stall, registry and school"
+      (let [gap (bm/shortfall (fed/coop "kitchen") (fed/platform ["fruit stall" "registry" "school"]))]
+        (is (= #{"capability: inventory" "capability: supplier intel" "capability: banking"}
+               (set (keys gap))))
+        (is (close? 0.2 (gap "capability: inventory")))))))
+
+(deftest what-a-months-customers-call-for
+  (let [demand {"fruit stall" 45 "kitchen" 70 "registry" 60}
+        ks (keys demand)
+        service (fn [d] (into {} (map (fn [[k n]] [(str k " service") n])) d))
+        federation (apply bm/compose "federation" (fed/platform ks) (map fed/coop ks))
+        {:keys [bought levels]} (bm/requirements federation (service demand))
+        apart (apply merge-with +
+                     (for [[k n] demand]
+                       (:bought (bm/requirements (bm/compose k (fed/platform [k]) (fed/coop k))
+                                                 (service {k n})))))
+        caps (reduce + (for [[s l] levels :when (.startsWith ^String s "capability: ")] l))
+        nine (apply bm/compose "federation of nine" (fed/platform (fed/kinds)) (map fed/coop (fed/kinds)))
+        idle (:bought (bm/requirements nine (service (zipmap (fed/kinds) (repeat 0.0)))))]
+    (is (close? 1344.0 (bought "operating hours")))
+    (is (close? 1744.0 (apart "operating hours")))
+    (is (close? 1.52 (bought "hosting")))
+    (is (close? 3.52 (apart "hosting")))
+    (is (close? 7.6 caps))
+    (is (close? 372.0 (idle "operating hours")) "platform hours for nine kinds with nobody served")))
+
+(deftest checks-on-the-federation-of-nine
+  (let [ks (fed/kinds)
+        nine (apply bm/compose "federation of nine" (fed/platform ks) (map fed/coop ks))
+        levied (apply bm/compose "with a levy" (fed/platform ks :levy 0.5) (map fed/coop ks))
+        reseller (bm/extend-model (fed/coop "kitchen") "a co-op reselling the incumbent's suite"
+                                  :statements [(bm/regulative "the kitchen co-op" :may "withhold"
+                                                              :Bdir "transaction history")])]
+    (is (= 99 (count (bm/duality nine))) "the co-ops use the platform and promise nothing back")
+    (is (= "the federation platform -> the fruit stall co-op: capability: stock" (first (bm/duality nine))))
+    (is (empty? (bm/duality levied)))
+    (is (close? 28.75 (reduce + (for [a (:agreements levied) c (:stipulatesReciprocal a)]
+                                 (:resourceQuantity c)))))
+    (is (empty? (bm/conflicts nine)))
+    (is (empty? (bm/unenforced nine)))
+    (is (= [["the kitchen co-op may withhold transaction history"
+             "the kitchen co-op must not withhold transaction history, or else the federation arena may suspend the kitchen co-op"]]
+           (bm/conflicts reseller))
+        "a co-op that inherits the closed suite's term contradicts the federation's")))
+
+(deftest rules-over-a-record
+  (let [rules (fed/ownership "the kitchen co-op" ["member-a" "member-b"] {"member-a" 40.0 "member-b" 40.0})
+        events [{:provider "member-a" :receiver "the kitchen co-op" :action :work
+                 :resourceConformsTo "operating hours" :resourceQuantity 32.0}
+                {:provider "member-b" :action :claim :resourceConformsTo "a share"}]
+        facts #{"a work event of member-a is recorded" "no work event of member-b is recorded"}
+        {:keys [commitments statements]} (bm/run-record rules events facts)
+        work (filter #(= :work (-> % :commitment :action)) commitments)]
+    (is (= [32.0 0.0] (map :happened work)))
+    (is (= [8.0 40.0] (map :short work)))
+    (is (= ["idle" "broken"] (map :status statements)))
+    (is (= "the kitchen co-op may refer the claim to the federation arena"
+           (:or-else (second statements))))))
+
+(deftest models-are-edn
+  (let [ks (fed/kinds)
+        nine (apply bm/compose "federation of nine" (fed/platform ks) (map fed/coop ks))]
+    (is (= nine (edn/read-string (pr-str nine))))))

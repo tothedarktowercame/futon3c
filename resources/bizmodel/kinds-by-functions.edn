@@ -1,0 +1,15 @@
+;; Nine kinds of business by eleven business functions: how much each kind needs each
+;; function (0..1). Invented (claude-9 with Joe, 2026-12-09); transcribed from NEED_F in
+;; futon4/holes/labs/M-implementation-reconsidered/business_functions.py. It lists only
+;; functions every business has, so it leaves out what is special to a kind.
+{:functions ["stock" "premises" "payments" "pricing" "inventory" "supplier intel" "marketing" "analytics" "design & layout" "cover" "banking"]
+ :kinds ["fruit stall" "kitchen" "clinic" "care home" "school" "co-op shop" "makerspace" "registry" "credit union"]
+ :need [[1.0 1.0 0.8 0.8 0.3 0.4 0.2 0.1 0.3 0.4 0.5]
+        [1.0 1.0 0.8 0.7 0.6 0.5 0.4 0.3 0.5 0.7 0.6]
+        [0.9 1.0 0.6 0.3 0.8 0.5 0.2 0.6 0.4 1.0 0.6]
+        [0.8 1.0 0.6 0.4 0.6 0.4 0.3 0.4 0.7 1.0 0.6]
+        [0.6 1.0 0.3 0.2 0.4 0.3 0.4 0.5 0.6 0.7 0.5]
+        [1.0 0.9 0.8 0.8 0.7 0.7 0.5 0.4 0.4 0.5 0.7]
+        [0.7 1.0 0.6 0.5 0.6 0.6 0.5 0.3 0.6 0.6 0.5]
+        [0.3 0.6 0.5 0.3 0.3 0.2 0.3 0.6 0.3 0.8 0.5]
+        [0.3 0.7 1.0 0.7 0.2 0.3 0.4 0.8 0.4 1.0 1.0]]}
