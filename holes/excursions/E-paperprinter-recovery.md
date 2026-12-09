@@ -134,6 +134,14 @@ possible if a page is cheap.
 
 ## Record
 
+- 2026-12-09 P2b readings (kimi-2 1bf60cdc2, claude-12 wording fix 5ec0d15b9): ~1 seat-hour. Four
+  lemma readings added to citation-readings.json, exactly the four cited on the pilot pages
+  without one. b94J02 now has no grammar gaps; GAP flags 6 -> 4 on the 7 declarations, nothing
+  else moved; a94A01 and t92J02 unchanged. claude-12 re-rendered b94J02 from the recorded command
+  and got the same text plus the wording fix. Red note 7 closed except one citation placement
+  ("using (1)" on the outer clause). **P2 total: witness line and lemma naming fixed in about 3 h of
+  seat time over 4 rounds; the printer-logic share was about 1 h, the rest was data (lemma types,
+  readings).**
 - 2026-12-09 P2 round 3 (kimi-2, ac5694e7c + lemma cache robformat-7, Joe-authorised): ~1 seat-hour.
   robformat-7 = robformat-6 + 24 declarations used by the b94J02/t92J02 proofs (robformat-6 manifest
   unchanged, checked). b94J02 part (a) now reads "Then A is nilpotent (A^m = 0)": **target reached,
