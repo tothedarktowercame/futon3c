@@ -134,6 +134,14 @@ possible if a page is cheap.
 
 ## Record
 
+- 2026-12-09 P2 round 3 (kimi-2, ac5694e7c + lemma cache robformat-7, Joe-authorised): ~1 seat-hour.
+  robformat-7 = robformat-6 + 24 declarations used by the b94J02/t92J02 proofs (robformat-6 manifest
+  unchanged, checked). b94J02 part (a) now reads "Then A is nilpotent (A^m = 0)": **target reached,
+  in 3 rounds, about 2 h of seat time in all.** Only b94J02's text changed over the 7 declarations.
+  The next line now states "where tr(A) is nilpotent" and prints a marked R2.1.1 gap: the lemma
+  has no reading (claude-12 read: the proposition is right; kimi-2's "broken rendering" was a
+  misreading). The gap is measured (one new GAP flag, nothing else moved). Next: readings for the
+  lemmas the pilot pages cite; 9 of 10 checked have none in citation-readings.json.
 - 2026-12-09 P2 round 2 (kimi-2, f11f69887): 08:43-09:08 UTC, 25 min. Folding to the expected type
   is implemented (reading branch, with fallback; tests for both), but does not fire on b94J02: the
   consuming lemma Matrix.isNilpotent_trace_of_isNilpotent is absent from the offline lemma library
