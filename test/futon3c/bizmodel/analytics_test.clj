@@ -3,6 +3,8 @@
   sets one of them against the run or against a number worked by hand."
   (:require [clojure.test :refer [deftest is testing]]
             [futon3c.bizmodel.analytics :as a]
+            [futon3c.bizmodel.core :as bm]
+            [futon3c.bizmodel.federation :as fed]
             [futon3c.bizmodel.market :as market]))
 
 (def history #{"transaction history"})
@@ -32,6 +34,64 @@
     (testing "the bad case: a different credibility must not agree"
       (let [n 2000 r (market/simulate :migrates both :per-kind n :onboard n :months 1 :expand? false :c0 0.5)]
         (is (> (Math/abs (- (/ (:customers r) (double n)) (:share-at-start b))) 0.1))))))
+
+(def contracts
+  {:incumbent {:term 6.0 :withholds {"transaction history" 2.0 "catalogue and price list" 0.5
+                                     "supplier accounts" 1.0}}
+   :client {:discount 0.25 :notice 2.0}
+   :member {:wage 1.5}})
+
+(deftest contracts-are-settings
+  (testing "no contracts given: the terms in federation.clj, and the run as before"
+    (is (= (dissoc (market/summary :migrates history) :work)
+           (dissoc (market/summary :migrates history :contracts {}) :work)))
+    (is (= 1658 (:customers (market/summary :migrates history)))))
+  (testing "each term is read back off the models built from it"
+    (let [k (market/derive-kind "fruit stall" history contracts)]
+      (is (close? 6.0 (:term k)))
+      (is (close? 1.5 (:unrelieved k)) "catalogue 0.5 + supplier accounts 1.0 left unmigrated")
+      (is (close? (* 0.75 (:fee k)) (:price k)))
+      (is (close? 1.5 (:wage k)))))
+  (testing "a contract for one kind only"
+    (let [c {:incumbents {"school" {:term 12.0}}}]
+      (is (close? 12.0 (:term (market/derive-kind "school" #{} c))))
+      (is (close? 3.0 (:term (market/derive-kind "kitchen" #{} c))))))
+  (testing "the terms as sentences, and what leaving costs"
+    (let [v (fed/incumbent "school" {:term 6.0 :withholds {"records" 2.0}})
+          locked (bm/compose "locked" (fed/customer "school") v)
+          served (bm/compose "served" (fed/customer "school") (fed/coop "school" {:notice 2.0})
+                             (fed/platform ["school"]))]
+      (is (close? 8.0 (:months (bm/exit-cost locked "a school" "the school suite vendor"))))
+      (is (close? 2.0 (:months (bm/exit-cost served "a school" "the school co-op"))))
+      (is (some #(re-find #"the 6 months remaining" %) (map bm/say (bm/all-statements v))))
+      (is (empty? (filter #(= "terminate" (:I %)) (bm/all-statements (fed/incumbent "school" {:term 0.0}))))
+          "no term, no termination clause")))
+  (testing "unlock follows the contract: three records, eight undertakings; by hand 0.25 x 24 = 6 months"
+    (let [rows (a/unlock "fruit stall" :contracts contracts)
+          none (first rows)]
+      (is (= 8 (count rows)))
+      (is (= [] (:migrates none)))
+      (is (close? 6.0 (:saving-months none)))
+      (is (close? 3.5 (:unrelieved none)))
+      (is (close? (/ 3.5 6.0) (:credibility-first none)))
+      (is (close? 0.0 (:unrelieved (peek rows))))))
+  (testing "the wage is paid in the run: a wage above the price per hour cannot be covered"
+    (is (= "failed" (:outcome (market/summary :migrates both :contracts {:member {:wage 3.0}}))))
+    (is (< (:fund-end (market/summary :migrates both :contracts {:member {:wage 1.5}}))
+           (:fund-end (market/summary :migrates both)))))
+  (testing "a term of zero: every business moves once the saving covers the withheld records"
+    (let [rows (a/unlock "fruit stall" :contracts {:incumbent {:term 0.0}})]
+      (is (close? 0.0 (:share-at-start (first rows))))
+      (is (close? 1.0 (:share-at-start (peek rows)))))))
+
+(deftest sweep-over-two-terms
+  (let [rows (a/sweep [[:incumbent :term] [0.0 3.0 12.0]] [[:client :discount] [0.1 0.2 0.4]]
+                      :migrates history)
+        cell (fn [x y] (first (filter #(and (= x (:x %)) (= y (:y %))) rows)))]
+    (is (= 9 (count rows)))
+    (is (= 1658 (:customers (cell 3.0 0.2))) "the cell at the terms in federation.clj is the plain run")
+    (is (= "failed" (:outcome (cell 3.0 0.1))) "saving 2.4 months at full credibility, 0.96 at 0.4, under the 1.5 withheld")
+    (is (>= (:customers (cell 0.0 0.2)) (:customers (cell 12.0 0.2))))))
 
 (deftest staircase-of-nine
   (let [rows (a/staircase "fruit stall") last-row (peek rows)]

@@ -9,6 +9,7 @@
     starts       the run from each kind as the first
     sensitivity  the run with each invented number halved and doubled
     least-cash   the least starting cash at which the run does not fail
+    sweep        the run over a grid of two contract terms
     credit       the platform team's share by recorded hours, beside the hours
                  a shared platform saved
 
@@ -16,14 +17,16 @@
   (:require [futon3c.bizmodel.federation :as fed]
             [futon3c.bizmodel.market :as market]))
 
-(def records
-  "What an incumbent may withhold, in the order shown."
-  ["transaction history" "catalogue and price list"])
+(defn- incumbent-terms [kind contracts]
+  (merge fed/incumbent-contract (:incumbent contracts) (get-in contracts [:incumbents kind])))
 
-(def undertakings
-  "The sets of records a co-op could undertake to migrate."
-  [#{} #{"catalogue and price list"} #{"transaction history"}
-   #{"transaction history" "catalogue and price list"}])
+(defn undertakings
+  "The sets of records a co-op could undertake to migrate, given what the
+  incumbent may withhold ({record months}); the set leaving most lock-in first."
+  [withholds]
+  (let [subsets (reduce (fn [sets r] (into sets (map #(conj % r) sets))) [#{}] (keys withholds))
+        left (fn [s] (reduce + 0.0 (vals (apply dissoc withholds s))))]
+    (vec (sort-by (juxt (comp - left) count) subsets))))
 
 (defn- clamp [x] (max 0.0 (min 1.0 x)))
 
@@ -35,12 +38,18 @@
   the last would move. The rule is the market run's own: a business moves
   when credibility x saving x months counted covers its lock-in."
   [kind & {:as opts}]
-  (let [{:keys [horizon c0 wage]} (merge market/defaults opts)
-        costs (:costs (fed/incumbent kind))]
-    (vec (for [migrates undertakings
-               :let [k (market/derive-kind kind migrates)
+  (let [{:keys [horizon c0 wage contracts]} (merge market/defaults opts)
+        contracts (update-in contracts [:member :wage] #(or % wage))
+        costs (:withholds (incumbent-terms kind contracts))
+        records (keys costs)]
+    (vec (for [migrates (undertakings costs)
+               :let [k (market/derive-kind kind migrates contracts)
+                     wage (:wage k)
                      saving (* horizon (- 1 (/ (:price k) (:fee k))))
-                     share (fn [c] (clamp (/ (- (* c saving) (:unrelieved k)) (:term k))))
+                     over (fn [c] (- (* c saving) (:unrelieved k)))
+                     share (fn [c] (if (pos? (:term k))
+                                     (clamp (/ (over c) (:term k)))
+                                     (if (>= (over c) 0) 1.0 0.0)))
                      margin (- (:price k) (* wage (:run-h k)))]]
            {:migrates (vec (filter migrates records))
             :term (:term k)
@@ -159,6 +168,20 @@
           (assoc (at hi) :start-cash hi)
           (let [mid (/ (+ lo hi) 2.0)]
             (if (ok? mid) (recur lo mid) (recur mid hi))))))))
+
+(defn sweep
+  "The run over a grid of two contract terms. Each axis is [path values], the
+  path into `:contracts` (for example [:incumbent :term], [:client :discount],
+  [:member :wage], [:incumbent :withholds \"transaction history\"]). One row per
+  cell, with :x and :y. Pass `:contracts` in full when sweeping a withheld
+  record, since a path replaces only its own entry."
+  [[xpath xvals] [ypath yvals] & {:as opts}]
+  (let [opts (update opts :contracts #(or % {}))]
+    (vec (for [y yvals x xvals]
+           (assoc (brief (run (-> opts
+                                  (assoc-in (into [:contracts] xpath) x)
+                                  (assoc-in (into [:contracts] ypath) y))))
+                  :x x :y y)))))
 
 (def platform-work #{"building the platform" "operating the platform"})
 

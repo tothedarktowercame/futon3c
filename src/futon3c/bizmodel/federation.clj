@@ -51,23 +51,61 @@
     (bm/model me :agents [me]
               :intents (for [[f q] (need-of kind)] (bm/request me :use f q)))))
 
+(def incumbent-contract
+  "The terms of a business's contract with its current provider: months of fee
+  owed for leaving before the term ends, and the records the provider may
+  withhold, each with the months of fee it costs the business to rebuild."
+  {:term 3.0 :withholds (array-map "transaction history" 4.0 "catalogue and price list" 1.5)})
+
+(def client-contract
+  "The terms of a co-op's contract with a client: its discount below the
+  incumbent's fee, and the months of fee owed for leaving without notice."
+  {:discount discount :notice 1.0})
+
+(def member-contract
+  "The terms of a co-op's (or the platform team's) contract with a member:
+  money per hour worked."
+  {:wage 1.0})
+
+(defn- n-str [x] (if (== x (Math/rint x)) (str (long x)) (str x)))
+
 (defn incumbent
-  "The vendor, with a contract that locks its customer in."
-  [kind]
-  (let [me (str "the " kind " suite vendor") cust (str "a " kind)]
+  "The vendor, with a contract that locks its customer in. Options as in
+  `incumbent-contract`; a term of 0 leaves the termination clause out."
+  [kind & {:as contract}]
+  (let [{:keys [term withholds]} (merge incumbent-contract contract)
+        me (str "the " kind " suite vendor") cust (str "a " kind)]
     (bm/model me :agents [me]
               :intents (for [[f q] (need-of kind)] (bm/offer me :use f q fee))
               :agreements
               [(bm/agreement
                 (str kind " suite contract")
                 :statements
-                [(bm/regulative cust :must-not "terminate" :Bdir "the suite contract"
-                                :Cex "before the term ends"
-                                :O (bm/regulative cust :must "pay" :Bdir "the 3 months remaining"
-                                                  :Bind me :months 3.0))
-                 (bm/regulative me :may "withhold" :Bdir "transaction history")
-                 (bm/regulative me :may "withhold" :Bdir "catalogue and price list")])]
-              :costs {"transaction history" 4.0 "catalogue and price list" 1.5})))
+                (concat
+                 (when (pos? term)
+                   [(bm/regulative cust :must-not "terminate" :Bdir "the suite contract"
+                                   :Cex "before the term ends"
+                                   :O (bm/regulative cust :must "pay"
+                                                     :Bdir (str "the " (n-str term) " months remaining")
+                                                     :Bind me :months term))])
+                 (for [[record _] withholds]
+                   (bm/regulative me :may "withhold" :Bdir record))))]
+              :costs withholds)))
+
+(defn membership
+  "The contract between `org` (a co-op, or the platform team) and one of its
+  members: an hour's work for the wage, and a share claimable on recorded work."
+  [org & {:as contract}]
+  (let [{:keys [wage]} (merge member-contract contract)
+        mem (str "a member of " org)]
+    (bm/model (str org " membership") :agents [org mem]
+              :agreements
+              [(bm/agreement (str "membership of " org)
+                             :stipulates [(bm/commitment mem org :work "operating hours" 1.0)]
+                             :reciprocal [(bm/commitment org mem :transfer "money" wage)]
+                             :statements
+                             [(bm/regulative mem :may "claim" :Bdir "a share" :Bind org
+                                             :Cac (str "a work event of " mem " is recorded"))])])))
 
 (defn platform
   "Capabilities at the highest level any of `ks` needs. `:levy` is what a
@@ -92,12 +130,16 @@
   "Hours of the operating team's work to move one customer's records across."
   {"transaction history" 6.0 "catalogue and price list" 2.0})
 
+(def migrate-h-other "Hours to move across a record not named in `migrate-h`." 4.0)
+
 (defn coop
   "The operating co-op for `kind`. `:migrates` is the set of a joining
   customer's records the co-op undertakes to move across itself (the things an
-  incumbent may withhold); each adds a term and a recipe."
-  [kind & {:keys [migrates]}]
-  (let [me (str "the " kind " co-op") cust (str "a " kind)
+  incumbent may withhold); each adds a term and a recipe. `:discount` and
+  `:notice` are as in `client-contract`."
+  [kind & {:keys [migrates] :as contract}]
+  (let [{:keys [discount notice]} (merge client-contract contract)
+        me (str "the " kind " co-op") cust (str "a " kind)
         n (need-of kind)
         migrates (sort migrates)
         suspend (bm/regulative arena :may "suspend" :Bdir me)]
@@ -109,7 +151,7 @@
                                         [(bm/flow :produce (str kind " service") 1.0)])
                              (for [x migrates]
                                (bm/recipe (str "migrate " x) me
-                                          [(bm/flow :work "operating hours" (migrate-h x))]
+                                          [(bm/flow :work "operating hours" (get migrate-h x migrate-h-other))]
                                           [(bm/flow :produce (str x ", migrated") 1.0)])))
               :intents (concat (for [[f q] n] (bm/request me :use (cap f) q))
                                (for [[f q] n] (bm/offer me :use f q (* (- 1 discount) fee))))
@@ -119,9 +161,12 @@
                 :statements
                 (concat
                 [(bm/regulative cust :must-not "terminate" :Bdir "the service"
-                                :Cex "without a month's notice"
-                                :O (bm/regulative cust :must "pay" :Bdir "one month's fee"
-                                                  :Bind me :months 1.0))
+                                :Cex (if (== 1 notice) "without a month's notice"
+                                         (str "without " (n-str notice) " months' notice"))
+                                :O (bm/regulative cust :must "pay"
+                                                  :Bdir (if (== 1 notice) "one month's fee"
+                                                            (str (n-str notice) " months' fee"))
+                                                  :Bind me :months notice))
                  (bm/regulative me :must "export" :Bdir "transaction history" :Bind cust
                                 :Cac "the customer asks" :O suspend)
                  (bm/regulative me :must-not "withhold" :Bdir "transaction history" :O suspend)

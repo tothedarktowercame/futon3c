@@ -36,6 +36,12 @@
    :entry 200.0                   ; other cost of entering a kind
    :start-cash 4000.0 :reserve-months 3.0
    :migrates #{}                  ; records the co-ops undertake to move across
+   ;; terms of the three contracts, each merged over the one in federation.clj:
+   ;;   {:incumbent {:term .. :withholds {record months}}   client <-> current provider
+   ;;    :incumbents {kind {..}}                            the same, for one kind
+   ;;    :client {:discount .. :notice ..}                  co-op <-> client
+   ;;    :member {:wage ..}}                                co-op or platform team <-> member
+   :contracts {}
    :shared-platform? true :shared-track? true :expand? true})
 
 (defn- paid
@@ -49,11 +55,13 @@
   (get-in (bm/requirements m demand) [:bought "operating hours"] 0.0))
 
 (defn derive-kind
-  "Everything the run needs to know about one kind, read off its models."
-  [kind migrates]
+  "Everything the run needs to know about one kind, read off its models.
+  `contracts` is as in `defaults`."
+  [kind migrates & [contracts]]
   (let [cust (str "a " kind)
-        vendor (fed/incumbent kind)
-        coop (fed/coop kind :migrates migrates)
+        vendor (fed/incumbent kind (merge (:incumbent contracts) (get-in contracts [:incumbents kind])))
+        coop (fed/coop kind (assoc (:client contracts) :migrates migrates))
+        org (str "the " kind " co-op")
         platform (fed/platform [kind])
         locked (bm/compose "locked" (fed/customer kind) vendor)
         served (bm/compose "served" (fed/customer kind) coop platform)
@@ -66,6 +74,7 @@
     {:kind kind
      :fee (paid locked cust)                         ; to the incumbent, per month
      :price (paid served cust)                       ; to the co-op, per month
+     :wage (paid (fed/membership org (:member contracts)) org) ; to a member, per hour
      :run-h (- (hours served {service 1.0}) (hours served {service 0.0}))
      :own-platform-h (hours served {service 0.0})    ; a platform for this kind alone
      :size (reduce + (fed/need-row kind))
@@ -75,12 +84,12 @@
 
 (defn derive-path
   "The kinds in the order entered from `start`, with what each takes."
-  [start migrates]
+  [start migrates & [contracts]]
   (let [path (fed/expansion-path start)]
     (vec (for [[i {:keys [kind extra]}] (map-indexed vector path)
                :let [upto (map :kind (take (inc i) path))
                      fed-model (apply bm/compose "federation" (fed/platform upto) (map fed/coop upto))]]
-           (assoc (derive-kind kind migrates)
+           (assoc (derive-kind kind migrates contracts)
                   :extra (reduce + extra)
                   ;; hours to keep the shared platform up once this kind is in
                   :platform-h (hours fed-model (zipmap (map #(str % " service") upto) (repeat 0.0))))))))
@@ -136,9 +145,13 @@
   "Run the market. Options as in `defaults`. Returns a summary and monthly series."
   [& {:as opts}]
   (let [{:keys [start per-kind months seed horizon onboard react-at react-rate wage build-h entry
-                start-cash reserve-months migrates shared-platform? shared-track? expand?] :as p}
+                start-cash reserve-months migrates contracts shared-platform? shared-track? expand?] :as p}
         (merge defaults opts)
-        path (derive-path start migrates)
+        ;; the wage is a term of the membership contract; the :wage option is what it says
+        ;; unless :contracts gives another
+        contracts (update-in contracts [:member :wage] #(or % wage))
+        wage (paid (fed/membership platform-team (:member contracts)) platform-team)
+        path (derive-path start migrates contracts)
         n-kinds (count path)
         rng (Random. (long seed))
         ;; each business: months left on its term, drawn once
