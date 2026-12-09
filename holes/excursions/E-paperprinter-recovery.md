@@ -1,0 +1,117 @@
+# E-paperprinter-recovery — fix the printing from aligned reference pages
+
+**Status:** CONDITIONAL. Written 2026-12-09 by claude-12 at Joe's direction. This is a recovery
+plan only if the pilots below show that printing can be fixed quickly from aligned reference
+pages. Until they do, the plan section is a list of intentions, not a plan.
+
+## Why
+
+PaperPrinter has several sources of truth that disagree and that nobody has reconciled:
+`render.py` (more than 13,000 lines on newer branches, different on each live branch),
+`GRAMMAR.md` with `grammar.tsv`/`subrules.tsv`, the Hazel rooms and productions
+(`~/storage/cascade-live/hazel-harness/paperprinter/`), the `check_*` rules and `suite-rows.tsv`
+(futon4 `holes/labs/E-paperprinter-cleanup/endgame/`), the proofreading board, `E-paperprinter-game`,
+Rob's grammar in mfuton-share, and the endgame `classes.tsv`. Agents optimised against the board
+and the board went down while reader-visible defects stayed put.
+
+The aligned pages (`wip/paperprinter-aligned/`, 2026-12-07: a94A01, b94J02, t92J02) put Lean,
+the printed page, an informal proof following Lean's route, and typed scholia side by side. Joe,
+2026-12-09: they are the only source of truth he trusts, and only partially (they are themselves
+agent-made). Evidence so far (`~/storage/paperprinter-aligned/red-note-catalogue.md`):
+
+- 20 red (page defect) notes on 3 pages; the board measures 2, lists 2 more by form only, and
+  cannot see 16.
+- The two pages the board shows as cleared, blind read included, carry 9 red notes between them.
+- Almost every red note is about a relation between sentences (scope, citation, goal reached,
+  repetition), which no Hazel room, being a local per-production decision, can see.
+- On b94J02, 15 of 16 informal sentences have their content in the term plus lemma readings; one
+  needs to know what the step is for, and only to decide whether to expose content the term holds
+  (`~/storage/paperprinter-aligned/b94J02-sentence-sources.md`). One page, one reader, biased by
+  following Lean's route.
+
+Patterns: `futon3/library/process/oracle-before-loop.flexiarg`,
+`futon3/library/math-informalisation/print-the-idea-collapse-the-trace.flexiarg`,
+`futon3/library/process/spec-drift-by-displacement.flexiarg`.
+
+## The claim the pilots must establish
+
+**Using aligned pages as the reference, a misleading-sentence class can be (1) made measurable,
+(2) fixed in the printer, and (3) shown fixed on pages not used to fix it, quickly, without
+reopening other classes.**
+
+"Quickly" is provisional, for Joe to adjust: one class from red note to fixed on every aligned page
+within one working day of seat time and at most two review rounds.
+
+Every pilot fixes its success and failure criteria before it is dispatched, and records seat
+time, rounds, and the commits.
+
+## Pilots
+
+### P0 — trust the reference (precondition for everything below)
+
+The red notes are agent-written. A reader other than their author checks every red note on the
+pages used, marking each as confirmed, wrong, or reclassified (for example b94J02 notes 19 and 20,
+unused hypotheses, are statement encoding and not page defects). Only confirmed notes become tests.
+Success: every red note on the pages in use has a non-author verdict.
+
+### P1 — measure (in flight, 2026-12-09)
+
+Can red notes become checks that fail on the page and stay silent on correct lines?
+- kimi-2: B3 extended for name collisions (catalogue C1: "Take n = m", ∀s rebinding s, x′/n).
+- kimi-1: why D2.5/D2.5f miss the unreached goals in b94J02 (b) and (c), then the smallest repair.
+Success: each targeted red note flags, at least two correct lines are pinned silent, and every
+extra flag is labelled real or false. Failure: a class cannot be decided from the walk's records.
+
+### P2 — fix (the decisive pilot)
+
+Take one class that P1 made measurable and fix the printer for it, in a worktree off the
+accepted head. Stated before dispatch: the red notes it must close, the silence pins that must
+hold, and the other detectors that must not rise.
+Success: the class's red notes close on all aligned pages, no other detector count rises on those
+pages, within the "quickly" budget. Failure: the fix reopens another class, or needs more than two
+rounds.
+Candidate: B3 name collision (local, cheap) first; D2.5 unreached goal second (discourse).
+
+### P3 — generalise
+
+Have a new aligned page made by a non-author, for a problem chosen so that P2's class should occur.
+Before anyone looks at the printer output, record the prediction: which of its red notes the
+existing detectors will catch. Then compare.
+Success: the detectors catch the predicted share and P2's fix holds on the new page. Failure: the
+new page shows the class in a form the detector misses (the recall problem `GRAMMAR.md` 2026-11-28
+already names).
+
+### P4 — where the content is, on a page that takes another route
+
+Repeat the sentence-source table on a94A01 (4 divergence notes). Classify each informal sentence by
+what a generator needs: the term and readings; plus discourse state; plus knowledge of the step's
+purpose.
+Success criterion for the plan: most sentences fall in the first two classes, so printing is a
+matter of readings, discourse state and a selection policy. If many need purpose, PaperPrinter
+needs an input Lean does not supply, and the plan below changes.
+
+### P5 — the cost of a reference page
+
+Record what an aligned page costs to make and to check (P0): who, how long, how many corrections.
+The plan depends on growing the reference set faster than the board's blind spots; that is only
+possible if a page is cheap.
+
+## Recovery plan (applies only if P2 and P3 succeed)
+
+1. **Aligned pages are the reference.** Grow the set, chosen by defect class, each checked by a
+   non-author (P0) before its red notes become tests.
+2. **Inventory the sources of truth** listed under "Why" and test each one's claims against the
+   reference. Whatever disagrees with an aligned page is wrong until shown otherwise; retire or
+   merge by an explicit decision record, not by displacement.
+3. **Rebuild around the three missing pieces** the sentence-source tables name: readings of
+   lemmas and definitions; discourse state (goal in force, names in scope, what is cited); a
+   selection policy for exposing automation (`print-the-idea-collapse-the-trace`). Hazel rooms can
+   model the selection policy if their inputs are extracted from proofs rather than set by hand.
+4. **Loop discipline** (`oracle-before-loop`): no printer-tuning loop runs more than three
+   iterations without a comparison against an aligned page; every misleading item with no flag
+   gets a detector before the next iteration.
+
+## Record
+
+- 2026-12-09 claude-12: catalogue, sentence-source table for b94J02, P1 dispatched (kimi-1 job
+  `invoke-1796801988900-49422-2843da90`, kimi-2 job `invoke-1796801808500-49413-752e768d`).
