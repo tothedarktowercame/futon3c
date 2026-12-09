@@ -251,6 +251,62 @@
         :entries (vec (for [[k n] (sort-by (comp (juxt :project :period :member) key) counted)]
                         (assoc k :units (double n))))}))))
 
+(defn futon-heads
+  "The commit each of `futon-repos` is at now: what a figure read off the
+  trees or the histories was computed from."
+  [& {:keys [root] :or {root "/home/joe/code"}}]
+  (into (sorted-map)
+        (for [repo futon-repos
+              :let [{:keys [exit out]} (sh/sh "git" "-C" (str root "/" repo) "rev-parse" "--short=10" "HEAD")]
+              :when (zero? exit)]
+          [repo (str/trim out)])))
+
+(defn warrant
+  "What a figure computed from the FUTON repositories rests on, to be stored
+  beside it: the commits read, the rules that turned them into entries, and
+  what was left out. `more` is merged in (the credit rule, the income, ...)."
+  [{:keys [since days commits]} more]
+  (merge
+   {:computed-by "futon3c.bizmodel.ledger"
+    :read-at (str (java.time.Instant/now))
+    :repositories (futon-heads)
+    :history (str "git log --since=" since " on each repository's current branch; " commits " commits")
+    :period (str days " days, counted from " since)
+    :unit "one commit is one unit, whatever its size"
+    :member "the first Agent-Id trailer; without one, the model family in a Co-Authored-By line; without that, the git author"
+    :left-out ["work that is not a commit" "commits on other branches" "repositories outside the tothedarktowercame organisation"]}
+   more))
+
+(def futon-dispatches
+  "Who asked for whose work, read off the Dispatched-By trailers of commits
+  in `futon-repos` since `:since`. A trailer naming an agent, with or without a session
+  ('claude-4/b3a5...'), gives an edge from that agent to the committing agent;
+  a trailer naming a channel ('auto-bellback', 'work-orders', a loop) names
+  no member and is counted under :channels; an agent's own dispatches of
+  itself are counted under :self. Returns {:edges {[dispatcher worker] commits}
+  :channels {channel commits} :self n :undispatched n :commits n}."
+  (memoize
+   (fn [& {:keys [since root] :or {since "2026-10-01" root "/home/joe/code"}}]
+     (let [fmt "%(trailers:key=Agent-Id,valueonly,separator=%x2C)|%(trailers:key=Dispatched-By,valueonly,separator=%x2C)"
+           rows (for [repo futon-repos
+                      :let [{:keys [exit out]} (sh/sh "git" "-C" (str root "/" repo) "log"
+                                                      (str "--since=" since) (str "--format=" fmt))]
+                      :when (zero? exit)
+                      line (str/split-lines out)
+                      :let [[agent by] (str/split line #"\|" -1)
+                            worker (first (str/split (or agent "") #","))
+                            by (first (str/split (or by "") #","))
+                            [_ dispatcher] (re-matches #"([a-z]+-\d+)(?:/\S+)?" (or by ""))]]
+                  (cond (or (str/blank? worker) (str/blank? by)) [:undispatched]
+                        (nil? dispatcher) [:channel by]
+                        (= dispatcher worker) [:self]
+                        :else [:edge [dispatcher worker]]))
+           f (frequencies rows)]
+       {:since since :commits (count rows)
+        :edges (into {} (for [[[k e] n] f :when (= k :edge)] [e n]))
+        :channels (into (sorted-map) (for [[[k c] n] f :when (= k :channel)] [c n]))
+        :self (get f [:self] 0) :undispatched (get f [:undispatched] 0)}))))
+
 (def futon-use
   "How much each of `futon-repos` is used by the others, measured by imports
   of Clojure namespaces in the files git tracks today (.clj .cljc .cljs .bb).
@@ -319,12 +375,21 @@
                                     (apply futon-contributions (mapcat identity opts))
                                     {:entries (apply population (mapcat identity opts))})
         by-use? (and (= source "futons") (not= income "flat"))
-        income (if by-use? (income-by-use :measure (keyword income)) 1.0)
+        income (if by-use?
+                 (with-meta (income-by-use :measure (keyword income)) {:measure-used (keyword income)})
+                 1.0)
         table (members entries (first rules) :income income)
         busiest (:member (apply max-key :units table))
         last-p (apply max (map :period entries))
         at (max 0 (- last-p 6))]
     {:source source :info (dissoc src :entries)
+     :warrant (when (= source "futons")
+                (warrant src {:income (if by-use?
+                                        (str "shared among projects by " (name (:measure-used (meta income) :use))
+                                             " (futon-use: Clojure namespace imports between repositories, in the trees at the commits above)")
+                                        "1 per project per period, invented")
+                              :rules (into {} (for [[n o] rules] [(name n) o]))
+                              :paid-the-same-within 0.01}))
      :income (when by-use? income)
      :use (when (= source "futons")
             (let [u (futon-use)
