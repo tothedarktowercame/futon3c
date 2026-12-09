@@ -10,21 +10,17 @@
      REAL war-machine/measured-a-version, exactly the call
      flight-conditioning-step-test's produced-measured-a makes, the producer's
      return tampered at the reader's door by with-redefs around the real var.
-  4./5. the two decision-refusal test boxes, driven by the real writer: the new
-     futon2 deftests (WIRE-23-C2, futon2 7a3b61eda) whose judge-fn calls the
-     REAL war-machine/cascade-decision so the refusal is thrown inside the
-     tick; this side wraps the writer var (tampering the thrown ex-data's
-     field) and reads the value the test consumed from its clojure.test
-     report, wm-wire-kernel-out-support/order-read's technique."
+
+  Wires 4/5 (the two decision-refusal test boxes, [:r9-decision
+  :gate-refusal-test|:r9-judge-refusal-test :kind]) retired with the judge
+  (S6): their readers were futon2's gate- and judge-refusal-abstention tests,
+  deleted with the judge's tests."
   (:require [clojure.test :as t]
             [futon2.aif.flight-runner :as fr]
             [futon2.aif.full-loop-runner :as runner]
-            [futon2.aif.gate-refusal-abstention-test :as gate-test]
-            [futon2.aif.judge-refusal-abstention-test :as judge-test]
             [futon2.aif.observation-rates :as rates]
              [futon2.aif.wm.cascade-decision :as wm-cd]
             [futon3c.diagramprover.wm-wire :as w]
-            [futon3c.diagramprover.wm-wire-r9-support :as r9-support]
             [futon3c.diagramprover.wm-wire-selection-out-support :as selout]))
 
 ;; ---------------------------------------------------------------------------
@@ -36,7 +32,7 @@
 ;; No record carries :measured-a at all: sourced-rates' return is not persisted
 ;; and neither is measured-a-version's product (the requisition's expectation
 ;; that tick records carry [:decision :measured-a :rates] does not hold of
-;; these records). The refusal test boxes consume no record.
+;; these records).
 ;; ---------------------------------------------------------------------------
 
 (def precedence-live-records-read
@@ -54,14 +50,6 @@
    {:path "holes/labs/M-wm-wiring/spike/tick-run-record-2026-09-26-flight-7f89646a-click-1.edn"
     :sha256 "a8e04fb97e58808e8fabdb4ab771f3c414b4181ef82dac336729dd472a18d816"
     :why "Same: no :measured-a on this tick record; neither end of the sourced-rates -> measured-a-version wires persists live."}])
-
-(def refusal-live-records-read
-  [{:path "holes/labs/M-wm-wiring/spike/tick-run-record-2026-09-26-flight-278b6988-click-1.edn"
-    :sha256 "f634b05c8020472aed90eb3c0333226788264142f572b62b301bf84aee8c6dfa"
-    :why "The reader is a test box (:box/kind :test): no record carries a test's consumption. The writer's refusal :kind appears live only under [:decision :abstention], written by the runner from the thrown ex-data."}
-   {:path "holes/labs/M-wm-wiring/spike/tick-run-record-2026-09-26-flight-7f89646a-click-1.edn"
-    :sha256 "a8e04fb97e58808e8fabdb4ab771f3c414b4181ef82dac336729dd472a18d816"
-    :why "Same: its abstention kind is the runner's record of the refusal, not the test box's read."}])
 
 (defn assert-live-records
   [pins absent-key]
@@ -154,64 +142,3 @@
                :rates (get (:rates result) [measured-target :t]))
      :producer @written
      :result result}))
-
-;; ---------------------------------------------------------------------------
-;; Wires 4/5: [:r9-decision :gate-refusal-test|:r9-judge-refusal-test :kind]
-;; ---------------------------------------------------------------------------
-
-(defn refusal-box
-  "Run the named futon2 refusal-box test (its judge-fn calls the REAL
-  war-machine/cascade-decision, so the refusal is thrown inside the tick).
-  These vars formerly ran in fresh futon2-cwd JVMs because their require chain
-  read fixtures relative to the process cwd. Those test fixtures now resolve
-  as classpath resources, making it safe to run the real vars in this JVM.
-  The writer var is wrapped with the thrown ex-data's field tampered per
-  MUTATION (:kind for the judge refusal, :reason for the gate's inadmissible
-  decision -- the abstention's :kind is the runner's record of that field),
-  and the value the box consumed is read from its clojure.test report
-  (order-read's technique). Returns {:writer :reader :report-type}."
-  [which mutation]
-  (let [field (if (= which :judge) :kind :reason)
-        test-var (if (= which :judge)
-                   #'judge-test/the-real-judge-refusal-is-the-ticks-typed-abstention
-                   #'gate-test/the-real-gate-refusal-is-the-ticks-typed-abstention)
-        real wm-cd/cascade-decision
-        written (atom nil)
-        reports (atom [])]
-    (binding [runner/*runtime-defaults* r9-support/hermetic-runner-defaults]
-      (with-redefs [wm-cd/cascade-decision
-                    (fn [& args]
-                      (try
-                        (apply real args)
-                        (catch clojure.lang.ExceptionInfo e
-                          (reset! written (get (ex-data e) field))
-                          (throw (ex-info (ex-message e)
-                                          (case mutation
-                                            :none (ex-data e)
-                                            :absent (dissoc (ex-data e) field)
-                                            :different (assoc (ex-data e) field
-                                                                :different-refusal-kind)))))))
-                    t/report (fn [m] (swap! reports conj m))]
-        (test-var)))
-    (when-let [failure (some #(when (and (= :error (:type %))
-                                         (= :missing-runtime-default
-                                            (some-> % :actual ex-data :failure-kind)))
-                                (:actual %))
-                             @reports)]
-      (throw failure))
-    (let [report (first (filter #(#{:pass :fail} (:type %)) @reports))
-          form (:actual report)
-          equality (if (= 'not (first form)) (second form) form)]
-      {:writer @written
-       :reader (last equality)
-       :report-type (:type report)})))
-
-(t/deftest refusal-box-surfaces-a-missing-runtime-default
-  (with-redefs [r9-support/hermetic-runner-defaults nil]
-    (let [failure (try
-                    (refusal-box :judge :none)
-                    nil
-                    (catch clojure.lang.ExceptionInfo e e))]
-      (t/is (= :missing-runtime-default (:failure-kind (ex-data failure))))
-      (t/is (= :scan-render-fn
-               (:missing-default (ex-data failure)))))))

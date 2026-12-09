@@ -75,8 +75,6 @@
             [futon3c.diagramprover.wm-wire-r9-selection-law-wc-checker-candidate-test]
             [futon3c.diagramprover.wm-wire-wc-checker-r7-increment-wc-verdict-test]
             [futon3c.diagramprover.wm-wire-wc-checker-r7-test-wc-verdict-test]
-            [futon3c.diagramprover.wm-wire-r9-decision-r9-judge-refusal-test-kind-test]
-            [futon3c.diagramprover.wm-wire-r9-decision-gate-refusal-test-kind-test]
             [futon3c.diagramprover.wm-wire-r9-decision-r9-judge-refusal-read-kind-test]
             [futon3c.diagramprover.wm-wire-ask-merge-published-construction-assemble-one-interpretations-test]
             [futon3c.diagramprover.wm-wire-ask-merge-published-construction-construct-interpretations-test]
@@ -168,7 +166,6 @@
             [futon3c.diagramprover.wm-wire-r9-judge-refusal-r9-abstention-carrier-judge-refusal-test]
             [futon3c.diagramprover.wm-wire-r9-judge-refusal-r9-judge-refusal-test-judge-refusal-test]
             [futon3c.diagramprover.wm-wire-r9-judge-refusal-abstention-r9-failure-classifier-outcome-test]
-            [futon3c.diagramprover.wm-wire-r9-phase-kind-phase-kind-test-failure-kind-test]
             [futon3c.diagramprover.wm-wire-r9-phase-kind-r9-failure-classifier-failure-kind-test]
             [futon3c.diagramprover.wm-wire-r9-classify-target-decision-class-test]
             [futon3c.diagramprover.wm-wire-r9-classify-target-relation-test-class-test]
@@ -272,8 +269,6 @@
     futon3c.diagramprover.wm-wire-r9-selection-law-wc-checker-candidate-test
     futon3c.diagramprover.wm-wire-wc-checker-r7-increment-wc-verdict-test
     futon3c.diagramprover.wm-wire-wc-checker-r7-test-wc-verdict-test
-    futon3c.diagramprover.wm-wire-r9-decision-r9-judge-refusal-test-kind-test
-    futon3c.diagramprover.wm-wire-r9-decision-gate-refusal-test-kind-test
     futon3c.diagramprover.wm-wire-r9-decision-r9-judge-refusal-read-kind-test
     futon3c.diagramprover.wm-wire-ask-merge-published-construction-assemble-one-interpretations-test
     futon3c.diagramprover.wm-wire-ask-merge-published-construction-construct-interpretations-test
@@ -362,7 +357,6 @@
     futon3c.diagramprover.wm-wire-r9-judge-refusal-r9-abstention-carrier-judge-refusal-test
     futon3c.diagramprover.wm-wire-r9-judge-refusal-r9-judge-refusal-test-judge-refusal-test
     futon3c.diagramprover.wm-wire-r9-judge-refusal-abstention-r9-failure-classifier-outcome-test
-    futon3c.diagramprover.wm-wire-r9-phase-kind-phase-kind-test-failure-kind-test
     futon3c.diagramprover.wm-wire-r9-phase-kind-r9-failure-classifier-failure-kind-test
     futon3c.diagramprover.wm-wire-c8-registry-get-entry-message-test
     futon3c.diagramprover.wm-wire-c8-registry-get-entry-timeout-ms-test
@@ -422,7 +416,6 @@
     futon3c.diagramprover.wm-wire-r9-judge-refusal-r9-abstention-carrier-judge-refusal-test
     futon3c.diagramprover.wm-wire-r9-judge-refusal-r9-judge-refusal-test-judge-refusal-test
     futon3c.diagramprover.wm-wire-r9-judge-refusal-abstention-r9-failure-classifier-outcome-test
-    futon3c.diagramprover.wm-wire-r9-phase-kind-phase-kind-test-failure-kind-test
     futon3c.diagramprover.wm-wire-r9-phase-kind-r9-failure-classifier-failure-kind-test
     futon3c.diagramprover.wm-wire-flight-cast-click-start-author-test
     futon3c.diagramprover.wm-wire-flight-cast-click-start-reviewer-test
@@ -528,7 +521,7 @@
 (deftest the-ledger
   (let [l (ledger)
         c (:counts l)]
-    (is (= {:value-varying 66 :refusal 23 :record 54 :absent 51} (:second-layer l)))
+    (is (= {:value-varying 64 :refusal 23 :record 54 :absent 53} (:second-layer l)))
     (is (= 194 (reduce + (vals (:second-layer l)))))
     (spit ledger-path (with-out-str (pp/pprint l)))
     (is (= l (edn/read-string (slurp ledger-path))) "the ledger on disk is the one computed")
