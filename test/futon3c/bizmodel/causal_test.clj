@@ -59,11 +59,51 @@
         (is (nil? (:full q5)) "the run cannot be given a grant; only the structural model can answer")
         (is (= "it depends on what was not observed" (-> q6 :reduced :answer)))))
     (testing "the bad case: a wrong equation shows in the fit"
-      (with-redefs [c/reduced-equations (mapv (fn [[v e w x]] [v (if (= v :built) "start_cash and low_wage" e) w x])
-                                              c/reduced-equations)]
+      (with-redefs [c/reduced-parts
+                    (mapv (fn [p] (update p :mechanisms
+                                          (fn [ms] (mapv (fn [[v e w x]]
+                                                           [v (if (= v :built) "start_cash and low_wage" e) w x])
+                                                         ms))))
+                          c/reduced-parts)]
         (is (< (-> (c/reduced-fit) :variables first :agree) 512))))
     (testing "necessity and sufficiency are probabilities, and the left-out assumptions score nothing in the reduced model"
       (let [by (into {} (map (juxt :id identity)) (:necessity r))]
         (is (every? #(<= 0.0 (or (-> % :full :necessary) 0.0) 1.0) (:necessity r)))
         (is (zero? (-> (by "shared_platform") :reduced :necessary)))
         (is (pos? (-> (by "provider_term") :full :necessary)))))))
+
+(deftest the-reduced-model-is-glued-from-parts
+  (testing "DiagramProver glues the six parts, and the glued model is the one fitted above"
+    (let [g (c/glue-parts)]
+      (is (:glued? g))
+      (is (= 12 (count (get-in g [:dag :metadata :structural_equations]))))
+      (is (= #{:consulting :credibility :discount :migrate_catalogue :migrate_history :start_cash :wage}
+             (set (:inputs g))))
+      (is (= :offer (get-in g [:owners :moves])))
+      (is (= 474 (:ending-agree (c/reduced-fit))))))
+  (testing "leaving a part out leaves the rest open at exactly the names that part supplied"
+    (let [by (into {} (map (juxt :part identity)) (c/parts-view))]
+      (is (every? :glues-without-it (vals by)))
+      (is (= ["believed"] (:then-needed-from-outside (by "team"))))
+      (is (= ["moves"] (:then-needed-from-outside (by "offer"))))
+      (is (= [] (:then-needed-from-outside (by "federation"))))))
+  (testing "the bad cases: gluing refuses two owners of one variable, and an undeclared shared name"
+    (with-redefs [c/reduced-parts (conj c/reduced-parts
+                                        {:id :rival :label "a second owner" :inputs [:cheap_labour] :interface [:low_wage]
+                                         :mechanisms [[:low_wage "cheap_labour" "" true]]})]
+      (is (= :double-mechanism (:reason (c/glue-parts)))))
+    (with-redefs [c/reduced-parts (assoc-in c/reduced-parts [0 :interface] [])]
+      (is (= :undeclared-sharing (:reason (c/glue-parts)))))))
+
+(deftest lean-and-the-run
+  (testing "the Lean definitions on the darktower branch are the ones generated from the parts"
+    (let [f (java.io.File. ^String c/lean-path)]
+      (is (.exists f) (str "missing: " c/lean-path))
+      (when (.exists f)
+        (is (= (c/lean-source) (slurp f))
+            "regenerate with (spit c/lean-path (c/lean-source)) and rebuild FederationReduced"))))
+  (testing "what Lean proves of the reduced model (no good setting hurts) is false of the run in 16 pairs"
+    (let [m (c/monotone-counterexamples)]
+      (is (= 12 (m "discount")))
+      (is (= 4 (m "migrate_history")))
+      (is (= 16 (reduce + (vals m)))))))

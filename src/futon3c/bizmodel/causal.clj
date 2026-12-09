@@ -14,9 +14,11 @@
   effect, as data for a notebook (marimo-zone/notebooks/tc-causal.py). The
   picture there is a Galton board: every combination is a ball, every stage a
   row of pegs, and the bins are how the run ends."
-  (:require [futon3c.bizmodel.market :as market]
+  (:require [clojure.string :as str]
+            [futon3c.bizmodel.market :as market]
             [futon3c.diagramprover.causal.dag :as dag]
             [futon3c.diagramprover.causal.dsep :as dsep]
+            [futon3c.diagramprover.causal.open-theory :as ot]
             [futon3c.diagramprover.causal.scm :as scm]))
 
 (def both #{"transaction history" "catalogue and price list"})
@@ -267,27 +269,70 @@
 ;; sub-expression. Every exogenous variable is an assumption at its second
 ;; setting, except that `wage` true is the higher wage.
 
+(def reduced-parts
+  "The reduced model, part by part. Each part is an open causal theory in
+  DiagramProver's sense (futon3c.diagramprover.causal.open-theory): it owns
+  the variables it has a mechanism for and takes the rest as inputs. The
+  parts are the parts of the business model: whoever sets a term owns the
+  mechanism that term enters. Each mechanism is [variable equation
+  what-it-says exact?]; `exact?` marks equations that reproduce the full
+  model in every run. `:interface` lists the names a part shares with others."
+  [{:id :membership :label "the co-op's contract with its members"
+    :mechanisms [[:low_wage "not wage" "the wage is the lower one" true]]
+    :inputs [:wage] :interface [:low_wage]}
+   {:id :funding :label "paying for the first platform"
+    :mechanisms [[:built "start_cash or low_wage"
+                  "the first platform is paid for: enough cash, or building is cheap enough" true]]
+    :inputs [:start_cash :low_wage] :interface [:low_wage :built]}
+   {:id :team :label "the operating team's standing with clients"
+    :mechanisms [[:believed "credibility or consulting"
+                  "some businesses believe the team: it is credible, or they are its consulting clients" true]]
+    :inputs [:credibility :consulting] :interface [:believed :consulting]}
+   {:id :offer :label "the co-op's contract with a client, against the provider's"
+    :mechanisms [[:easy "migrate_catalogue or discount" "holds a sub-expression" true]
+                 [:pull "easy or believed" "holds a sub-expression" true]
+                 [:via_history "migrate_history and pull"
+                  "with history migrated, any one further inducement moves a business" true]
+                 [:good_offer "migrate_catalogue and discount" "holds a sub-expression" true]
+                 [:via_catalogue "good_offer and believed"
+                  "without history migrated, it takes the catalogue, the deeper discount and belief together" true]
+                 [:moves "via_history or via_catalogue" "a business moves in the first month" true]]
+    :inputs [:migrate_history :migrate_catalogue :discount :believed] :interface [:believed :moves]}
+   {:id :consultancy :label "the consultancy as the first stage"
+    :mechanisms [[:carried "consulting and low_wage"
+                  "consulting income covers the platform, at the lower wage" false]]
+    :inputs [:consulting :low_wage] :interface [:consulting :low_wage :carried]}
+   {:id :federation :label "the federation's fund"
+    :mechanisms [[:pays "built and moves"
+                  "the federation pays its way and spreads: it could build, and customers came" false]
+                 [:survives "pays or carried" "the fund lasts the ten years" false]]
+    :inputs [:built :moves :carried] :interface [:built :moves :carried]}])
+
 (def reduced-equations
-  "[variable equation what-it-says exact?]. `exact?` marks equations that
-  reproduce the full model in every run."
-  [[:low_wage "not wage" "the wage is the lower one" true]
-   [:built "start_cash or low_wage"
-    "the first platform is paid for: enough cash, or building is cheap enough" true]
-   [:believed "credibility or consulting"
-    "some businesses believe the team: it is credible, or they are its consulting clients" true]
-   [:easy "migrate_catalogue or discount" "holds a sub-expression" true]
-   [:pull "easy or believed" "holds a sub-expression" true]
-   [:via_history "migrate_history and pull"
-    "with history migrated, any one further inducement moves a business" true]
-   [:good_offer "migrate_catalogue and discount" "holds a sub-expression" true]
-   [:via_catalogue "good_offer and believed"
-    "without history migrated, it takes the catalogue, the deeper discount and belief together" true]
-   [:moves "via_history or via_catalogue" "a business moves in the first month" true]
-   [:pays "built and moves"
-    "the federation pays its way and spreads: it could build, and customers came" false]
-   [:carried "consulting and low_wage"
-    "consulting income covers the platform, at the lower wage" false]
-   [:survives "pays or carried" "the fund lasts the ten years" false]])
+  "Every mechanism of every part, in order."
+  (vec (mapcat :mechanisms reduced-parts)))
+
+(defn- open-theory [{:keys [id mechanisms inputs interface]}]
+  (ot/theory id (into {} (for [[v e] mechanisms] [(name v) e])) :inputs inputs :interface interface))
+
+(defn glue-parts
+  "DiagramProver's gluing of the parts whose ids are not in `omit`: the
+  engine's result, with :inputs the names no remaining part owns."
+  [& {:keys [omit]}]
+  (ot/glue (mapv open-theory (remove #((set omit) (:id %)) reduced-parts))))
+
+(defn parts-view
+  "For each part: what it owns, and what the rest of the model has to take
+  from outside if that part is left out (the names it alone supplied)."
+  []
+  (let [all (:inputs (glue-parts))]
+    (vec (for [p reduced-parts
+               :let [g (glue-parts :omit [(:id p)])]]
+           {:part (name (:id p)) :label (:label p)
+            :owns (mapv (comp name first) (:mechanisms p))
+            :inputs (mapv name (:inputs p))
+            :glues-without-it (:glued? g)
+            :then-needed-from-outside (mapv name (sort (remove (set all) (:inputs g))))}))))
 
 (def reduced-leaves-out
   "Assumptions with no place in the reduced model, and what is lost with each."
@@ -297,15 +342,12 @@
 (def reduced-endings ["fund runs out" "alive, one kind" "pays its way and spreads"])
 
 (defn reduced-dag
-  "The reduced model as a DiagramProver causal DAG carrying its structural equations."
+  "The reduced model as a DiagramProver causal DAG carrying its structural
+  equations: the gluing of the parts."
   []
-  (let [eqs (into {} (map (fn [[v e]] [v e])) reduced-equations)
-        parsed (into {} (for [[v e] eqs] [v (scm/equation-inputs (scm/parse-equation e))]))
-        nodes (into (set (keys eqs)) (mapcat val parsed))]
-    (dag/validate
-     {:variables (into (sorted-map) (for [n nodes] [n {:id n :kind (if (eqs n) "endogenous" "exogenous")}]))
-      :arrows (vec (for [[v ins] parsed i ins] {:from i :to v}))
-      :metadata {:structural_equations (into {} (for [[v e] eqs] [(name v) e]))}})))
+  (let [g (glue-parts)]
+    (when-not (:glued? g) (throw (ex-info "the parts of the reduced model do not glue" g)))
+    (:dag g)))
 
 (defn- reduced-model [] (scm/validate (reduced-dag)))
 
@@ -428,6 +470,70 @@
              {:consistent (count consistent)
               :yes (count (filter #(see (after %) outcome) consistent))})}))
 
+(def lean-path
+  "Where the generated Lean definitions of the reduced model live."
+  "/home/joe/code/mathlib4/DarkTower/BusinessModels/FederationReducedModel.lean")
+
+(defn- lean-expr [eq exo]
+  (let [{:keys [op input inputs]} (scm/parse-equation eq)
+        v (fn [x] (if (exo x) (str "a." (name x)) (str (name x) " a")))]
+    (case op
+      :variable (v input)
+      :not (str "!" (v input))
+      :and (str (v (first inputs)) " && " (v (second inputs)))
+      :or (str (v (first inputs)) " || " (v (second inputs))))))
+
+(defn lean-source
+  "The reduced model as Lean definitions, one per mechanism, generated from
+  `reduced-parts` so that what Lean reasons about is what DiagramProver glues.
+  The file at `lean-path` must equal this text (futon3c.bizmodel.causal-test)."
+  []
+  (let [model (reduced-model)
+        exo (:exogenous model)
+        order (remove exo (:order model))
+        by-var (into {} (for [p reduced-parts [v e what] (:mechanisms p)] [v {:eq e :what what :part p}]))]
+    (str "/-\nCopyright (c) 2026 Joseph Corneli. All rights reserved.\n"
+         "Released under Apache 2.0 license as described in the file LICENSE.\n-/\n"
+         "import Mathlib.Tactic\n\n"
+         "/-!\n# The reduced causal model of the federation run: definitions\n\n"
+         "GENERATED by `futon3c.bizmodel.causal/lean-source` (futon3c); do not edit by hand. Each\n"
+         "definition is one mechanism of one part of the business model. The same parts are glued by\n"
+         "DiagramProver's `open-theory/glue` into the structural causal model that the notebook\n"
+         "`tc-causal` evaluates, so statements proved from these definitions are statements about\n"
+         "that glued model. They are not statements about the market run: the model reproduces the\n"
+         "run's ending in 474 of 512 combinations of assumptions (see `FederationReduced`).\n-/\n\n"
+         "namespace DarkTower.BusinessModels.FederationReduced\n\n"
+         "/-- The assumptions, each at its second setting when `true`; `wage` true is the higher wage. -/\n"
+         "structure Assumptions where\n"
+         (apply str (for [x (sort exo)] (str "  " (name x) " : Bool\n")))
+         "  deriving DecidableEq, Repr\n\n"
+         (apply str
+                (for [v order :let [{:keys [eq what part]} (by-var v)]]
+                  (str "/-- Part: " (:label part) ".\n" (if (= what "holds a sub-expression")
+                                                        "Holds a sub-expression."
+                                                        (str (str/upper-case (subs what 0 1)) (subs what 1) "."))
+                       " -/\n"
+                       "def " (name v) " (a : Assumptions) : Bool := " (lean-expr eq exo) "\n\n")))
+         "end DarkTower.BusinessModels.FederationReduced\n")))
+
+(defn monotone-counterexamples
+  "For each assumption: the pairs of runs, differing in it alone, in which
+  the fund lasts at its worse setting and not at its better one. The reduced
+  model has none (proved in Lean, `FederationReduced.no_good_setting_hurts`);
+  these are the full model's."
+  [& {:as base}]
+  (let [worlds (runs (or base {}))
+        by (into {} (map (juxt :bits identity)) worlds)]
+    (into {} (map-indexed
+              (fn [i a]
+                (let [g (good-setting (:id a))]
+                  [(name (:id a))
+                   (count (for [w worlds
+                                :when (and (not= g ((:bits w) i)) (get-in w [:pegs :survives])
+                                           (not (get-in (by (assoc (:bits w) i g)) [:pegs :survives])))]
+                            w))]))
+              assumptions))))
+
 (defn reduced-view
   "Everything the notebook shows of the reduced model."
   [& {:as base}]
@@ -438,6 +544,8 @@
      :exogenous (mapv name (sort (:exogenous (reduced-model))))
      :arrows (mapv (fn [{:keys [from to]}] [(name from) (name to)]) (:arrows g))
      :leaves-out (mapv (fn [[v why]] {:assumption (name v) :lost why}) reduced-leaves-out)
+     :parts (parts-view)
+     :monotone-counterexamples (apply monotone-counterexamples base-args)
      :fit (apply reduced-fit base-args)
      :necessity (apply necessity-and-sufficiency base-args)
      :queries (mapv #(apply ask % base-args) queries)}))
