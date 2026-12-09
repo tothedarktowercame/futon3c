@@ -5,6 +5,7 @@
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing]]
             [futon3c.bizmodel.core :as bm]
+            [futon3c.bizmodel.explore :as explore]
             [futon3c.bizmodel.federation :as fed]))
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-6))
@@ -107,3 +108,17 @@
   (let [ks (fed/kinds)
         nine (apply bm/compose "federation of nine" (fed/platform ks) (map fed/coop ks))]
     (is (= nine (edn/read-string (pr-str nine))))))
+
+(deftest explorer-view
+  (let [v (explore/view ["fruit stall" "registry" "school"])
+        kitchen (first (filter #(= "kitchen" (:kind %)) (:candidates v)))]
+    (is (= ["fruit stall" "registry" "school"] (map :kind (:served v))))
+    (is (close? 7.3 (-> v :platform :units)))
+    (is (= "kitchen" (:kind (first (:candidates v)))) "least extra first")
+    (is (close? 0.4 (:extra kitchen)))
+    (is (= #{"inventory" "supplier intel" "banking"} (set (map first (:adds kitchen)))))
+    (is (= [8.5 1.0] ((juxt :exit-incumbent :exit-coop) (first (:served v)))))
+    (is (= 33 (-> v :checks :one-sided)))
+    (is (zero? (-> (explore/view ["fruit stall"] :levy 0.5) :checks :one-sided)))
+    (is (= 6 (count (:candidates v))))
+    (is (string? (explore/b64 v)))))

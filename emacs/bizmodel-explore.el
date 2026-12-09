@@ -27,7 +27,7 @@
 (defvar-local bizmodel-explore--levy nil "Levy per unit of capability, or nil.")
 
 (defun bizmodel-explore--call (form)
-  "Evaluate FORM (a string yielding a base64 JSON string) and return the parsed value."
+  "Evaluate the Clojure FORM, a string, in the JVM and return its value parsed."
   (let* ((code (format "(do (require 'futon3c.bizmodel.explore) (futon3c.bizmodel.explore/b64 %s))" form))
          (raw (drawbridge-eval code 20)))
     (json-parse-string (decode-coding-string (base64-decode-string raw) 'utf-8)
