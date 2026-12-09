@@ -15,6 +15,8 @@
   picture there is a Galton board: every combination is a ball, every stage a
   row of pegs, and the bins are how the run ends."
   (:require [clojure.string :as str]
+            [futon3c.bizmodel.benefit :as benefit]
+            [futon3c.bizmodel.federation :as fed]
             [futon3c.bizmodel.market :as market]
             [futon3c.diagramprover.causal.dag :as dag]
             [futon3c.diagramprover.causal.dsep :as dsep]
@@ -164,13 +166,27 @@
   (for [i (range (bit-shift-left 1 n))]
     (mapv #(if (bit-test i %) 1 0) (range n))))
 
+(def first-holders
+  "The holders the reduced model speaks of: those of the first kind entered, and the platform team."
+  (let [kind (:start market/defaults)]
+    {(str "a " kind " that moved") :mover
+     (str "a " kind " that stayed") :stayer
+     (str "the " kind " provider") :provider
+     (str "a member of the " kind " co-op") :member
+     (str "a member of " market/platform-team) :team}))
+
 (def ^:private runs
   (memoize
    (fn [base]
      (vec (pmap (fn [bits]
                   (let [r (apply market/simulate (mapcat identity (world-opts bits base)))
-                        pegs (into {} (for [s stages] [(:id s) (boolean ((:read s) r))]))]
+                        pegs (into {} (for [s stages] [(:id s) (boolean ((:read s) r))]))
+                        hs (benefit/holdings r)]
                     {:bits bits :pegs pegs :bin (bin-of pegs)
+                     :who (benefit/tally hs)
+                     ;; the holders of the first kind and the platform team, for the reduced model
+                     :first (into {} (for [h hs :when (and (pos? (:count h)) (first-holders (:holder h)))]
+                                       [(first-holders (:holder h)) (set (:after h))]))
                      :customers (:customers r) :fund (:fund-end r)
                      :kinds (count (keep :entered-month (:kinds r)))}))
                 (all-bits (count assumptions)))))))
@@ -259,6 +275,71 @@
                       :changed (:changed k) :of (:of k)}))
      :effects (effects worlds)}))
 
+;; --- who benefits ---------------------------------------------------------------------
+;;
+;; The board above sorts runs by whether the federation is alive. The same
+;; runs sorted by who can do what at the end (futon3c.bizmodel.benefit).
+
+(def who-measures
+  "Every [population outcome], in the order of `benefit/populations`."
+  (vec (for [p benefit/populations o (:outcomes p)] [(:id p) o])))
+
+(defn- measure
+  "How many holders of `population` can do `outcome` at the end of run `w`."
+  [w [population outcome]]
+  (let [t (first (filter #(= population (:population %)) (:who w)))]
+    (:after (first (filter #(= outcome (:outcome %)) (:outcomes t))))))
+
+(defn- population-of [w id] (first (filter #(= id (:population %)) (:who w))))
+
+(defn who-board
+  "The runs read for who benefits. For each population and outcome: in how
+  many runs every holder, some holder or no holder can do it at the end, and
+  for each assumption in how many of the 256 pairs that differ in it alone
+  the number of holders who can rises or falls. `:against` counts, for each
+  assumption and pair of populations, the pairs of runs in which the second
+  setting raises some outcome of one and lowers some outcome of the other.
+  `:by-ending` sets the two readings of a run side by side."
+  [& {:as base}]
+  (let [worlds (runs (or base {}))
+        ids (mapv :id benefit/populations)
+        delta (fn [[x y] m] (compare (measure y m) (measure x m)))]
+    {:populations (mapv #(select-keys % [:id :label :counted :outcomes]) benefit/populations)
+     :measures (vec (for [[p o :as m] who-measures
+                          :let [of (fn [w] (:of (population-of w p)))
+                                start (:before (first (filter #(= o (:outcome %))
+                                                              (:outcomes (population-of (first worlds) p)))))]]
+                      {:population p :outcome o :before start
+                       :every (count (filter #(and (pos? (of %)) (= (of %) (measure % m))) worlds))
+                       :some (count (filter #(< 0 (measure % m) (of %)) worlds))
+                       :none (count (filter #(zero? (measure % m)) worlds))}))
+     :effects (vec (for [[i a] (map-indexed vector assumptions)
+                         :let [ps (pairs worlds i)]
+                         [p o :as m] who-measures]
+                     {:assumption (name (:id a)) :population p :outcome o
+                      :rises (count (filter #(pos? (delta % m)) ps))
+                      :falls (count (filter #(neg? (delta % m)) ps))}))
+     :against (vec (for [[i a] (map-indexed vector assumptions)
+                         :let [ps (pairs worlds i)
+                               moved (fn [pr p sign] (some #(= sign (delta pr %))
+                                                           (filter #(= p (first %)) who-measures)))]
+                         up ids down ids
+                         :let [n (count (filter #(and (moved % up 1) (moved % down -1)) ps))]
+                         :when (pos? n)]
+                     {:assumption (name (:id a)) :raises up :lowers down :pairs n}))
+     :by-ending (vec (for [[b label] (map-indexed vector bins)
+                           :let [ws (filter #(= b (:bin %)) worlds)]]
+                       {:ending label :runs (count ws)
+                        :populations
+                        (vec (for [p ids
+                                   :let [ts (map #(population-of % p) ws)]]
+                               {:population p
+                                :runs-with-harm (count (filter #(pos? (:harmed %)) ts))
+                                :runs-with-benefit (count (filter #(pos? (:benefited %)) ts))
+                                :harmed (reduce + 0 (map :harmed ts))
+                                :benefited (reduce + 0 (map :benefited ts))
+                                :of (reduce + 0 (map :of ts))}))}))}))
+
 ;; --- a reduced structural causal model ------------------------------------------------
 ;;
 ;; The diagram above says which assumptions can reach which stage. A structural
@@ -279,7 +360,7 @@
   model in every run. `:interface` lists the names a part shares with others."
   [{:id :membership :label "the co-op's contract with its members"
     :mechanisms [[:low_wage "not wage" "the wage is the lower one" true]]
-    :inputs [:wage] :interface [:low_wage]}
+    :inputs [:wage] :interface [:low_wage :wage]}
    {:id :funding :label "paying for the first platform"
     :mechanisms [[:built "start_cash or low_wage"
                   "the first platform is paid for: enough cash, or building is cheap enough" true]]
@@ -306,7 +387,52 @@
     :mechanisms [[:pays "built and moves"
                   "the federation pays its way and spreads: it could build, and customers came" false]
                  [:survives "pays or carried" "the fund lasts the ten years" false]]
-    :inputs [:built :moves :carried] :interface [:built :moves :carried]}])
+    :inputs [:built :moves :carried] :interface [:built :moves :carried :survives]}
+   {:id :holders :label "what the holders of the first kind can do at the end"
+    :mechanisms [[:working "moves and survives"
+                  "the first co-op has clients and the federation is still trading" false]
+                 [:failed "not survives" "the fund runs out" false]
+                 [:stranded "moves and failed"
+                  "businesses moved to a co-op whose federation then ran out of money" false]
+                 [:fee_cut "working" "the provider has cut its fee to keep the customers it has left" false]
+                 [:kept_customers "not moves" "the provider has lost no customer" true]
+                 [:kept_fee "not fee_cut" "the provider still charges its opening fee" false]
+                 [:members_above "wage and working" "the co-op's members are paid above the base wage" false]
+                 [:team_above "wage and survives" "the platform team is paid above the base wage" false]]
+    :inputs [:moves :survives :wage] :interface [:moves :survives :wage]}])
+
+(def outcome-names
+  "A Lean constructor name for each outcome in futon3c.bizmodel.benefit."
+  (array-map benefit/served "served" benefit/leave "leave"
+             (benefit/take-record "transaction history") "takeHistory"
+             (benefit/take-record "catalogue and price list") "takeCatalogue"
+             benefit/pay-less "payLess" benefit/every-customer "everyCustomer"
+             benefit/opening-fee "openingFee" benefit/paid-work "paidWork"
+             benefit/above-base "aboveBase" benefit/claim "claim"))
+
+(def reduced-holders
+  "The reduced model's holders: those of the first kind entered, and the
+  platform team. `:before` is what each can do before the run. `:after`
+  gives, for each outcome the holder may have at the end, the variable of
+  the reduced model that says whether they do (true: always). `:exists` is
+  the variable that says whether there is such a holder at all."
+  (let [takes (map benefit/take-record (keys (:withholds fed/incumbent-contract)))]
+    [{:id :mover :label "a business of the first kind that moved" :exists :moves
+      :before [benefit/served]
+      :after (into (array-map) (for [o (concat [benefit/served benefit/leave] takes [benefit/pay-less])]
+                                 [o :working]))}
+     {:id :stayer :label "a business of the first kind that stayed" :exists true
+      :before [benefit/served]
+      :after (array-map benefit/served true benefit/pay-less :fee_cut)}
+     {:id :provider :label "the first kind's provider" :exists true
+      :before [benefit/every-customer benefit/opening-fee]
+      :after (array-map benefit/every-customer :kept_customers benefit/opening-fee :kept_fee)}
+     {:id :member :label "a member of the first co-op" :exists true
+      :before []
+      :after (array-map benefit/paid-work :working benefit/above-base :members_above benefit/claim :working)}
+     {:id :team :label "a member of the platform team" :exists true
+      :before []
+      :after (array-map benefit/paid-work :survives benefit/above-base :team_above benefit/claim :survives)}]))
 
 (def reduced-equations
   "Every mechanism of every part, in order."
@@ -382,6 +508,37 @@
      :table (vec (for [r (range 3)]
                    (vec (for [c (range 3)]
                           (count (filter (fn [[vals w]] (and (= r (ending vals)) (= c (full-ending w)))) pairs))))))}))
+
+(defn reduced-who-fit
+  "The reduced model's holders against every run. For each holder and
+  outcome: in how many runs the reduced model and the run agree on whether
+  the holder can do it at the end (a holder who does not exist can do
+  nothing). `:verdicts` does the same for the run being a benefit or a harm
+  to the holder, by BenefitShape's definitions."
+  [& {:as base}]
+  (let [model (reduced-model)
+        worlds (runs (or base {}))
+        vals-of (memoize (fn [bits] (scm/evaluate model (assignment model bits))))
+        value (fn [w v] (if (true? v) true (boolean (get (vals-of (:bits w)) v))))
+        red-after (fn [w h] (if (value w (:exists h))
+                              (set (for [[o v] (:after h) :when (value w v)] o))
+                              #{}))
+        run-after (fn [w h] (get (:first w) (:id h) #{}))
+        agree (fn [f g] (count (filter #(= (f %) (g %)) worlds)))]
+    {:runs (count worlds)
+     :cells (vec (for [h reduced-holders [o v] (:after h)]
+                   {:holder (name (:id h)) :outcome o :variable (if (true? v) "always" (name v))
+                    :agree (agree #(contains? (red-after % h) o) #(contains? (run-after % h) o))}))
+     :verdicts (vec (for [h reduced-holders
+                          :let [exists-run (fn [w] (contains? (:first w) (:id h)))
+                                v (fn [after exists] (fn [w] (if (exists w)
+                                                               (benefit/verdict (set (:before h)) (after w h))
+                                                               "no such holder")))
+                                red (v red-after #(value % (:exists h)))
+                                full (v run-after exists-run)]]
+                      {:holder (name (:id h)) :label (:label h) :agree (agree red full)
+                       :run (frequencies (map full worlds))
+                       :reduced (frequencies (map red worlds))}))}))
 
 (def good-setting
   "The setting of each assumption under which runs end better more often."
@@ -516,6 +673,84 @@
                        "def " (name v) " (a : Assumptions) : Bool := " (lean-expr eq exo) "\n\n")))
          "end DarkTower.BusinessModels.FederationReduced\n")))
 
+(def lean-who-path
+  "Where the generated Lean tables of who can do what live."
+  "/home/joe/code/mathlib4/DarkTower/BusinessModels/FederationHoldersModel.lean")
+
+(defn lean-who-source
+  "`reduced-holders` as Lean: the holders, the outcomes, and what each holder
+  can do before the run and after it. The file at `lean-who-path` must equal
+  this text. `FederationHolders` turns the two tables into worlds in
+  BenefitShape's sense and proves who the run benefits and harms."
+  []
+  (let [exo (:exogenous (reduced-model))
+        v (fn [x] (cond (true? x) "true" (exo x) (str "a." (name x)) :else (str (name x) " a")))
+        row (fn [h o value] (str "  | ." (name (:id h)) ", ." (outcome-names o) " => " value "\n"))]
+    (str "/-\nCopyright (c) 2026 Joseph Corneli. All rights reserved.\n"
+         "Released under Apache 2.0 license as described in the file LICENSE.\n-/\n"
+         "import DarkTower.BusinessModels.FederationReducedModel\n\n"
+         "/-!\n# Who can do what before and after the federation run: tables\n\n"
+         "GENERATED by `futon3c.bizmodel.causal/lean-who-source` (futon3c); do not edit by hand. The\n"
+         "holders are those of the first kind of business the federation enters, and the platform\n"
+         "team. `canBefore` is read off the contracts in force before the run. `canAfter` gives each\n"
+         "outcome as a variable of the reduced causal model (`FederationReducedModel`), whose part\n"
+         "`holders` DiagramProver glues to the rest. How far the tables agree with the runs of the\n"
+         "market is counted by `futon3c.bizmodel.causal/reduced-who-fit`.\n-/\n\n"
+         "namespace DarkTower.BusinessModels.FederationReduced\n\n"
+         "/-- The kinds of holder. -/\ninductive Holder\n"
+         (apply str (for [h reduced-holders] (str "  /-- " (:label h) " -/\n  | " (name (:id h)) "\n")))
+         "  deriving DecidableEq, Fintype, Repr\n\n"
+         "/-- What a holder may be able to do. -/\ninductive Outcome\n"
+         (apply str (for [[o n] outcome-names] (str "  /-- " o " -/\n  | " n "\n")))
+         "  deriving DecidableEq, Fintype, Repr\n\n"
+         "/-- Whether there is such a holder: nobody has moved unless a business moves. -/\n"
+         "def Holder.exists (a : Assumptions) : Holder → Bool\n"
+         (apply str (for [h reduced-holders] (str "  | ." (name (:id h)) " => " (v (:exists h)) "\n")))
+         "\n/-- What each holder can do before the run. -/\n"
+         "def canBefore : Holder → Outcome → Bool\n"
+         (apply str (for [h reduced-holders o (:before h)] (row h o "true")))
+         "  | _, _ => false\n\n"
+         "/-- What each holder can do at the end of the run. -/\n"
+         "def canAfter (a : Assumptions) : Holder → Outcome → Bool\n"
+         (apply str (for [h reduced-holders [o x] (:after h)] (row h o (v x))))
+         "  | _, _ => false\n\n"
+         "end DarkTower.BusinessModels.FederationReduced\n")))
+
+(defn lean-who-claims
+  "Theorems of `FederationHolders` (Lean, about the reduced model) put to the
+  runs of the market: for each, in how many runs or pairs of runs the run
+  contradicts it."
+  [& {:as base}]
+  (let [worlds (runs (or base {}))
+        index (into {} (map-indexed (fn [i a] [(:id a) i]) assumptions))
+        bit (fn [w k] ((:bits w) (index k)))
+        before (into {} (for [h reduced-holders] [(:id h) (set (:before h))]))
+        v (fn [w role] (when-let [after (get (:first w) role)] (benefit/verdict (before role) after)))
+        can? (fn [w role o] (contains? (get (:first w) role #{}) o))
+        row (fn [theorem says bad of] {:theorem theorem :says says :contradicted (count bad) :of of})
+        n (count worlds)]
+    [(row "gain_harms_provider"
+          "whenever a business or a co-op member gains, the provider is harmed"
+          (filter #(and (some #{"benefit"} (map (partial v %) [:mover :stayer :member]))
+                        (not= "harm" (v % :provider))) worlds) n)
+     (row "mover_and_member_gain_together"
+          "the businesses that moved gain exactly when the co-op's members do"
+          (filter #(and (v % :mover) (not= (= "benefit" (v % :mover)) (= "benefit" (v % :member)))) worlds) n)
+     (row "members_above_needs_cash"
+          "members are paid above the base wage only with the larger starting cash"
+          (filter #(and (can? % :member benefit/above-base) (zero? (bit % :start_cash))) worlds) n)
+     (row "stranded_needs_high_wage_and_low_cash"
+          "businesses that moved are harmed only at the higher wage and the smaller starting cash"
+          (filter #(and (= "harm" (v % :mover)) (not (and (= 1 (bit % :wage)) (zero? (bit % :start_cash))))) worlds) n)
+     (row "higher_wage_strands_at_low_cash"
+          "at the smaller starting cash, the higher wage turns every benefit to the businesses that moved into a harm"
+          (filter (fn [[x y]] (and (zero? (bit x :start_cash)) (= "benefit" (v x :mover)) (not= "harm" (v y :mover))))
+                  (pairs worlds (index :wage)))
+          (/ n 2))
+     (row "leave_never_held"
+          "leaving at a month's notice is never every business's: some stay with the provider"
+          (filter #(and (contains? (:first %) :mover) (not (contains? (:first %) :stayer))) worlds) n)]))
+
 (defn monotone-counterexamples
   "For each assumption: the pairs of runs, differing in it alone, in which
   the fund lasts at its worse setting and not at its better one. The reduced
@@ -545,6 +780,11 @@
      :arrows (mapv (fn [{:keys [from to]}] [(name from) (name to)]) (:arrows g))
      :leaves-out (mapv (fn [[v why]] {:assumption (name v) :lost why}) reduced-leaves-out)
      :parts (parts-view)
+     :holders (mapv (fn [h] {:holder (name (:id h)) :label (:label h) :before (:before h)
+                             :after (vec (for [[o x] (:after h)] [o (if (true? x) "always" (name x))]))})
+                    reduced-holders)
+     :who-fit (apply reduced-who-fit base-args)
+     :who-claims (apply lean-who-claims base-args)
      :monotone-counterexamples (apply monotone-counterexamples base-args)
      :fit (apply reduced-fit base-args)
      :necessity (apply necessity-and-sufficiency base-args)

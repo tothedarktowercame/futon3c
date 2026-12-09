@@ -39,7 +39,7 @@
         agree (into {} (map (juxt :variable :agree)) (:variables fit))]
     (testing "the equations match the diagram's parents (the engine validates this) and name 7 assumptions"
       (is (= 7 (count (:exogenous r))))
-      (is (= 12 (count (:equations r)))))
+      (is (= 20 (count (:equations r)))))
     (testing "the equations marked exact reproduce the run every time; the others are counted"
       (is (= 512 (agree "built") (agree "moves")))
       (is (= 480 (agree "pays")))
@@ -73,10 +73,10 @@
         (is (pos? (-> (by "provider_term") :full :necessary)))))))
 
 (deftest the-reduced-model-is-glued-from-parts
-  (testing "DiagramProver glues the six parts, and the glued model is the one fitted above"
+  (testing "DiagramProver glues the seven parts, and the glued model is the one fitted above"
     (let [g (c/glue-parts)]
       (is (:glued? g))
-      (is (= 12 (count (get-in g [:dag :metadata :structural_equations]))))
+      (is (= 20 (count (get-in g [:dag :metadata :structural_equations]))))
       (is (= #{:consulting :credibility :discount :migrate_catalogue :migrate_history :start_cash :wage}
              (set (:inputs g))))
       (is (= :offer (get-in g [:owners :moves])))
@@ -86,7 +86,8 @@
       (is (every? :glues-without-it (vals by)))
       (is (= ["believed"] (:then-needed-from-outside (by "team"))))
       (is (= ["moves"] (:then-needed-from-outside (by "offer"))))
-      (is (= [] (:then-needed-from-outside (by "federation"))))))
+      (is (= ["survives"] (:then-needed-from-outside (by "federation"))))
+      (is (= [] (:then-needed-from-outside (by "holders"))))))
   (testing "the bad cases: gluing refuses two owners of one variable, and an undeclared shared name"
     (with-redefs [c/reduced-parts (conj c/reduced-parts
                                         {:id :rival :label "a second owner" :inputs [:cheap_labour] :interface [:low_wage]

@@ -213,6 +213,12 @@
            :fund-low {:value (:fund low) :month (:month low)}
            :covers-month covers
            :work (work-events path (:hours st))
+           ;; what futon3c.bizmodel.benefit reads: the contracts in force, and each kind's
+           ;; fees at the start and the end
+           :terms {:contracts contracts :migrates migrates :wage wage :per-kind per-kind}
+           :fees (mapv (fn [i] {:kind (:kind (path i)) :opening (inc0 i) :end ((:inc st) i)
+                                :price (get (:price st) i (price0 i))})
+                       (range n-kinds))
            :path path
            :series series})
         (let [{:keys [entered fund on experience]} st
@@ -253,7 +259,7 @@
               ;; their costs without the consultancy's margin before another is entered
               enter? (and expand? (not failed?) (< entered n-kinds) (>= (- surplus cons-margin) 0)
                           (>= fund (+ (build-cost entered) (* reserve-months (platform-cost (inc entered))))))
-              st (cond-> (-> (assoc st :fund fund :on on :inc ip :experience experience)
+              st (cond-> (-> (assoc st :fund fund :on on :inc ip :experience experience :price price)
                              (update-in [:hours :serve] #(mapv + % (map (fn [k] (* (n k) (:run-h (path k)))) (range n-kinds))))
                              (update-in [:hours :migrate] #(mapv + % (map (fn [k] (* (joined k) (:migrate-h (path k)))) (range n-kinds))))
                              (update-in [:hours :platform] + (/ pc wage))
