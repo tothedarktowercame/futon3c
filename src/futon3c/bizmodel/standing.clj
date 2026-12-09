@@ -150,7 +150,7 @@
         members (sort-by (comp - #(get-in s [:blend %])) (keys (:count s)))]
     {:warrant (ledger/warrant src {:computed-by "futon3c.bizmodel.standing"
                                    :members-scored "signed agent ids only (name-number); unsigned and human commits are left out"
-                                   :graph (str "Dispatched-By trailers naming an agent and session: " (reduce + 0 (vals (:edges d)))
+                                   :graph (str "Dispatched-By trailers naming an agent: " (reduce + 0 (vals (:edges d)))
                                                " commits on " (count (:edges d)) " edges; credit flows from the worker to the one who asked")
                                    :not-on-the-graph {:channels (:channels d) :self-dispatched (:self d)
                                                       :no-trailer (:undispatched d)}
