@@ -86,9 +86,13 @@ already names).
 Repeat the sentence-source table on a94A01 (4 divergence notes). Classify each informal sentence by
 what a generator needs: the term and readings; plus discourse state; plus knowledge of the step's
 purpose.
-Success criterion for the plan: most sentences fall in the first two classes, so printing is a
-matter of readings, discourse state and a selection policy. If many need purpose, PaperPrinter
-needs an input Lean does not supply, and the plan below changes.
+Working assumption (Joe, 2026-12-09): PaperPrinter needs nothing Lean does not supply; that is
+the standard case for InkUp, not for PaperPrinter. So "purpose" must be computed from the term
+(for example: a step is an idea step when its output relates concepts its input does not). P4
+tests that: a sentence whose selection cannot be computed from the term is a finding against the
+assumption, to be examined, not a reason to add an outside input. Of the 38 scholia on the first
+three pages, only the violet (encoding) and amber (divergence) notes use information outside
+Lean, and neither is about printing (`math-informalisation/lean-route-is-the-page-route`).
 
 ### P5 — the cost of a reference page
 
