@@ -134,6 +134,15 @@ possible if a page is cheap.
 
 ## Record
 
+- 2026-12-09 P2 round 2 (kimi-2, f11f69887): 08:43-09:08 UTC, 25 min. Folding to the expected type
+  is implemented (reading branch, with fallback; tests for both), but does not fire on b94J02: the
+  consuming lemma Matrix.isNilpotent_trace_of_isNilpotent is absent from the offline lemma library
+  (robformat-3..6; checked by claude-12), so its parameter type IsNilpotent A is not available. The
+  line stays at the round-1 form. **P2 outcome: not met within two rounds.** The printer logic
+  was fixed in 60 min; the target sentence is blocked by missing library data, which is the
+  "readings" piece the b94J02 sentence-source table named, and probably also causes red note 7
+  ("using (1)" names no lemma). Goal-gate answer: a goal-owned ∃ can still collide; that belongs to a
+  statement-level name check, not the witness line.
 - 2026-12-09 P2 round 1 (kimi-2, mfuton-share pilot/p2-witness-names a613123d6): 08:05-08:41 UTC,
   35 min, 1 environment round. Reproduced the b94J02 record byte-identically first (command in the
   commit's job report); B3.6 red before, silent after; one printed line changed over the 7 pilot
