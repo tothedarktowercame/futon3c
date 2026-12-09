@@ -88,22 +88,36 @@
               :intents (for [[f l] (map vector (functions) level) :when (pos? l)]
                          (bm/offer me :use (cap f) l levy)))))
 
-(defn coop [kind]
+(def migrate-h
+  "Hours of the operating team's work to move one customer's records across."
+  {"transaction history" 6.0 "catalogue and price list" 2.0})
+
+(defn coop
+  "The operating co-op for `kind`. `:migrates` is the set of a joining
+  customer's records the co-op undertakes to move across itself (the things an
+  incumbent may withhold); each adds a term and a recipe."
+  [kind & {:keys [migrates]}]
   (let [me (str "the " kind " co-op") cust (str "a " kind)
         n (need-of kind)
+        migrates (sort migrates)
         suspend (bm/regulative arena :may "suspend" :Bdir me)]
     (bm/model me :agents [me arena]
-              :recipes [(bm/recipe (str "serve a " kind) me
-                                   (concat (for [[f q] n] (bm/flow :use (cap f) q))
-                                           [(bm/flow :work "operating hours"
-                                                     (* run-h (reduce + (map second n))))])
-                                   [(bm/flow :produce (str kind " service") 1.0)])]
+              :recipes (cons (bm/recipe (str "serve a " kind) me
+                                        (concat (for [[f q] n] (bm/flow :use (cap f) q))
+                                                [(bm/flow :work "operating hours"
+                                                          (* run-h (reduce + (map second n))))])
+                                        [(bm/flow :produce (str kind " service") 1.0)])
+                             (for [x migrates]
+                               (bm/recipe (str "migrate " x) me
+                                          [(bm/flow :work "operating hours" (migrate-h x))]
+                                          [(bm/flow :produce (str x ", migrated") 1.0)])))
               :intents (concat (for [[f q] n] (bm/request me :use (cap f) q))
                                (for [[f q] n] (bm/offer me :use f q (* (- 1 discount) fee))))
               :agreements
               [(bm/agreement
                 (str kind " service terms")
                 :statements
+                (concat
                 [(bm/regulative cust :must-not "terminate" :Bdir "the service"
                                 :Cex "without a month's notice"
                                 :O (bm/regulative cust :must "pay" :Bdir "one month's fee"
@@ -112,7 +126,10 @@
                                 :Cac "the customer asks" :O suspend)
                  (bm/regulative me :must-not "withhold" :Bdir "transaction history" :O suspend)
                  (bm/regulative me :must-not "withhold" :Bdir "catalogue and price list"
-                                :O suspend)])])))
+                                :O suspend)]
+                (for [x migrates]
+                  (bm/regulative me :must "migrate" :Bdir x :Bind cust
+                                 :Cac "the customer joins" :O suspend))))])))
 
 (defn ownership
   "A member may claim a share when a work event of theirs is recorded, must

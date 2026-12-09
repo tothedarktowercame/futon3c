@@ -6,7 +6,8 @@
             [clojure.test :refer [deftest is testing]]
             [futon3c.bizmodel.core :as bm]
             [futon3c.bizmodel.explore :as explore]
-            [futon3c.bizmodel.federation :as fed]))
+            [futon3c.bizmodel.federation :as fed]
+            [futon3c.bizmodel.market :as market]))
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-6))
 
@@ -122,3 +123,35 @@
     (is (zero? (-> (explore/view ["fruit stall"] :levy 0.5) :checks :one-sided)))
     (is (= 6 (count (:candidates v))))
     (is (string? (explore/b64 v)))))
+
+(deftest market-numbers-come-from-the-models
+  (let [none (market/derive-kind "fruit stall" #{})
+        hist (market/derive-kind "fruit stall" #{"transaction history"})
+        both (market/derive-kind "fruit stall" #{"transaction history" "catalogue and price list"})
+        path (market/derive-path "fruit stall" #{})]
+    (is (close? 17.4 (:fee none)) "what the stall pays the incumbent")
+    (is (close? 13.92 (:price none)) "what it would pay the co-op")
+    (is (close? 5.8 (:run-h none)))
+    (is (close? 232.0 (:own-platform-h none)))
+    (is (close? 3.0 (:term none)))
+    (is (= [5.5 1.5 0.0] (map :unrelieved [none hist both])) "migration takes rebuilding off the customer")
+    (is (= [0.0 6.0 8.0] (map :migrate-h [none hist both])) "and puts hours on the co-op")
+    (is (every? true? (map close? [232.0 272.0 292.0] (map :platform-h path)))
+        "the shared platform grows by the extra only")))
+
+(deftest market-run
+  (let [all #{"transaction history" "catalogue and price list"}
+        none (market/summary)
+        both (market/summary :migrates all)
+        apart (market/summary :migrates all :shared-platform? false)
+        second-month (fn [r] (:entered-month (second (:kinds r))))]
+    (testing "with nothing migrated, leaving costs more than any saving is worth, so nobody moves"
+      (is (zero? (:customers none)))
+      (is (= "failed" (:outcome none))))
+    (testing "with the withheld records migrated, the federation spreads"
+      (is (= "spread" (:outcome both)))
+      (is (pos? (:customers both)))
+      (is (every? some? (map :entered-month (:kinds both)))))
+    (is (< (second-month both) (second-month apart)) "a platform per kind reaches the second kind later")
+    (is (< (:fund-end apart) (:fund-end both)))
+    (is (= both (market/summary :migrates all)) "the same seed gives the same run")))

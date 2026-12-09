@@ -14,6 +14,7 @@
 ;;   u    undo the last kind entered
 ;;   r    start again from one kind
 ;;   l    set or clear the levy co-ops pay the platform
+;;   m    market runs from the first kind served, under different undertakings
 ;;   g    refresh
 ;;   q    quit
 
@@ -76,7 +77,7 @@
                    (format "  %-13s +%.1f of %.1f   %s\n" .kind .extra .whole
                            (bizmodel-explore--adds .adds))
                    'bizmodel-kind .kind)))))
-    (insert "\nRET enter kind · t terms · u undo · r restart · l levy · g refresh · q quit\n")))
+    (insert "\nRET enter kind · t terms · m market runs · u undo · r restart · l levy · g refresh · q quit\n")))
 
 (defun bizmodel-explore-refresh ()
   "Recompute and redraw the buffer."
@@ -147,6 +148,37 @@
       (visual-line-mode 1)
       (display-buffer (current-buffer)))))
 
+(defun bizmodel-explore--insert-market (market)
+  "Insert MARKET, the alist returned by futon3c.bizmodel.explore/market."
+  (let-alist market
+    (insert (propertize (format "Market runs starting from the %s" .start) 'face 'bold) "\n\n")
+    (insert (format "Read off the models: the incumbent charges %.1f a month, the co-op %.1f;\n" .derived.fee .derived.price))
+    (insert (format "a customer takes %.1f hours a month to serve; the platform takes %.0f.\n" .derived.run-h .derived.own-platform-h))
+    (insert (format "Leaving the incumbent costs up to %.1f months left on the term, plus %.1f months\n" .derived.term .derived.unrelieved))
+    (insert (format "to rebuild what it may withhold. A business counts %.0f months of saving.\n\n" .horizon))
+    (insert (format "%-48s %-8s %5s %9s %7s %8s %10s\n" "" "outcome" "kinds" "customers" "covers" "2nd kind" "fund low"))
+    (dolist (r .rows)
+      (let-alist r
+        (insert (format "%-48s %-8s %5d %9d %7s %8s %10.0f\n" .scenario .outcome .kinds .customers
+                        (if .covers-month (format "m%d" .covers-month) "never")
+                        (if .second-kind-month (format "m%d" .second-kind-month) "-")
+                        (or .fund-low 0)))))
+    (insert "\ncovers: first month the co-ops cover the platform's cost. 2nd kind: month it is entered.\n")))
+
+(defun bizmodel-explore-market ()
+  "Show market runs from the first kind served, under different undertakings."
+  (interactive)
+  (let* ((start (or (car bizmodel-explore--served) "fruit stall"))
+         (market (bizmodel-explore--call (format "(futon3c.bizmodel.explore/market %S)" start))))
+    (with-current-buffer (get-buffer-create "*bizmodel market*")
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (bizmodel-explore--insert-market market)
+        (goto-char (point-min)))
+      (special-mode)
+      (setq truncate-lines t)
+      (display-buffer (current-buffer)))))
+
 (defvar bizmodel-explore-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "RET") #'bizmodel-explore-enter)
@@ -154,6 +186,7 @@
     (define-key map (kbd "u") #'bizmodel-explore-undo)
     (define-key map (kbd "r") #'bizmodel-explore-restart)
     (define-key map (kbd "l") #'bizmodel-explore-levy)
+    (define-key map (kbd "m") #'bizmodel-explore-market)
     (define-key map (kbd "g") #'bizmodel-explore-refresh)
     map)
   "Keymap for `bizmodel-explore-mode'.")

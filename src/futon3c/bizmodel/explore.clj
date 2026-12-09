@@ -8,7 +8,8 @@
   futon3c.bizmodel.federation; nothing is stored."
   (:require [cheshire.core :as json]
             [futon3c.bizmodel.core :as bm]
-            [futon3c.bizmodel.federation :as fed])
+            [futon3c.bizmodel.federation :as fed]
+            [futon3c.bizmodel.market :as market])
   (:import (java.util Base64)))
 
 (defn- total [m] (reduce + 0.0 (vals m)))
@@ -60,6 +61,21 @@
     {:kind kind
      :incumbent {:terms (sentences (fed/incumbent kind)) :months (:months incumbent) :why (:why incumbent)}
      :coop {:terms (sentences (fed/coop kind)) :months (:months coop) :why (:why coop)}}))
+
+(defn market
+  "The market scenarios starting from `start`, one row each, with the numbers
+  the run read off the models for that first kind."
+  [start]
+  {:start start
+   :derived (select-keys (market/derive-kind start #{})
+                         [:fee :price :run-h :own-platform-h :term :unrelieved])
+   :horizon (:horizon market/defaults)
+   :rows (vec (for [r (market/compare-scenarios :start start)]
+                {:scenario (:scenario r) :outcome (:outcome r) :failed-month (:failed-month r)
+                 :kinds (count (keep :entered-month (:kinds r)))
+                 :second-kind-month (:entered-month (second (:kinds r)))
+                 :customers (:customers r) :covers-month (:covers-month r)
+                 :fund-low (-> r :fund-low :value) :fund-end (:fund-end r)}))})
 
 (defn b64
   "`x` as JSON, base64-encoded, so it survives any transport that mangles quotes."
