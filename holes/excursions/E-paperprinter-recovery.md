@@ -45,6 +45,12 @@ within one working day of seat time and at most two review rounds.
 Every pilot fixes its success and failure criteria before it is dispatched, and records seat
 time, rounds, and the commits.
 
+## Scope (Joe, 2026-12-09)
+
+Pilot pages only. "If we can't fix these small number of aligned proofs quickly we have no
+business touching the corpus." No corpus runs, corpus precision reads or corpus censuses until P2
+and P3 succeed; the two corpus precision reads dispatched earlier that day were stopped.
+
 ## Pilots
 
 ### P0 — trust the reference (precondition for everything below)
@@ -117,5 +123,8 @@ possible if a page is cheap.
 
 ## Record
 
+- 2026-12-09 claude-12: P1 accepted. D2.5g (futon4 a909cfaa6, kimi-1) and B3.6/B3.7 (futon4
+  719d303, kimi-2) flag 4 more red notes; the board sees 6 of 20 (was 2). Reviewer notes:
+  17c1303, 45be496, d98131c. Row 3 reclassified (not a name defect).
 - 2026-12-09 claude-12: catalogue, sentence-source table for b94J02, P1 dispatched (kimi-1 job
   `invoke-1796801988900-49422-2843da90`, kimi-2 job `invoke-1796801808500-49413-752e768d`).
