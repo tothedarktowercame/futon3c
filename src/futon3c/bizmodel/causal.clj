@@ -1,0 +1,257 @@
+(ns futon3c.bizmodel.causal
+  "A causal diagram of the federation model, checked against the model itself
+  with the DiagramProver causal engine (futon3c.diagramprover.causal).
+
+  The diagram says which assumptions can reach which stage of the run. The
+  engine derives from it every claim of the form 'this assumption cannot
+  affect that stage' (d-separation). Because the market run is a program,
+  each claim is then tested exhaustively: every assumption has two settings,
+  every combination is run, and a claim of no effect fails if flipping the
+  assumption changes the stage in even one combination. Each arrow is tested
+  the other way: it must change its target in at least one combination.
+
+  `board` returns the runs, the diagram, the checks and each assumption's
+  effect, as data for a notebook (marimo-zone/notebooks/tc-causal.py). The
+  picture there is a Galton board: every combination is a ball, every stage a
+  row of pegs, and the bins are how the run ends."
+  (:require [futon3c.bizmodel.market :as market]
+            [futon3c.diagramprover.causal.dag :as dag]
+            [futon3c.diagramprover.causal.dsep :as dsep]))
+
+(def both #{"transaction history" "catalogue and price list"})
+
+(def assumptions
+  "Each assumption, its two settings (the first is bit 0), and how a setting
+  enters the run's options. `:kind` is :design (Triangle Cubed chooses it),
+  :team or :environment. `:claim` is the claim in Murch's notes it bears on."
+  [{:id :migrate_history :kind :design :label "co-op migrates transaction history"
+    :settings ["no" "yes"] :claim "adoption"
+    :apply (fn [o v] (cond-> o (= v 1) (update :migrates conj "transaction history")))}
+   {:id :migrate_catalogue :kind :design :label "co-op migrates catalogue and price list"
+    :settings ["no" "yes"] :claim "adoption"
+    :apply (fn [o v] (cond-> o (= v 1) (update :migrates conj "catalogue and price list")))}
+   {:id :discount :kind :design :label "discount below the provider's fee"
+    :settings [0.15 0.25] :claim "price"
+    :apply (fn [o v] (assoc-in o [:contracts :client :discount] ([0.15 0.25] v)))}
+   {:id :wage :kind :design :label "wage per hour"
+    :settings [1.0 1.3] :claim "price"
+    :apply (fn [o v] (assoc-in o [:contracts :member :wage] ([1.0 1.3] v)))}
+   {:id :shared_platform :kind :design :label "one shared platform"
+    :settings ["a platform per kind" "shared"] :claim "internal market"
+    :apply (fn [o v] (assoc o :shared-platform? (= v 1)))}
+   {:id :consulting :kind :design :label "consulting clients among the first kind"
+    :settings [0 30] :claim "staging"
+    :apply (fn [o v] (cond-> o (= v 1) (assoc :consulting {:clients 30})))}
+   {:id :credibility :kind :team :label "starting credibility of the team"
+    :settings [0.4 0.8] :claim "adoption"
+    :apply (fn [o v] (assoc o :c0 ([0.4 0.8] v)))}
+   {:id :provider_term :kind :environment :label "months owed for leaving the provider early"
+    :settings [3.0 12.0] :claim nil
+    :apply (fn [o v] (assoc-in o [:contracts :incumbent :term] ([3.0 12.0] v)))}
+   {:id :start_cash :kind :environment :label "starting cash"
+    :settings [3000.0 6000.0] :claim "staging"
+    :apply (fn [o v] (assoc o :start-cash ([3000.0 6000.0] v)))}])
+
+(def stages
+  "The rows of pegs, in the order the run reaches them. Each is read off a run."
+  [{:id :built :label "first platform paid for"
+    :read (fn [r] (not= 1 (:failed-month r)))}
+   {:id :moves :label "a business moves in the first month"
+    :read (fn [r] (pos? (:customers (first (:series r)))))}
+   {:id :covers :label "the kinds entered cover their costs, without consulting income"
+    :read (fn [r] (boolean (some #(>= (:own-surplus %) 0) (:series r))))}
+   {:id :second :label "a second kind is entered"
+    :read (fn [r] (some? (:entered-month (second (:kinds r)))))}
+   {:id :all_kinds :label "every kind is entered"
+    :read (fn [r] (= (count (:path r)) (count (keep :entered-month (:kinds r)))))}
+   {:id :survives :label "the fund lasts the ten years"
+    :read (fn [r] (nil? (:failed-month r)))}])
+
+(def bins ["fund runs out" "alive, one kind" "alive, some kinds" "alive, every kind"])
+
+(defn- bin-of [pegs]
+  (cond (not (:survives pegs)) 0
+        (:all_kinds pegs) 3
+        (:second pegs) 2
+        :else 1))
+
+(def arrows
+  "The diagram. Each arrow carries the mechanism in the model that makes it.
+  Leaving an arrow out is a claim too, and those are the ones tested hardest."
+  [;; the first platform
+   [:start_cash :built "the first platform is paid for out of starting cash"]
+   [:wage :built "building is priced in hours of work"]
+   ;; whether anyone moves at the start
+   [:migrate_history :moves "an unmigrated record stays in the cost of leaving"]
+   [:migrate_catalogue :moves "an unmigrated record stays in the cost of leaving"]
+   [:discount :moves "the saving a business weighs against the cost of leaving"]
+   [:credibility :moves "the saving is discounted by how far the team is believed"]
+   [:consulting :moves "consulting clients believe the team more than strangers do"]
+   ;; whether the kinds entered pay their way
+   [:built :covers "a run that cannot pay for its platform ends in month 1"]
+   [:moves :covers "customers are the only income apart from consulting"]
+   [:discount :covers "the margin on each customer"]
+   [:wage :covers "the margin on each customer, and the platform's cost"]
+   [:credibility :covers "how many move, and how soon"]
+   [:provider_term :covers "how many can ever be won"]
+   [:migrate_history :covers "how many can ever be won; migration is paid for in hours"]
+   [:migrate_catalogue :covers "how many can ever be won; migration is paid for in hours"]
+   [:consulting :covers "consulting income keeps the fund alive until customers come"]
+   [:start_cash :covers "cash has to last until the first kind pays its way"]
+   ;; expansion
+   [:covers :second "a kind is entered only when the kinds before it pay their way"]
+   [:start_cash :second "the next platform is paid for from the fund"]
+   [:wage :second "building is priced in hours of work"]
+   [:shared_platform :second "a shared platform needs only what the next kind adds"]
+   [:consulting :second "consulting income goes into the fund"]
+   [:discount :second "the margin that fills the fund"]
+   [:credibility :second "customers won, so margin into the fund"]
+   [:provider_term :second "customers won, so margin into the fund"]
+   [:migrate_history :second "customers won, so margin into the fund"]
+   [:migrate_catalogue :second "customers won, so margin into the fund"]
+   [:second :all_kinds "kinds are entered one at a time"]
+   [:shared_platform :all_kinds "each further kind costs its extra, or a whole platform"]
+   [:start_cash :all_kinds "the fund pays for every entry"]
+   [:wage :all_kinds "building and running are priced in hours"]
+   [:discount :all_kinds "the margin that fills the fund"]
+   [:consulting :all_kinds "consulting income goes into the fund"]
+   [:credibility :all_kinds "customers won in each kind"]
+   [:provider_term :all_kinds "customers won in each kind"]
+   [:migrate_history :all_kinds "customers won in each kind"]
+   [:migrate_catalogue :all_kinds "customers won in each kind"]
+   ;; survival
+   [:built :survives "a run that cannot pay for its platform ends in month 1"]
+   [:covers :survives "a federation that never pays its way runs its fund down"]
+   [:consulting :survives "consulting income can carry a firm with no customers"]
+   [:start_cash :survives "how long the fund lasts"]
+   [:wage :survives "the platform's cost each month"]
+   [:second :survives "each kind entered adds platform cost before it adds customers"]
+   [:discount :survives "the margin on each customer"]
+   [:credibility :survives "how soon customers come"]
+   [:provider_term :survives "how many can be won"]
+   [:migrate_history :survives "how many can be won"]
+   [:migrate_catalogue :survives "how many can be won"]])
+
+(def removed
+  "Arrows that were in the first draft of the diagram and failed their test:
+  no combination of the other assumptions lets the source change the target."
+  [[:provider_term :moves "months still owed add to the cost of leaving"
+    "Each business has a different part of its term left, some close to none, so the term never decides whether anyone moves at the start. It decides how many do."]
+   [:shared_platform :survives "a platform per kind costs more each month"
+    "A kind is entered only when the fund holds a reserve for its platform, so a platform per kind slows the spread and never empties the fund."]])
+
+(defn diagram
+  "The diagram as a validated DiagramProver causal DAG."
+  ([] (diagram arrows))
+  ([arrow-list]
+   (dag/validate
+    {:variables (into (sorted-map)
+                      (concat (for [a assumptions] [(:id a) {:id (:id a) :kind (name (:kind a)) :label (:label a)}])
+                              (for [s stages] [(:id s) {:id (:id s) :kind "stage" :label (:label s)}])))
+     :arrows (mapv (fn [[from to why]] {:from from :to to :mechanism why}) arrow-list)})))
+
+;; --- the runs -------------------------------------------------------------------------
+
+(defn- world-opts [bits base]
+  (reduce (fn [o [a v]] ((:apply a) o v))
+          (merge {:migrates #{}} base)
+          (map vector assumptions bits)))
+
+(defn- all-bits [n]
+  (for [i (range (bit-shift-left 1 n))]
+    (mapv #(if (bit-test i %) 1 0) (range n))))
+
+(def ^:private runs
+  (memoize
+   (fn [base]
+     (vec (pmap (fn [bits]
+                  (let [r (apply market/simulate (mapcat identity (world-opts bits base)))
+                        pegs (into {} (for [s stages] [(:id s) (boolean ((:read s) r))]))]
+                    {:bits bits :pegs pegs :bin (bin-of pegs)
+                     :customers (:customers r) :fund (:fund-end r)
+                     :kinds (count (keep :entered-month (:kinds r)))}))
+                (all-bits (count assumptions)))))))
+
+(defn- pairs
+  "For assumption index `i`: every pair of runs that differ in it alone, [at-0 at-1]."
+  [worlds i]
+  (let [by (into {} (map (juxt :bits identity)) worlds)]
+    (for [w worlds :when (zero? ((:bits w) i))]
+      [w (by (assoc (:bits w) i 1))])))
+
+(defn- flips
+  "In how many pairs flipping assumption `i` changes `(f run)`."
+  [worlds i f]
+  (count (filter (fn [[a b]] (not= (f a) (f b))) (pairs worlds i))))
+
+(declare checks)
+
+(defn check-diagram
+  "`checks` for the runs under `base` against a diagram made of `arrow-list`."
+  [arrow-list & {:as base}]
+  (checks (runs (or base {})) (diagram arrow-list)))
+
+(defn checks
+  "The diagram against the runs. For every assumption and stage the engine
+  says whether the diagram separates them (no path from one to the other).
+  A separated pair must show no effect in any combination; an arrow from an
+  assumption must show an effect in at least one. Arrows between stages are
+  tested as necessary conditions where the mechanism says so."
+  [worlds g]
+  (let [index (into {} (map-indexed (fn [i a] [(:id a) i]) assumptions))
+        direct (set (map (juxt :from :to) (:arrows g)))
+        n-pairs (/ (count worlds) 2)]
+    (vec (concat
+          (for [a assumptions s stages
+                :let [sep (dsep/d-separated? g (:id a) (:id s) #{})
+                      k (flips worlds (index (:id a)) #(get-in % [:pegs (:id s)]))
+                      arrow? (contains? direct [(:id a) (:id s)])]
+                :when (or sep arrow?)]
+            {:from (name (:id a)) :to (name (:id s))
+             :claim (if sep "no effect (the diagram separates them)" "an arrow")
+             :changed k :of n-pairs
+             :holds (if sep (zero? k) (pos? k))})
+          (for [[from to] [[:built :covers] [:covers :second] [:second :all_kinds]]
+                :let [bad (count (filter #(and (get-in % [:pegs to]) (not (get-in % [:pegs from]))) worlds))]]
+            {:from (name from) :to (name to) :claim "the first is necessary for the second"
+             :changed bad :of (count worlds) :holds (zero? bad)})))))
+
+(defn effects
+  "Each assumption's effect on how the run ends: in how many of the pairs
+  that differ in it alone the bin changes, and in which direction when the
+  assumption goes from its first setting to its second."
+  [worlds]
+  (vec (map-indexed
+        (fn [i a]
+          (let [ps (pairs worlds i)
+                better (count (filter (fn [[x y]] (> (:bin y) (:bin x))) ps))
+                worse (count (filter (fn [[x y]] (< (:bin y) (:bin x))) ps))]
+            {:id (name (:id a)) :label (:label a) :kind (name (:kind a)) :claim (:claim a)
+             :settings (:settings a) :pairs (count ps) :better better :worse worse
+             :bins-at-first (frequencies (map (comp :bin first) ps))
+             :bins-at-second (frequencies (map (comp :bin second) ps))}))
+        assumptions)))
+
+(defn board
+  "Everything the notebook draws. `base` options apply to every run."
+  [& {:as base}]
+  (let [worlds (runs (or base {}))
+        g (diagram)]
+    {:assumptions (mapv #(-> (select-keys % [:id :label :kind :settings :claim])
+                             (update :id name) (update :kind name))
+                        assumptions)
+     :stages (mapv #(-> (select-keys % [:id :label]) (update :id name)) stages)
+     :bins bins
+     :arrows (mapv (fn [[f t why]] {:from (name f) :to (name t) :mechanism why}) arrows)
+     :worlds (mapv (fn [w] {:bits (:bits w) :bin (:bin w) :customers (:customers w)
+                            :kinds (:kinds w) :fund (:fund w)
+                            :pegs (mapv #(get (:pegs w) (:id %)) stages)})
+                   worlds)
+     :checks (checks worlds g)
+     :removed (vec (for [[f t why found] removed
+                         :let [k (first (filter #(and (= (name f) (:from %)) (= (name t) (:to %))
+                                                      (= "an arrow" (:claim %)))
+                                                (checks worlds (diagram (conj arrows [f t why])))))]]
+                     {:from (name f) :to (name t) :mechanism why :found found
+                      :changed (:changed k) :of (:of k)}))
+     :effects (effects worlds)}))

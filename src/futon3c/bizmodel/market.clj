@@ -265,7 +265,8 @@
                               (update :entered-at conj (inc t))))]
           (recur (inc t) st
                  (conj series {:month (inc t) :customers (reduce + n) :fund (:fund st)
-                               :surplus surplus :platform-cost pc :kinds (:entered st)
+                               :surplus surplus :own-surplus (- surplus cons-margin)
+                               :platform-cost pc :kinds (:entered st)
                                :credibility (credibility p (reduce + experience))})))))))
 
 (defn summary
