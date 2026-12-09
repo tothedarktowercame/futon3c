@@ -108,3 +108,31 @@
       (let [v (l/view src)]
         (is (= (map (comp name first) l/rules) (map :rule (:rules v))))
         (is (= (:members v) (count (get-in v [:by-rule "decay"]))))))))
+
+(deftest income-that-follows-use
+  (let [two (into tiny [{:project "unused" :period 0 :member "cat" :units 1.0}])]
+    (testing "an income map pays each project its own income, and a project not in it nothing"
+      (let [m (into {} (map (juxt :member :paid)) (l/members two [:dilution {}] :income {"p" 2.0}))]
+        (is (close? 18.0 (+ (m "ann") (m "bob"))))
+        (is (zero? (m "cat"))))
+      (is (= 1 (:paid-nothing (first (l/compare-rules two :income {"p" 2.0})))))
+      (is (= 0 (:paid-nothing (first (l/compare-rules two)))))))
+  (let [{:keys [edges by-project]} (l/futon-use)]
+    (testing "use is counted between repositories only, and every repository has a row"
+      (is (= (set l/futon-repos) (set (keys by-project))))
+      (is (every? #(not= (:from %) (:to %)) edges))
+      (is (every? #(<= 1 (:namespaces %) (:imports %)) edges)))
+    (testing "futon3c imports futon2's namespaces: the largest edge"
+      (is (= ["futon3c" "futon2"] ((juxt :from :to) (first edges))))
+      (is (= (get-in by-project ["futon2" :imports])
+             (reduce + (map :imports (filter #(= "futon2" (:to %)) edges))))))
+    (testing "income by use sums to one per project, and a repository nobody imports earns nothing"
+      (doseq [measure [:imports :namespaces :users]]
+        (let [inc (l/income-by-use :measure measure)]
+          (is (close? (count l/futon-repos) (reduce + (vals inc))))
+          (is (every? #(zero? (inc %)) (for [[r u] by-project :when (zero? (:users u))] r)))))
+      (is (every? #(>= % 0.5) (vals (l/income-by-use :base 0.5)))))
+    (testing "the view carries the income it used"
+      (is (nil? (:income (l/view "futons"))))
+      (is (map? (:income (l/view "futons" :income "users"))))
+      (is (nil? (:income (l/view "drawn" :income "users"))) "a drawn ledger has no repositories to measure"))))
