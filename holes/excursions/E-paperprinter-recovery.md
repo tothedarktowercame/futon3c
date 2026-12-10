@@ -246,3 +246,14 @@ changes other pages; recorded for when the pilots justify corpus work.
 Notes 10 and 11 (closing transport dropped: `simp … at hij; exact hij` and `rw […]; exact ht`)
 are a walk change, dispatched to kimi-2 with verified premises (job
 `invoke-1796863024579-49740-260bf108`, target under 20 min).
+
+### P3a — the `to…` rule (Joe greenlit 2026-12-10, claude-12)
+
+`_transparent_application` (paper/printer.py) printed every `to[A-Z]` constant with no shown
+argument as nothing, though its comment meant only typeclass projections. Now only projections
+out of a known class are hidden; any other `to…` map prints by its reading or as a marked Lean
+name (`\seqsplit`, counted by board rule V1). mfuton-share `pilot/to-maps` (from bc5105b18), one
+commit; pilot pages unchanged; end to end with the P3 toLin' rule removed, b94J02 shows
+`Matrix.toLin'(D)` marked instead of "(D)". 00:47:12 to commit, about 5 min. Corpus effect not
+measured (static scan: InnerProductSpace.toDual, TopCat.toSSet, MulAction.toPermHom,
+FundamentalGroup.toPath, LinearMap.toMatrix are candidates); measuring needs Joe's word.
