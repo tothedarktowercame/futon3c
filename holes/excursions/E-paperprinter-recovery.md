@@ -331,3 +331,6 @@ Note 11 (kimi-2, 07:09:38-07:20:06, 10.5 min): closed by three readings in rewri
 been made and then refused for lack of a readable reason. 004dd7c78. First batch check (pull) under
 the new policy, 07:21: all ten pilot pages rendered once in 6 s; only b94J02 changed. 16 tests pass.
 P3 page republished 07:22. m01J01 page dispatched to kimi-2.
+P5 page times (job log): b01A01 kimi-6 07:17:02-07:21:40, 4.6 min, 9 rows, 18 steps, 4 red notes
+(C4, C3, C4, C5), all true of the printed text (checked); informal follows Lean (Kummer criterion,
+perfect-ring instances). b96J01 -> kimi-6 07:24.
