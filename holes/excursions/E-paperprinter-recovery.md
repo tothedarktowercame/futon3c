@@ -504,3 +504,10 @@ C = 0"; note 10's reason row reuses the page's i).
   w14_data_nodup_test then failed on four duplicate keys in citation-readings.json, present since before
   the pilot base 004dd7c78; dropped the first copy of each (the loaded dict is unchanged, asserted),
   e0a123f08. 24 of 46. Next: a93J03 3 (p-series not named) -> kimi-1 10:10.
+- G6 a93J03 5 (comparison test), kimi-2, 429047968, 29 min. `_walk_eventual_reduction` already handles
+  this shape but refused: no reading for Summable.of_norm_bounded_eventually (added: "the comparison
+  test"), and no telescope for it in robformat-7 (fallback: the walk-typed goal of the proof, taking the
+  transported side of an Eq.mpr, so the cofinite rewrite folds into "for all sufficiently large n").
+  Four tests including two that switch the fallback off. Merged 0b209a28e; batch pull 12.7 s, a93J03 only.
+  The majorant now takes label (3), so the change-at test pins moved to (4): 00c59e1d6. 25 of 46.
+  Next: b01A01 1-2 (case closers give no reason) -> kimi-2 10:14.
