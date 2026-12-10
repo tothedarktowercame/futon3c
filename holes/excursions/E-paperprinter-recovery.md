@@ -412,3 +412,9 @@ C = 0"; note 10's reason row reuses the page's i).
 - G11 statement level: a93J03 1 (unused hypothesis hf: Lean statement, reclassify); m01J01 5
   (part headers print only the definition names).
 - G12 b94J02 open notes 5, 10, 10-reason-i.
+- G1 t91A04 done (kimi-3 07:36:57-07:47:35, 10.6 min): efbd27c50 (pilot/b1-t91A04-binder). Cause:
+  the proof term is Exists.intro over Mathlib's unfolded ExistsUnique predicate, so the walk took its
+  x and y. Witness now takes the statement's binder, the uniqueness claim the arm's intro name.
+  Reviewed (claude-12): code read; tests render t91A04 and pin "Take z" and "we show ∀ z"; kimi-3's
+  check: all 10 selected (term_walk.py), only t91A04 differs, 12.9 s. Waiting for m93A03 to merge.
+  Nit: it deleted _walk_witness's docstring; restore at merge. G8 -> kimi-3 07:48 on efbd27c50.
