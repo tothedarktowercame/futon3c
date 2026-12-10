@@ -362,3 +362,10 @@ C7 x2). First page delivered with the alignment listing: aligned as sent (checke
 tendsto_iff_norm_sub_tendsto_zero -> 'It suffices'; (39,41) convert/norm_sub_sq -> the convert gap).
 Red notes checked in the printed proof: limit index printed as e; constant limit over x; 'Hence the
 claim — by (7)' after the two gaps. Accepted. 6 of 7 in; out: t91A04 (kimi-3).
+t91A04 kimi-3 07:27:14-07:31:10 (3.9 min), 9 rows, 21 steps, coverage OK, 5 red notes (C1 x2, C2, C5,
+C6). Aligned as sent (checked (30,33) the two ContractingWith parts; (36,37) intro z hz / hz'). Red
+notes checked: 'Take x =' against binder z; 'for all y' then 'Let z'. kimi-3 extended build_aligned.py
+for a literal-string span (step 18, generated but not in the proof); all 7 pages rebuild 0 failed.
+All 7 accepted. Published 07:32: wip/paperprinter-aligned/pilot10/ (index + 7 pages; links to b94J02
+after-P3, a94A01, t92J02). P5 per page: 2.7-7.4 min; 2 of 5 pages sent without the alignment
+self-check came back one line off; both pages sent with it were aligned.
