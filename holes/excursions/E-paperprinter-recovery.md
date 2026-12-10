@@ -574,3 +574,7 @@ C = 0"; note 10's reason row reuses the page's i).
   a93J03 only: "it suffices to show |f(n + 1, x)| ≤ 1/(n + 1)² for all sufficiently large n". 33 of 47.
   Next: b96J01 run-on reduction ("since … and by (10) and since …", lemma variable a) -> kimi-3 10:47,
   job invoke-1796899637344-50133-7623d7bb.
+- G11 (statement level), claude-12: a93J03 1 (hf stated but unused) reclassified as an encoding note;
+  the formal statement carries the hypothesis and the page prints it faithfully. m01J01 5 (header shows
+  only "Open mapping theorem", not the def's statement) stays a defect: the printer could print the
+  def's body. 33 of 46.
