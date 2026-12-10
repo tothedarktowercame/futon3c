@@ -316,3 +316,13 @@ Matching", ICPP '25 (copy: ~/storage/paperprinter-aligned/refs/). What carries o
 Not carried over: subgraph isomorphism, GPU kernels, communication volume.
 Applied from 2026-12-10: note 11 packet checks b94J02 only; the merge into pilot/p3-good renders
 all pilot pages once.
+
+## Ten-page pilot: aligned pages (P5 cost), from 2026-12-10
+
+Joe: the push-pull pilot needs aligned versions of all ten pages. Building seven reference pages
+cannot be one turn; split one page per job, each timed (the time is P5's measurement).
+Pages: existing a94A01 b94J02 t92J02; new a93J03 a01J02 b01A01 b96J01 m01J01 m93A03 t91A04.
+Inputs rendered at pilot/p3-good b15bbe463 with breadcrumbs: ~/storage/paperprinter-aligned/pilot10/records/.
+Packet template /tmp/bc/page-packet.md (copy kept in pilot10/source/PAGE-PACKET.md).
+Dispatched 07:17: a93J03 kimi-3, a01J02 kimi-5, b01A01 kimi-6. m01J01 to zai-1 failed at once
+(provider quota: "Insufficient balance"). Queue: m01J01, b96J01, m93A03, t91A04, to seats as they free.
