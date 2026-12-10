@@ -548,3 +548,12 @@ C = 0"; note 10's reason row reuses the page's i).
   now names Splits.pow but the rw chain X^p − a = (X − b)^p (sub_pow_char) is still silent, so note 1
   stays open as "partly fixed". 30 of 47.
   Next: the Case 1 rw chain -> kimi-2 10:33, job invoke-1796898808496-50116-39ccf8c7.
+- G5 a01J02 1 (and 2), kimi-5, e5f8dc834, 18 min. The three closers are restates through a simp
+  transport; Lean's term keeps only simp's generated `_simp_1` lemmas, so symmDiff_def and
+  symmDiff_comm cannot be named from it. Rule (render.py): when the restating chain carries the goal
+  side and the fact side to one shared endpoint, add ", since both sides simplify to β". Merged
+  49931a108 on top of batch 13: only the symmDiff closer changed ("since both sides simplify to
+  λ(A ∖ B) = 0 ∧ λ(B ∖ A) = 0"); the comm directions keep G10's sentence, which runs first. kimi-5's
+  comm pin then failed; I repinned it to the G10 behaviour, aae659c6a. Note 1 fixed. 31 of 47.
+  Next: b94J02 part (b) entry step (display reason reuses i, "Hence C = 0", "using (2)" on the ext
+  reduction) -> kimi-5 10:39, job invoke-1796899145160-50122-9edb6406.
