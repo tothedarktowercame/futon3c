@@ -357,3 +357,8 @@ C8). rowcheck aligned (checked: (35,36) intro+exact T.isOpenMap; (37,40) and (42
 continuous_of_isClosed_graph blocks). Red notes checked in the printed proof: part (b) ends at the
 'Suppose ... is closed' line with no conclusion; both closers are 'Hence the claim — using (n)'.
 Accepted. 5 of 7 in; out: m93A03 (kimi-5), t91A04 (kimi-3).
+m93A03 kimi-5 07:25:04-07:28:28 (3.4 min), 11 rows, 16 steps, coverage OK, 5 red notes (C1 x2, C3,
+C7 x2). First page delivered with the alignment listing: aligned as sent (checked, e.g. (26,26) rw
+tendsto_iff_norm_sub_tendsto_zero -> 'It suffices'; (39,41) convert/norm_sub_sq -> the convert gap).
+Red notes checked in the printed proof: limit index printed as e; constant limit over x; 'Hence the
+claim — by (7)' after the two gaps. Accepted. 6 of 7 in; out: t91A04 (kimi-3).
