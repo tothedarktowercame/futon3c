@@ -326,3 +326,8 @@ Inputs rendered at pilot/p3-good b15bbe463 with breadcrumbs: ~/storage/paperprin
 Packet template /tmp/bc/page-packet.md (copy kept in pilot10/source/PAGE-PACKET.md).
 Dispatched 07:17: a93J03 kimi-3, a01J02 kimi-5, b01A01 kimi-6. m01J01 to zai-1 failed at once
 (provider quota: "Insufficient balance"). Queue: m01J01, b96J01, m93A03, t91A04, to seats as they free.
+Note 11 (kimi-2, 07:09:38-07:20:06, 10.5 min): closed by three readings in rewrite-readings.json
+(trace_toLin'_eq, rank_eq_finrank_range_toLin, toLin_eq_toLin'), no code: the goal rewrite step had
+been made and then refused for lack of a readable reason. 004dd7c78. First batch check (pull) under
+the new policy, 07:21: all ten pilot pages rendered once in 6 s; only b94J02 changed. 16 tests pass.
+P3 page republished 07:22. m01J01 page dispatched to kimi-2.
