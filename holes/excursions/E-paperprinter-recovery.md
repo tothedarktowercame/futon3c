@@ -557,3 +557,12 @@ C = 0"; note 10's reason row reuses the page's i).
   comm pin then failed; I repinned it to the G10 behaviour, aae659c6a. Note 1 fixed. 31 of 47.
   Next: b94J02 part (b) entry step (display reason reuses i, "Hence C = 0", "using (2)" on the ext
   reduction) -> kimi-5 10:39, job invoke-1796899145160-50122-9edb6406.
+- G5 a93J03 3 (p-series not named), kimi-1, d2564747d, 31 min. lemma_citation read only the peeled head
+  (Summable.comp_injective) and never its proof arguments. Rule (render.py): a direct-shape lemma head
+  applied to a closed explicit proof argument also cites that argument's leaf when it is a bare lemma,
+  a lemma applied to values only, or a one-sided Iff.mp/mpr whose kept side is a procedure proof.
+  Readings for comp_injective and Real.summable_nat_pow_inv. Merged c29891e95; batch pull 17.1 s,
+  a93J03 only: "… by the fact that reindexing a summable family along an injective map keeps it
+  summable, applied to the fact that the series 1/n^p converges for p > 1." 32 of 47.
+  Next: a93J03 2 (hsum comparison and geometric series silent) -> kimi-1 10:45, job
+  invoke-1796899480317-50129-1373c91a.
