@@ -566,3 +566,11 @@ C = 0"; note 10's reason row reuses the page's i).
   summable, applied to the fact that the series 1/n^p converges for p > 1." 32 of 47.
   Next: a93J03 2 (hsum comparison and geometric series silent) -> kimi-1 10:45, job
   invoke-1796899480317-50129-1373c91a.
+- G8 a93J03 new note (reduction goal ‖|f|‖), kimi-3, cfe4ffb6d, 29 min. paper_walk.py
+  `_eventual_point_notation_simplified`: when the pointwise block's terminal transport is a
+  notation-only equation (batch 11's table) whose source side, re-scoped across binders, is the
+  reduction's stated goal, the reduction states the simplified side. Two tests (one switches the table
+  off); the batch-10 comparison test's pinned sentence updated. Merged 01f366971; batch pull 13.4 s,
+  a93J03 only: "it suffices to show |f(n + 1, x)| ≤ 1/(n + 1)² for all sufficiently large n". 33 of 47.
+  Next: b96J01 run-on reduction ("since … and by (10) and since …", lemma variable a) -> kimi-3 10:47,
+  job invoke-1796899637344-50133-7623d7bb.
