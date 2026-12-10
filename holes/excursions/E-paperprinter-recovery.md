@@ -334,3 +334,10 @@ P3 page republished 07:22. m01J01 page dispatched to kimi-2.
 P5 page times (job log): b01A01 kimi-6 07:17:02-07:21:40, 4.6 min, 9 rows, 18 steps, 4 red notes
 (C4, C3, C4, C5), all true of the printed text (checked); informal follows Lean (Kummer criterion,
 perfect-ring instances). b96J01 -> kimi-6 07:24.
+a93J03 kimi-3 07:17:00-07:21:49 (4.8 min), 8 rows, 15 steps, 8 red notes, all true of the printed
+text (checked) - but the rows' Lean ranges were shifted by several lines (e.g. steps 10-12 shown
+against "one_sub_inv_two ... have hmajorant"), and the red-note line numbers too. Sent back to
+kimi-3 (job invoke-1796887427368-49989-63102a9e). b01A01's last row was also off (instance lines vs
+intro q / exact): fixed by claude-12 (rows (44,49), (50,51)). Packet now requires a row-alignment
+listing (pilot10/source/rowcheck.py: each row's first/last Lean line beside its steps' sentences).
+Lesson for P5: a 4-5 minute page is plausible for content, not for alignment; the listing is the check.
