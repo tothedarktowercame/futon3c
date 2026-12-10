@@ -464,3 +464,20 @@ C = 0"; note 10's reason row reuses the page's i).
   second test switches the detection off and gets the old "Suppose". Merged 399cd9ecd; batch pull
   659ea5807..399cd9ecd 24.5 s, all ten selected (render.py:10581 runs on every page), one diff, the
   intended a93J03 line. 15 of 46. G6 a93J03 5 (comparison test never prints) -> kimi-2 08:47.
+- G8 witness names (t91A04 4, a01J02 9), kimi-3, stopped by its round budget with the fix
+  uncommitted and one unexplained failure (pilot_a94_restated_row). That test also fails at 399cd9ecd, so
+  it predates G8. claude-12 removed kimi-3's T91_PROBE debug prints and committed 4f6f212e1: a named
+  witness is a fold row like a Define, and a binder opened in its scope with the same display is primed
+  (t91A04: "First, T(z) = z"; "for all z' : M, T(z') = z' implies z' = z"). Tests: 3 new, fail at base.
+  pilot-check efbd27c50..4f6f212e1: a01J02, t91A04 and a94A01 (E named) changed, all intended.
+- G3 m01J01 closers, kimi-1, stopped by the wall-clock budget while running all of paper_walk_test.py,
+  fix uncommitted. claude-12 committed 7ed66d599: the argument-closer rotation used list.index, which
+  matched a field-equal sibling closer, so part (b) lost its conclusion; now by identity. Plus readings
+  for ContinuousLinearMap.isOpenMap and LinearMap.continuous_of_isClosed_graph. pilot-check: m01J01 only.
+- Merged 93eb68b55 (G8) and 81ba58376 (G3). Batch pull 399cd9ecd..81ba58376 11.6 s: a01J02, a94A01,
+  m01J01, t91A04, the same lines as the two branch checks. Fixed: t91A04 4, a01J02 9, m01J01 (a), (b),
+  (c) closers. 20 of 46.
+- Kimi quota: at 08:48-08:59 kimi-2 (a93J03 5), kimi-6 (G10) and a new kimi-3 job (a93J03 6, packet
+  /tmp/bc/fix/g8-normabs.md on 93eb68b55) all failed with HTTP 429 "5-hour usage limit". No work was
+  lost: none had started editing except kimi-6, whose worktree has no changes. Re-dispatch these three
+  when the window resets. kimi-5 (G7) still shows running.
