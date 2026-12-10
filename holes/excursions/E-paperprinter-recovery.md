@@ -511,3 +511,13 @@ C = 0"; note 10's reason row reuses the page's i).
   Four tests including two that switch the fallback off. Merged 0b209a28e; batch pull 12.7 s, a93J03 only.
   The majorant now takes label (3), so the change-at test pins moved to (4): 00c59e1d6. 25 of 46.
   Next: b01A01 1-2 (case closers give no reason) -> kimi-2 10:14.
+- G8 a93J03 6 (norm of abs), kimi-3, 86372d26d, 29 min. A `notation` table in simp-chain.json
+  (Real.norm_eq_abs, abs_abs) and `simp_chain.notation_only_equation`: when a simpa closer's goal
+  equation only re-spells the goal, the closer states the simplified goal and names neither lemma.
+  Two tests (one switches the table off). Merged e0bbeee60; batch pull 12.8 s, one line on a93J03:
+  "Hence |f(n + 1, x)| ≤ 1/(n + 1)² — simplifying (4) using …". The test pinned (3) and a whole-proof
+  "no Norm.norm"; at the tip the hn label is (4) and the batch-10 reduction still says
+  "it suffices to show ‖|f(n + 1, x)|‖ ≤ …", so I repinned and scoped both norm checks to the closer
+  paragraph, d6f41c8fa. That reduction spelling is a new red note on a93J03. 26 of 47.
+  Next: the new note (reduction goal in Lean's spelling) -> kimi-3 10:20, job
+  invoke-1796897820662-50101-1d68996f.
