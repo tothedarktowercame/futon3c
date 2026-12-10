@@ -134,18 +134,17 @@ possible if a page is cheap.
 
 ## Record
 
-- 2026-12-09 P2b readings (kimi-2 1bf60cdc2, claude-12 wording fix 5ec0d15b9): ~1 seat-hour. Four
+- 2026-12-09 P2b readings (kimi-2 1bf60cdc2, claude-12 wording fix 5ec0d15b9): 8.5 min (job log). Four
   lemma readings added to citation-readings.json, exactly the four cited on the pilot pages
   without one. b94J02 now has no grammar gaps; GAP flags 6 -> 4 on the 7 declarations, nothing
   else moved; a94A01 and t92J02 unchanged. claude-12 re-rendered b94J02 from the recorded command
   and got the same text plus the wording fix. Red note 7 closed except one citation placement
-  ("using (1)" on the outer clause). **P2 total: witness line and lemma naming fixed in about 3 h of
-  seat time over 4 rounds; the printer-logic share was about 1 h, the rest was data (lemma types,
-  readings).**
-- 2026-12-09 P2 round 3 (kimi-2, ac5694e7c + lemma cache robformat-7, Joe-authorised): ~1 seat-hour.
+  ("using (1)" on the outer clause). P2 total: see "P2 time accounting" below (the "about 3 h"
+  first written here was wrong; the job logs give 90 min).
+- 2026-12-09 P2 round 3 (kimi-2, ac5694e7c + lemma cache robformat-7, Joe-authorised): 19 min (job log).
   robformat-7 = robformat-6 + 24 declarations used by the b94J02/t92J02 proofs (robformat-6 manifest
-  unchanged, checked). b94J02 part (a) now reads "Then A is nilpotent (A^m = 0)": **target reached,
-  in 3 rounds, about 2 h of seat time in all.** Only b94J02's text changed over the 7 declarations.
+  unchanged, checked). b94J02 part (a) now reads "Then A is nilpotent (A^m = 0)": target reached in 3 rounds
+  (81 min of seat time by the job logs). Only b94J02's text changed over the 7 declarations.
   The next line now states "where tr(A) is nilpotent" and prints a marked R2.1.1 gap: the lemma
   has no reading (claude-12 read: the proposition is right; kimi-2's "broken rendering" was a
   misreading). The gap is measured (one new GAP flag, nothing else moved). Next: readings for the
@@ -172,3 +171,24 @@ possible if a page is cheap.
   17c1303, 45be496, d98131c. Row 3 reclassified (not a name defect).
 - 2026-12-09 claude-12: catalogue, sentence-source table for b94J02, P1 dispatched (kimi-1 job
   `invoke-1796801988900-49422-2843da90`, kimi-2 job `invoke-1796801808500-49413-752e768d`).
+
+## P2 time accounting (claude-12, 2026-12-10, from the Agency job event logs)
+
+Joe: "3 hours of seat time over 4 rounds is pretty much a disqualification." The 3 h was my error
+(I added kimi-2's self-reported "~1 seat-hour" for rounds 3 and 4; the logs say 19 and 8.5 min).
+
+| round | job | span | tool calls | what it produced |
+|---|---|---|---|---|
+| 1 witness | invoke-1796803512471 | 36.7 min | 105 | term_walk +59, render +11 lines; reproduce command; B3.6 silent |
+| 2 fold | invoke-1796805781190 | 25.6 min | 46 | +47 lines; found the cache gap; target line not reached |
+| 3 cache | invoke-1796828317823 | 19.1 min | 80 | robformat-7 (24 declarations); target line reached |
+| 4 readings | invoke-1796829527392 | 8.5 min | 30 | 4 JSON readings (+1 wording fix by me) |
+| total | | 89.9 min | 261 | 2 lines of b94J02 part (a) right; 2 gap lines in part (c) read |
+
+Where the time went: about 21 s per tool call, almost all model turn latency, not computation
+(renders 30-60 s, tests under 1 min each). Round 1 spent about 20 of its 37 min reading and
+searching render.py / term_walk.py (13,000+ lines) to find where a witness is printed. Rounds 2-4
+exist because my packets carried wrong or missing diagnoses: round 2's premise ("the expected type
+is in the term") was false; the cache gap and the missing readings were visible from the before
+page (a lemma cited only as "using (1)") and could have been found by one discovery step before
+any code. Wall-clock 08:05-15:27 includes 5 h 50 min waiting for Joe's decision on the cache.
