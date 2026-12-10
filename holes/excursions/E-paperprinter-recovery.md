@@ -381,3 +381,6 @@ adds the nearest executed line on each side (can only add pages); now 8 selected
 changes outside src/ data/ test/ *.md (config/) were invisible; now force a pull (planted config file:
 pull, checked). 6 tests pass (36 s). Merged into pilot/p3-good as 1b2a90f0e. First batch pull
 004dd7c78..1b2a90f0e: 10 pages, 12.4 s wall including the base index, no proof diffs (tool-only change).
+Push case (planted, claude-12): render.py:110 `return key` runs only on a93J03; changed to
+`return key + "_planted"`. check selected a93J03 alone (reason render.py:110), 9 unselected, mode push,
+rendered 1 page, diff shown on its closing sentence; 2.1 s wall vs 12.4 s for the pull.
