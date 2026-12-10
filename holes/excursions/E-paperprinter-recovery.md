@@ -296,4 +296,4 @@ sentence and fails on 3de354270. Review, merge and page 01:21:55-01:23:29: a94A0
 bc5105b18 (my renders), b94J02 equal to the note 10 version; merged tip `pilot/p3-good` b15bbe463,
 15 tests pass. P3 page republished.
 P3 totals so far: notes 4, 17 closed; 5 and 10 partly closed; one new red note (10's reason row);
-11 open. Seat time 11.3 + 37 + 4.4 min; my time on fixes, reviews and pages about 35 min.
+11 open. Seat time 11.3 + 37 + 4.4 min (formula breadcrumbs, note 10 round 1, round 2). Wall clock for all of P3 including the to-rule, formula breadcrumbs and waits: 00:29:18-01:23:29, 54 min.
