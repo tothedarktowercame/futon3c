@@ -578,3 +578,15 @@ C = 0"; note 10's reason row reuses the page's i).
   the formal statement carries the hypothesis and the page prints it faithfully. m01J01 5 (header shows
   only "Open mapping theorem", not the def's statement) stays a defect: the printer could print the
   def's body. 33 of 46.
+- G6 b01A01 1 rest (Case 1 rw chain), kimi-2, 4ae76ba3e, 24 min. Under Or.inl the obtain continuation
+  is walked as an argument, so every Eq.mpr goal-rewrite layer was suppressed.
+  `_disjunction_alternative_chain` reads the run from the proof term (constructor, eliminator
+  continuation, the rfl's Eq.ndrec, the transport layers in rewrite order) and the walk prints one
+  `disj_chain` sentence before the closer. Readings for apmFrobeniusPolynomial.eq_1, C_pow,
+  sub_pow_char. Merged b4049e53b. kimi-2 flagged a side effect: with those readings present, the
+  recap "Both parts are shown; …" gained ", using C_pow, eq_1, sub_pow_char". Fixed in review: the
+  conjunction closer's part_owned set now counts earlier steps' restate_lemmas (render.py, 1 line) +
+  a test that fails without it, 413cdb606. Batch pull 6.8 s, b01A01 recap only. Rows shifted (+1
+  from step 9). Note 1 fixed. 34 of 46.
+  Next: b01A01 3 (letI perfect-ring / perfect-field instances silent) -> kimi-2 11:00, job
+  invoke-1796900413455-50145-a0c0d41f.
