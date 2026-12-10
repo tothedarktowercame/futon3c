@@ -268,7 +268,7 @@ none during the sentence build (kimi-1's Q1: 0 rule firings in the sentence buil
 "Matrix._trace" -> "Matrix.trace"; head is the rule's own constant except for the coercion, where
 it is the coerced map; my first test needle missed the 80-char truncation and failed, fixed).
 Flag off: b94J02 record identical to bc5105b18 (checked); kimi-1 checked all 7. Cost: within noise.
-Job span 11.3 min (00:44:36-00:55:56; kimi-1 reported "≈20"). Review + fixes + page: 00:56-01:01.
+Job span 11.3 min (00:44:36-00:55:56; kimi-1 reported "≈20"). Review + fixes + page: 00:56:04-00:59:44.
 Not covered: formulas printed outside `_app_` rules (e.g. the witness's "A is nilpotent" comes from
 a reading, so the step lists only A^m); a declaration that fails before the layout code leaves its
 entries in the module log for the next record.
