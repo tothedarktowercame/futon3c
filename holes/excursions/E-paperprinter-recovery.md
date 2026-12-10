@@ -369,3 +369,15 @@ for a literal-string span (step 18, generated but not in the proof); all 7 pages
 All 7 accepted. Published 07:32: wip/paperprinter-aligned/pilot10/ (index + 7 pages; links to b94J02
 after-P3, a94A01, t92J02). P5 per page: 2.7-7.4 min; 2 of 5 pages sent without the alignment
 self-check came back one line off; both pages sent with it were aligned.
+
+pilot-check review (claude-12, 07:36). kimi-1 e8e071c43 (07:15-07:31, 16 min): index/check/batch,
+sys.monitoring LINE coverage + data/ open() tracking per sha under ~/storage/paperprinter-aligned/
+pilot-index/. Checked: the hunk mapping and cost model (code read); its acceptance outputs. Bad case
+planted by claude-12: insert `closer.premises = []` after render.py:1244 (a continuation line in an
+untaken branch, then a comment line); the inserted line runs on 8 of 10 pages, and check selected 0
+pages in 0.4 s. Cause: LINE events never fire for comments, blank or most continuation lines, so both
+base neighbours of the insertion looked unexecuted. Fixed in 80695444e: each unexecuted touched line
+adds the nearest executed line on each side (can only add pages); now 8 selected -> pull. Second gap:
+changes outside src/ data/ test/ *.md (config/) were invisible; now force a pull (planted config file:
+pull, checked). 6 tests pass (36 s). Merged into pilot/p3-good as 1b2a90f0e. First batch pull
+004dd7c78..1b2a90f0e: 10 pages, 12.4 s wall including the base index, no proof diffs (tool-only change).
