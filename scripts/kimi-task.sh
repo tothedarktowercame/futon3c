@@ -126,6 +126,10 @@ N=$(ls "$DIR" 2>/dev/null | sed -n "s/^${PREFIX}-\([0-9]*\)\.md$/\1/p" | sort -n
 ID="$PREFIX-$N"; FILE="$DIR/$ID.md"; TODAY=$(date -u +%Y-%m-%d)
 {
   echo "# $ID — $PURPOSE"; echo
+  # The marker goes in with the file, so a WM click that reads holes/ while the
+  # bell is in flight sees a requisition record, never an open excursion
+  # (claude-32's rehearsal rerun 2026-12-10: click 2 counted E-kimi-task-611).
+  echo "**Requisition:** in-progress — dispatching to $TO"; echo
   echo "Clocked in by $FROM for $TO on $TODAY (one Kimi task, one excursion, so the seat's"
   echo "conversation starts fresh; see scripts/kimi-task.sh)."; echo
   echo "## Packet"; echo
