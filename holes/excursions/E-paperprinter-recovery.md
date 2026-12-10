@@ -341,3 +341,5 @@ kimi-3 (job invoke-1796887427368-49989-63102a9e). b01A01's last row was also off
 intro q / exact): fixed by claude-12 (rows (44,49), (50,51)). Packet now requires a row-alignment
 listing (pilot10/source/rowcheck.py: each row's first/last Lean line beside its steps' sentences).
 Lesson for P5: a 4-5 minute page is plausible for content, not for alignment; the listing is the check.
+a01J02 kimi-5 07:17:01-07:24:26 (7.4 min), 4 declarations, 12 rows, 10 red notes; rowcheck listing
+aligned (checked); red notes spot-checked true. m93A03 -> kimi-5 07:27. Remaining unassigned: t91A04.
