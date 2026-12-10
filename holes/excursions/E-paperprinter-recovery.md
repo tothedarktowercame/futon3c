@@ -352,3 +352,8 @@ Rows were one line low throughout (same module-header off-by-one as a93J03; pack
 alignment self-check). Shifted by claude-12 (rows and red-note line refs), rowcheck aligned, rebuilt
 0 failed cells. Red notes checked: closer cites (1),(2) though exact uses hσG,hτG only; σ∈G, τ∈G print
 before 'It suffices'; closure_prime_cycle_swap unnamed in the text. Accepted. No page left to give kimi-6.
+m01J01 kimi-2 07:22:34-07:27:10 (4.6 min), 6 rows, 18 steps, coverage OK, 5 red notes (C3 x2, C4 x2,
+C8). rowcheck aligned (checked: (35,36) intro+exact T.isOpenMap; (37,40) and (42,44) the two
+continuous_of_isClosed_graph blocks). Red notes checked in the printed proof: part (b) ends at the
+'Suppose ... is closed' line with no conclusion; both closers are 'Hence the claim — using (n)'.
+Accepted. 5 of 7 in; out: m93A03 (kimi-5), t91A04 (kimi-3).
