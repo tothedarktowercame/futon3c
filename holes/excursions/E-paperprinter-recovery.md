@@ -272,3 +272,20 @@ Job span 11.3 min (00:44:36-00:55:56; kimi-1 reported "≈20"). Review + fixes +
 Not covered: formulas printed outside `_app_` rules (e.g. the witness's "A is nilpotent" comes from
 a reading, so the step lists only A^m); a declaration that fails before the layout code leaves its
 entries in the module log for the next record.
+
+### Notes 10, 11 — first round (kimi-2, 2026-12-10)
+
+Job 00:37:05-01:14 (37 min; target was 20). Note 10: the trace computation now prints in part (b)
+(`tr(BC) = C(i,j)`; index order checked against the term, `C #3 #2` under λ i j). Note 11 not
+landed: kimi-2's attempt printed a zigzag display, added a grammar gap and dropped a line, so it
+reverted it, correctly. Q1/Q2 checked against code: the transport chains are recorded but routed
+after their closer exists and end in `orphan_rewrite_chains`; none of trace_toLin'_eq,
+rank_eq_finrank_range_toLin, toLin_eq_toLin' has a reading.
+Review (01:14:52-01:17:19): 3de354270 changes a94A01, a cleared page: declaration 0 now ends
+"It suffices to show lim … = ∫_E g, by integrating an indicator function", dropping "Hence … — by (7),
+using (1) and (2)". kimi-2 reported a94A01 byte-identical; it is not. Not merged; sent back
+(job invoke-1796865439188-49782-df7f05f2, target 10 min). New red note on part (b): the computation's
+reason row "since Σ_{i∈univ} diag(i) = C(i,j)" reuses the page's i and is not a usable reason (Lean's
+reason is simp [B, Matrix.trace, Matrix.mul_apply]).
+Merged and green meanwhile: mfuton-share `pilot/p3-good` 944094af8 = to-rule (ebefa6783) + formula
+breadcrumbs (e5fd32aa8); 13 tests pass; a94A01 unchanged.
