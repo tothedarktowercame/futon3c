@@ -347,3 +347,8 @@ a93J03 row fix kimi-3 07:24:04-07:25:21 (1.3 min; page total 6.1 min). Cause: li
 one off from the module header. rowcheck listing now aligned (checked: rows (42,42) filter_upwards
 with x hx; (47,50) filter_upwards [hx] with n hn + change; both match their steps). Rebuilt 0 failed
 cells. Accepted. t91A04 -> kimi-3 07:28 (job invoke-1796887627513-49991-762f455e). All 7 assigned.
+b96J01 kimi-6 07:23:10-07:25:53 (2.7 min), 7 rows, 16 steps, coverage OK, 4 red notes (C3 x3, C4).
+Rows were one line low throughout (same module-header off-by-one as a93J03; packet sent before the
+alignment self-check). Shifted by claude-12 (rows and red-note line refs), rowcheck aligned, rebuilt
+0 failed cells. Red notes checked: closer cites (1),(2) though exact uses hσG,hτG only; σ∈G, τ∈G print
+before 'It suffices'; closure_prime_cycle_swap unnamed in the text. Accepted. No page left to give kimi-6.
