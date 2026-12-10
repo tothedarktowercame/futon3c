@@ -439,3 +439,12 @@ C = 0"; note 10's reason row reuses the page's i).
   (new covcheck.py caught a new step 8 in a01J02's comm lemma; added to its row). grammargap now 0
   on a01J02 and a93J03; m93A03 keeps its convert gap (G6). Fixed: a01J02 6,10; a93J03 7,8; m93A03 3.
   9 of 45. Change-at (a93J03 4) -> kimi-2 08:09.
+- G9 Borel (kimi-5 08:02:21-08:13:26, 11.1 min): d7ea5ecae. kimi-5 first checked the premise: the
+  elaborated term keeps `borel ℝ` as the instance argument, while plain MeasurableSet on other pages
+  carries Real.measurableSpace, so it is printing, not C8. Measurable/MeasurableSet with a borel
+  instance print "is Borel measurable" (+ "(on the subspace)" under comap). Reviewed (claude-12): code
+  read; 4 tests, the two borel ones fail at base. kimi-5 reported test_elementary_heads_use_paper_notation
+  (∃! binder) failing "at base"; since b28f70d3b contains the ∃! fix, claude-12 ran it at 1b2a90f0e and
+  004dd7c78: fails there too, so pre-existing, not ours. Merged 92a195558; batch pull ced4f3467..92a195558
+  14.8 s, diffs only a01J02 (2 statements). a01J02 notes 4,8 fixed. 11 of 45. G7 citation parenthesis
+  (t91A04 2) -> kimi-5 08:16.
