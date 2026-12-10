@@ -289,3 +289,11 @@ reason row "since Σ_{i∈univ} diag(i) = C(i,j)" reuses the page's i and is not
 reason is simp [B, Matrix.trace, Matrix.mul_apply]).
 Merged and green meanwhile: mfuton-share `pilot/p3-good` 944094af8 = to-rule (ebefa6783) + formula
 breadcrumbs (e5fd32aa8); 13 tests pass; a94A01 unchanged.
+Second round: job 01:17:19-01:21:45 (4.4 min). Cause: the new routing matched any recorded goal
+closer by depth and text, including a94A01's root closer; now limited to the ext pointwise shape.
+kimi-2's first check had rendered one of a94A01's three declarations. f52066da3; test pins the a94A01
+sentence and fails on 3de354270. Review, merge and page 01:21:55-01:23:29: a94A01, t92J02 equal to
+bc5105b18 (my renders), b94J02 equal to the note 10 version; merged tip `pilot/p3-good` b15bbe463,
+15 tests pass. P3 page republished.
+P3 totals so far: notes 4, 17 closed; 5 and 10 partly closed; one new red note (10's reason row);
+11 open. Seat time 11.3 + 37 + 4.4 min; my time on fixes, reviews and pages about 35 min.
