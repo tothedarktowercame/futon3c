@@ -521,3 +521,11 @@ C = 0"; note 10's reason row reuses the page's i).
   paragraph, d6f41c8fa. That reduction spelling is a new red note on a93J03. 26 of 47.
   Next: the new note (reduction goal in Lean's spelling) -> kimi-3 10:20, job
   invoke-1796897820662-50101-1d68996f.
+- G7 a01J02 5 (discarded obtain component), kimi-5, 6e49a0092, 8 min. An obtain_hyp Step whose binder
+  has no loose bvar occurrence in its scope is stamped `obtain_hyp_discarded`, and the obtain sentence
+  leaves it out. The rule is wider than `-`: any component the proof term never references is dropped;
+  on the pilot only a01J02 changes, so I accepted it as is. Two tests (one clears the flag). Merged
+  48584db12; batch pull 11.6 s, one line on a01J02: "From (1), obtain B ∈ 𝒫(ℝ) with B measurable (2)
+  and B = A a.e. (3)". 27 of 47.
+  Next: a01J02 1-2 (three `simpa [lemmas] using h` closers say only "by (n)") -> kimi-5 10:20, job
+  invoke-1796897937291-50103-8b033f5f.
