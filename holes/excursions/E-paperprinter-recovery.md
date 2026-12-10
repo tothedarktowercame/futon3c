@@ -497,3 +497,10 @@ C = 0"; note 10's reason row reuses the page's i).
   (Subtype.mk), and the fact precedes the Define, the sentence adds ", since K = c". Two tests, fail at
   base (one switches the clause off). Merged b72a705bb; batch pull 6.2 s, one line on t91A04. 22 of 46.
   Next: a01J02 5 (obtained fact discarded by `-` still prints) -> kimi-5 10:05.
+- G5 b96J01 1-2, kimi-1, 5463f824b, 24 min: data only, three citation-readings.json entries
+  (eq_univ_of_card, closure_prime_cycle_swap, IsCycle.orderOf). Two tests fail at base. Merged e581edfe5;
+  batch pull 12.2 s, b96J01 only. The middle calc lemma IsCycle.orderOf still does not print: it is not
+  in the render library (robformat-7), so it never joins used_lemmas; recorded on the page.
+  w14_data_nodup_test then failed on four duplicate keys in citation-readings.json, present since before
+  the pilot base 004dd7c78; dropped the first copy of each (the loaded dict is unchanged, asserted),
+  e0a123f08. 24 of 46. Next: a93J03 3 (p-series not named) -> kimi-1 10:10.
