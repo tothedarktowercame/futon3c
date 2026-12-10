@@ -458,3 +458,9 @@ C = 0"; note 10's reason row reuses the page's i).
   7 too). New step 16 in b96J01 added to its row (covcheck). Fixed: b96J01 3,4; a01J02 7. New red note
   on b96J01: the reduction is a run-on of four "since" clauses and names the lemma's a for G (C1, C5).
   14 of 46. G10 (a01J02 3) -> kimi-6 08:30.
+- G6 change-at (a93J03 4), kimi-2, bff959294, 20 min (08:24-08:44). `change … at h` elaborates to
+  `id (fun h => b) h`; the walk now recognises that typed shape at the binder and prints "That is, …"
+  with the same label (3), so "simplifying (3)" still resolves. Reviewed (claude-12): test fails at base,
+  second test switches the detection off and gets the old "Suppose". Merged 399cd9ecd; batch pull
+  659ea5807..399cd9ecd 24.5 s, all ten selected (render.py:10581 runs on every page), one diff, the
+  intended a93J03 line. 15 of 46. G6 a93J03 5 (comparison test never prints) -> kimi-2 08:47.
