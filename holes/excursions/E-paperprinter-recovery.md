@@ -219,3 +219,30 @@ under each sentence, source line on hover: wip/paperprinter-aligned/p2-witness/b
 - Limits: lines inside helpers the builder calls (`_fact_rewrite_sentence`) show as the call
   line only; a step whose kind is changed after creation (closer -> ext_announcement) shows its
   creation, not the change; the tracer keeps the last 8 lines.
+
+## P3 — coerced maps and closing transports on b94J02 (claude-12, 2026-12-10)
+
+Joe: make it efficient enough to scale; report minutes, not hours. Times are wall clock (UTC).
+
+| step | from | to | minutes |
+|---|---|---|---|
+| read catalogue, pick notes 4, 5, 17 (b94J02 part (c)) | 00:29:18 | ~00:30 | ~1 |
+| breadcrumb: "(D)" is math, not sentence text; probe wrapping every `_app_` rule names the rule (8 s run) | ~00:30 | ~00:31 | ~1 |
+| cause: `_transparent_application` (paper/printer.py) prints any `to[A-Z]` constant with no shown argument as empty, so `⇑Matrix.toLin' D` = "(D)"; `LinearMap.trace R M` prints tr(M), applied gives tr(M)(f) | | | ~1 |
+| two rules in the coercion rule (paper/standard_rules.py, 15 lines), re-render, diff | | ~00:33 | ~2 |
+| a94A01 + t92J02 byte-identical; test; planted removal fails; commit bc5105b18 | | 00:36:16 | ~3 |
+| P3 before/after page built and published (wip/paperprinter-aligned/p3/) | | 00:37:45 | 1.5 |
+
+Total for notes 4, 17 closed and 5 partly closed: about 8.5 min, no dispatch round. What made it fast:
+the breadcrumbs for sentence text, and a new probe for math
+(`~/storage/paperprinter-aligned/who_printed.py NEEDLE -- <statement_dump args>`, which logs
+which printer rule produced any text containing NEEDLE). Note 5's remaining gap: the calc's last
+row (= f by (3)) is only in the sentence above it.
+
+Open, not fixed (corpus-wide, outside pilot scope): the `to[A-Z]` emptying in
+`_transparent_application` hides every such map, not only class projections. Fixing it there
+changes other pages; recorded for when the pilots justify corpus work.
+
+Notes 10 and 11 (closing transport dropped: `simp … at hij; exact hij` and `rw […]; exact ht`)
+are a walk change, dispatched to kimi-2 with verified premises (job
+`invoke-1796863024579-49740-260bf108`, target under 20 min).
