@@ -192,3 +192,30 @@ exist because my packets carried wrong or missing diagnoses: round 2's premise (
 is in the term") was false; the cache gap and the missing readings were visible from the before
 page (a lemma cited only as "using (1)") and could have been found by one discovery step before
 any code. Wall-clock 08:05-15:27 includes 5 h 50 min waiting for Joe's decision on the cache.
+
+## Sentence breadcrumbs (claude-12 + kimi-2, 2026-12-10)
+
+Joe: "20 minutes to find the code that printed a sentence is no good". With
+`MFUTON_SENTENCE_SITES=1`, each step in a record gets a `steps.sites` entry beside its layout:
+where the step was made (the `Step(` call and its caller) and the render.py lines that wrote its
+sentence. Off by default; flag-off records are byte-identical (checked on b94J02 against the
+5ec0d15b9 record; kimi-2 checked all 7 pilot declarations). mfuton-share
+`pilot/p2-witness-names` 25e39abc4 (kimi-2), 60ea43137 (review fix). Page with the breadcrumbs
+under each sentence, source line on hover: wip/paperprinter-aligned/p2-witness/b94J02.sites.html.
+
+- Time: one round, job span 8.4 min (00:11:54-00:20:19; kimi-2 self-reported "~1 seat-hour"
+  again). Review, one fix and the page: about 40 min of my time.
+- Premises checked before sending (process/verify-premises-before-dispatch, futon3 305cff4):
+  the three held (layout already maps step to span; one sentence entry point; Step is a
+  dataclass). The Q1 question was answered: only the gathered "Let ..." prelude bypasses the
+  entry point; its steps carry a creation site and no sentence lines. One premise was
+  incomplete: "33 `Step(` sites" missed that steps are also copied by `dataclasses.replace`
+  (paper_walk.py `proof_step_local_fact_owner`). Kimi-2 noticed the symptom but read it as a
+  factory; it was a defect: the copy overwrote the original site, so 17 of 26 b94J02 steps named
+  paper_walk.py:6801. Fixed in review (60ea43137), with a test that fails when the fix is removed.
+- Checked by hand: three sentences followed to their code (witness "Then ... (A^m = 0)." at
+  render.py 10404/10407/10408; "By extensionality, it suffices to show" at 9462; "We have f^2 = f"
+  at 9763, a call into `_fact_rewrite_sentence`).
+- Limits: lines inside helpers the builder calls (`_fact_rewrite_sentence`) show as the call
+  line only; a step whose kind is changed after creation (closer -> ext_announcement) shows its
+  creation, not the change; the tracer keeps the last 8 lines.
