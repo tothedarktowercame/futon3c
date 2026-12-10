@@ -488,3 +488,7 @@ C = 0"; note 10's reason row reuses the page's i).
   aec19654b 11.4 s, same two pages. The merge broke kimi-3's G8 pin on a01J02 ("g is measurable" is now
   "g is Borel measurable" since G9); fixed the pin, 2e7b40e9d. 21 of 46.
 - Kimi still over its 5-hour limit at 09:40 (kimi-2 probe, 429). Retry park park-a99584ca at 10:41.
+- Kimi back at 09:42. Dispatched, all five seats: kimi-2 a93J03 5 (comparison test), kimi-3 a93J03 6
+  (norm of abs), kimi-6 G10 a01J02 3 (all three on 81ba58376); kimi-1 G5 b96J01 1-2 (lemmas behind
+  supp(σ) = univ and the generation theorem), kimi-5 G9 t91A04 1 (say K = c when (2) is applied), both
+  on 2e7b40e9d. Premises checked at the tip before sending.
