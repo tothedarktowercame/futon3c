@@ -492,3 +492,8 @@ C = 0"; note 10's reason row reuses the page's i).
   (norm of abs), kimi-6 G10 a01J02 3 (all three on 81ba58376); kimi-1 G5 b96J01 1-2 (lemmas behind
   supp(σ) = univ and the generation theorem), kimi-5 G9 t91A04 1 (say K = c when (2) is applied), both
   on 2e7b40e9d. Premises checked at the tip before sending.
+- G9 K = c (t91A04 1), kimi-5, 39551957f, 19 min. `_define_unfold_clause` in render.py: when the applied
+  fact's proof term holds an `id` whose type mentions a page Define that re-wraps one page binder
+  (Subtype.mk), and the fact precedes the Define, the sentence adds ", since K = c". Two tests, fail at
+  base (one switches the clause off). Merged b72a705bb; batch pull 6.2 s, one line on t91A04. 22 of 46.
+  Next: a01J02 5 (obtained fact discarded by `-` still prints) -> kimi-5 10:05.
