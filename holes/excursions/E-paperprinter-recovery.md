@@ -481,3 +481,10 @@ C = 0"; note 10's reason row reuses the page's i).
   /tmp/bc/fix/g8-normabs.md on 93eb68b55) all failed with HTTP 429 "5-hour usage limit". No work was
   lost: none had started editing except kimi-6, whose worktree has no changes. Re-dispatch these three
   when the window resets. kimi-5 (G7) still shows running.
+- G7 citation parenthesis (t91A04 2), kimi-5, 10e3bf03b; the job then hit its wall-clock budget
+  (09:39) without reporting. Reviewed by claude-12: `_justification_phrase` keeps the symbolic statement
+  only when there is no reading; the unit test fails at base. pilot-check 92a195558..10e3bf03b: t91A04
+  (three citations) and a94A01 (one), all the intended drop. Merged aec19654b; batch pull 81ba58376..
+  aec19654b 11.4 s, same two pages. The merge broke kimi-3's G8 pin on a01J02 ("g is measurable" is now
+  "g is Borel measurable" since G9); fixed the pin, 2e7b40e9d. 21 of 46.
+- Kimi still over its 5-hour limit at 09:40 (kimi-2 probe, 429). Retry park park-a99584ca at 10:41.
