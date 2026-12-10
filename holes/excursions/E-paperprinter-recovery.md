@@ -257,3 +257,18 @@ commit; pilot pages unchanged; end to end with the P3 toLin' rule removed, b94J0
 `Matrix.toLin'(D)` marked instead of "(D)". Wall clock 00:47:12 to commit at 00:48:18. Corpus effect not
 measured (static scan: InnerProductSpace.toDual, TopCat.toSSet, MulAction.toPermHom,
 FundamentalGroup.toPath, LinearMap.toMatrix are candidates); measuring needs Joe's word.
+
+### Formula breadcrumbs (kimi-1 + claude-12, 2026-12-10)
+
+Joe: breadcrumbs should cover formulas too, so one lookup serves both. With the flag on,
+`steps.sites[i].math` lists the printer rules (`file:line _app_…`, Lean constant, output) whose
+output appears in step i's sentence. All step formulas on the pilots are printed during the walk,
+none during the sentence build (kimi-1's Q1: 0 rule firings in the sentence builder). mfuton-share
+`pilot/math-sites` 4a478539d (kimi-1), 29797118f + e5fd32aa8 (review: rule names decoded,
+"Matrix._trace" -> "Matrix.trace"; head is the rule's own constant except for the coercion, where
+it is the coerced map; my first test needle missed the 80-char truncation and failed, fixed).
+Flag off: b94J02 record identical to bc5105b18 (checked); kimi-1 checked all 7. Cost: within noise.
+Job span 11.3 min (00:44:36-00:55:56; kimi-1 reported "≈20"). Review + fixes + page: 00:56-01:01.
+Not covered: formulas printed outside `_app_` rules (e.g. the witness's "A is nilpotent" comes from
+a reading, so the step lists only A^m); a declaration that fails before the layout code leaves its
+entries in the module log for the next record.
