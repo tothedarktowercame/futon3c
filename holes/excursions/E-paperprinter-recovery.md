@@ -343,3 +343,7 @@ listing (pilot10/source/rowcheck.py: each row's first/last Lean line beside its 
 Lesson for P5: a 4-5 minute page is plausible for content, not for alignment; the listing is the check.
 a01J02 kimi-5 07:17:01-07:24:26 (7.4 min), 4 declarations, 12 rows, 10 red notes; rowcheck listing
 aligned (checked); red notes spot-checked true. m93A03 -> kimi-5 07:27. Remaining unassigned: t91A04.
+a93J03 row fix kimi-3 07:24:04-07:25:21 (1.3 min; page total 6.1 min). Cause: lines counted
+one off from the module header. rowcheck listing now aligned (checked: rows (42,42) filter_upwards
+with x hx; (47,50) filter_upwards [hx] with n hn + change; both match their steps). Rebuilt 0 failed
+cells. Accepted. t91A04 -> kimi-3 07:28 (job invoke-1796887627513-49991-762f455e). All 7 assigned.
