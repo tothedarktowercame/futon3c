@@ -297,3 +297,22 @@ bc5105b18 (my renders), b94J02 equal to the note 10 version; merged tip `pilot/p
 15 tests pass. P3 page republished.
 P3 totals so far: notes 4, 17 closed; 5 and 10 partly closed; one new red note (10's reason row);
 11 open. Seat time 11.3 + 37 + 4.4 min (formula breadcrumbs, note 10 round 1, round 2). Wall clock for all of P3 including the to-rule, formula breadcrumbs and waits: 00:29:18-01:23:29, 54 min.
+
+## Push-pull batching of checks (Joe, 2026-12-10)
+
+Joe: not every change should re-check every pilot page; batch changes so a local change is not
+O(N). Reference: Xu, Meng, Lin, Tan, "PISCES: Push-Pull Hybrid Optimization for Graph Pattern
+Matching", ICPP '25 (copy: ~/storage/paperprinter-aligned/refs/). What carries over:
+- Rounds (their BSP iterations): checks run per batch, not per change.
+- Per round, a cheap cost model picks push or pull per workload, using sizes already in memory
+  (|N(u)| vs |S|). Ours: push = re-check only the pages whose recorded code lines (coverage index,
+  built once per batch) or data entries a change touches; pull = re-render every page once. Pick
+  pull when the pushed set is most of N or the change is in code every page runs (the walk core).
+- Merge on pull: group requests for the same data into one fetch. Ours: within a batch each page
+  is rendered once, however many changes touch it.
+- Their reason a hybrid is needed: GPM steps are not commutative/associative, so the classic
+  direction optimisation does not apply directly. Ours likewise: two fixes can interact, so the
+  batch still ends with one pull (all pages, once) before merge.
+Not carried over: subgraph isomorphism, GPU kernels, communication volume.
+Applied from 2026-12-10: note 11 packet checks b94J02 only; the merge into pilot/p3-good renders
+all pilot pages once.
