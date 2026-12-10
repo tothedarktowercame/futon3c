@@ -448,3 +448,13 @@ C = 0"; note 10's reason row reuses the page's i).
   004dd7c78: fails there too, so pre-existing, not ours. Merged 92a195558; batch pull ced4f3467..92a195558
   14.8 s, diffs only a01J02 (2 statements). a01J02 notes 4,8 fixed. 11 of 45. G7 citation parenthesis
   (t91A04 2) -> kimi-5 08:16.
+- G4 b96J01 (kimi-6 07:45:35-08:28:56, 43.4 min): 21ffd59db. Causes: obtain-owned locals were excluded
+  only for the outermost eliminator and only after labelling, so (1),(2) were cited; the four goal
+  rewrites had no readings, so the reduction became a gap that the refusal pass folded into the
+  closer (printing it after the parts). Fix: nested-eliminator tracing + four rewrite readings.
+  Reviewed (claude-12): 4 tests fail at base; kimi-6 diffed the 11 pre-existing failures in nearby test
+  files against base (identical). Merged 659ea5807; 22 pilot tests pass; batch pull 92a195558..659ea5807
+  16.7 s, diffs b96J01 and a01J02 measurable_set (closer now "(2) and the parts above", fixes its note
+  7 too). New step 16 in b96J01 added to its row (covcheck). Fixed: b96J01 3,4; a01J02 7. New red note
+  on b96J01: the reduction is a run-on of four "since" clauses and names the lemma's a for G (C1, C5).
+  14 of 46. G10 (a01J02 3) -> kimi-6 08:30.
