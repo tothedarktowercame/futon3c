@@ -540,3 +540,11 @@ C = 0"; note 10's reason row reuses the page's i).
   kimi-5's batch-12 packet (sent 10:20 on 48584db12) also covers note 2; reconcile at its merge.
   Next: m93A03 4-5 (convert side goals: gap + "by (7)") -> kimi-6 10:21, job
   invoke-1796898068359-50104-efc0d1af.
+- b01A01 1-2 (case closers give no reason), kimi-2, f9a99450f, 18 min. `_disjunction_alternative_terminal`
+  reads the alternative's terminal theorem through Or.inl/Or.inr, Eq.mpr/id transports and an obtain
+  continuation; its local facts join the premises. Readings for Polynomial.Splits.pow and
+  X_pow_sub_C_irreducible_of_prime. Two tests (one stubs the helper out). Merged 8b32a15a4; batch pull
+  13.4 s, b01A01 only (Case 2's hypothesis gains (3), later labels shift by one). Case 2 fixed; Case 1
+  now names Splits.pow but the rw chain X^p − a = (X − b)^p (sub_pow_char) is still silent, so note 1
+  stays open as "partly fixed". 30 of 47.
+  Next: the Case 1 rw chain -> kimi-2 10:33, job invoke-1796898808496-50116-39ccf8c7.
