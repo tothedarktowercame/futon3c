@@ -529,3 +529,14 @@ C = 0"; note 10's reason row reuses the page's i).
   and B = A a.e. (3)". 27 of 47.
   Next: a01J02 1-2 (three `simpa [lemmas] using h` closers say only "by (n)") -> kimi-5 10:20, job
   invoke-1796897937291-50103-8b033f5f.
+- G10 a01J02 3 (reductions after their conclusion), kimi-6, 43b58f1aa, 31 min. Each iff direction's arm
+  is `Eq.mpr M (Eq.mp N h)`, a simp transport of the hypothesis; the walk printed the transport chain as
+  "It suffices" rows around the closer. New `transport_entry` in simp-chain.json and
+  `simp_chain.transport_leaves`; `_walk_iff` closes such a direction in one sentence when every lemma
+  leaf reads and the only local leaf is the direction's binder. symmDiff_comm reading added. Three tests
+  (one switches the fold off). Merge conflict in `simp_chain._table` with batch 11's notation table:
+  kept both, 0503033d1. Batch pull 5.7 s, a01J02 only. Notes 2 and 3 both fixed (the closers now name
+  the swap). Rows of almostEqualVolume_comm shrank from 6 steps to 3. 29 of 47.
+  kimi-5's batch-12 packet (sent 10:20 on 48584db12) also covers note 2; reconcile at its merge.
+  Next: m93A03 4-5 (convert side goals: gap + "by (7)") -> kimi-6 10:31, job
+  invoke-1796898068359-50104-efc0d1af.
