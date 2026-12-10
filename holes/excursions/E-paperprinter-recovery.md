@@ -418,3 +418,13 @@ C = 0"; note 10's reason row reuses the page's i).
   Reviewed (claude-12): code read; tests render t91A04 and pin "Take z" and "we show ∀ z"; kimi-3's
   check: all 10 selected (term_walk.py), only t91A04 differs, 12.9 s. Waiting for m93A03 to merge.
   Nit: it deleted _walk_witness's docstring; restore at merge. G8 -> kimi-3 07:48 on efbd27c50.
+- G1 m93A03 (kimi-5 07:37:59-07:53:40, 15.7 min): 9da072a9d. Review (claude-12): the rename applied to
+  every limit binder, so an author's lim_{y->a} would print x; narrowed to atTop over Nat and
+  unwritten (anonymous/hygienic) binders, test pilot_limit_binder_scope_test.py fails on 9da072a9d
+  (y case) and passes; also kimi-5's version called a helper absent from latex_pp (_is_internal),
+  reached only off the tested path. Merged both G1 fixes: pilot/p3-good b28f70d3b (12 + 5 tests pass).
+  Batch pull 1b2a90f0e..b28f70d3b: 7.7 s, diffs on t91A04, m93A03 and a94A01 (two declarations;
+  anonymous limit binders now n, matching the author's own fun n lines) - all intended. Aligned pages
+  t91A04, m93A03 rebuilt at b28f70d3b (before copies kept), notes t91A04 3,5 and m93A03 1,2 marked
+  fixed (new green "fixed" scholion kind); republished 07:57. 4 of 45 fixed. a94A01's
+  aligned page is rebuilt at the final tip (standard item 4).
