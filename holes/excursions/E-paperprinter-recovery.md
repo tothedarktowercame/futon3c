@@ -384,3 +384,31 @@ pull, checked). 6 tests pass (36 s). Merged into pilot/p3-good as 1b2a90f0e. Fir
 Push case (planted, claude-12): render.py:110 `return key` runs only on a93J03; changed to
 `return key + "_planted"`. check selected a93J03 alone (reason render.py:110), 9 unselected, mode push,
 rendered 1 page, diff shown on its closing sentence; 2.1 s wall vs 12.4 s for the pull.
+
+## Clean-up of the ten-page pilot (Joe 2026-12-10: "get the 10 page pilot all cleaned up")
+
+**What "clean" means, for every page alike** (fixed before any fix lands, so no page is judged by
+its own fixer): (1) each red note is either fixed - the rebuilt aligned page no longer shows the
+defect, checked by claude-12 against the printed text - or reclassified with a reason as a
+statement/Lean matter (C8) that printing cannot fix; (2) the batch pull after each merge shows
+proof diffs only on pages a fix meant to change, each read; (3) zero `\seqsplit` (V1) and zero
+`\grammargap` on all ten pages; (4) a94A01 and t92J02, cleared 2026-12-07, are rebuilt at the final
+tip and re-read, since later printer changes reach them too. Red notes counted 2026-12-10 07:45:
+42 on the seven new pages, plus b94J02's open three (note 5 calc lacks "= f by (3)"; note 10 "Hence
+C = 0"; note 10's reason row reuses the page's i).
+
+**Groups (one packet each; the cause, not the page, decides the group):**
+- G1 binder names from unfolded definitions/lemmas: t91A04 3,5; m93A03 1,2 - batch 1 (kimi-3,
+  kimi-5, 07:37).
+- G2 readings for gap heads: a01J02 6,10; a93J03 8; m93A03 3 - batch 2 kimi-2 (07:45).
+- G3 m01J01 closers (a),(b),(c): notes 1-4 - batch 2 kimi-1.
+- G4 b96J01 closer order + spurious (1),(2): notes 3,4 - batch 2 kimi-6.
+- G5 citation names no lemma: a93J03 3,7; b96J01 1,2; b01A01 2; a01J02 1,2,7; m93A03 5.
+- G6 silent tactic steps (rw / calc / change / convert identity): a93J03 2,4,5; b01A01 1,3; m93A03 4.
+- G7 over-printing: t91A04 2 (lemma restated at each citation); b01A01 4 (recap); a01J02 5 (name a).
+- G8 named object reprinted as its description: t91A04 4; a01J02 9; a93J03 6.
+- G9 dropped argument or coercion: a01J02 4,8 (borel); t91A04 1 (K is c).
+- G10 "It suffices" printed after its parts: a01J02 3 (same shape as G4; after G4 lands).
+- G11 statement level: a93J03 1 (unused hypothesis hf: Lean statement, reclassify); m01J01 5
+  (part headers print only the definition names).
+- G12 b94J02 open notes 5, 10, 10-reason-i.
