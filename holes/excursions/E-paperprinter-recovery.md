@@ -428,3 +428,14 @@ C = 0"; note 10's reason row reuses the page's i).
   t91A04, m93A03 rebuilt at b28f70d3b (before copies kept), notes t91A04 3,5 and m93A03 1,2 marked
   fixed (new green "fixed" scholion kind); republished 07:57. 4 of 45 fixed. a94A01's
   aligned page is rebuilt at the final tip (standard item 4).
+- G2 readings (kimi-2 07:45:40-08:06:26, 20.8 min): c7d4a99a3, five citation readings + one render.py
+  branch (a bare closer over an eventual wrapper names its source theorem, as have/let claims do).
+  Reviewed (claude-12): data + code read; tests fail at base (3) and pass. Side effect on a01J02
+  almostEqualVolume_comm read: two "It suffices" lines now carry the symmDiff reason and the page
+  ends on "Hence A and B differ … by (2)" instead of an open "It suffices" - not worse; the order
+  defect stays as note 3 (G10). One link targets the auxiliary `measure_symmDiff_eq_zero_iff._simp_1`
+  (minor). Merged: ced4f3467. Batch pull b28f70d3b..ced4f3467: 11.6 s, diffs on a01J02 (3 decls),
+  a93J03, m93A03 only. Pages re-rendered (pilot10/source/rerender.sh), coverage re-checked
+  (new covcheck.py caught a new step 8 in a01J02's comm lemma; added to its row). grammargap now 0
+  on a01J02 and a93J03; m93A03 keeps its convert gap (G6). Fixed: a01J02 6,10; a93J03 7,8; m93A03 3.
+  9 of 45. Change-at (a93J03 4) -> kimi-2 08:09.
