@@ -254,6 +254,6 @@ argument as nothing, though its comment meant only typeclass projections. Now on
 out of a known class are hidden; any other `to…` map prints by its reading or as a marked Lean
 name (`\seqsplit`, counted by board rule V1). mfuton-share `pilot/to-maps` (from bc5105b18), one
 commit; pilot pages unchanged; end to end with the P3 toLin' rule removed, b94J02 shows
-`Matrix.toLin'(D)` marked instead of "(D)". 00:47:12 to commit, about 5 min. Corpus effect not
+`Matrix.toLin'(D)` marked instead of "(D)". Wall clock 00:47:12 to commit at 00:48:18. Corpus effect not
 measured (static scan: InnerProductSpace.toDual, TopCat.toSSet, MulAction.toPermHom,
 FundamentalGroup.toPath, LinearMap.toMatrix are candidates); measuring needs Joe's word.
