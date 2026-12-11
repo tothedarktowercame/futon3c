@@ -88,7 +88,10 @@ running hub changes are needed.
 [A claim under revision](https://zone.hyperreal.enterprises/arxana-review-demo/)
 uses a fictional report to walk through a review link and a rewrite. The final
 step uses the same browser text and note model to let the visitor edit the
-original draft. Build the walkthrough separately with
+original draft. Its Xanadu index maps N1–N20 to local examples, scripted
+illustrations, or interactions still to add, using the requirements in
+`futon4/holes/labs/E-arxana-variant-documents/DERIVE-1-nelson-requirements.md`.
+Build the walkthrough separately with
 `bash scripts/build-arxana-review-story.sh NEW_DIR`. It does not contact the
 hub or the JVM correspondence service.
 

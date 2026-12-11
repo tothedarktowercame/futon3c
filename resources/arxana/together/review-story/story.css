@@ -25,6 +25,15 @@ h2 { font-size: clamp(1.85rem, 4vw, 3rem); }
 .try-layout .editor-stack { height: 12rem; }
 .try-layout .margin { margin: 0; }
 button { font: inherit; padding: .45rem .8rem; cursor: pointer; }
+.intro-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.requirements { border-top: 1px solid var(--line); padding-block: 2rem; scroll-margin-top: 1rem; }
+.requirements > p { max-width: 72ch; line-height: 1.6; }
+.requirements details { max-width: 58rem; border-top: 1px solid var(--line); padding: .8rem .25rem; }
+.requirements summary { cursor: pointer; font-weight: 700; }
+.requirements summary span { color: var(--accent); margin-inline-start: .35rem; font-size: .85rem; white-space: nowrap; }
+.requirements dt { margin-block-start: .75rem; font-weight: 650; }
+.requirements dd { margin-inline-start: 0; line-height: 1.55; }
+.requirements dt:target { color: var(--accent); text-decoration: underline; }
 footer { border-top: 1px solid var(--line); color: #4f5b52; padding-block: 1rem; }
 @media (max-width: 55rem), (max-height: 36rem), print {
   .story, .try-layout { display: block; }

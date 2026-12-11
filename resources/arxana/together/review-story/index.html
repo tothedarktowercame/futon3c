@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>A claim under revision · Arxana Together</title>
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./story.css">
+  <link rel="stylesheet" href="./story.css?v=xanadu-index">
   <script type="module" src="./story.js"></script>
 </head>
 <body>
@@ -16,7 +16,10 @@
     <h1>A claim under revision</h1>
     <p class="dek">What happens to a comment when you rewrite the sentence it was about?</p>
     <p class="muted">A fictional pilot, two editors, and one sentence that says too much.</p>
-    <a href="#claim">Start reading ↓</a>
+    <nav class="intro-links" aria-label="On this page">
+      <a href="#claim">Start reading ↓</a>
+      <a href="#xanadu-index">Xanadu requirements</a>
+    </nav>
   </header>
   <div class="story">
     <div class="beats">
@@ -58,7 +61,63 @@
     <button type="button" id="reset">Reset to original draft</button>
     <span id="reset-status" role="status"></span>
   </section>
-  <noscript><p>Enable JavaScript to see the illustrated drafts and try the editor. The chapter text can be read without it.</p></noscript>
+  <section class="requirements" id="xanadu-index" aria-labelledby="requirements-title">
+    <p class="eyebrow">Field guide / What the demo shows</p>
+    <h2 id="requirements-title">Twenty Xanadu requirements</h2>
+    <p>This index follows the <a href="https://github.com/tothedarktowercame/futon4/blob/95f85a91d8cb0e5d33e88c08cf05a81bcc8778d8/holes/labs/E-arxana-variant-documents/DERIVE-1-nelson-requirements.md">Arxana reading of Nelson’s requirements and acceptance tests</a>. The thread through them is traceability: who wrote this, when, and where did it come from?</p>
+    <p><strong>Try a slice</strong> means there’s a working example of part of the requirement. <strong>Illustrated</strong> means the walkthrough shows the idea with scripted data. <strong>Not shown</strong> describes this page, not the entire Arxana stack.</p>
+    <details open>
+      <summary>Content and documents <span>N1–N5</span></summary>
+      <dl>
+        <dt id="n1">N1 · Permanently addressed content</dt><dd><strong>Not shown.</strong> Open a saved passage after new content is added and verify the original bytes are still available at the same address.</dd>
+        <dt id="n2">N2 · Documents are selections of content and links</dt><dd><strong>Not shown.</strong> Ask the graph for a reading and inspect the ordered source spans and overlay links that produced it.</dd>
+        <dt id="n3">N3 · Edit the selection, not the source</dt><dd><strong>Not shown.</strong> Insert, reorder, or omit a passage in the composition while leaving its source intact.</dd>
+        <dt id="n4">N4 · Make a Xanadu-style document by hand</dt><dd><strong>Not shown.</strong> Hand-build one paragraph from source spans and new text; ordinary typing in the current demo is not this test.</dd>
+        <dt id="n5">N5 · Address individual characters</dt><dd><strong>Try a slice.</strong> In <a href="#try">Your turn</a>, insert a word before the note’s anchor. The note still follows the same characters. These local IDs are not permanent universal addresses.</dd>
+      </dl>
+    </details>
+    <details open>
+      <summary>Transclusion <span>N6–N9</span></summary>
+      <dl>
+        <dt id="n6">N6 · Quote by reference</dt><dd><strong>Not shown.</strong> Include a quotation by its source span, rather than storing a fresh copy of the words.</dd>
+        <dt id="n7">N7 · Make shared identity visible</dt><dd><strong>Not shown.</strong> Show the same source address in two readings, and distinguish it from equal wording with a different origin.</dd>
+        <dt id="n8">N8 · Open a quotation in context</dt><dd><strong>Illustrated.</strong> <a href="#evidence">The evidence</a> shows the exact passage and revision. It’s a scripted excerpt, not a resolved transclusion.</dd>
+        <dt id="n9">N9 · Recognize shared content across documents</dt><dd><strong>Not shown.</strong> Open two assembled readings and highlight the spans they share by address.</dd>
+      </dl>
+    </details>
+    <details open>
+      <summary>Links <span>N10–N12</span></summary>
+      <dl>
+        <dt id="n10">N10 · Inspect an independently addressable link</dt><dd><strong>Not shown.</strong> Open a typed link record on its own and see the spans it joins.</dd>
+        <dt id="n11">N11 · Follow typed links in either direction</dt><dd><strong>Not shown.</strong> Navigate from code to a citation and back; inspect a link with more than two ends.</dd>
+        <dt id="n12">N12 · Keep a link on surviving text</dt><dd><strong>Try a slice.</strong> In <a href="#try">Your turn</a>, delete part of <em>everyone</em>, then delete the rest. See what the note can still point to, without moving the anchor onto nearby words. This is one local note, not a saved link across documents.</dd>
+      </dl>
+    </details>
+    <details open>
+      <summary>Connected views <span>N13–N15</span></summary>
+      <dl>
+        <dt id="n13">N13 · Keep two panes visibly connected</dt><dd><strong>Not shown.</strong> Scroll either pane independently and verify that the visual connection follows the linked passage. A sticky illustration isn’t that test.</dd>
+        <dt id="n14">N14 · Compare parallel documents</dt><dd><strong>Not shown.</strong> Put a long and a short reading side by side, so the reader can compare them without losing either.</dd>
+        <dt id="n15">N15 · Pull passages across and see what’s unused</dt><dd><strong>Not shown.</strong> Bring a passage into a new document, keep its origin visible, and show the parts still unused.</dd>
+      </dl>
+    </details>
+    <details open>
+      <summary>Versions <span>N16–N17</span></summary>
+      <dl>
+        <dt id="n16">N16 · Trace what carries across versions</dt><dd><strong>Illustrated.</strong> <a href="#rewrite">The rewrite</a> shows a narrower claim and an attributed addition. Comparing two saved versions by source address is still to come.</dd>
+        <dt id="n17">N17 · Let the reader judge whether a link still means the same thing</dt><dd><strong>Try a slice.</strong> The note in <a href="#try">Your turn</a> distinguishes surviving wording from a deleted anchor. Opening an earlier saved version from the note is not yet shown.</dd>
+      </dl>
+    </details>
+    <details open>
+      <summary>Addresses, reuse, and rights <span>N18–N20</span></summary>
+      <dl>
+        <dt id="n18">N18 · Preserve universal addresses across copies</dt><dd><strong>Not shown.</strong> Resolve the same address from two independently served copies and verify their identity.</dd>
+        <dt id="n19">N19 · Transclude from a stabilized web page</dt><dd><strong>Not shown.</strong> Pin a public page’s revision and include a passage that still opens against that revision after the live page changes.</dd>
+        <dt id="n20">N20 · Transcopyright: permission and context for reuse</dt><dd><strong>Not shown.</strong> Inspect the source and its rights statement at the point of reuse. Attribution alone does not establish permission.</dd>
+      </dl>
+    </details>
+  </section>
+  <noscript><p>Enable JavaScript to see the illustrated drafts and try the editor. The chapter text and requirements index can be read without it.</p></noscript>
   <footer><p>This is a scripted, fictional walkthrough. The editable copy uses Together’s text and note model; the source link is a sample, not a live JVM lookup. No edits are shared or saved.</p></footer>
 </main>
 </body>
