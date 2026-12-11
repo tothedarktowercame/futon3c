@@ -934,7 +934,19 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
 
 - P26A / kimi-3: a94A01 catalogue 3/16 and raw nested set-builder where-clause;
   m93A03 convert dummy. Acceptance: stable binders, uses E, readable typed condition.
-  Job: `invoke-1796975246688-50513-44a70ce0`. Bell-back: pending. Verdict: pending.
+  Job: `invoke-1796975246688-50513-44a70ce0`. Bell-back: `18a183370`, integrated
+  as `657200d1e`: common convert dummies, readable a.e. condition, and E in the
+  two indicator guards. Review caught a genuine printed binder capture when the
+  left body references outer n′ and the right references outer n; the real printer
+  regression failed on the worker's code. `0816a2349` chooses a common fresh name
+  against both bodies. 27 independent focused tests and the ten-page batch passed;
+  only a94A01/m93A03 change. The worker reported eight unchanged baseline failures
+  in a wider harness run; no blanket suite pass claimed.
+  Verdict: partial. Catalogue 16 still has three goal-side hull expansions (goal
+  and two calc starts); exact alias matching compares a context fvar to a bvar.
+  P26A follow-up / openai-16, exact base `657200d1e`: require all three to read E,
+  preserve the guard clauses and test a distinct binder's non-match. Job:
+  `invoke-1796978114861-50582-8c04ce39`. Bell-back: pending. Verdict: pending.
   Supersedes openai-8 job `invoke-1796975038784-50495-bcfd2279` (`none` effort
   rejected) and openai-7 job `invoke-1796975204000-50507-8beac57b` (tools with
   reasoning effort rejected on `/v1/chat/completions`). Neither created a checkout.
