@@ -53,11 +53,6 @@ to include it (e.g. *openai-repl:openai-2*), matching the other agentic REPLs."
 The model a turn actually runs on is the seat's registry model; this is the
 display default for a lane that has not reported one.  Must be a
 chat-completions model — Responses-API-only models (gpt-5-pro,
-deep-research) 404 on the harness's endpoint.")
-  "OpenAI model shown in the modeline.
-The model a turn actually runs on is the seat's registry model; this is the
-display default for a lane that has not reported one.  Must be a
-chat-completions model — Responses-API-only models (gpt-5-pro,
 deep-research) 404 on the harness's endpoint."
   :type 'string
   :group 'openai-repl)
@@ -266,7 +261,6 @@ must never break buffer setup."
                      (append
                       `(:agent-id ,openai-repl-agent-id
                         :prompt ,text
-                        :model ,(or openai-repl--registry-model openai-repl-model)
                         :surface "emacs-repl"
                         :timeout-ms ,openai-repl-turn-timeout-ms
                         :caller ,(agent-turn-origin-caller))
@@ -443,6 +437,7 @@ Return a plist containing its agent and session binding."
          (payload (json-serialize
                    (append `(:type "openai"
                              :session-id ,session-id
+                             :model ,openai-repl-model
                              :cwd ,(expand-file-name default-directory))
                            (when agent-chat--campaign-id
                              `(:campaign-id ,agent-chat--campaign-id))
@@ -472,6 +467,7 @@ Return a plist containing its agent and session binding."
                             (or (alist-get 'message response) response)))
               (list :agent-id agent-id
                     :session-id session-id
+                    :model openai-repl-model
                     :session-file session-file))))
       (when (buffer-live-p buffer)
         (kill-buffer buffer)))))
@@ -514,6 +510,7 @@ into a campaign, mission, or excursion."
           (setq-local openai-repl-agent-id (plist-get binding :agent-id))
           (setq-local openai-repl-session-file (plist-get binding :session-file))
           (setq-local openai-repl--session-id (plist-get binding :session-id))
+          (setq-local openai-repl--registry-model (plist-get binding :model))
           ;; Name the buffer to include the agent id like other agentic REPLs.
           (setq final-name (format "*openai-repl:%s*" openai-repl-agent-id))
           (when (and final-name (not (string= final-name (buffer-name))))

@@ -119,6 +119,22 @@
     (is (= "done" (:result result)))
     (is (nil? (:error result)))))
 
+(deftest system-prompt-tells-a-seat-how-to-find-a-sibling-checkout
+  ;; Exact failure from openai-6: cwd was /home/joe/code/futon4, Joe supplied
+  ;; `./futon3c/emacs/openai-repl.el`, and the seat repeated the cwd-relative
+  ;; lookup before incorrectly asking him to paste a readable local file.
+  (let [seen (atom nil)
+        invoke (make-invoke {:cwd "/home/joe/code/futon4"})]
+    (with-redefs [zai/chat! (fn [_ _ messages]
+                              (reset! seen messages)
+                              (text-response "done"))]
+      (invoke "find ./ -name openai-repl.el reports ./futon3c/emacs/openai-repl.el" nil))
+    (let [system-prompt (:content (first @seen))]
+      (is (str/includes? system-prompt
+                         "/home/joe/code is Joe's checkout collection root"))
+      (is (str/includes? system-prompt
+                         "Treat command output Joe supplies as evidence")))))
+
 ;; --- The wire body itself ------------------------------------------------
 
 (defn- body-string

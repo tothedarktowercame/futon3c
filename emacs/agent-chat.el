@@ -5082,12 +5082,21 @@ an [interrupted] message."
         (agent-chat--server-interrupt
          agent-chat--agent-id
          (cond ((local-variable-p 'claude-repl-api-url) claude-repl-api-url)
-               ((local-variable-p 'codex-repl-api-url) codex-repl-api-url)))
+               ((local-variable-p 'codex-repl-api-url) codex-repl-api-url)
+               ((local-variable-p 'openai-repl-agency-url) openai-repl-agency-url)
+               ((local-variable-p 'kimi-repl-agency-url) kimi-repl-agency-url)
+               ((local-variable-p 'zai-repl-agency-url) zai-repl-agency-url)))
         (when agent-chat--streaming-started
           (agent-chat-end-streaming-message))
         (agent-chat-remove-thinking)
         (agent-chat-insert-message
          "system" "[interrupted]")
+        ;; Killing the transport bypasses its response callback, which normally
+        ;; closes the turn and clears its provenance.  Leaving those fields live
+        ;; made the next OpenAI/Kimi/ZAI input look like a continuation of the
+        ;; killed UI turn even after the server had accepted the interrupt.
+        (agent-chat-finish-turn!)
+        (agent-chat--finish-pending-turn)
         (goto-char (point-max))
         (message "%s interrupted" (or agent-chat--agent-name "agent")))
     (message "Nothing to interrupt")))
