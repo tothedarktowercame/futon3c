@@ -52,7 +52,10 @@
    ;; zai-api gates the requisition refusal on this flag (2026-10-19): its own
    ;; default context policy for Zai seats carries only :cap-tokens, so Kimi
    ;; must opt the gate in explicitly to keep Joe's 2026-09-24 rule.
-   :requisition-gated? true})
+   :requisition-gated? true
+   ;; Provider name the requisition refusal message names (zai-api, 2026-12-11:
+   ;; the message was hardcoded \"Kimi seat\" and mislabeled openai-1).
+   :gate-label "Kimi"})
 
 (def api-key-hint
   "Kimi API key missing; set KIMI_API_KEY or create ~/.kimikey")

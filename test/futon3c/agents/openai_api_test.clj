@@ -26,9 +26,9 @@
           opts)))
 
 (def ^:private requisition
-  "OpenAI seats carry the same requisition gate as kimi seats;
-   M-autoclock-in exists on this machine (a-live-target-resolves-on-this-machine
-   in kimi-api-test)."
+  "Optional since 2026-12-11: openai seats are NOT requisition-gated (Joe:
+   the gate is Kimi's quota rule; an openai lane must take plain calls). A
+   Requisition line is still accepted, so prompts may keep carrying one."
   "Requisition: M-autoclock-in — openai-api-test\n\n")
 
 (defn- capture-opts
@@ -96,6 +96,28 @@
           result (invoke "work" nil)]
       (is (nil? (:result result)))
       (is (= openai/api-key-hint (:error result))))))
+
+(deftest a-plain-call-without-a-requisition-is-admitted
+  ;; The exact bad case Joe hit (2026-12-11): the openai emacs-repl lane
+  ;; sends plain prompts with no `Requisition:` line, and the inherited Kimi
+  ;; gate refused openai-1 with "You can't use a Kimi seat without a
+  ;; requisition". The gate is opt-in via :requisition-gated? and openai's
+  ;; default policy must leave it off.
+  (is (false? (:requisition-gated? openai/default-context-policy)))
+  (let [invoke (make-invoke {})
+        result (with-redefs [zai/chat! (fn [_ _ _] (text-response "done"))]
+                 (invoke "work" nil))]
+    (is (= "done" (:result result)))
+    (is (nil? (:error result)))))
+
+(deftest a-requisition-line-is-still-accepted
+  ;; Callers that DO carry a Requisition line (e.g. a bell quoting one) must
+  ;; keep working with the gate off.
+  (let [invoke (make-invoke {})
+        result (with-redefs [zai/chat! (fn [_ _ _] (text-response "done"))]
+                 (invoke (str requisition "work") nil))]
+    (is (= "done" (:result result)))
+    (is (nil? (:error result)))))
 
 ;; --- The wire body itself ------------------------------------------------
 

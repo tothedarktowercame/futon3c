@@ -68,15 +68,18 @@ which is meagre for an interactive turn.  Kept below the 3660s curl
 ;;; Faces and state
 
 (defface openai-repl-openai-face
-  '((t :foreground "#b5a1ff" :weight bold))
-  "Face for OpenAI responses."
+  '((t :foreground "#33ff33" :weight bold))
+  "Face for OpenAI responses.
+Terminal green (Joe, 2026-12-11): the openai lane's colour scheme is green
+so it reads at a glance as neither Kimi nor Zai nor Claude."
   :group 'openai-repl)
 
 (defface openai-repl-string-face
-  '((t :foreground "yellow"))
+  '((t :foreground "#66d966"))
   "Face for OpenAI's plain response text (the string body), so it is
 distinguishable from the shared agent-chat text face the other harness
-REPLs use (Joe, 2026-09-23)."
+REPLs use (Joe, 2026-09-23). Terminal green, dimmer than the speaker face
+(Joe, 2026-12-11)."
   :group 'openai-repl)
 
 (defface openai-repl-tool-line-face
@@ -360,9 +363,10 @@ must never break buffer setup."
 
 (defun openai-repl--build-modeline ()
   "Build OpenAI REPL modeline text."
-  (format "%s Agency: %s/api/alpha/invoke-stream | model: %s | turns: %d"
+  (format "%s Agency: %s/api/alpha/invoke-stream | lane: %s | model: %s | turns: %d"
           (agent-chat-mission-segment)
           (string-remove-suffix "/" openai-repl-agency-url)
+          openai-repl-agent-id
           (or openai-repl--registry-model openai-repl-model)
           openai-repl--turns))
 
@@ -372,10 +376,15 @@ must never break buffer setup."
   ;; price table: leave the cost vendor unset rather than price it wrongly.
   (setq-local agent-chat--cost-vendor nil)
   (agent-chat-init-buffer
+   ;; The title names the numbered lane (openai-1, openai-2, ...) so several
+   ;; openai REPL buffers are distinguishable — Joe, 2026-12-11: "no
+   ;; numbering scheme" on a lane that hid its agent id.
    (list :title (if (and (stringp openai-repl--registry-model)
                          (not (string-empty-p openai-repl--registry-model)))
-                    (format "openai repl · %s" openai-repl--registry-model)
-                  "openai repl")
+                    (format "openai repl · %s · %s"
+                            openai-repl-agent-id
+                            openai-repl--registry-model)
+                  (format "openai repl · %s" openai-repl-agent-id))
          :session-id (openai-repl--session-id)
          :modeline-fn #'openai-repl--build-modeline
          :face-alist `(("openai" . openai-repl-openai-face))

@@ -1450,8 +1450,8 @@
   "Requisition: <M-*|E-*|T-*> — <one-line purpose>")
 
 (defn- missing-requisition-message
-  [caller-target]
-  (str "You can't use a Kimi seat without a requisition. Put one line in the "
+  [caller-target gate-label]
+  (str "You can't use a " gate-label " seat without a requisition. Put one line in the "
        "call: `" requisition-format "`"
        (if caller-target
          (str " — your clock says " caller-target "; if that is what this is: "
@@ -1461,9 +1461,13 @@
        "target changes."))
 
 (defn- requisition-error-message
-  [agent-id requisition target]
+  "GATE-LABEL is the provider name the refusal should name (\"Kimi\" for kimi
+   seats). It comes from the seat's context-policy :gate-label — without it,
+   a gated non-Kimi provider was reported to the caller as a \"Kimi seat\"
+   (openai-1, 2026-12-11)."
+  [agent-id requisition target gate-label]
   (case (:reason requisition)
-    :requisition-required (missing-requisition-message target)
+    :requisition-required (missing-requisition-message target gate-label)
     :requisition-ambiguous
     (str "Requisition lines name different targets "
          (pr-str (:targets requisition)) "; name one.")
@@ -2451,7 +2455,9 @@ CALLS contains maps of tool name, arguments, and result digest."
            :error key-hint}
 
           refusal
-          (let [message (requisition-error-message agent-id refusal caller-target)]
+          (let [message (requisition-error-message
+                         agent-id refusal caller-target
+                         (or (:gate-label context-policy) "Kimi"))]
             {:result nil
              :session-id sid
              :error (str agent-id ": " message)})

@@ -45,13 +45,17 @@
    :reasoning-effort "low"})
 
 (def default-context-policy
-  "Requisition gate for openai seats (zai-api/requisition-decision and
-   context-carry-decision), same shape as kimi-api's. gpt-5-mini's context
-   is 400k tokens; 256k leaves a long job room to grow. :cap-tokens is a
-   placeholder: a same-target conversation past it is cleared until
-   same-target compaction exists."
+  "Context policy for openai seats. NOT requisition-gated (Joe, 2026-12-11):
+   the requisition rule is the 2026-09-24 guard for Kimi's flat-rate
+   subscription quota (kimi-api's default carries it); OpenAI is
+   pay-per-token platform credits, and a gated openai seat refused every
+   plain call with \"You can't use a Kimi seat without a requisition\" — a
+   refusal the caller could not answer, since the emacs-repl surface never
+   writes Requisition lines. :cap-tokens is a placeholder: a same-target
+   conversation past it is cleared until same-target compaction exists.
+   gpt-5-mini's context is 400k tokens; 256k leaves a long job room to grow."
   {:cap-tokens 256000
-   :requisition-gated? true})
+   :requisition-gated? false})
 
 (def api-key-hint
   "OpenAI API key missing; set OPENAI_API_KEY or create ~/.openai-key")
