@@ -901,4 +901,11 @@ no corpus run, and no prospective holdout result.
   proof lines change. Independent gate is the Lean-source/record comparison, with
   no Lean invocation, Lake, edits, or cache writes.
 - Worker: `kimi-3` (review only; no commit). Job: `invoke-1796974127105-50467-e519a319`.
-- Bell-back: pending. Review verdict: pending. Published tip unchanged.
+- Bell-back: endorsed both changes. Kimi-3 traced b94J02's `hAm` through the
+  argument to `IsNilpotent.eq_zero`, and a94A01's `hm n` through the argument to
+  `Measurable.aemeasurable`. No Lean/Lake runs or artifact writes reported.
+- Review verdict: pass for the two citation edits. The reviewer reported seeing
+  the a94A01 diff only in `.json`; direct comparison of the canonical base and
+  candidate `.records.jsonl` confirms each changed proof is exactly one
+  11-character deletion, `, using (1)`, immediately before `; where`.
+  Published tip remains `59ac0e379`; no other note is closed by this gate.
