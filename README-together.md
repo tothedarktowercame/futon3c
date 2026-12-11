@@ -85,6 +85,13 @@ The builder copies only the demo files, the pure browser model, binding and note
 to `/var/www/zone.hyperreal.enterprises/edit-demo/`. No Caddy configuration or
 running hub changes are needed.
 
+[A claim under revision](https://zone.hyperreal.enterprises/arxana-review-demo/)
+uses a fictional report to walk through a review link and a rewrite. The final
+step uses the same browser text and note model to let the visitor edit the
+original draft. Build the walkthrough separately with
+`bash scripts/build-arxana-review-story.sh NEW_DIR`. It does not contact the
+hub or the JVM correspondence service.
+
 ## The one rule that must not be broken
 
 The hub takes the editor's identity from the `X-Together-Editor` header and

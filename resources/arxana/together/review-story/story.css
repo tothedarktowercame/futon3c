@@ -1,0 +1,35 @@
+:root { --paper: #faf7ef; --ink: #282822; --line: #c8c2b5; --field: #fffdf9; --accent: #1b5e55; background: var(--paper); color: var(--ink); }
+main { max-width: 74rem; margin-inline: auto; padding: 1.5rem clamp(1rem, 4vw, 3rem); }
+a { color: var(--accent); text-underline-offset: .2em; }
+.intro { max-width: 49rem; padding-block: clamp(2rem, 14vh, 8rem) 3rem; }
+h1, h2 { font-family: Georgia, serif; line-height: 1.06; font-weight: 500; margin: .4rem 0 1rem; }
+h1 { font-size: clamp(3rem, 9vw, 6.25rem); }
+h2 { font-size: clamp(1.85rem, 4vw, 3rem); }
+.dek { font-size: clamp(1.25rem, 2.5vw, 1.85rem); }
+.eyebrow { text-transform: uppercase; color: var(--accent); font-weight: 700; letter-spacing: .09em; font-size: .8rem; }
+.story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); gap: clamp(1rem, 4vw, 3rem); border-block-start: 1px solid var(--line); }
+.beat { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; padding-block: 1.5rem; scroll-margin-top: 1rem; }
+.beat > p:not(.eyebrow), .try > p:not(.eyebrow) { max-width: 56ch; line-height: 1.65; }
+.sticky-scene { position: sticky; top: 9vh; max-height: 82vh; overflow: auto; margin-top: 1.5rem; }
+.inline-scene { display: none; }
+.scene { border: 1px solid var(--line); border-radius: .5rem; padding: clamp(.85rem, 3vw, 1.75rem); background: var(--field); overflow-wrap: anywhere; }
+.scene h3, .margin h3 { margin: .25rem 0; font-size: 1rem; }
+.scene p, .margin p { margin: .4rem 0; }
+.draft { font: 1.2rem/1.5 Georgia, serif; }
+.draft [data-anchor] { text-decoration: underline 2px var(--accent); text-underline-offset: .2em; }
+.margin, .source { border-left: 3px solid var(--accent); background: #f1f3ec; padding: .65rem .85rem; margin-block: .75rem 0; }
+.source mark { color: inherit; background: #f6e6a6; }
+.source blockquote { margin: .5rem 0; line-height: 1.5; }
+.try { border-top: 1px solid var(--line); padding-block: 2rem; }
+.try-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.try-layout .editor-stack { height: 12rem; }
+.try-layout .margin { margin: 0; }
+button { font: inherit; padding: .45rem .8rem; cursor: pointer; }
+footer { border-top: 1px solid var(--line); color: #4f5b52; padding-block: 1rem; }
+@media (max-width: 55rem), (max-height: 36rem), print {
+  .story, .try-layout { display: block; }
+  .sticky-wrap { display: none; }
+  .inline-scene { display: block; }
+  .beat { min-height: 0; padding-block: 1.5rem; }
+  .try-layout .margin { margin-top: .85rem; }
+}

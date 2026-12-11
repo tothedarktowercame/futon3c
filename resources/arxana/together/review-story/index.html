@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>A claim under revision · Arxana Together</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./story.css">
+  <script type="module" src="./story.js"></script>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <p class="eyebrow">Arxana Together / A public walkthrough</p>
+    <h1>A claim under revision</h1>
+    <p class="dek">What happens to a comment when you rewrite the sentence it was about?</p>
+    <p class="muted">A fictional pilot, two editors, and one sentence that says too much.</p>
+    <a href="#claim">Start reading ↓</a>
+  </header>
+  <div class="story">
+    <div class="beats">
+      <section id="claim" class="beat" data-beat="0">
+        <p class="eyebrow">01 / The claim</p>
+        <h2>One word does a lot of work.</h2>
+        <p>Mira’s draft says the pilot worked for <em>everyone</em>. Sam leaves a note on that word: does the source actually say that?</p>
+        <div class="inline-scene"></div>
+      </section>
+      <section id="evidence" class="beat" data-beat="1">
+        <p class="eyebrow">02 / The evidence</p>
+        <h2>Open the passage, not just the report.</h2>
+        <p>The source reports on the people who completed follow-up. Sam’s link points to the two sentences that give the count and say who’s missing. You can check the objection without hunting through the report.</p>
+        <div class="inline-scene"></div>
+      </section>
+      <section id="rewrite" class="beat" data-beat="2">
+        <p class="eyebrow">03 / The rewrite</p>
+        <h2>The claim changes. The record doesn’t pretend otherwise.</h2>
+        <p>Mira narrows the claim. Sam adds a caveat in a different colour. The original note is still there, but it’s marked as referring to deleted text. It hasn’t silently become a comment on the new sentence.</p>
+        <div class="inline-scene"></div>
+      </section>
+    </div>
+    <div class="sticky-wrap" aria-label="Illustration of the current chapter">
+      <div id="scene" class="scene sticky-scene"></div>
+    </div>
+  </div>
+  <section class="try" id="try" aria-labelledby="try-title" hidden>
+    <p class="eyebrow">04 / Your turn</p>
+    <h2 id="try-title">Try the edit yourself.</h2>
+    <p>Start with the original draft. Add a word before <em>everyone</em>, then delete <em>everyone</em>. Watch what happens to the note. Your changes stay in this tab; scrolling can’t replace them.</p>
+    <div class="try-layout">
+      <div class="editor-stack">
+        <div class="text-layer" id="edit-layer" aria-hidden="true"></div>
+        <textarea class="text-editor" id="editor" aria-label="Your editable copy of the draft" spellcheck="false"></textarea>
+      </div>
+      <div id="edit-note"></div>
+    </div>
+    <p id="edit-authors" class="legend" aria-label="Authors"></p>
+    <button type="button" id="reset">Reset to original draft</button>
+    <span id="reset-status" role="status"></span>
+  </section>
+  <noscript><p>Enable JavaScript to see the illustrated drafts and try the editor. The chapter text can be read without it.</p></noscript>
+  <footer><p>This is a scripted, fictional walkthrough. The editable copy uses Together’s text and note model; the source link is a sample, not a live JVM lookup. No edits are shared or saved.</p></footer>
+</main>
+</body>
+</html>
