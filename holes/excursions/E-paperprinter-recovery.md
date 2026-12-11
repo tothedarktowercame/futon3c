@@ -989,3 +989,11 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
   diff check and all ten renders passed. Only b94J02 changed, as intended: new
   citation in (b) and corresponding renumbering in (c). Keep encoding annotations
   and update their nearby scholia to the new citations at staging.
+
+Alignment preflight (not publication): `~/storage/paperprinter-aligned/pilot10/preflight-0816a2349/`
+contains fresh sentence-site records and local HTML for the seven changed pages.
+`b96J01.py` now places the new calc under Lean lines 27–32, and `m01J01.py` assigns
+both new graph steps and the antecedent to their own parts. All seven have full
+coverage and zero failed cells after that adjustment. The a94A01 input is the old
+`EXAMPLE-a94A01.py` row map; some scholia elsewhere also describe the old output.
+Update those scholia and rebuild from the final reviewed tip; do not publish preflight.
