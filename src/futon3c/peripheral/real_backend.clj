@@ -29,7 +29,8 @@
             [futon3c.peripheral.tools :as tools]
             [futon3c.reflection.core :as reflection])
   (:import [java.io File]
-           [java.nio.file FileSystems Path]
+           [java.nio.file FileSystems Files FileVisitResult Path SimpleFileVisitor]
+           [java.nio.file.attribute BasicFileAttributes]
            [java.time Instant]
            [java.util UUID]
            [java.util.concurrent TimeUnit]))
@@ -81,6 +82,13 @@
               selected (->> lines (drop offset) (take limit) (str/join "\n"))]
           {:ok true :result selected})))))
 
+(def ^:private glob-skip-dirs
+  #{".git" ".lake" ".venv" "node_modules" "storage" "target" "out" "dist" "build"})
+
+(def ^:private glob-time-budget-ms 30000)
+(def ^:private glob-max-visited 50000)
+(def ^:private glob-max-results 2000)
+
 (defn- tool-glob
   "Find files by glob pattern. Args: [pattern] or [pattern base-dir]."
   [cwd args]
@@ -90,15 +98,43 @@
                (io/file cwd))
         base-path (.toPath base)
         matcher (.getPathMatcher (FileSystems/getDefault) (str "glob:" pattern))
-        results (atom [])]
+        results (atom [])
+        visited (atom 0)
+        deadline (+ (System/currentTimeMillis) glob-time-budget-ms)
+        truncated? (atom false)
+        continue? (fn []
+                    (let [ok (and (< @visited glob-max-visited)
+                                  (< (count @results) glob-max-results)
+                                  (< (System/currentTimeMillis) deadline))]
+                      (when-not ok (reset! truncated? true))
+                      ok))]
     (when (.exists base)
-      (doseq [^File f (file-seq base)
-              :when (.isFile f)]
-        (let [^Path rel (try (.relativize base-path (.toPath f))
-                              (catch Exception _ nil))]
-          (when (and rel (.matches matcher rel))
-            (swap! results conj (.getPath ^File f))))))
-    {:ok true :result @results}))
+      (Files/walkFileTree
+       base-path
+       (proxy [SimpleFileVisitor] []
+         (preVisitDirectory [^Path dir ^BasicFileAttributes _attrs]
+           (swap! visited inc)
+           (cond
+             (not (continue?)) FileVisitResult/TERMINATE
+             (and (not= dir base-path)
+                  (glob-skip-dirs (str (.getFileName dir))))
+             FileVisitResult/SKIP_SUBTREE
+             :else FileVisitResult/CONTINUE))
+         (visitFile [^Path file ^BasicFileAttributes attrs]
+           (swap! visited inc)
+           (if-not (continue?)
+             FileVisitResult/TERMINATE
+             (do
+               (when (and (.isRegularFile attrs)
+                          (.matches matcher (.relativize base-path file)))
+                 (swap! results conj (str file)))
+               FileVisitResult/CONTINUE)))
+         (visitFileFailed [_file _exc]
+           (if (continue?) FileVisitResult/CONTINUE FileVisitResult/TERMINATE)))))
+    (cond-> {:ok true :result @results}
+      @truncated? (assoc :truncated true
+                         :warning (str "glob stopped after " @visited
+                                       " paths / " (count @results) " matches")))))
 
 (def ^:private grep-skip-dirs
   "Directory names never descended into by tool-grep (unless explicitly the

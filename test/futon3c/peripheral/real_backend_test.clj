@@ -4,7 +4,7 @@
    These tests use real file I/O in a temp directory. The key validation:
    tools execute against the real filesystem, but the peripheral spec's
    structural enforcement still governs what's allowed."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing]]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -65,6 +65,7 @@
 
 (deftest bash-detached-returns-without-waiting-for-process
   (testing ":bash detached owns process detachment instead of relying on shell &"
+    #_{:clj-kondo/ignore [:unresolved-symbol]}
     (with-temp-dir dir
       (let [backend (rb/make-real-backend {:cwd (.getPath dir)})
             started (System/nanoTime)
@@ -131,6 +132,19 @@
         (is (true? (:ok result)))
         (is (= 2 (count (:result result))))
         (is (every? #(str/ends-with? % ".clj") (:result result)))))))
+
+(deftest broad-glob-prunes-generated-and-vendored-trees
+  ;; Exact class that wedged openai-12: a ** glob rooted above many projects.
+  ;; The real walker must not descend into known generated/vendor trees.
+  (with-temp-dir dir
+    (write-test-file! dir "repo/paperprinter.clj" "(ns paperprinter)")
+    (write-test-file! dir "repo/node_modules/deep/paperprinter.js" "generated")
+    (write-test-file! dir "repo/.git/objects/paperprinter" "object")
+    (let [backend (rb/make-real-backend {:cwd (.getPath dir)})
+          result (tools/execute-tool backend :glob ["**/*paperprinter*" (.getPath dir)])]
+      (is (true? (:ok result)))
+      (is (= 1 (count (:result result))))
+      (is (str/ends-with? (first (:result result)) "repo/paperprinter.clj")))))
 
 ;; =============================================================================
 ;; 3. Grep tool — real content search
