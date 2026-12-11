@@ -571,8 +571,8 @@
   ([id text props] (append-situation! id text props {}))
   ([id text props opts]
    (try
-     (let [reply (read-resident-op! (assoc props :op "add" :id (str id)
-                                          :text (str text))
+     (let [reply (read-resident-op! {:op "add" :id (str id)
+                                     :text (str text) :props props}
                                     (merge read-defaults opts))]
        (not (true? (:unchanged reply))))
      (catch Throwable t

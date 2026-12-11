@@ -281,20 +281,21 @@
       (is (re-find #"resident-error" (:reason out))))))
 
 (deftest an-append-adds-exactly-one-row-through-the-resident
-  (let [ops (atom [])]
+  (let [ops (atom [])
+        props {:record "turn-x" :pattern "p/x" :status "partial"}]
     (with-redefs [lum/read-resident-op!
                   (fn [op _opts]
                     (swap! ops conj op)
                     (if (= 1 (count @ops))
                       {:ok true :situations 130}
                       {:ok true :unchanged true}))]
-      (is (true? (lum/append-situation! "e-lu-new" "new text" {:pattern "p/x"}))
+      (is (true? (lum/append-situation! "e-lu-new" "new text" props))
           "the first append is a write")
-      (is (false? (lum/append-situation! "e-lu-new" "new text" {:pattern "p/x"}))
+      (is (false? (lum/append-situation! "e-lu-new" "new text" props))
           "the second is the resident's unchanged")
-      (is (= "add" (:op (first @ops))))
-      (is (= "e-lu-new" (:id (first @ops))))
-      (is (= "new text" (:text (first @ops))))
+      (is (= {:op "add" :id "e-lu-new" :text "new text" :props props}
+             (first @ops))
+          "the Python resident reads record, pattern and status only in the nested props map")
       ;; a failure is nil, logged, never thrown
       (with-redefs [lum/read-resident-op! (fn [_ _] (throw (ex-info "down" {})))]
         (is (nil? (lum/append-situation! "e-lu-2" "t" {:pattern "p"})))))))

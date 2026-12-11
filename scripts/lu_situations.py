@@ -72,16 +72,21 @@ def _get_json(path: str):
 
 def fetch_edges():
     """Every :lu/occurrence hyperedge, following the page cursor."""
-    edges, cursor = [], {}
+    edges, after, seen = [], None, set()
     while True:
-        q = {"type": "lu/occurrence", "limit": "1000",
-             "include-total": "false", **cursor}
+        q = {"type": "lu/occurrence", "limit": "1000", "include-total": "false"}
+        if after is not None:
+            q["after"] = after
         page = _get_json("/api/alpha/hyperedges?" + urllib.parse.urlencode(q))
-        edges += page.get("hyperedges", [])
-        c = page.get("next-cursor")
-        if not c:
+        rows = page["hyperedges"]
+        edges.extend(rows)
+        cursor = page.get("next-cursor")
+        if cursor is None and len(rows) < 1000:
             return edges
-        cursor = {"cursor-at": c["at"], "cursor-id": c["id"]}
+        if not isinstance(cursor, str) or not cursor or cursor in seen:
+            raise ValueError("missing, malformed, or repeated hyperedge cursor")
+        seen.add(cursor)
+        after = cursor
 
 
 def fetch_evidence():
@@ -159,9 +164,9 @@ def _atomic_write(directory, ids, vectors, situations, model):
         os.replace(tmp, final)
 
 
-def build(model_name: str):
+def build(model_name: str, directory=None):
     model = Model(model_name)
-    directory = sidecar_dir(model_name)
+    directory = directory or sidecar_dir(model_name)
     edges = fetch_edges()
     evidence = fetch_evidence()
     ids, texts, situations = [], [], []
@@ -200,8 +205,8 @@ def build(model_name: str):
 
 # ---------------------------------------------------------------- the resident
 
-def resident(model_name: str):
-    directory = sidecar_dir(model_name)
+def resident(model_name: str, directory=None):
+    directory = directory or sidecar_dir(model_name)
     state = load_sidecar(directory)
     if state is None:
         print(json.dumps({"resident": "error",
@@ -260,8 +265,13 @@ def _near(state, model, op):
 
 
 def _add(state, model, directory, op, model_name):
-    sid, text = str(op.get("id")), str(op.get("text"))
-    props = op.get("props", {})
+    sid, text, props = op.get("id"), op.get("text"), op.get("props")
+    if (not isinstance(sid, str) or not sid.strip() or not isinstance(text, str)
+            or not isinstance(props, dict)
+            or any(not isinstance(props.get(k), str) or not props[k].strip()
+                   for k in ("record", "pattern"))
+            or props.get("status") not in ("occurrence", "partial", "void")):
+        return {"ok": False, "error": "invalid-add-metadata"}
     if sid in state["ids"]:
         return {"ok": True, "unchanged": True}
     vec = model.encode([text])
@@ -310,16 +320,22 @@ def selftest():
         # a threshold above every similarity returns nothing
         assert _near(state, model, {"text": "t1", "k": 10,
                                     "min-cos": 0.999999})["neighbours"] == []
-        # add appends exactly one row and persists it
+        # Reproduce the former Clojure wire shape against the real add handler.
+        props = {"record": "r5", "pattern": "p/d", "status": "partial"}
         before = state["vectors"].shape[0]
-        _add(state, model, tmp, {"id": "s5", "text": "t5",
-                                 "props": {"record": "r5", "pattern": "p/d",
-                                           "status": "partial"}}, "fake-model")
+        assert _add(state, model, tmp, {"id": "s5", "text": "t5", **props},
+                    "fake-model") == {"ok": False, "error": "invalid-add-metadata"}
+        assert state["vectors"].shape[0] == before
+        assert "s5" not in load_sidecar(tmp)["ids"]
+        op = {"id": "s5", "text": "t5", "props": props}
+        assert _add(state, model, tmp, op, "fake-model")["ok"]
         assert state["vectors"].shape[0] == before + 1
         reloaded = load_sidecar(tmp)
         assert reloaded["ids"][-1] == "s5" and len(reloaded["ids"]) == 5
-        assert _add(state, model, tmp, {"id": "s5", "text": "t5"},
-                    "fake-model").get("unchanged") is True
+        near = _near(reloaded, model, {"text": "t5", "k": 5, "min-cos": -1.0})
+        row = next(n for n in near["neighbours"] if n["id"] == "s5")
+        assert {key: row[key] for key in props} == props
+        assert _add(state, model, tmp, op, "fake-model").get("unchanged") is True
     print(json.dumps({"ok": True, "selftest": "passed"}))
 
 
@@ -328,6 +344,7 @@ def main(argv=None):
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--resident", action="store_true")
     parser.add_argument("--base", default=None)
+    parser.add_argument("--directory", help="sidecar directory for a staged build or resident")
     parser.add_argument("--selftest", action="store_true")
     parser.add_argument("--build", action="store_true")
     args = parser.parse_args(argv)
@@ -337,9 +354,9 @@ def main(argv=None):
     if args.selftest:
         selftest()
     elif args.build:
-        build(args.model)
+        build(args.model, args.directory)
     elif args.resident:
-        resident(args.model)
+        resident(args.model, args.directory)
     else:
         parser.error("one of --build, --selftest or --resident is required")
 
