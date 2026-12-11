@@ -1,5 +1,6 @@
 import { authorColour, createClient, decorations, load, localChange } from "./binding.js";
-import { text } from "./together.js";
+import { text, utf16OffsetToIndex } from "./together.js";
+import { allNoteExtents, notesAtIndex, NOTE_COLOURS, underlineRuns } from "./notes.js";
 
 // Fictional sample written for public use. No data is read from the hub.
 const seed = { rev: 0, runs: [
@@ -21,17 +22,46 @@ const status = byId("status");
 let state = fresh();
 let composing = false;
 
-function paint(state, view, legend, editable = false) {
-  const runs = decorations(state);
-  view.replaceChildren(...runs.map(({ author, text }) => {
+const editorNotes = seed.runs.filter(({ note }) => note).map(({ id, text, note }) => {
+  const heading = text.split("\n", 1)[0];
+  return { ...note, heading, start: id, end: [id[0], id[1] + [...heading].length - 1],
+    colour: note.author === "Sam" ? "blue" : "purple" };
+});
+const cards = new Map(editorNotes.map((note) => {
+  const card = makeNote(note, NOTE_COLOURS[note.colour], "article");
+  const hint = document.createElement("p");
+  hint.className = "muted";
+  hint.hidden = true;
+  hint.textContent = "The annotated text was deleted.";
+  card.prepend(Object.assign(document.createElement("p"), { textContent: note.heading }));
+  card.append(hint);
+  byId("edit-notes").append(card);
+  return [note.id, { card, hint }];
+}));
+let resolved = [];
+
+function highlightNote() {
+  const caret = utf16OffsetToIndex(copy.value, copy.selectionStart);
+  const current = new Set(notesAtIndex(resolved, caret).map(({ id }) => id));
+  for (const [id, { card }] of cards) card.classList.toggle("is-current", current.has(id));
+}
+
+function paintEditor() {
+  ({ resolved } = allNoteExtents(state.doc, editorNotes));
+  const attached = new Set(resolved.filter(({ extent }) => extent.live > 0).map(({ id }) => id));
+  for (const [id, { hint }] of cards) hint.hidden = attached.has(id);
+  const runs = underlineRuns(decorations(state), resolved);
+  layer.replaceChildren(...runs.map(({ author, text, underline }) => {
     const span = document.createElement("span");
     span.dataset.author = author;
     span.style.color = authorColour(author);
+    if (underline) span.style.textDecoration = `underline 2px ${underline}`;
     span.textContent = text;
     return span;
   }));
-  if (editable && (copy.value.endsWith("\n") || copy.value === "")) view.append("\u200b");
-  paintLegend(legend, runs.map(({ author }) => author));
+  if (copy.value.endsWith("\n") || copy.value === "") layer.append("\u200b");
+  paintLegend(byId("edit-legend"), runs.map(({ author }) => author));
+  highlightNote();
 }
 
 function paintLegend(legend, authors) {
@@ -53,7 +83,7 @@ function update() {
   const previous = text(state.doc);
   if (copy.value === previous) return;
   state = localChange(state, previous, copy.value, copy.selectionEnd).state;
-  paint(state, layer, byId("edit-legend"), true);
+  paintEditor();
   scroll();
   status.textContent = "";
 }
@@ -63,12 +93,25 @@ function reset() {
   copy.value = text(state.doc);
   copy.setSelectionRange(0, 0);
   copy.scrollTop = 0;
-  paint(state, layer, byId("edit-legend"), true);
+  paintEditor();
   scroll();
 }
 
-// Notes belong to the reader. The model loads each run's text and character
-// attributes but not its separate editorial note.
+function makeNote(note, colour, tag) {
+  const element = document.createElement(tag);
+  element.className = "margin-note";
+  element.dataset.noteId = note.id;
+  element.style.borderColor = colour;
+  const label = document.createElement("strong");
+  label.textContent = `${note.author}’s note`;
+  label.style.color = colour;
+  const comment = document.createElement("p");
+  comment.textContent = note.text;
+  element.append(label, comment);
+  return element;
+}
+
+// Notes are separate from the document text in both reader and editor.
 function paintReader() {
   const view = byId("read-view");
   paintLegend(byId("read-legend"), seed.runs.map(({ attrs }) => attrs.author));
@@ -91,19 +134,11 @@ function paintReader() {
     link.textContent = text.slice(0, headingEnd);
     link.setAttribute("aria-describedby", `${id}-label`);
     passage.append(link, text.slice(headingEnd).trimEnd());
-    const aside = document.createElement("aside");
-    aside.className = "margin-note";
+    const aside = makeNote(note, authorColour(note.author), "aside");
     aside.id = id;
     aside.tabIndex = -1;
     aside.setAttribute("aria-labelledby", `${id}-label`);
-    aside.style.borderColor = authorColour(note.author);
-    const label = document.createElement("strong");
-    label.id = `${id}-label`;
-    label.textContent = `${note.author}’s note`;
-    label.style.color = authorColour(note.author);
-    const comment = document.createElement("p");
-    comment.textContent = note.text;
-    aside.append(label, comment);
+    aside.querySelector("strong").id = `${id}-label`;
     row.append(passage, aside);
     return row;
   }));
@@ -121,6 +156,7 @@ start.addEventListener("click", () => {
   copy.focus();
 });
 copy.addEventListener("scroll", scroll);
+copy.addEventListener("selectionchange", highlightNote);
 copy.addEventListener("compositionstart", () => { composing = true; });
 copy.addEventListener("compositionend", () => { composing = false; update(); });
 copy.addEventListener("input", (event) => { if (!composing && !event.isComposing) update(); });

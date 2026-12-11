@@ -74,13 +74,14 @@ form) is a separate log of serialised acts.
 [The public demo](https://zone.hyperreal.enterprises/edit-demo/) is a static
 site, separate from `/edit/`. It displays a fictional sample and lets each
 visitor edit an in-memory copy with the same Together text model and author
-colours. No changes are synced or stored, and the page's content security
+colours. The sample margin notes also appear beside the editor and follow
+the caret through their annotated headings. No changes are synced or stored,
+and the page's content security
 policy forbids network connections from the editor. The demo contains no
 snapshot or notes from the private hub.
 
 Build into a new directory with `bash scripts/build-together-demo.sh NEW_DIR`.
-The builder copies only the demo files, the pure browser model and binding,
-and the shared stylesheet. Preview the output over HTTP before publishing it
+The builder copies only the demo files, the pure browser model, binding and note helpers, and the shared stylesheet. Preview the output over HTTP before publishing it
 to `/var/www/zone.hyperreal.enterprises/edit-demo/`. No Caddy configuration or
 running hub changes are needed.
 

@@ -12,8 +12,13 @@ h2 { font-size: 1.2rem; }
 .margin-note { border-left: .2rem solid; padding: .3rem .65rem; background: #f4f5f7; font-size: .9rem; scroll-margin-top: 1rem; }
 .margin-note p { margin: .15rem 0 0; }
 .margin-note:target { background: #eef2f8; outline: 2px solid #4f5b66; }
+.annotated-editor { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 1rem; }
+.annotated-editor h3 { margin: 0; font-size: 1rem; }
+#note-help { font-size: .9rem; margin: .25rem 0 .6rem; }
+#edit-notes .margin-note + .margin-note { margin-top: .5rem; }
+.margin-note.is-current { background: #eef2f8; outline: 2px solid #4f5b66; }
 @media (max-width: 39rem) {
-  .reader-row { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+  .annotated-editor, .reader-row { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
   .margin-note { margin-left: .75rem; }
 }
 .editor-stack { height: 16rem; }

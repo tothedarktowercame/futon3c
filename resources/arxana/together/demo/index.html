@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Arxana Together — public demo</title>
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./demo.css?v=marginal-notes">
+  <link rel="stylesheet" href="./demo.css?v=annotated-editor">
 </head>
 <body>
   <main>
@@ -24,9 +24,16 @@
     <section id="scratch" aria-labelledby="edit-title" hidden>
       <h2 id="edit-title">Edit your copy</h2>
       <p id="privacy">Try adding a sentence under “What would we test?” Your edits stay in this tab. Reloading the page or resetting the copy clears them.</p>
-      <div class="editor-stack">
-        <div id="edit-view" class="text-layer" aria-hidden="true"></div>
-        <textarea id="copy" class="text-editor" aria-label="Your editable copy" aria-describedby="privacy" spellcheck="false"></textarea>
+      <div class="annotated-editor">
+        <div class="editor-stack">
+          <div id="edit-view" class="text-layer" aria-hidden="true"></div>
+          <textarea id="copy" class="text-editor" aria-label="Your editable copy" aria-describedby="privacy note-help" spellcheck="false"></textarea>
+        </div>
+        <aside aria-labelledby="edit-notes-title">
+          <h3 id="edit-notes-title">Margin notes</h3>
+          <p id="note-help">Place the caret in an underlined heading to highlight its note.</p>
+          <div id="edit-notes"></div>
+        </aside>
       </div>
       <p id="edit-legend" class="legend" aria-label="Authors in your copy"></p>
       <button id="reset" type="button">Reset copy</button>
@@ -34,6 +41,6 @@
     </section>
     <noscript><p>This demo needs JavaScript for author colours and local editing.</p></noscript>
   </main>
-  <script type="module" src="./demo.js?v=marginal-notes"></script>
+  <script type="module" src="./demo.js?v=annotated-editor"></script>
 </body>
 </html>

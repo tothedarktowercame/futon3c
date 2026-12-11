@@ -8,4 +8,4 @@ fi
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../resources/arxana/together" && pwd)
 mkdir -- "$1"
 install -m 0644 -- "$source_dir/demo/"{index.html,demo.css,demo.js} "$1/"
-install -m 0644 -- "$source_dir/web/"{binding.js,together.js,style.css} "$1/"
+install -m 0644 -- "$source_dir/web/"{binding.js,together.js,notes.js,style.css} "$1/"
