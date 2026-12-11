@@ -1041,7 +1041,11 @@ reviewed only the deltas. Retained as open defects in staging:
 - P26G / openai-12: catalogue 13, `ae_limit_indicator_eq_indicator` steps 20 and 22
   (Lean 33–36). Both still list insertion/membership/nonzero simp lemmas. Show
   the two indicator values and the trivial `{0,1}` membership at that point.
-  Job: `invoke-1796978813894-50608-63f1d6f1`. Bell-back: pending. Verdict: pending.
+  Job: `invoke-1796978813894-50608-63f1d6f1`. Bell-back: `afec709fa`, integrated
+  as `f37cdaaf4`. The two branches now state the indicator value and conclude
+  membership in `{0,1}`. Verdict: implementation gate passed (11 focused tests
+  including the rejection of a mismatched branch, diff check, ten-page batch;
+  only the two intended a94A01 declarations differ vs `83b6cffff`, including P26F).
 - P26H / openai-16: catalogue 9, plus one catalogue 16 occurrence in the derived
   pointwise `hxs` hypothesis. Step 12 attributes the measurable-hull lemma to
   the enclosing a.e. equality; step 15 repeats the hull and lacks the justification.
