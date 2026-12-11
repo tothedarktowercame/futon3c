@@ -888,3 +888,17 @@ HTML cells. Public index and pages verified over HTTPS byte-for-byte. Prior HTML
 `before/b01A01.e0ad8d4ae.html` and `before/b94J02.004dd7c78.html` in the pilot index.
 This accepts the targeted repairs, not an all-notes-cleared verdict. No new aggregate tally,
 no corpus run, and no prospective holdout result.
+
+### Handoff: review the proof-argument citation placement (2026-12-11)
+
+- Spec: read-only review of candidate `330ff6cdf48bf3ee7377ca5ea8311502e1e8c85b`
+  against accepted `59ac0e379`, for b94J02 catalogue 7. Verify the two changed lines
+  (b94J02 nilpotence and the same citation pattern in a94A01 indicator measurability).
+- Acceptance: each outer theorem and inner argument remain stated; the numbered
+  premise is cited in the inner argument that consumes it, without losing an outer use.
+- Gates: author reproduced failure on published code and ran six focused tests,
+  `git diff --check`, and the ten-page batch/index on the candidate. Only the two
+  proof lines change. Independent gate is the Lean-source/record comparison, with
+  no Lean invocation, Lake, edits, or cache writes.
+- Worker: `kimi-3` (review only; no commit). Job: `invoke-1796974127105-50467-e519a319`.
+- Bell-back: pending. Review verdict: pending. Published tip unchanged.
