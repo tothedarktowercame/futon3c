@@ -1,8 +1,11 @@
 # E-paperprinter-recovery — fix the printing from aligned reference pages
 
-**Status:** CONDITIONAL. Written 2026-12-09 by claude-12 at Joe's direction. This is a recovery
-plan only if the pilots below show that printing can be fixed quickly from aligned reference
-pages. Until they do, the plan section is a list of intentions, not a plan.
+**Status:** DONE — Joe accepted the ten-page pilot and directed closure on 2026-12-11.
+The reviewed pilot was published at mfuton-share `ea428664a` with robformat-8;
+see [Batch 26 published](#batch-26-published-0912-utc) and futon3c `7fbef92aa`.
+No corpus run, prospective holdout, or full-set readiness result is claimed.
+The reusable instructions now live in [E-paperprinter-full-run](E-paperprinter-full-run.md),
+which has not started. The original plan and pilot log are retained below as history.
 
 ## Why
 
