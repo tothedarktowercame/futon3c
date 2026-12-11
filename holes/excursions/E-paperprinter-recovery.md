@@ -734,3 +734,34 @@ Fresh accepted index: ten pages, 17 proofs, zero `\seqsplit` / `\grammargap`. St
 b01A01's perfect-field instances; m01J01's part headers; the b94J02 reasons and scope;
 t92J02's two separate homeomorphism-coercion/witness notes; final reconciliation and reread.
 No corpus run and no prospective holdout result.
+
+### Batches 23–24 — t92J02 homeomorphism and m01J01 named goals (openai-13, 2026-12-11)
+
+- **Batch 23 (`69da313b7`, t92J02 catalogue notes 6 and 12):** statements and proofs used
+  to display `h = f`, comparing the bundled homeomorphism to a function. The typed, bare
+  function coercion now prints “the underlying function of h”; evaluation at an argument
+  has not changed. The `Exists.intro` closer reads Lean's reflexivity certificate for that
+  defining equality and says that the witness's underlying function is `f` by definition.
+  Five pilot-focused tests passed, including the negative test that drops the certificate
+  reading. Only t92J02 changed in the ten-page comparison. Published with before copy
+  `before/t92J02.e0ad8d4ae.html`. These two old-catalogue notes are outside the inherited tally.
+- **Batch 24 (`c42313362`, m01J01 note 5):** the theorem names remain as headings. Instead of
+  closing with “Hence the claim” after introducing the real Banach spaces, map and
+  hypothesis, the actual conclusion now prints: `T is an open map` in (a) and
+  `T is continuous` in (b) and (c). The old telescope reader incorrectly excluded type
+  parameter steps; for (c), the goal-value telescope also witnesses the intermediate named
+  proposition after the implication hypothesis has been introduced. The last step still
+  uses the same Mathlib theorem and premises; the printer does not pretend Lean uses the
+  assumed open mapping theorem in (c). Five focused tests passed; only m01J01 changed in
+  this batch. Published with before copy `before/m01J01.81ba58376.html`.
+
+Accepted tip `c42313362` (`pilot/p3-good`, robformat-7). Both pages rebuilt with complete
+step coverage and zero failed HTML cells. Independent snapshot comparison from `e0ad8d4ae`
+changes only these two pages; fresh index renders all ten (17 proofs), with zero
+`\seqsplit` and `\grammargap`. Published inherited tally **40 of 46**; this is still subject
+to the batch-21 denominator discrepancy. No corpus run.
+
+Remaining: b01A01's perfect-field instances (needs authoritative typed constructor results),
+b94J02's trace computation and scope/citation rows, and an independent reread and reconciliation
+of all ten page ledgers, including the original a94A01 catalogue notes. There is no prospective
+holdout result; do not scale yet.
