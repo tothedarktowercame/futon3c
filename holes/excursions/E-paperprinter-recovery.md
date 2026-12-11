@@ -802,3 +802,31 @@ focused tests passed; the ten-page diff changes only b94J02. Read-only review:
 `invoke-1796970953306-50374-744966d9`. Both follow-up reviews were queued at checkpoint;
 neither updated candidate has been merged or published. The rank endpoint, the
 perfect-field construction, and the accepted tip and tally are unchanged.
+
+### Integrated ten-page candidate (openai-13, 2026-12-11)
+
+- **b94J02:** Kimi approved the trace computation (`invoke-1796970953306-50374-744966d9`)
+  and then endorsed `ad7da73d7` through part (c), including the final return to `tr(D) = rank(D)`
+  (`invoke-1796971373650-50394-1a091b3a`). The printer takes the source goal from the outer typed
+  transport and verifies that the actual closer is the local payload of the terminal fact-side
+  transport. The rank/image reduction, trace correspondence and citation (6) are unchanged.
+- **b01A01:** Kimi endorsed Case 1's completed split citation (`invoke-1796971039215-50375-33175d6a`).
+  `09a853c71` states the two formerly inlined instances as numbered facts: the reduced commutative
+  ring is perfect from Frobenius surjectivity in its exponential characteristic; because it is
+  already a field, it is then a perfect field. The closer now cites that last fact and irreducibility.
+  Kimi reread of the new instance chain: `invoke-1796971673255-50403-4a209d01`.
+- **Typed inputs:** rf8 appends seven type/structure rows to rf7 (whose manifest hash remains
+  `5b465062debc8511cc5d992858f5b9aa7440de9e02da0ff8d2f7c0ecfa980dbc`). rf8 manifest:
+  `1a72f31b4fa3f645a25213a5344d98f6cc726f3f487833f8ca39e88a916b34b5`.
+  Existing emitter and `--structure-parents` used with anchor `Mathlib.FieldTheory.Perfect` and
+  recorded read-only package root `~/storage/apm-frames/batch-1-a01A01-mem`. Both Lean sources
+  independently check with direct v4.29.0-rc8 using `LEAN_PATH` over that root's
+  `.lake/packages/*/.lake/build/lib/lean`; no Lake command or package rebuild.
+- **Integration:** `2a6e2097f` (`openai-13/pilot-b01-b94-closed`) has 11 focused passing tests.
+  Ten-page comparison with `c42313362` changes only b01A01 and b94J02. Candidate aligned pages
+  at `~/storage/paperprinter-aligned/pilot10/staging-2a6e2097f/`: complete step coverage (21 and 27
+  steps) and zero failed HTML cells. Old b94 remarks that are still true are retained distinctly
+  from the fixed intake notes; the cast in (c) is annotated as encoding.
+- **Separate pilot gate:** fresh independent ten-page reread/ledger requested from Kimi only,
+  `invoke-1796971759767-50405-627b2d45`. Do not derive a new count from the inherited 40/46.
+  No corpus run and no prospective holdout result. This checkpoint is before publication.
