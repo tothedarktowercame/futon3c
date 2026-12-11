@@ -111,7 +111,9 @@
                   :limit {:type "integer" :description "Optional maximum number of lines."}}
                  ["path"])}
    {:name "list_files"
-    :description "List files matching a glob pattern. Prefer this before broad shell commands."
+    :description (str "List files matching a glob pattern. Prefer this before broad shell commands, "
+                      "but search the narrowest known repository or directory: never start a recursive "
+                      "** glob at /home/joe/code or another checkout collection root.")
     :parameters (json-schema
                  {:pattern {:type "string" :description "Glob, for example **/*.clj."}
                   :base_dir {:type "string" :description "Optional base directory."}}
@@ -217,6 +219,14 @@
                   :task_id {:type "string"}
                   :candidates {:type "array" :items {:type "string"}}}
                  ["pattern_id"])}
+   {:name "psr_skip"
+    :description (str "Close the current pattern-search review without adopting a candidate. "
+                      "Use after psr_search when no returned pattern materially informs the work; "
+                      "the rationale is retained in the turn transcript.")
+    :parameters (json-schema
+                 {:rationale {:type "string"
+                              :description "Why none of the searched candidates is being applied."}}
+                 ["rationale"])}
    {:name "pur_update"
     :description "Record a Pattern Use Record (PUR) after applying a selected pattern. Cite used memory ids, explain deliberate rejections, and optionally attach a separately recorded independent outcome id."
     :parameters (json-schema
@@ -746,7 +756,7 @@
                (contains? #{"read_file" "list_files" "search" "edit_file"
                             "write_file" "run_shell" "run_readonly"
                             "reflect_ns" "reflect_var" "reflect_deps"
-                            "reflect_java_class" "psr_search" "psr_select"
+                            "reflect_java_class" "psr_search" "psr_select" "psr_skip"
                             "pur_update" "memory_record" "memory_read" "irc_send"}
                           name))
           (fail (str "TOOL-CALL ARGUMENTS ARRIVED EMPTY at the harness for "
@@ -911,6 +921,11 @@
                                  (:rationale args) (assoc :rationale (:rationale args))
                                  (:task_id args) (assoc :task-id (:task_id args))
                                  (seq (:candidates args)) (assoc :candidates (vec (:candidates args))))])
+
+          "psr_skip"
+          {:ok true
+           :outcome "no-pattern-adopted"
+           :rationale (:rationale args)}
 
           "memory_record"
           (let [session-id (or (some-> session-id-atom deref) session-id-fallback)
@@ -2041,6 +2056,11 @@ CALLS contains maps of tool name, arguments, and result digest."
        "so nothing from it was saved. Do not repeat it. Take the next concrete step "
        "with a tool now, and keep replies short.]"))
 
+(def ^:private psr-resolution-message
+  (str "[harness pattern-search check: psr_search opened a review that is still unresolved. "
+       "Before finishing, call psr_select if a returned pattern materially informs the work, "
+       "or psr_skip with a rationale if none does. Do not apply or cite an unselected pattern.]"))
+
 (defn- auto-continue-message
   [n cap]
   (if (= n cap)
@@ -2147,7 +2167,8 @@ CALLS contains maps of tool name, arguments, and result digest."
   [{:keys [client opts api-key !messages backend tool-opts agent-id sid
            !repeats !interrupted auto-continue-max deadline-ms report-reserve-ms] :as ctx}]
   (let [auto-continue-max (configured-auto-continue-max auto-continue-max)
-        !turn-usage (atom nil)]
+        !turn-usage (atom nil)
+        !psr-pending (atom false)]
     (with-turn-usage
     (doto
     (loop [remaining tool-round-budget
@@ -2281,6 +2302,17 @@ CALLS contains maps of tool name, arguments, and result digest."
                                    :tool_details details})
                   (sink! agent-id {:type "tool_result"
                                    :results results})
+                  ;; A search is a review, not an adoption. Keep the review
+                  ;; mechanically open until the agent either selects a
+                  ;; candidate or explicitly records that none informed the
+                  ;; work. Failed calls do not change the protocol state.
+                  (doseq [{:keys [detail error?]} executed
+                          :when (not error?)]
+                    (case (:name detail)
+                      "psr_search" (reset! !psr-pending true)
+                      "psr_select" (reset! !psr-pending false)
+                      "psr_skip" (reset! !psr-pending false)
+                      nil))
                   ;; ZU-4: surface tool errors verbatim in follow-mode display
                   (doseq [{:keys [detail error? result]} executed
                           :when error?]
@@ -2311,7 +2343,20 @@ CALLS contains maps of tool name, arguments, and result digest."
                 ;; pass as the final answer and the job ended `done` with nothing
                 ;; saved (found live 2026-10-31: four kimi lemma jobs).
                 (let [truncated? (= "length" (get-in resp [:choices 0 :finish_reason]))]
-                  (if (and truncated? (< auto-continues auto-continue-max))
+                  (cond
+                    @!psr-pending
+                    (do
+                      (persist-round! {:evidence-store (:evidence-store ctx)
+                                       :agent-id agent-id :sid sid
+                                       :turn-id (:turn-id ctx) :profile (:profile ctx)
+                                       :round round-n :text text :calls [] :usage usage})
+                      (swap! !messages conj {:role "user"
+                                             :content psr-resolution-message})
+                      (sink! agent-id {:type "text" :text psr-resolution-message})
+                      (recur (dec remaining) (str final-text text) auto-continues false
+                             (inc round-n) report-reserved?))
+
+                    (and truncated? (< auto-continues auto-continue-max))
                     (let [n (inc auto-continues)]
                       (persist-round! {:evidence-store (:evidence-store ctx)
                                        :agent-id agent-id :sid sid
@@ -2325,6 +2370,8 @@ CALLS contains maps of tool name, arguments, and result digest."
                                        :text (str "[output-limit " n "/" auto-continue-max "]")})
                       (recur remaining (str final-text text) n false
                              (inc round-n) report-reserved?))
+
+                    :else
                     (do
                       (persist-round! {:evidence-store (:evidence-store ctx)
                                        :agent-id agent-id :sid sid
@@ -2416,7 +2463,7 @@ CALLS contains maps of tool name, arguments, and result digest."
                                         "Tool results that quote the record — pattern candidates, PSR/PUR/PAR proofs — are recorded, not necessarily current: when you rely on one, cite its id. "
                                         "For live state (what is running, what is dirty, who is active) use live tools, never remembered results. "
                                         "Never present a single remembered entry as a standing operator preference; standing preferences arrive explicitly tagged. "
-                                        "When you adopt a library pattern for non-trivial work, record it: psr_search then psr_select before applying, pur_update after, and par_punctuate when a work session ends. "
+                                        "A psr_search opens a pattern review: close it with psr_select before applying a candidate, or psr_skip with a rationale when none materially informs the work. After applying a selected pattern, call pur_update, and call par_punctuate when a work session ends. "
                                         "When you learn something durable and reusable — an approach failed for a stateable reason, a replacement worked, a tool or API behaves contrary to expectation — record it with memory_record at the moment of the realization, not at session end. "
                                         "You also have the minus40 memory (trial from 2026-10-15): before starting work that touches a project, service or rule you have not handled this session, call m40_find with its terms, and m40_state with today's date when you need what is so now rather than what was once said; "
                                         "when you learn a durable fact about this workspace, also assert it with memory_assert (one line, with a hook when the memory is new; project defaults to your own seat); "
