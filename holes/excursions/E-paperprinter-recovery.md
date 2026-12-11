@@ -946,7 +946,12 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
   and two calc starts); exact alias matching compares a context fvar to a bvar.
   P26A follow-up / openai-16, exact base `657200d1e`: require all three to read E,
   preserve the guard clauses and test a distinct binder's non-match. Job:
-  `invoke-1796978114861-50582-8c04ce39`. Bell-back: pending. Verdict: pending.
+  `invoke-1796978114861-50582-8c04ce39`. Bell-back: `7294f2673`. Verdict:
+  implementation gate passed; integrated as `83b6cffff`. The exact open witness
+  alias and shared scope-binding identity now refold the goal and both calculation
+  starts. Reran 26 focused tests and indexed all ten pages. Against `59ac0e379`,
+  only the intended seven pages' proof strings differ (nine of 17 declarations);
+  zero errors and zero grammar-gap/literal-span markers. Final prose review pending.
   Supersedes openai-8 job `invoke-1796975038784-50495-bcfd2279` (`none` effort
   rejected) and openai-7 job `invoke-1796975204000-50507-8beac57b` (tools with
   reasoning effort rejected on `/v1/chat/completions`). Neither created a checkout.
@@ -997,3 +1002,25 @@ both new graph steps and the antecedent to their own parts. All seven have full
 coverage and zero failed cells after that adjustment. The a94A01 input is the old
 `EXAMPLE-a94A01.py` row map; some scholia elsewhere also describe the old output.
 Update those scholia and rebuild from the final reviewed tip; do not publish preflight.
+
+### Final integrated prose gate
+
+Candidate `83b6cfffff3479e514ee6e1ab9c8de0e254e7cc3` + robformat-8 vs published
+`59ac0e379`; ten named pages only. Reviewer kimi-5 (no code authored on candidate).
+Spec: compare changed paragraphs against the authoritative Lean and reconcile the
+open ledger; check encoding notes separately and flag any new misleading line.
+Acceptance: verdict for each residual, not counted from marker totals; no proof
+claims beyond Lean. Read-only, no Lean/Lake/cache/writes.
+Job: `invoke-1796978572191-50593-32bf8ee9`.
+Bell-back: pending. Verdict: pending.
+
+Alignment at reviewed-input candidate `83b6cffff` staged at
+`~/storage/paperprinter-aligned/pilot10/staging-83b6cffff/` (seven changed pages,
+all steps covered, zero failed cells, with source snapshots and rowcheck files).
+Not published. ✘ While checking the a94A01 scholia, the current closer was found
+still to repeat both full convert equations that its preceding “Here” lines
+already state. This is the original catalogue 14 defect, contrary to the prior
+reread's disposition. Retained as an open scholion in staging. Follow-up P26F:
+openai-14, job `invoke-1796978611180-50595-f29da491`, exact base `83b6cffff`; preserve
+both side facts and their use without the full repeat. Bell-back and verdict
+pending. Any resulting integrated delta needs its own independent prose check.
