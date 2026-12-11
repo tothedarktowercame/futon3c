@@ -932,11 +932,12 @@ with evidence rather than adding a renderer exception or weakening a gate.
 
 Handoffs (each independently committed and reviewed; pending until bell-back):
 
-- P26A / openai-7: a94A01 catalogue 3/16 and raw nested set-builder where-clause;
+- P26A / kimi-3: a94A01 catalogue 3/16 and raw nested set-builder where-clause;
   m93A03 convert dummy. Acceptance: stable binders, uses E, readable typed condition.
-  Job: `invoke-1796975204000-50507-8beac57b`. Bell-back: pending. Verdict: pending.
-  Supersedes openai-8 job `invoke-1796975038784-50495-bcfd2279`, which failed
-  before checkout with HTTP 400: configured `reasoning_effort=none` is not accepted.
+  Job: `invoke-1796975246688-50513-44a70ce0`. Bell-back: pending. Verdict: pending.
+  Supersedes openai-8 job `invoke-1796975038784-50495-bcfd2279` (`none` effort
+  rejected) and openai-7 job `invoke-1796975204000-50507-8beac57b` (tools with
+  reasoning effort rejected on `/v1/chat/completions`). Neither created a checkout.
 - P26B / openai-11: m01J01 notes 2–4. Acceptance: explain the graph identification
   in each affected proof and show the open-mapping antecedent is assumed but unused.
   Job: `invoke-1796975157216-50506-e8d126cc`. Bell-back: pending. Verdict: pending.
