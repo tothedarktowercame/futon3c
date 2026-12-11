@@ -909,3 +909,44 @@ no corpus run, and no prospective holdout result.
   candidate `.records.jsonl` confirms each changed proof is exactly one
   11-character deletion, `, using (1)`, immediately before `; where`.
   Published tip remains `59ac0e379`; no other note is closed by this gate.
+
+**Operator status check (Joe, 2026-12-11):** “I am confused about where this at,
+because kimi-1 has gotten absorbed in other tasks again.” At this check the
+published worktree was still at `59ac0e379` and the clean candidate branch at
+`330ff6cdf`. Kimi-1's ten-page reread is already on file; the candidate's
+separate review finished with Kimi-3. Neither change is waiting on Kimi-1.
+
+### Completion order: all ten-page pilot items (Joe, 2026-12-11)
+
+Operator turn: “I don't want to have to keep talking to you about these fixes.
+I said: please fix all the items from the pilot.” This supersedes the recent
+incremental status questions: complete the ledger and run the acceptance and
+publication sequence without asking for individual editorial decisions. Fixed
+scope is the ten named pages; no corpus, holdout, or readiness claim. Start
+from reviewed `330ff6cdf` (includes b94J02 catalogue 7); published `59ac0e379`
+is the comparison baseline. Reconcile each intake/catalogue note against the
+new printed proof and Lean, including unmarked residuals in the final reread.
+Encoding notes must be explained as encoding or corrected, not silently counted
+closed by suppression. Publish only reviewed repairs; report substantive blockers
+with evidence rather than adding a renderer exception or weakening a gate.
+
+Handoffs (each independently committed and reviewed; pending until bell-back):
+
+- P26A / openai-8: a94A01 catalogue 3/16 and raw nested set-builder where-clause;
+  m93A03 convert dummy. Acceptance: stable binders, uses E, readable typed condition.
+  Job: `invoke-1796975038784-50495-bcfd2279`. Bell-back: pending. Verdict: pending.
+- P26B / openai-10: m01J01 notes 2–4. Acceptance: explain the graph identification
+  in each affected proof and show the open-mapping antecedent is assumed but unused.
+  Job: `invoke-1796975039166-50496-db3a5794`. Bell-back: pending. Verdict: pending.
+- P26C / openai-14: b96J01 note 1 and a93J03 note 5. Acceptance: show the full
+  support/order/cardinality chain and explicitly account for the cofinite/atTop bridge.
+  Job: `invoke-1796975039653-50497-bf63e9f6`. Bell-back: pending. Verdict: pending.
+- P26D / openai-16: a01J02 note 4 and a93J03 note 1. Acceptance: identify Borel
+  space where the witness is obtained or transported; keep genuinely unused hypotheses
+  in the statement and make their encoding status explicit in the alignment.
+  Job: `invoke-1796975040144-50498-ba6621ec`. Bell-back: pending. Verdict: pending.
+- P26E / openai-12: b94J02 pointwise closer's direct premises. Acceptance: cite
+  `hij` and the trace-to-entry equality at the closer. Catalogue 19/20 already
+  explicitly annotated as encoding in the alignment; preserve and recheck.
+  Catalogue 7 already reviewed. Job: `invoke-1796975112022-50503-80ac6b51`.
+  Bell-back: pending. Verdict: pending.
