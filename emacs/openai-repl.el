@@ -48,7 +48,7 @@ to include it (e.g. *openai-repl:openai-2*), matching the other agentic REPLs."
   :group 'openai-repl)
 
 (defcustom openai-repl-model
-  (or (getenv "OPENAI_MODEL") "gpt-6.2-sol")
+  (or (getenv "OPENAI_MODEL") "gpt-5-mini")
   "OpenAI model shown in the modeline.
 The model a turn actually runs on is the seat's registry model; this is the
 display default for a lane that has not reported one.  Must be a

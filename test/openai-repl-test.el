@@ -16,15 +16,15 @@
                  (with-current-buffer destination
                    (insert "{\"ok\":true,\"agent-id\":\"openai-9\",\"session-file\":\"/tmp/openai-9\"}"))
                  0)))
-      (let ((openai-repl-model "gpt-6.2-sol")
+      (let ((openai-repl-model "gpt-5-mini")
             (default-directory "/home/joe/code/futon4/"))
         (let ((binding (openai-repl--auto-register)))
-          (should (equal (plist-get binding :model) "gpt-6.2-sol"))
+          (should (equal (plist-get binding :model) "gpt-5-mini"))
           (let* ((data-index (cl-position "-d" curl-args :test #'equal))
                  (payload (json-parse-string (nth (1+ data-index) curl-args)
                                              :object-type 'alist)))
             (should (equal (alist-get 'type payload) "openai"))
-            (should (equal (alist-get 'model payload) "gpt-6.2-sol"))
+            (should (equal (alist-get 'model payload) "gpt-5-mini"))
             (should (equal (alist-get 'cwd payload)
                            "/home/joe/code/futon4/"))))))))
 

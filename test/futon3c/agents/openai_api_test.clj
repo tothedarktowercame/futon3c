@@ -59,9 +59,7 @@
     (is (nil? (get-in opts [:sampling :temperature])))
     (is (contains? (:sampling opts) :temperature))
     (is (nil? (get-in opts [:sampling :thinking])))
-    ;; Exact live failure from gpt-6.2-sol: function tools plus `low` produce
-    ;; HTTP 400 and the API requires `none` on /v1/chat/completions.
-    (is (= "none" (get-in opts [:sampling :reasoning-effort])))))
+    (is (= "low" (get-in opts [:sampling :reasoning-effort])))))
 
 (deftest caller-supplied-model-wins-over-the-openai-default
   (let [opts (capture-opts (make-invoke {:model "gpt-5"}))]
