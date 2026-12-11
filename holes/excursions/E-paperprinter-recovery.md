@@ -876,3 +876,15 @@ mtime inspection saw no writes under either Batteries build directory after 06:5
 active Batteries process. PaperPrinter tests use serialized proof/constant surfaces, not the
 live package build or stubbed file imports; both target Lean sources checked directly against
 the recorded emitter build before and after the incident. No corpus run or prospective holdout.
+
+**Batch 25 published** (07:04 UTC): `pilot/p3-good` fast-forwarded, clean at `59ac0e379` +
+robformat-8. Kimi-3 independently endorsed the idempotence delta on that exact tip in
+`invoke-1796972618425-50429-ca64ed9c`; its result is preserved beside the ten-page report.
+This supersedes the queued duplicate delta request to Kimi-1, which was cancelled without
+interrupting its other work. The b01A01 verdict comes from Kimi-1's full ten-page reread.
+The final comparison with `c42313362` confirms only b01A01 and b94J02 proof text changes;
+all ten pages (17 proofs) render. Both published pages have complete alignment and zero failed
+HTML cells. Public index and pages verified over HTTPS byte-for-byte. Prior HTML preserved as
+`before/b01A01.e0ad8d4ae.html` and `before/b94J02.004dd7c78.html` in the pilot index.
+This accepts the targeted repairs, not an all-notes-cleared verdict. No new aggregate tally,
+no corpus run, and no prospective holdout result.
