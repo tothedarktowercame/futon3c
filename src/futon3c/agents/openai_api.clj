@@ -31,7 +31,7 @@
 (def default-base-url
   "https://api.openai.com/v1")
 
-(def default-model "gpt-5-mini")
+(def default-model "gpt-6.2-sol")
 
 (def key-files
   ["~/.openai-key"])
@@ -39,10 +39,16 @@
 (def default-sampling
   "OpenAI's accepted sampling block. nil omits the field from the request
    body. Reasoning models refuse an explicit temperature; reasoning_effort
-   'low' is accepted by the default gpt-5-mini chat-completions tool loop."
+   'medium' is OpenAI's recommended starting point for gpt-6.2-sol."
   {:temperature nil
    :thinking nil
-   :reasoning-effort "low"})
+   :reasoning-effort "medium"})
+
+(defn responses-model?
+  "Whether MODEL requires Responses for this harness's function tools."
+  [model]
+  (or (str/starts-with? (str model) "gpt-6.2-")
+      (str/starts-with? (str model) "gpt-6.1-terra")))
 
 (def default-context-policy
   "Context policy for openai seats. NOT requisition-gated (Joe, 2026-12-11):
@@ -80,20 +86,23 @@
 
    Takes the same option map as `zai-api/make-invoke-fn`; anything the caller
    supplies wins over the OpenAI defaults applied here."
-  [{:keys [agent-id base-url model sampling context-policy vision?] :as opts
+  [{:keys [agent-id base-url model sampling context-policy vision? api-style] :as opts
     :or {agent-id "openai"}}]
-  (zai-api/make-invoke-fn
-   (merge opts
+  (let [model* (or model (getenv "OPENAI_MODEL") default-model)]
+    (zai-api/make-invoke-fn
+     (merge opts
           {:agent-id agent-id
            :api-key-fn resolve-api-key
            :api-key-hint api-key-hint
            :session-id-prefix "openai-"
            :env-prefix "OPENAI"
            :base-url (or base-url (getenv "OPENAI_BASE_URL") default-base-url)
-           :model (or model (getenv "OPENAI_MODEL") default-model)
+           :model model*
+           :api-style (or api-style
+                          (if (responses-model? model*) :responses :chat-completions))
            ;; GPT-5 chat models reject :max_tokens; the harness's field-name
            ;; seam exists for this.
            :output-budget-key :max_completion_tokens
            :vision? (if (some? vision?) vision? true)
            :sampling (merge default-sampling sampling)
-           :context-policy (merge default-context-policy context-policy)})))
+           :context-policy (merge default-context-policy context-policy)}))))

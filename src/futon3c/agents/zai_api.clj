@@ -464,6 +464,16 @@
                        :parameters parameters}})
          (specs-for-mode memory-mode vision?))))
 
+(defn- responses-tools
+  "Render the same harness functions in the Responses API's flat tool shape."
+  [memory-mode vision?]
+  (mapv (fn [{:keys [name description parameters]}]
+          {:type "function"
+           :name name
+           :description description
+           :parameters parameters})
+        (specs-for-mode memory-mode vision?)))
+
 (defn- parse-arguments [s]
   (cond
     (map? s) s
@@ -1024,6 +1034,67 @@
       (and (string? reasoning) (not (str/blank? reasoning))) reasoning
       :else "")))
 
+(defn- responses-input
+  "Translate the harness's Chat Completions history to Responses input items.
+   Raw response items retained on assistant messages preserve reasoning items
+   and call ids across tool rounds."
+  [messages]
+  (vec
+   (mapcat
+    (fn [{:keys [role content tool_call_id tool_calls responses/items] :as message}]
+      (cond
+        (seq items) items
+        (= role "tool")
+        [{:type "function_call_output"
+          :call_id tool_call_id
+          :output (if (string? content) content (json/generate-string content))}]
+        (seq tool_calls)
+        (concat
+         (when-not (str/blank? (str content))
+           [{:role "assistant" :content content}])
+         (map (fn [tc]
+                {:type "function_call"
+                 :call_id (:id tc)
+                 :name (get-in tc [:function :name])
+                 :arguments (get-in tc [:function :arguments])})
+              tool_calls))
+        :else [(select-keys message [:role :content])]))
+    messages)))
+
+(defn- normalize-responses-result
+  "Normalize one Responses result into the Chat shape consumed by the loop."
+  [response]
+  (let [items (:output response)
+        calls (->> items
+                   (filter #(= "function_call" (:type %)))
+                   (mapv (fn [item]
+                           {:id (:call_id item)
+                            :type "function"
+                            :function {:name (:name item)
+                                       :arguments (:arguments item)}})))
+        text (->> items
+                  (filter #(= "message" (:type %)))
+                  (mapcat :content)
+                  (filter #(= "output_text" (:type %)))
+                  (map :text)
+                  (str/join ""))
+        usage (:usage response)]
+    {:model (:model response)
+     :choices [{:finish_reason (if (seq calls) "tool_calls" "stop")
+                :message (cond-> {:role "assistant"
+                                  :content text
+                                  :responses/items items}
+                           (seq calls) (assoc :tool_calls calls))}]
+     :usage (when usage
+              {:prompt_tokens (:input_tokens usage)
+               :completion_tokens (:output_tokens usage)
+               :total_tokens (:total_tokens usage)
+               :prompt_tokens_details
+               {:cached_tokens (get-in usage [:input_tokens_details :cached_tokens])}
+               :completion_tokens_details
+               {:reasoning_tokens (get-in usage [:output_tokens_details
+                                                  :reasoning_tokens])}})}))
+
 (def default-sampling
   "The sampling block Z.AI wants. A provider sharing this harness supplies its
    own :sampling map; a key whose value is nil omits that field from the request
@@ -1041,14 +1112,23 @@
 
 (defn- chat!
   [client {:keys [api-key base-url model max-tokens timeout-ms memory-mode
-                  sampling env-prefix vision? no-tools? output-budget-key]} messages]
+                  sampling env-prefix vision? no-tools? output-budget-key api-style]} messages]
   (let [{:keys [temperature thinking reasoning-effort]} (or sampling default-sampling)
         env-prefix (or env-prefix "ZAI")
         thinking-env (getenv (str env-prefix "_THINKING_TYPE"))
         effort-env (getenv (str env-prefix "_REASONING_EFFORT"))
+        responses? (= :responses api-style)
         body (json/generate-string
-              (cond-> {:model (or model default-model)
-                       :messages messages
+              (if responses?
+                (cond-> {:model (or model default-model)
+                         :input (responses-input messages)
+                         :max_output_tokens (or max-tokens default-output-budget)}
+                  (not no-tools?) (assoc :tools (responses-tools memory-mode vision?)
+                                         :tool_choice "auto")
+                  (some? reasoning-effort) (assoc :reasoning {:effort reasoning-effort})
+                  effort-env (assoc :reasoning {:effort effort-env}))
+                (cond-> {:model (or model default-model)
+                         :messages messages
                        ;; 8192: 4096 truncated large tool-call arguments in
                        ;; transit (zai-10's write_file loop, claude-18's
                        ;; diagnosis 2026-07-04) — big file writes need headroom.
@@ -1063,8 +1143,12 @@
                 (some? thinking) (assoc :thinking thinking)
                 (some? reasoning-effort) (assoc :reasoning_effort reasoning-effort)
                 thinking-env (assoc-in [:thinking :type] thinking-env)
-                effort-env (assoc :reasoning_effort effort-env)))
-        req (-> (HttpRequest/newBuilder (URI/create (chat-url base-url)))
+                  effort-env (assoc :reasoning_effort effort-env))))
+        endpoint (if responses?
+                   (str (str/replace (or base-url default-base-url) #"/+$" "")
+                        "/responses")
+                   (chat-url base-url))
+        req (-> (HttpRequest/newBuilder (URI/create endpoint))
                 (.timeout (Duration/ofMillis
                            (long (or timeout-ms default-request-timeout-ms))))
                 (.header "Content-Type" "application/json")
@@ -1079,7 +1163,7 @@
                       {:error {:message (str "Could not parse response: " (.getMessage t))
                                :raw raw}}))]
     (if (<= 200 status 299)
-      parsed
+      (if responses? (normalize-responses-result parsed) parsed)
       {:error {:message (str "HTTP " status)
                :body parsed}})))
 
@@ -2269,7 +2353,7 @@ CALLS contains maps of tool name, arguments, and result digest."
   [{:keys [agent-id session-file session-id-atom initial-session-id cwd evidence-store
            api-key api-key-fn api-key-hint base-url model timeout-ms request-timeout-ms
            turn-timeout-ms max-tokens temperature sampling session-id-prefix env-prefix
-           output-budget-key
+           output-budget-key api-style
            vision? max-image-bytes retained-images
            irc-send-fn irc-recent-fn
            memory-mode memory-domain auto-continue-max profile zaif-inputs-fn
@@ -2366,6 +2450,7 @@ CALLS contains maps of tool name, arguments, and result digest."
                           (some? temperature) (assoc :temperature temperature))
               :env-prefix env-prefix
               :output-budget-key output-budget-key
+              :api-style api-style
               :vision? (boolean vision?)
               :retained-images (or retained-images default-retained-images)
               :timeout-ms request-timeout-ms

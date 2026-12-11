@@ -59,7 +59,16 @@
     (is (nil? (get-in opts [:sampling :temperature])))
     (is (contains? (:sampling opts) :temperature))
     (is (nil? (get-in opts [:sampling :thinking])))
-    (is (= "low" (get-in opts [:sampling :reasoning-effort])))))
+    (is (= "medium" (get-in opts [:sampling :reasoning-effort])))))
+
+(deftest model-selects-its-compatible-api-style
+  (is (true? (openai/responses-model? "gpt-6.2-sol")))
+  (is (true? (openai/responses-model? "gpt-6.2-astra")))
+  (is (true? (openai/responses-model? "gpt-6.1-terra")))
+  (is (false? (openai/responses-model? "gpt-5-mini")))
+  (is (= :responses (:api-style (capture-opts (make-invoke {})))))
+  (is (= :chat-completions
+         (:api-style (capture-opts (make-invoke {:model "gpt-5-mini"}))))))
 
 (deftest caller-supplied-model-wins-over-the-openai-default
   (let [opts (capture-opts (make-invoke {:model "gpt-5"}))]
@@ -165,6 +174,11 @@
               {:choices [{:index 0 :finish_reason "stop"
                           :message {:role "assistant" :content "ok"}}]}))))
 
+(defn- response-with-body [body]
+  (proxy [HttpResponse] []
+    (statusCode [] 200)
+    (body [] (json/generate-string body))))
+
 (defn- capture-request-body
   "Call zai-api/chat! with OPTS against a stub HttpClient; return the parsed
    request body the real HttpRequest carried."
@@ -192,3 +206,48 @@
   (let [body (capture-request-body {})]
     (is (contains? body :max_tokens))
     (is (not (contains? body :max_completion_tokens)))))
+
+(deftest responses-wire-preserves-function-call-items-across-rounds
+  (let [requests (atom [])
+        replies (atom [{:id "resp-1" :model "gpt-6.2-sol" :status "completed"
+                        :output [{:type "reasoning" :id "rs-1" :summary []}
+                                 {:type "function_call" :id "fc-1"
+                                  :call_id "call-1" :name "read_file"
+                                  :arguments "{\"path\":\"x\"}"}]
+                        :usage {:input_tokens 10 :output_tokens 4 :total_tokens 14
+                                :output_tokens_details {:reasoning_tokens 2}}}
+                       {:id "resp-2" :model "gpt-6.2-sol" :status "completed"
+                        :output [{:type "message" :id "msg-1" :role "assistant"
+                                  :content [{:type "output_text" :text "done"}]}]
+                        :usage {:input_tokens 20 :output_tokens 3 :total_tokens 23}}])
+        client (proxy [java.net.http.HttpClient] []
+                 (send [req _handler]
+                   (swap! requests conj {:uri (str (.uri req))
+                                         :body (json/parse-string (body-string req) true)})
+                   (let [reply (first @replies)]
+                     (swap! replies rest)
+                     (response-with-body reply))))
+        opts {:api-key "k" :base-url "http://localhost:1/v1"
+              :model "gpt-6.2-sol" :api-style :responses
+              :memory-mode :none :sampling {:reasoning-effort "medium"}}
+        first-result (#'zai/chat! client opts
+                                  [{:role "system" :content "system"}
+                                   {:role "user" :content "read x"}])
+        assistant (get-in first-result [:choices 0 :message])
+        second-result (#'zai/chat! client opts
+                                   [{:role "system" :content "system"}
+                                    {:role "user" :content "read x"}
+                                    assistant
+                                    {:role "tool" :tool_call_id "call-1"
+                                     :name "read_file" :content "contents"}])
+        first-request (first @requests)
+        second-input (get-in (second @requests) [:body :input])]
+    (is (= "http://localhost:1/v1/responses" (:uri first-request)))
+    (is (= {:effort "medium"} (get-in first-request [:body :reasoning])))
+    (is (= "read_file" (get-in first-request [:body :tools 0 :name])))
+    (is (nil? (get-in first-request [:body :tools 0 :function])))
+    (is (= "call-1" (get-in assistant [:tool_calls 0 :id])))
+    (is (= ["reasoning" "function_call" "function_call_output"]
+           (mapv :type (drop 2 second-input))))
+    (is (= "done" (get-in second-result [:choices 0 :message :content])))
+    (is (= 23 (get-in second-result [:usage :total_tokens])))))

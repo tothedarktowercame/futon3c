@@ -5,13 +5,12 @@
 (setq load-prefer-newer t)
 (require 'openai-repl)
 
-(ert-deftest openai-repl-load-migrates-known-bad-historical-models ()
-  (dolist (bad '("gpt-6.2-sol" "gpt-6.6-sol"))
-    (setq-default openai-repl-model bad)
-    ;; An extensionless load honors `load-prefer-newer'; loading the path from
-    ;; `locate-library' would explicitly select the stale .elc in this tree.
-    (load "openai-repl" nil 'nomessage)
-    (should (equal (default-value 'openai-repl-model) "gpt-5-mini"))))
+(ert-deftest openai-repl-load-migrates-nonexistent-historical-model ()
+  (setq-default openai-repl-model "gpt-6.6-sol")
+  ;; An extensionless load honors `load-prefer-newer'; loading the path from
+  ;; `locate-library' would explicitly select the stale .elc in this tree.
+  (load "openai-repl" nil 'nomessage)
+  (should (equal (default-value 'openai-repl-model) "gpt-6.2-sol")))
 
 (ert-deftest openai-repl-auto-register-binds-the-requested-model-to-the-seat ()
   "The provider model is a seat property, not a decorative per-turn label."
@@ -24,15 +23,15 @@
                  (with-current-buffer destination
                    (insert "{\"ok\":true,\"agent-id\":\"openai-9\",\"session-file\":\"/tmp/openai-9\"}"))
                  0)))
-      (let ((openai-repl-model "gpt-5-mini")
+      (let ((openai-repl-model "gpt-6.2-sol")
             (default-directory "/home/joe/code/futon4/"))
         (let ((binding (openai-repl--auto-register)))
-          (should (equal (plist-get binding :model) "gpt-5-mini"))
+          (should (equal (plist-get binding :model) "gpt-6.2-sol"))
           (let* ((data-index (cl-position "-d" curl-args :test #'equal))
                  (payload (json-parse-string (nth (1+ data-index) curl-args)
                                              :object-type 'alist)))
             (should (equal (alist-get 'type payload) "openai"))
-            (should (equal (alist-get 'model payload) "gpt-5-mini"))
+            (should (equal (alist-get 'model payload) "gpt-6.2-sol"))
             (should (equal (alist-get 'cwd payload)
                            "/home/joe/code/futon4/"))))))))
 

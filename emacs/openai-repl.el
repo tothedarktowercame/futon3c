@@ -48,7 +48,7 @@ to include it (e.g. *openai-repl:openai-2*), matching the other agentic REPLs."
   :group 'openai-repl)
 
 (defcustom openai-repl-model
-  (or (getenv "OPENAI_MODEL") "gpt-5-mini")
+  (or (getenv "OPENAI_MODEL") "gpt-6.2-sol")
   "OpenAI model shown in the modeline.
 The model a turn actually runs on is the seat's registry model; this is the
 display default for a lane that has not reported one.  Must be a
@@ -63,9 +63,8 @@ deep-research) 404 on the harness's endpoint."
 ;; nonexistent gpt-6.6-sol.  Neither can run this chat-completions tool
 ;; harness (6.2 rejects its tool/reasoning contract), so migrate only those
 ;; known-bad historical values without overriding another deliberate choice.
-(when (member (default-value 'openai-repl-model)
-              '("gpt-6.2-sol" "gpt-6.6-sol"))
-  (setq-default openai-repl-model "gpt-5-mini"))
+(when (equal (default-value 'openai-repl-model) "gpt-6.6-sol")
+  (setq-default openai-repl-model "gpt-6.2-sol"))
 
 (defcustom openai-repl-turn-timeout-ms 3600000
   "Wall-clock envelope, in ms, requested for one Agency turn.
