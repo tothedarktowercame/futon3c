@@ -8623,7 +8623,19 @@
         (if-let [interrupt-fn (resolve 'futon3c.dev/interrupt-agent-invoke!)]
           (let [result (interrupt-fn (str agent-id))]
             (json-response (if (:ok result) 200 409)
-                           (cond-> (assoc result :running-job-id running-job-id)
+                           (cond-> (assoc result
+                                          :running-job-id running-job-id
+                                          ;; The harness control stops between
+                                          ;; rounds. Interrupt the registered
+                                          ;; HTTP worker too, so a tool that is
+                                          ;; already walking files can observe
+                                          ;; Thread.interrupted and unwind.
+                                          :worker-interrupted
+                                          (boolean
+                                           (and (:ok result)
+                                                running-job-id
+                                                (interrupt-job-worker!
+                                                 running-job-id))))
                              requested-job-id
                              (assoc :requested-job-id requested-job-id))))
           (json-response 503 {:ok false

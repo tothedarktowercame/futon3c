@@ -146,6 +146,21 @@
       (is (= 1 (count (:result result))))
       (is (str/ends-with? (first (:result result)) "repo/paperprinter.clj")))))
 
+(deftest interrupted-glob-terminates-before-walking
+  (with-temp-dir dir
+    (write-test-file! dir "repo/paperprinter.clj" "(ns paperprinter)")
+    (let [backend (rb/make-real-backend {:cwd (.getPath dir)})]
+      (.interrupt (Thread/currentThread))
+      (try
+        (let [result (tools/execute-tool backend :glob
+                                         ["**/*paperprinter*" (.getPath dir)])]
+          (is (true? (:ok result)))
+          (is (true? (:truncated result)))
+          (is (empty? (:result result))))
+        (finally
+          ;; Clear the test runner thread's flag for subsequent tests.
+          (Thread/interrupted))))))
+
 ;; =============================================================================
 ;; 3. Grep tool — real content search
 ;; =============================================================================

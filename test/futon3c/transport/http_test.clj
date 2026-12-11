@@ -3909,3 +3909,17 @@
   (is (= "turn-abc123" (#'http/payload-turn-record-id {"turn-record-id" "turn-abc123"})))
   (is (nil? (#'http/payload-turn-record-id {:turn-id "invoke-1"}))
       "turn-id is the job id and is never read as a record id"))
+
+(deftest interrupt-job-worker-signals-the-exact-registered-thread
+  (let [interrupted? (atom false)
+        thread (proxy [Thread] []
+                 (interrupt [] (reset! interrupted? true)))
+        job-id "interrupt-worker-test"]
+    (#'http/register-job-worker! job-id thread nil)
+    (try
+      (is (true? (#'http/interrupt-job-worker! job-id)))
+      (is (true? @interrupted?))
+      (is (nil? (#'http/interrupt-job-worker! job-id))
+          "the worker registration is consumed exactly once")
+      (finally
+        (#'http/unregister-job-worker! job-id)))))

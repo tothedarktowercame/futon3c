@@ -103,7 +103,8 @@
         deadline (+ (System/currentTimeMillis) glob-time-budget-ms)
         truncated? (atom false)
         continue? (fn []
-                    (let [ok (and (< @visited glob-max-visited)
+                    (let [ok (and (not (.isInterrupted (Thread/currentThread)))
+                                  (< @visited glob-max-visited)
                                   (< (count @results) glob-max-results)
                                   (< (System/currentTimeMillis) deadline))]
                       (when-not ok (reset! truncated? true))
