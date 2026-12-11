@@ -1,12 +1,11 @@
 (ns futon3c.agents.openai-api
   "OpenAI Platform provider for the shared OpenAI-style agent harness.
 
-   OpenAI (api.openai.com, pay-as-you-go platform credits) speaks the
-   chat-completions dialect the zai-api harness was built around, including
-   tool calls, so the agent loop, tool set, evidence wiring and interrupt
-   handling all come from futon3c.agents.zai-api. Only the provider-shaped
-   parts live here: the endpoint, the model names, where the key lives, and
-   the request-body fields OpenAI will accept.
+   OpenAI (api.openai.com, pay-as-you-go platform credits) shares the agent
+   loop, tool set, evidence wiring and interrupt handling from
+   futon3c.agents.zai-api. The transport is provider/model-shaped: GPT-6.2
+   and GPT-6.1 Terra use Responses, while compatible older models retain the
+   Chat Completions dialect the harness began with.
 
    Provider facts (check against the live account before widening the model
    set — OpenAI moves these):
@@ -14,11 +13,8 @@
      parameter') and require :max_completion_tokens, so this shim passes
      :output-budget-key :max_completion_tokens through zai-api's pluggable
      field-name seam.
-   - Reasoning models reject an explicit :temperature; they accept
-     :reasoning_effort. The chat-completions harness defaults to gpt-5-mini
-     with effort 'low'. gpt-6.2-sol cannot currently satisfy this endpoint's
-     tool contract: with tools it asks for effort 'none', then rejects 'none'
-     as unsupported. It needs a Responses-API adapter instead.
+   - Reasoning models reject an explicit :temperature. Responses receives
+     reasoning {:effort ...}; Chat Completions receives reasoning_effort.
    - Models that are Responses-API-only (e.g. gpt-5-pro, deep-research) will
      404 on /chat/completions; pick a chat-completions model.
    - Vision: gpt-5 chat models accept image_url parts; :vision? true gives an

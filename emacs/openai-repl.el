@@ -51,18 +51,15 @@ to include it (e.g. *openai-repl:openai-2*), matching the other agentic REPLs."
   (or (getenv "OPENAI_MODEL") "gpt-6.2-sol")
   "OpenAI model shown in the modeline.
 The model a turn actually runs on is the seat's registry model; this is the
-display default for a lane that has not reported one.  Must be a
-chat-completions model — Responses-API-only models (gpt-5-pro,
-deep-research) 404 on the harness's endpoint."
+display default for a lane that has not reported one. The OpenAI provider
+selects Responses for GPT-6.2/6.1 Terra tool loops and retains Chat
+Completions for compatible older models."
   :type 'string
   :group 'openai-repl)
 
-;; `defcustom' preserves an already-bound value on reload.  The short-lived
-;; gpt-6.2-sol default therefore survived after the source fallback returned
-;; to gpt-5-mini, and Joe's live Emacs had subsequently been set to the
-;; nonexistent gpt-6.6-sol.  Neither can run this chat-completions tool
-;; harness (6.2 rejects its tool/reasoning contract), so migrate only those
-;; known-bad historical values without overriding another deliberate choice.
+;; `defcustom' preserves an already-bound value on reload. Joe's live Emacs
+;; had been set to the nonexistent gpt-6.6-sol, so migrate that one known-bad
+;; historical value without overriding another deliberate choice.
 (when (equal (default-value 'openai-repl-model) "gpt-6.6-sol")
   (setq-default openai-repl-model "gpt-6.2-sol"))
 
