@@ -57,6 +57,16 @@ deep-research) 404 on the harness's endpoint."
   :type 'string
   :group 'openai-repl)
 
+;; `defcustom' preserves an already-bound value on reload.  The short-lived
+;; gpt-6.2-sol default therefore survived after the source fallback returned
+;; to gpt-5-mini, and Joe's live Emacs had subsequently been set to the
+;; nonexistent gpt-6.6-sol.  Neither can run this chat-completions tool
+;; harness (6.2 rejects its tool/reasoning contract), so migrate only those
+;; known-bad historical values without overriding another deliberate choice.
+(when (member (default-value 'openai-repl-model)
+              '("gpt-6.2-sol" "gpt-6.6-sol"))
+  (setq-default openai-repl-model "gpt-5-mini"))
+
 (defcustom openai-repl-turn-timeout-ms 3600000
   "Wall-clock envelope, in ms, requested for one Agency turn.
 

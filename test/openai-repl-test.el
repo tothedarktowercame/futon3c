@@ -5,6 +5,14 @@
 (setq load-prefer-newer t)
 (require 'openai-repl)
 
+(ert-deftest openai-repl-load-migrates-known-bad-historical-models ()
+  (dolist (bad '("gpt-6.2-sol" "gpt-6.6-sol"))
+    (setq-default openai-repl-model bad)
+    ;; An extensionless load honors `load-prefer-newer'; loading the path from
+    ;; `locate-library' would explicitly select the stale .elc in this tree.
+    (load "openai-repl" nil 'nomessage)
+    (should (equal (default-value 'openai-repl-model) "gpt-5-mini"))))
+
 (ert-deftest openai-repl-auto-register-binds-the-requested-model-to-the-seat ()
   "The provider model is a seat property, not a decorative per-turn label."
   (let (curl-args)
