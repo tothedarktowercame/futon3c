@@ -1050,6 +1050,29 @@ reviewed only the deltas. Retained as open defects in staging:
   pointwise `hxs` hypothesis. Step 12 attributes the measurable-hull lemma to
   the enclosing a.e. equality; step 15 repeats the hull and lacks the justification.
   Acceptance: cite and refold `hxs` where it is obtained. Job:
-  `invoke-1796978814297-50609-e4e5d9ef`. Bell-back: pending. Verdict: pending.
+  `invoke-1796978814297-50609-e4e5d9ef`. Bell-back: `2dd13d854`, integrated
+  as `08f5ae516`. `Filter.mp_mem` belongs to the reduction; (7) now states
+  `x ∈ E` iff `x ∈ s` from the measurable-hull lemma using (5).
+  Verdict: implementation gate passed. 34 focused integration tests passed
+  (two preexisting assertions deselected); diff clean; ten-page index built.
+  Against reviewed `83b6cffff`, only two a94A01 proof strings differ; no new
+  markers or render errors.
 
 Both are scoped to `83b6cffff` in isolated Python worktrees, no Lean or corpus.
+
+### a94A01 original catalogue and final delta gate
+
+Spec: independent read-only review of `08f5ae5162b0f35154cd3b207ce655adf6801759`
+against already reviewed `83b6cffff`; check a94A01 catalogue 2/3/9/13/14/16 one by
+one on their exact rows, plus hpoint where-clause. Acceptance: current passages
+faithful to Lean and named defects absent, source/step evidence per item. No
+Lean/Lake/builds/cache writes. Reviewer: kimi-5.
+Job: `invoke-1796979601491-50629-393b21a6`.
+Bell-back: pending. Verdict: pending.
+
+Final alignment staging: `~/storage/paperprinter-aligned/pilot10/staging-08f5ae516/`.
+Seven changed pages, full step coverage and zero failed cells. All staged proof
+and body fields match this exact tip's prose gate input. Updated a94A01 scholia
+for 9/13/14/16; staged an index with seven pre-update links. The older a94A01
+example is outside the pilot10 directory; keep it intact and link to a new
+pilot10/a94A01.html. Nothing installed pending the a94A01 gate result.
