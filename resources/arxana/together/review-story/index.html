@@ -6,8 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>A claim under revision · Arxana Together</title>
   <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./story.css?v=xanadu-index">
+  <link rel="stylesheet" href="./story.css?v=code-reading">
   <script type="module" src="./story.js"></script>
+  <script type="module" src="./reading-ui.js"></script>
 </head>
 <body>
 <main>
@@ -18,6 +19,7 @@
     <p class="muted">A fictional pilot, two editors, and one sentence that says too much.</p>
     <nav class="intro-links" aria-label="On this page">
       <a href="#claim">Start reading ↓</a>
+      <a href="#ask">Ask for a document</a>
       <a href="#xanadu-index">Xanadu requirements</a>
     </nav>
   </header>
@@ -61,6 +63,34 @@
     <button type="button" id="reset">Reset to original draft</button>
     <span id="reset-status" role="status"></span>
   </section>
+  <section class="ask" id="ask" aria-labelledby="ask-title">
+    <p class="eyebrow">05 / The page documents itself</p>
+    <h2 id="ask-title">Ask for a document.</h2>
+    <p>What makes the illustration change as you scroll? Ask two questions about the actual function that picks the scene. Each answer assembles a different reading. Ask both and look for the one passage they share.</p>
+    <div class="readings">
+      <article class="reading-card" data-question="explain">
+        <h3>What does it do?</h3>
+        <button type="button" disabled>Explain this function</button>
+        <p class="reading-status muted" role="status">No reading assembled yet.</p>
+        <div class="reading-result"></div>
+      </article>
+      <article class="reading-card" data-question="uses">
+        <h3>Where is it used?</h3>
+        <button type="button" disabled>Show what calls it</button>
+        <p class="reading-status muted" role="status">No reading assembled yet.</p>
+        <div class="reading-result"></div>
+      </article>
+    </div>
+    <p class="reading-comparison" role="status"></p>
+    <aside class="reading-context" aria-label="Source context" hidden>
+      <h3 tabindex="-1"></h3>
+      <p><code class="span-address"></code></p>
+      <pre tabindex="0"></pre>
+      <a href="./story.js">Open the full shipped source file</a>
+    </aside>
+    <p class="muted">The browser queries a small graph of two declared links. The excerpts and their addresses come from the JavaScript shipped with this page; rebuild and publish to see source changes. This is not a live checkout, a JVM query, or a permanent archive.</p>
+    <noscript><p>Enable JavaScript to assemble the readings.</p></noscript>
+  </section>
   <section class="requirements" id="xanadu-index" aria-labelledby="requirements-title">
     <p class="eyebrow">Field guide / What the demo shows</p>
     <h2 id="requirements-title">Twenty Xanadu requirements</h2>
@@ -70,7 +100,7 @@
       <summary>Content and documents <span>N1–N5</span></summary>
       <dl>
         <dt id="n1">N1 · Permanently addressed content</dt><dd><strong>Not shown.</strong> Open a saved passage after new content is added and verify the original bytes are still available at the same address.</dd>
-        <dt id="n2">N2 · Documents are selections of content and links</dt><dd><strong>Not shown.</strong> Ask the graph for a reading and inspect the ordered source spans and overlay links that produced it.</dd>
+        <dt id="n2">N2 · Documents are selections of content and links</dt><dd><strong>Try a slice.</strong> In <a href="#ask">Ask for a document</a>, inspect the ordered spans and typed overlay links selected by each question. This is a small released graph.</dd>
         <dt id="n3">N3 · Edit the selection, not the source</dt><dd><strong>Not shown.</strong> Insert, reorder, or omit a passage in the composition while leaving its source intact.</dd>
         <dt id="n4">N4 · Make a Xanadu-style document by hand</dt><dd><strong>Not shown.</strong> Hand-build one paragraph from source spans and new text; ordinary typing in the current demo is not this test.</dd>
         <dt id="n5">N5 · Address individual characters</dt><dd><strong>Try a slice.</strong> In <a href="#try">Your turn</a>, insert a word before the note’s anchor. The note still follows the same characters. These local IDs are not permanent universal addresses.</dd>
@@ -79,10 +109,10 @@
     <details open>
       <summary>Transclusion <span>N6–N9</span></summary>
       <dl>
-        <dt id="n6">N6 · Quote by reference</dt><dd><strong>Not shown.</strong> Include a quotation by its source span, rather than storing a fresh copy of the words.</dd>
-        <dt id="n7">N7 · Make shared identity visible</dt><dd><strong>Not shown.</strong> Show the same source address in two readings, and distinguish it from equal wording with a different origin.</dd>
-        <dt id="n8">N8 · Open a quotation in context</dt><dd><strong>Illustrated.</strong> <a href="#evidence">The evidence</a> shows the exact passage and revision. It’s a scripted excerpt, not a resolved transclusion.</dd>
-        <dt id="n9">N9 · Recognize shared content across documents</dt><dd><strong>Not shown.</strong> Open two assembled readings and highlight the spans they share by address.</dd>
+        <dt id="n6">N6 · Quote by reference</dt><dd><strong>Try a slice.</strong> Both <a href="#ask">code readings</a> include passages by address, resolving them against one released source snapshot rather than keeping a separate quotation in each reading.</dd>
+        <dt id="n7">N7 · Make shared identity visible</dt><dd><strong>Try a slice.</strong> Ask both <a href="#ask">code questions</a> to see the scene picker marked as shared. The comparison uses source addresses, not wording.</dd>
+        <dt id="n8">N8 · Open a quotation in context</dt><dd><strong>Try a slice.</strong> Use “Show in source” in a <a href="#ask">code reading</a> to see the excerpt marked in its actual surrounding code.</dd>
+        <dt id="n9">N9 · Recognize shared content across documents</dt><dd><strong>Try a slice.</strong> The two <a href="#ask">code readings</a> mark their shared passage by address.</dd>
       </dl>
     </details>
     <details open>
@@ -118,7 +148,7 @@
     </details>
   </section>
   <noscript><p>Enable JavaScript to see the illustrated drafts and try the editor. The chapter text and requirements index can be read without it.</p></noscript>
-  <footer><p>This is a scripted, fictional walkthrough. The editable copy uses Together’s text and note model; the source link is a sample, not a live JVM lookup. No edits are shared or saved.</p></footer>
+  <footer><p>The review story is fictional. The editable copy uses Together’s text and note model; the sample report is scripted. The code readings use this release’s actual JavaScript. No edits are shared or saved.</p></footer>
 </main>
 </body>
 </html>

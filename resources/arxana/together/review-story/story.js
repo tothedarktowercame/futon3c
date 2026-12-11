@@ -101,18 +101,34 @@ for (const [index, beat] of beats.entries()) {
 const sticky = byId("scene");
 let active = -1;
 let frame = 0;
+// codereading:begin explanation
+/**
+ * Choose the last story beat whose top has reached the trigger line in the viewport.
+ * Before any beat reaches the line, keep the opening illustration.
+ */
+// codereading:end explanation
+// codereading:begin picker
+function sceneIndex(tops, viewportHeight) {
+  const trigger = viewportHeight * 0.48;
+  let index = 0;
+  for (const [i, top] of tops.entries()) {
+    if (top <= trigger) index = i;
+  }
+  return index;
+}
+// codereading:end picker
+
+// codereading:begin caller
 function updateScene() {
   frame = 0;
-  let index = 0;
-  for (const [i, beat] of beats.entries()) {
-    if (beat.getBoundingClientRect().top <= window.innerHeight * 0.48) index = i;
-  }
+  const index = sceneIndex(beats.map((beat) => beat.getBoundingClientRect().top), window.innerHeight);
   if (index !== active) {
     renderScene(sticky, index);
     active = index;
     sticky.scrollTop = 0;
   }
 }
+// codereading:end caller
 function scheduleScene() {
   if (!frame) frame = requestAnimationFrame(updateScene);
 }

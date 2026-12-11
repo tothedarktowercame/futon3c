@@ -86,14 +86,26 @@ to `/var/www/zone.hyperreal.enterprises/edit-demo/`. No Caddy configuration or
 running hub changes are needed.
 
 [A claim under revision](https://zone.hyperreal.enterprises/arxana-review-demo/)
-uses a fictional report to walk through a review link and a rewrite. The final
-step uses the same browser text and note model to let the visitor edit the
-original draft. Its Xanadu index maps N1–N20 to local examples, scripted
+uses a fictional report to walk through a review link and a rewrite. Visitors
+can edit the original draft with the same browser text and note model. Its
+Xanadu index maps N1–N20 to local examples, scripted
 illustrations, or interactions still to add, using the requirements in
 `futon4/holes/labs/E-arxana-variant-documents/DERIVE-1-nelson-requirements.md`.
 Build the walkthrough separately with
 `bash scripts/build-arxana-review-story.sh NEW_DIR`. It does not contact the
 hub or the JVM correspondence service.
+
+In **Ask for a document**, the upstream source is the `story.js` shipped by
+that build. The builder exports `reading-source.js`: one snapshot, identified
+by SHA-256, with three code-point spans and two explicitly declared links
+(`documents` and `calls`). The chapter is its consumer: at click time it runs
+one of two one-hop queries and resolves the returned spans against the source.
+It does not build a call graph or query CodeDocs, and the public site serves
+only the current build. Keep the `codereading` regions and declared links in
+sync if you refactor the scene picker. To see a code change in the reader,
+change `sceneIndex`, rebuild, and preview or publish the new output together.
+Historical resolution would need a store that retains older snapshots; a
+source revision in an address is not a promise that the site still serves it.
 
 ## The one rule that must not be broken
 
