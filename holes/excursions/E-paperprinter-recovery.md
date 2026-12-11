@@ -786,3 +786,19 @@ kimi-1, job `invoke-1796970689681-50366-e4574e6d`; not an acceptance result.
   flags or inferring the subject from the first explicit argument.
 
 No corpus work and no change to the inherited tally.
+
+Kimi-1's independent baseline reread (`invoke-1796970689681-50366-e4574e6d`) finished.
+It endorsed `24e8b7492` for the scoped opening and closing changes and found a separate
+minor b01A01 Case 1 omission: `Splits.pow` needs the displayed base fact that `X − b`
+splits. Candidate `6296e62ce` cites the actual applied `Polynomial.Splits.X_sub_C` fact;
+five focused tests passed and the ten-page batch changes only b01A01. Read-only review:
+`invoke-1796971039215-50375-33175d6a`.
+
+Candidate `9d05d0cfc` adds a readable reason to b94J02's existing trace equation:
+“by expanding the trace of the product and evaluating the two conditional sums.” It
+requires the typed trace/product and entry endpoints and the two sum reductions in
+Lean's certificate, not a match on rendered notation or the simp-set spelling. Three
+focused tests passed; the ten-page diff changes only b94J02. Read-only review:
+`invoke-1796970953306-50374-744966d9`. Both follow-up reviews were queued at checkpoint;
+neither updated candidate has been merged or published. The rank endpoint, the
+perfect-field construction, and the accepted tip and tally are unchanged.
