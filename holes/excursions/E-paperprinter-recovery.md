@@ -688,3 +688,30 @@ the close-out should explicitly disposition m01J01 note 3, for example. The orig
 separately names the graph-to-set identification in parts (b) and (c); the current page says
 it still does not print and discusses it in a scholion. Closing the missing conclusion is
 not itself a verdict on that step. No note was newly marked fixed or reclassified in this audit.
+
+### Batch 21 — a93J03 geometric-series comparison (openai-13, 2026-12-11)
+
+Accepted and published at `c024f6ffc` on `pilot/p3-good` (robformat-7), **38 of 46** in the
+inherited count. The Lean proof's argument to `ne_top_of_le_ne_top` has a `let` for the
+pointwise identity and then an equality transport. Before, the page showed the identity
+but omitted the geometric series. After, it shows the rewrite chain, its terminal finiteness
+argument, and the comparison consuming that result. The final simp reading now accurately
+says that an extended nonnegative real times its reciprocal is finite, not that `a⁻¹ * b`
+is finite for nonzero `a`.
+
+The first candidate attached new claim blocks to even bare argument transports, adding
+or duplicating proofs on a94A01, b01A01 and b94J02. The walk now requires local-fact setup
+before admitting a separate block, instantiates its result type out of the `let` scope,
+and restricts the new citation logic to hoisted blocks. The real a93J03 test removes that
+rule and witnesses the omission; a real b01A01 test checks that Case 1 has no duplicate
+claim. Fifteen focused tests passed. Batch `8d3cb7f93..c024f6ffc`: 5.98 s, ten pages,
+a93J03 only. Before HTML: `before/a93J03.01f366971.html`. Rebuilt with complete step coverage
+and zero failed HTML cells. Fresh index: 17 proofs, zero `\seqsplit` / `\grammargap`.
+
+The inherited denominator is not yet reconciled: the seven per-page intake counts in P5
+(4, 8, 10, 4, 5, 5, 5) sum to **41**, not the **42** quoted at clean-up start. Also, the
+b94J02 announcement's premature “using (2)” (original catalogue note 8) is a distinct defect
+from the three b94J02 items explicitly listed at clean-up start. Do not silently swap it in
+as the missing intake note or infer open rows from `46 − 38`; retain the historical tally
+until the per-note ledger is reconciled. The b01A01 instance and recap notes, m01J01 part
+headers, b94J02 repairs, and final all-page reread are still open. No corpus run.
