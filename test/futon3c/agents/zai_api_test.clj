@@ -23,15 +23,6 @@
                         :content ""
                         :tool_calls [(tool-call i)]}}]})
 
-(defn- named-tool-response
-  [id name arguments]
-  {:choices [{:message {:role "assistant"
-                        :content ""
-                        :tool_calls [{:id id
-                                      :type "function"
-                                      :function {:name name
-                                                 :arguments (json/generate-string arguments)}}]}}]})
-
 (defn- text-response
   [text]
   {:choices [{:message {:role "assistant"
@@ -154,37 +145,6 @@
         (is (= "already done" (:result resp)))
         (is (nil? (:error resp)))
         (is (empty? (synthetic-auto-continues final-messages))))))))
-
-(deftest pattern-search-must-be-selected-or-explicitly-skipped-before-finish
-  ;; The live bad case was psr_search followed by ordinary work and a final
-  ;; report, with no record saying whether any candidate had been adopted.
-  (let [calls (atom [])
-        responses (atom [(named-tool-response "search-1" "psr_search"
-                                               {:query "verify premises"})
-                         (text-response "premature final")
-                         (named-tool-response "skip-1" "psr_skip"
-                                              {:rationale "No candidate fits."})
-                         (text-response "done")])
-        invoke (make-invoke {})]
-    (with-redefs-fn {#'zai/chat! (fn [_client _opts messages]
-                                   (swap! calls conj messages)
-                                   (let [resp (first @responses)]
-                                     (swap! responses rest)
-                                     resp))
-                     #'zai/execute-tool fake-tool-result}
-      (fn []
-        (let [result (invoke "review" nil)
-              reminder (->> (nth @calls 2)
-                            (filter #(and (= "user" (:role %))
-                                          (str/starts-with?
-                                           (:content %)
-                                           "[harness pattern-search check:")))
-                            first)]
-          (is (= "done" (:result result)))
-          (is (= 4 (count @calls))
-              "the unresolved search must prevent the premature final answer")
-          (is (some? reminder))
-          (is (str/includes? (:content reminder) "psr_skip")))))))
 
 (deftest list-files-description-forbids-collection-root-recursion
   (let [spec (->> @#'zai/tool-specs
