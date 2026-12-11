@@ -935,9 +935,11 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
 - P26A / openai-8: a94A01 catalogue 3/16 and raw nested set-builder where-clause;
   m93A03 convert dummy. Acceptance: stable binders, uses E, readable typed condition.
   Job: `invoke-1796975038784-50495-bcfd2279`. Bell-back: pending. Verdict: pending.
-- P26B / openai-10: m01J01 notes 2–4. Acceptance: explain the graph identification
+- P26B / openai-11: m01J01 notes 2–4. Acceptance: explain the graph identification
   in each affected proof and show the open-mapping antecedent is assumed but unused.
-  Job: `invoke-1796975039166-50496-db3a5794`. Bell-back: pending. Verdict: pending.
+  Job: `invoke-1796975157216-50506-e8d126cc`. Bell-back: pending. Verdict: pending.
+  Supersedes openai-10 job `invoke-1796975039166-50496-db3a5794`, which failed
+  with HTTP 404 `model_not_found` before creating a branch or worktree.
 - P26C / openai-14: b96J01 note 1 and a93J03 note 5. Acceptance: show the full
   support/order/cardinality chain and explicitly account for the cofinite/atTop bridge.
   Job: `invoke-1796975039653-50497-bf63e9f6`. Bell-back: pending. Verdict: pending.
