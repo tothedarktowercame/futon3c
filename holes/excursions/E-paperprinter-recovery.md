@@ -965,4 +965,9 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
   `hij` and the trace-to-entry equality at the closer. Catalogue 19/20 already
   explicitly annotated as encoding in the alignment; preserve and recheck.
   Catalogue 7 already reviewed. Job: `invoke-1796975112022-50503-80ac6b51`.
-  Bell-back: pending. Verdict: pending.
+  Bell-back: `af618f099`, now cites the numbered `hij` and the certified calculation.
+  Verdict: implementation gate passed; integrated as `8d3150d48`. Independently
+  reran 21 focused tests including the mismatched-certificate negative test;
+  diff check and all ten renders passed. Only b94J02 changed, as intended: new
+  citation in (b) and corresponding renumbering in (c). Keep encoding annotations
+  and update their nearby scholia to the new citations at staging.
