@@ -48,7 +48,12 @@ to include it (e.g. *openai-repl:openai-2*), matching the other agentic REPLs."
   :group 'openai-repl)
 
 (defcustom openai-repl-model
-  (or (getenv "OPENAI_MODEL") "gpt-5-mini")
+  (or (getenv "OPENAI_MODEL") "gpt-6.2-sol")
+  "OpenAI model shown in the modeline.
+The model a turn actually runs on is the seat's registry model; this is the
+display default for a lane that has not reported one.  Must be a
+chat-completions model — Responses-API-only models (gpt-5-pro,
+deep-research) 404 on the harness's endpoint.")
   "OpenAI model shown in the modeline.
 The model a turn actually runs on is the seat's registry model; this is the
 display default for a lane that has not reported one.  Must be a
@@ -261,6 +266,7 @@ must never break buffer setup."
                      (append
                       `(:agent-id ,openai-repl-agent-id
                         :prompt ,text
+                        :model ,(or openai-repl--registry-model openai-repl-model)
                         :surface "emacs-repl"
                         :timeout-ms ,openai-repl-turn-timeout-ms
                         :caller ,(agent-turn-origin-caller))
