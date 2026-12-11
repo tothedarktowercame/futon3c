@@ -949,7 +949,12 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
 - P26D / openai-16: a01J02 note 4 and a93J03 note 1. Acceptance: identify Borel
   space where the witness is obtained or transported; keep genuinely unused hypotheses
   in the statement and make their encoding status explicit in the alignment.
-  Job: `invoke-1796975040144-50498-ba6621ec`. Bell-back: pending. Verdict: pending.
+  Job: `invoke-1796975040144-50498-ba6621ec`. Bell-back: `6faf6a2d3`; a01J02 4
+  names the Borel space at `hB`, and a93J03 1 keeps the unused hypothesis with its
+  existing encoding scholion. Verdict: implementation gate passed; independently
+  reran 9 tests, `git diff --check`, and ten-page batch (only the intended obtain
+  line changes). Integrated as `ad0930b05` on `openai-13/pilot-p26-integration`;
+  final integrated prose gate and publication still pending.
 - P26E / openai-12: b94J02 pointwise closer's direct premises. Acceptance: cite
   `hij` and the trace-to-entry equality at the closer. Catalogue 19/20 already
   explicitly annotated as encoding in the alignment; preserve and recheck.
