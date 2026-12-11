@@ -1026,8 +1026,12 @@ still to repeat both full convert equations that its preceding “Here” lines
 already state. This is the original catalogue 14 defect, contrary to the prior
 reread's disposition. Retained as an open scholion in staging. Follow-up P26F:
 openai-14, job `invoke-1796978611180-50595-f29da491`, exact base `83b6cffff`; preserve
-both side facts and their use without the full repeat. Bell-back and verdict
-pending. Any resulting integrated delta needs its own independent prose check.
+both side facts and their use without the full repeat. Bell-back: `d12b3aed5`,
+integrated as `248823e32`. Instead of reprinting the side equations, the closer
+cites their two displayed labels; the equations and convergence target remain.
+Verdict: implementation gate passed (22 independent focused tests, diff check,
+and ten-page batch; only a94A01's eLpNorm declaration changes). Include this in
+the independent a94A01 delta review with P26G/P26H before publication.
 
 Additional a94A01 residuals confirmed by reading current steps (not inferred from
 marker counts). The earlier report had conflated the dominated-integral branches
