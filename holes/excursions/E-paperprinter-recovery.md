@@ -1076,3 +1076,23 @@ and body fields match this exact tip's prose gate input. Updated a94A01 scholia
 for 9/13/14/16; staged an index with seven pre-update links. The older a94A01
 example is outside the pilot10 directory; keep it intact and link to a new
 pilot10/a94A01.html. Nothing installed pending the a94A01 gate result.
+
+Kimi-5 completed `invoke-1796979601491-50629-393b21a6`: PASS on the original
+2/3/9/13/14/16 sites and the hpoint clause at exact `08f5ae516`. Full report:
+`staging-08f5ae516/kimi-5-a94-gate-08f5ae516.md`. The check found one nearby,
+pre-existing instance of the same dummy-name defect as catalogue 3: `hf01`'s
+where-clause prints `x′` while its matching proof fixes `n` (Lean 33–36).
+The reviewer did not block the delta, but the completion order explicitly
+includes unmarked residuals: fix before publication if typed evidence permits.
+
+- P26I / openai-16: `invoke-1796979788046-50635-eb9519c1`. Exact base
+  `08f5ae516`, isolated checkout. Reuse the proof binder only on a certified
+  eventual-predicate/branch correspondence; check against capture and wrong
+  matches. Baseline-failing regression, focused tests, ten-page delta, then
+  separate integration review. If the relation cannot be established, surface
+  the residual; no textual replacement or page-specific rendering rule.
+
+Publication is still on `59ac0e379`. Live index, current HTML, and original
+out-of-directory a94A01 example all matched the local baseline byte-for-byte
+before the final gate. The staged index now links separately to the original
+example and to the new aligned a94A01 page.
