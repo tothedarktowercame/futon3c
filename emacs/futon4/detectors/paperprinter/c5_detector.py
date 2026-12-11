@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import sys, json
 from pathlib import Path
-p = Path(sys.argv[1]) if len(sys.argv)>1 else Path.home()/"storage/paperprinter-aligned/scholia-3pages.jsonl"
+p = Path(sys.argv[1]).expanduser() if len(sys.argv)>1 else Path.home()/"storage/paperprinter-aligned/scholia-3pages.jsonl"
 from detector_common import load_fixtures, write_summary
 items, fixture_path = load_fixtures(str(p))
 from pathlib import Path
