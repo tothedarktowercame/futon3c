@@ -1,6 +1,6 @@
 Title: E-run-paperprinter-detectors
 
-Requisition: E-run-paperprinter-detectors
+Requisition: E-run-paperprinter-detectors — run cheap PaperPrinter detectors over scholia-3pages.jsonl
 
 Summary:
 Please run the cheap PaperPrinter detectors suite against ~/storage/paperprinter-aligned/scholia-3pages.jsonl and produce a JSON report of detected red-note matches.
