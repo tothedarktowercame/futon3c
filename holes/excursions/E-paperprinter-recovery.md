@@ -590,3 +590,77 @@ C = 0"; note 10's reason row reuses the page's i).
   from step 9). Note 1 fixed. 34 of 46.
   Next: b01A01 3 (letI perfect-ring / perfect-field instances silent) -> kimi-2 11:00, job
   invoke-1796900413455-50145-a0c0d41f.
+
+### Independent review checkpoint (openai-13, 2026-12-11)
+
+Accepted tip at review: `413cdb606`; the last published clean-up count stays **34 of 46**. No
+candidate was merged or published in this review. Three other candidates remain uncommitted in
+their own worktrees: b13 (m93A03), b15 (b94J02), b16 (a93J03).
+
+- **b18, b01A01 note 3 (`c1972f035`): hold.** The patch prints both missing instances, and both
+  focused tests pass. Independent `pilot-check batch 413cdb606 c1972f035` rendered all ten pages
+  (9.5 s); only b01A01 changed. But the tests pin two misleading readings. Mathlib's
+  `FieldTheory/Perfect.lean` requires a *reduced* ring for `PerfectRing.ofSurjective`, and a
+  *field* for `PerfectRing.toPerfectField`. Neither lemma says that a perfect ring is a field.
+  The patch also adds these theorems to the generated `citation-kinds.json` as `instance: true`
+  and with module `Mathlib.RingTheory.Perfect`. The generator defines `instance` by Lean's
+  `isInstanceCore`, not by whether an expression is used in an instance slot; the declarations
+  are lemmas in `Mathlib.FieldTheory.Perfect`. The typed extraction design should keep those
+  facts separate. `_introduce_local_instances` currently gets only a class name from the table
+  (`class_type` is always `None`), guesses the subject from the first explicit non-proof
+  constructor argument, and deduplicates by constructor name rather than instantiated class.
+  Before acceptance, derive the result class and its arguments from Lean metadata and pin
+  the corrected readings and subject. A direct Lean metadata probe could not run: importing
+  Mathlib hit an incompatible canonical Batteries `Merge.olean`; no package changes attempted.
+- **b17, b96J01 run-on (`c3d0ec2c4`): hold as written.** Both focused tests pass, and b96J01
+  gets a readable chain with the page's own symbols. Independent `pilot-check batch 01f366971
+  c3d0ec2c4` rendered all ten pages (5.9 s): the only other changed proof is on the cleared
+  a94A01 page, where four steps repeat a long unchanged side of an equivalence and the already
+  doubled index `E_n(n)`. That is not the same reader improvement. Test the layout decision
+  against both real pages instead of just counting read rows. For branch review, compare with
+  its own parent; for integration compare the prospective merge with `413cdb606` or its
+  successor. Comparing the divergent tips directly also showed b01A01's later rewrite chain
+  disappearing, which is not a change made by b17.
+
+These are pilot clean-up findings, not evidence that the original P3 holdout test passed.
+The P3 heading later in the log names repairs to an already inspected b94J02 page; that is
+not a prediction on an unseen aligned page as specified above. Keep corpus work out of scope.
+
+### Current accepted pilot checkpoint (openai-13, 2026-12-11)
+
+**Accepted:** `mfuton-share` `pilot/p3-good` at `8d3cb7f93`, using robformat-7. The
+[published pilot index](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/pilot10/)
+records **37 of 46 fixed** in the inherited clean-up count; this is not a new P0 audit or a
+corpus-coverage estimate. No corpus work ran.
+
+- **Batch 19, `6e87cde21` (b96J01):** the run-on rewrite using a stray `a` is now a five-step
+  equivalence chain from `G = ⊤` to the two membership goals; the rewrite by (10) is attached to
+  its own row. An Iff whose same typed side stays fixed throughout keeps its reasons in prose,
+  so the a94A01 proof does not repeat the long right-hand side. The real a94A01 test pins the
+  reasons and premises on that single line. Sixteen focused tests passed. The ten-page batch
+  from `413cdb606` changes only b96J01. Its before copy is `before/b96J01.e0a123f08.html`.
+- **Batch 20, `8d3cb7f93` (m93A03 notes 4–5):** reviewed and integrated the b13 work from
+  kimi-6's unfinished worktree. Instead of an unreadable-reason marker and an unexplained
+  “by (7)”, the proof now displays the two `convert` obligations: the norm-square expansion
+  and the equality of neighbourhood filters, with their reasons. The filter reading includes
+  Mathlib's `T₀` hypothesis. Fourteen focused tests passed. The ten-page batch from `6e87cde21`
+  changes only m93A03. Its before copy is `before/m93A03.ced4f3467.html`.
+- Both rebuilt pages have complete step coverage and zero failed HTML cells, with source
+  breadcrumbs from the actual render commits. A fresh index at `8d3cb7f93` rendered all ten
+  pages (17 declarations); their proof records have **zero `\seqsplit` and zero `\grammargap`**.
+  a94A01 and t92J02 have no proof-text changes across these two batches. This does not replace
+  the final rebuild and independent reread required by the clean-up criteria.
+
+**Still open:** b18's b01A01 instance reasons and typed subject (see review above); b01A01's
+long recap; m01J01's definition-only part header; a93J03's geometric-series comparison; and
+the remaining b94J02 rows. The b15 preview fixes the wording of the extensionality opening
+and closing in b94J02 but removes the misleading trace reason without giving a usable reason
+in its place; its five tests also currently match double-escaped strings, not the rendered
+proof. Keep it off the accepted branch. The b16 preview at the accepted tip now displays the
+geometric-series computation as a chain; its older inline-prose pin fails. Review the chain
+and run the ten-page comparison before adopting it. Neither preview was published.
+
+**Before scaling:** reconcile every remaining count with a red row or explicit reclassification
+(including the old b94J02 page, whose red markup mixes open, closed, and encoding notes), rebuild
+and reread all ten pages at the final accepted tip, and distinguish that clean-up result from
+P3's prospective holdout. The zero-marker check does not establish any of those outcomes.
