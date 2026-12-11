@@ -86,7 +86,7 @@
    :parallel? false keeps reader calls on the invoking service executor."
   [{:keys [reader-seat reader-seats kimi-task-repo store pointer generations-dir
            giraffe-root edges contact-fn contact-fns mint-fn now-ms
-           new-item-cap mint-window-ms mint-state-path parallel? seat-pauses]
+           new-item-cap mint-window-ms mint-state-path parallel? seat-pauses reuse-shadow?]
     :or {pointer default-pointer giraffe-root default-root edges default-edges parallel? true}}]
   (let [reader-seats (vec (or (seq reader-seats)
                               (when-not (str/blank? reader-seat) [reader-seat])))]
@@ -123,7 +123,8 @@
                      (let [result (worker/run-once!
                                    {:store store :pointer pointer :generations-dir generations-dir
                                     :contact-fn (contact-for seat) :now-ms now-ms
-                                    :new-item-cap new-item-cap :reader-id seat})]
+                                    :new-item-cap new-item-cap :reader-id seat
+                                    :reuse-shadow? reuse-shadow?})]
                        (when (= :paused (:status result))
                          (swap! seat-pauses assoc seat
                                 (select-keys result [:reason :retry-at-ms])))

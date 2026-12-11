@@ -97,6 +97,7 @@
                        :new-item-cap (number "FUTON3C_GIRAFFE_REREAD_NEW_ITEM_CAP")
                        :mint-window-ms (number "FUTON3C_GIRAFFE_REREAD_MINT_WINDOW_MS")
                        :kimi-task-repo (get env "KIMI_TASK_REPO")
+                       :reuse-shadow? (= "1" (get env "FUTON3C_GIRAFFE_REUSE_SHADOW"))
                        :pointer (or (get env "GIRAFFE_READINGS_ROOT") cli/default-pointer)
                        :giraffe-root (or (get env "GIRAFFE_ROOT") cli/default-root)
                        :edges (or (get env "GIRAFFE_EDGES") cli/default-edges)
@@ -296,7 +297,19 @@
   ;; A round finished by a stopped service's executor writes nothing into the
   ;; new service's state (codex-7 review, 2026-11-16).
   (when (active? token)
-    (swap! state assoc :last-round result :last-mint (:mint result)))
+    (let [observations (keep :reuse-shadow (:workers result))]
+      (swap! state
+             (fn [s]
+               (let [s (assoc s :last-round result :last-mint (:mint result))]
+                 (if (seq observations)
+                   (-> s
+                       (update :reuse-shadow-counts #(merge-with + % (frequencies (map :reason observations))))
+                       (update :reuse-shadow-repeat-misses (fnil + 0)
+                               (count (filter #(and (:known-repeat? %) (not= :eligible (:reason %))) observations)))
+                       (update :reuse-shadow-disagreements (fnil + 0)
+                               (count (filter #(and (vector? (:comparison %)) (seq (:comparison %))) observations)))
+                       (assoc :last-reuse-shadow (vec observations)))
+                   s))))))
   (after-mint! token (:mint result))
   (schedule-mint! token (:mint result))
   (schedule-lease! token)
@@ -613,7 +626,9 @@
 
 (defn start!
   "Start once, asynchronously catching up through the full CLI reconciliation.
-   Config is read at start, not namespace load. No systemd units are changed."
+   Config is read at start, not namespace load. No systemd units are changed.
+   FUTON3C_GIRAFFE_REUSE_SHADOW=1 (or :reuse-shadow? true) reports reuse
+   eligibility under health's :reuse-shadow without replacing reader calls."
   ([] (start! {}))
   ([opts]
    (locking lock
@@ -731,6 +746,11 @@
                                     (catch Throwable _ []))
                                [])
             :last-round last-round :mint-batch last-mint
+            :reuse-shadow {:enabled? (true? (:reuse-shadow? config))
+                           :counts (:reuse-shadow-counts @state {})
+                           :known-repeat-misses (:reuse-shadow-repeat-misses @state 0)
+                           :disagreements (:reuse-shadow-disagreements @state 0)
+                           :last (:last-reuse-shadow @state)}
             :discussed (:discussed @state)
             :unknown-turn-item-count (:unknown-turn-item-count @state)
             :ambiguous-turn-item-count (:ambiguous-turn-item-count @state)

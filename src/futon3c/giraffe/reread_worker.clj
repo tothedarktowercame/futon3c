@@ -306,62 +306,131 @@
        (= (:source_path request) (get-in record [:source :path]))
        (= (:source_sha request) (get-in record [:source :sha256]))))
 
+(defn- member-scope [dir]
+  (into #{} (map (juxt :id #(boolean (:retired %))))
+        (json/parse-string (slurp (io/file dir "members.json")) true)))
+
+(defn reuse-candidate
+  "Read-only shadow eligibility. A queue landing receipt is the only lookup
+  authority; never infer eligibility from a scratch file or a job state."
+  [pointer generations-dir request]
+  (try
+    (if-not (:landed_digest request)
+      {:reason :no-landing-receipt}
+      (if-let [{:keys [record dir]}
+               (generation/landed-replacement
+                (or generations-dir (str (.getAbsolutePath (io/file pointer)) ".generations"))
+                (:landed_digest request) (:target_id request))]
+        (let [base (generation/resolve-generation-path pointer)
+              checker (io/file base "check_edges.py")
+              previous-checker (io/file dir "check_edges.py")]
+          (cond
+            (not (record-matches-claim record request)) {:reason :pin-mismatch}
+            (not (and (= (generation/file-sha checker) (generation/file-sha previous-checker))
+                      (= (checker-contract checker) (checker-contract previous-checker))))
+            {:reason :checker-contract-changed}
+            (not= (member-scope dir) (member-scope base)) {:reason :member-scope-changed}
+            (not (generation/validate-replacement
+                  base {:target-id (:target_id request) :source-path (:source_path request)
+                        :source-sha (:source_sha request) :old-sha (:old_sha request)} record))
+            {:reason :source-changed}
+            (not= base (generation/resolve-generation-path pointer)) {:reason :base-changed}
+            :else {:reason :eligible :record record}))
+        {:reason :landing-record-unavailable}))
+    (catch Exception e
+      {:reason (or (:kind (ex-data e)) :shadow-check-failed)})))
+
+(defn- semantic-fields [record]
+  {:status (:status_as_read record)
+   :purpose (:purpose record)
+   :edges (into #{} (map #(select-keys % [:kind :to :basis :intended_class :intended-class]))
+                (:edges record))
+   :unresolved (into #{} (map #(select-keys % [:kind :raw_target :basis])) (:unresolved record))
+   :placement (some-> (:placement record) (dissoc :evidence))})
+
+(defn- shadow-report [shadow request contact result elapsed-ms]
+  (let [{:keys [reason record]} shadow
+        fresh (:record contact)]
+    (cond-> {:reason reason :elapsed-ms elapsed-ms
+             :target-id (:target_id request) :source-sha (:source_sha request)
+             :known-repeat? (boolean (or (:landed_digest request)
+                                         (pos? (or (:attempts request) 0))
+                                         (pos? (or (:retries request) 0))))}
+      record (assoc :comparison
+                    (if (and (= :landed (:status result)) (record-matches-claim fresh request))
+                      (try
+                        (let [prior (semantic-fields record) actual (semantic-fields fresh)]
+                          (into [] (remove #(= (prior %) (actual %))) (sort (keys prior))))
+                        (catch Exception _ :comparison-failed))
+                      :no-landed-comparison)))))
+
+(defn- finish-contact!
+  [{:keys [store pointer generations-dir now-ms max-attempts]} request contact]
+  (cond
+    (= :reader-usage-exhausted (:reason contact))
+    {:status :paused :reason :reader-usage-exhausted
+     :retry-at-ms (:retry-at-ms contact)
+     :request (queue/release-usage-claim! store request now-ms)}
+
+    (not (:ok contact))
+    {:status :failed
+     :request (queue/settle! store request
+                             {:status :failed :reason (or (:reason contact)
+                                                         :reader-contact-failed)
+                              ;; persist the raw answer with the failure so a later
+                              ;; parser fix can recover it (queue column last_answer)
+                              :answer-text (:answer-text contact)}
+                             now-ms max-attempts)}
+
+    (not (record-matches-claim (:record contact) request))
+    {:status :failed
+     :request (queue/settle! store request
+                             {:status :failed :reason :reader-record-pin-mismatch
+                              :answer-text (some-> (:record contact) json/generate-string)}
+                             now-ms max-attempts)}
+
+    (not (queue/active-claim? store request))
+    {:status :superseded :reason :queue-claim-superseded
+     :request (first (queue/requests store {:target-id (:target_id request)}))}
+
+    :else
+    (let [published (generation/publish-generation!
+                     {:pointer pointer :generations-dir generations-dir
+                      :claim {:target-id (:target_id request)
+                              :source-path (:source_path request)
+                              :source-sha (:source_sha request)
+                              :old-sha (:old_sha request)}
+                      :replacement (:record contact)})]
+      (if (= :published (:status published))
+        {:status :landed :publication published
+         :request (queue/settle! store request
+                                 {:status :landed :digest (:digest published)}
+                                 now-ms max-attempts)}
+        (let [superseded? (= :giraffe-generation/source-changed (:reason published))
+              outcome {:status (if superseded? :superseded :failed)
+                       :reason (:reason published)}]
+          {:status (:status outcome) :reason (:reason outcome)
+           :publication published
+           :request (queue/settle! store request outcome now-ms max-attempts)})))))
+
 (defn run-once!
   "Claim and process at most one request. CONTACT-FN receives REQUEST and PROMPT.
   It returns {:ok true :record map} or {:ok false :reason keyword}."
   [{:keys [store pointer generations-dir contact-fn now-ms lease-ms max-attempts
-           new-item-cap reader-id]
+           new-item-cap reader-id reuse-shadow?]
     :or {lease-ms default-lease-ms max-attempts default-max-attempts}}]
   (when-not (and (integer? new-item-cap) (not (neg? new-item-cap)))
     (throw (ex-info "A nonnegative new-item claim cap is required"
                     {:kind :giraffe-reread/new-item-cap-required})))
   (if-let [request (queue/claim! store now-ms lease-ms new-item-cap reader-id)]
     (let [checker (io/file pointer "check_edges.py")
-          contact (contact-fn request (reading-prompt request checker))]
-      (cond
-        (= :reader-usage-exhausted (:reason contact))
-        {:status :paused :reason :reader-usage-exhausted
-         :retry-at-ms (:retry-at-ms contact)
-         :request (queue/release-usage-claim! store request now-ms)}
-
-        (not (:ok contact))
-        {:status :failed
-         :request (queue/settle! store request
-                                 {:status :failed :reason (or (:reason contact)
-                                                             :reader-contact-failed)
-                                  ;; persist the raw answer with the failure so a later
-                                  ;; parser fix can recover it (queue column last_answer)
-                                  :answer-text (:answer-text contact)}
-                                 now-ms max-attempts)}
-
-        (not (record-matches-claim (:record contact) request))
-        {:status :failed
-         :request (queue/settle! store request
-                                 {:status :failed :reason :reader-record-pin-mismatch
-                                  :answer-text (some-> (:record contact) json/generate-string)}
-                                 now-ms max-attempts)}
-
-        (not (queue/active-claim? store request))
-        {:status :superseded :reason :queue-claim-superseded
-         :request (first (queue/requests store {:target-id (:target_id request)}))}
-
-        :else
-        (let [published (generation/publish-generation!
-                         {:pointer pointer :generations-dir generations-dir
-                          :claim {:target-id (:target_id request)
-                                  :source-path (:source_path request)
-                                  :source-sha (:source_sha request)
-                                  :old-sha (:old_sha request)}
-                          :replacement (:record contact)})]
-          (if (= :published (:status published))
-            {:status :landed :publication published
-             :request (queue/settle! store request
-                                     {:status :landed :digest (:digest published)}
-                                     now-ms max-attempts)}
-            (let [superseded? (= :giraffe-generation/source-changed (:reason published))
-                  outcome {:status (if superseded? :superseded :failed)
-                           :reason (:reason published)}]
-              {:status (:status outcome) :reason (:reason outcome)
-               :publication published
-               :request (queue/settle! store request outcome now-ms max-attempts)})))))
+          shadow-start (when reuse-shadow? (System/nanoTime))
+          shadow (when reuse-shadow? (reuse-candidate pointer generations-dir request))
+          shadow-ms (when shadow (quot (- (System/nanoTime) shadow-start) 1000000))
+          contact (contact-fn request (reading-prompt request checker))
+          result (finish-contact! {:store store :pointer pointer :generations-dir generations-dir
+                                   :now-ms now-ms :max-attempts max-attempts}
+                                  request contact)]
+      (cond-> result
+        shadow (assoc :reuse-shadow (shadow-report shadow request contact result shadow-ms))))
     {:status :idle}))

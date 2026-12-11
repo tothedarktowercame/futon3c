@@ -6,7 +6,8 @@
             [clojure.test :refer [deftest is]]
             [futon3c.giraffe.corpus-generation :as generation]
             [futon3c.giraffe.reread-queue :as queue]
-            [futon3c.giraffe.reread-worker :as worker])
+            [futon3c.giraffe.reread-worker :as worker]
+            [next.jdbc :as jdbc])
   (:import [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
@@ -89,6 +90,43 @@
                      "duplicates" "superseded-by" "declared" "inferred"
                      "open" "done-unmarked" "abandoned" "unclear"]]
         (is (str/includes? prompt value) (str "prompt enumerates " value))))))
+
+(deftest reuse-shadow-observes-a-landing-without-replacing-the-real-reader
+  (let [f (fixture)
+        store (:store f)
+        first-result (worker/run-once!
+                      (assoc (opts f (constantly {:ok true :record (:replacement f)}))
+                             :reuse-shadow? true))
+        row (:request first-result)
+        calls (atom 0)
+        fresh (assoc (:replacement f) :purpose "fresh answer")]
+    (is (= :landed (:status first-result)))
+    (is (= :no-landing-receipt (get-in first-result [:reuse-shadow :reason])))
+    ;; The old census still pins the original SHA. The shadow validator must
+    ;; check against the proposed census in staging, not rewrite that base.
+    (let [base (io/file (:generations f) "base")
+          members (io/file base "members.json")
+          before (slurp members)]
+      (is (= :eligible (:reason (worker/reuse-candidate base (:generations f) row))))
+      (is (= before (slurp members))))
+    (is (= :pin-mismatch
+           (:reason (worker/reuse-candidate (:pointer f) (:generations f)
+                                           (assoc row :source_sha (apply str (repeat 64 "0")))))))
+    ;; Model a repeat dispatch while retaining the receipt for the earlier landing.
+    (jdbc/execute! (:datasource store)
+                   ["UPDATE reread_requests SET state = 'pending' WHERE target_id = ?" "M-one"])
+    (let [result (worker/run-once!
+                  (assoc (opts f (fn [_ _] (swap! calls inc) {:ok true :record fresh}))
+                         :reuse-shadow? true))]
+      (is (= 1 @calls))
+      (is (= :landed (:status result)))
+      (is (= :eligible (get-in result [:reuse-shadow :reason])))
+      (is (= [:purpose] (get-in result [:reuse-shadow :comparison])))
+      (is (= "fresh answer" (:purpose (json/parse-string
+                                       (slurp (io/file (:pointer f) "batch-reread.jsonl")) true)))))
+    (spit (:source f) "changed after the request\n")
+    (is (= :source-changed
+           (:reason (worker/reuse-candidate (:pointer f) (:generations f) row))))))
 
 (deftest reader-self-check-scratch-is-durable-not-temporary
   (let [path (worker/scratch-path

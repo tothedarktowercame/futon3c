@@ -226,6 +226,38 @@
                        :ambiguous-members (vec ambiguous)})))
     {:checked-lines (count to-check)}))
 
+(defn landed-replacement
+  "Find the record written by publish-generation! for TARGET-ID in a
+  content-addressed generation named by a queue landing receipt."
+  [root digest target-id]
+  (when (and (string? digest) (re-matches #"[0-9a-f]{64}" digest))
+    (let [dir (io/file root digest)
+          batch (io/file dir "batch-reread.jsonl")]
+      (when (and (.isFile batch) (= digest (generation-digest dir)))
+        (with-open [in (io/reader batch)]
+          (let [records (into [] (comp (remove str/blank?)
+                                       (map #(json/parse-string % true))
+                                       (filter #(= target-id (:id %)))
+                                       (take 2))
+                              (line-seq in))]
+            (when (= 1 (count records))
+              {:record (first records) :dir dir})))))))
+
+(defn validate-replacement
+  "Check a replacement against a pinned base using the real publication
+  validator, in a temporary directory with no pointer or queue writes."
+  [base {:keys [target-id source-path source-sha old-sha]} replacement]
+  (let [stage (.toFile (Files/createTempDirectory
+                        "giraffe-shadow-" (make-array java.nio.file.attribute.FileAttribute 0)))]
+    (try
+      (when (= source-sha (file-sha source-path))
+        (copy-tree! base stage)
+        (apply-replacement! stage target-id replacement
+                            {:path source-path :sha256 source-sha} (nil? old-sha))
+        (validate-staging! base stage target-id source-path)
+        (= source-sha (file-sha source-path)))
+      (finally (delete-tree! stage)))))
+
 (defn- pointer-target [pointer]
   (resolve-generation-path pointer))
 

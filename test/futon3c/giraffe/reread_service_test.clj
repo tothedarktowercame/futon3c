@@ -103,18 +103,23 @@
   (let [config (fixture) boot (promise) minted (promise) snapshots (atom 0)]
     (with-redefs [service/item-snapshot snapshot
                   worker/run-once!
-                  (fn [{:keys [store now-ms new-item-cap reader-id]}]
+                  (fn [{:keys [store now-ms new-item-cap reader-id reuse-shadow?]}]
                     (if-let [claim (queue/claim! store now-ms 1000 new-item-cap reader-id)]
-                      {:status :landed :request (queue/settle! store claim {:status :landed :digest "fixture"} now-ms 3)}
+                      (cond-> {:status :landed
+                               :request (queue/settle! store claim {:status :landed :digest "fixture"} now-ms 3)}
+                        reuse-shadow? (assoc :reuse-shadow {:reason :no-landing-receipt :known-repeat? true}))
                       (do (deliver boot true) {:status :idle})))]
-      (service/start! (assoc config :snapshot-fn (fn [_] (swap! snapshots inc)
+      (service/start! (assoc config :reuse-shadow? true
+                             :snapshot-fn (fn [_] (swap! snapshots inc)
                                                  {:open-items [] :coverage {:members []}})
                              :mint-fn #(do (deliver minted true) {:status :minted :run-id "fixture"})))
       (is (= true (deref boot 2000 :timeout)))
       (service/notify-doc-changed! path)
       (is (= true (deref minted 2000 :timeout)))
       (is (= 1 @snapshots))
-      (is (= [:landed] (mapv :state (queue/requests (:store config))))))))
+      (is (= [:landed] (mapv :state (queue/requests (:store config)))))
+      (is (= {:no-landing-receipt 1} (get-in (service/health) [:reuse-shadow :counts])))
+      (is (= 1 (get-in (service/health) [:reuse-shadow :known-repeat-misses]))))))
 
 (deftest unfinished-mint-has-one-deadline-even-with-blocked-queue
   (let [config (fixture) done (promise)]
@@ -157,7 +162,10 @@
     (let [c (service/load-config {:env-file f :environment {"FUTON3C_GIRAFFE_REREAD_NEW_ITEM_CAP" "2"}})]
       (is (= ["fixture-a" "fixture-b"] (:reader-seats c)))
       (is (= 2 (:new-item-cap c)))
-      (is (= 123 (:mint-window-ms c))))))
+      (is (= 123 (:mint-window-ms c)))
+      (is (false? (:reuse-shadow? c))))
+    (is (true? (:reuse-shadow? (service/load-config
+                                {:env-file f :environment {"FUTON3C_GIRAFFE_REUSE_SHADOW" "1"}}))))))
 
 (deftest environment-file-path-can-be-relocated
   (let [f (io/file (temp-dir) "relocated-service.env")]
