@@ -26,7 +26,9 @@
   :group 'agent-chat)
 
 (defcustom openai-repl-buffer-name "*openai-repl*"
-  "Buffer name used for the OpenAI REPL instance."
+  "Buffer name used for the OpenAI REPL instance.
+When an Agency-registered agent id is available the buffer will be renamed
+to include it (e.g. *openai-repl:openai-2*), matching the other agentic REPLs."
   :type 'string
   :group 'openai-repl)
 
@@ -493,7 +495,8 @@ into a campaign, mission, or excursion."
 
 (defun openai-repl--open-agency (buffer-name &optional target)
   "Open an Agency-backed OpenAI BUFFER-NAME."
-  (let ((buffer (get-buffer-create buffer-name)))
+  (let ((buffer (get-buffer-create buffer-name))
+        final-name)
     (with-current-buffer buffer
       (unless (eq major-mode 'openai-repl-mode)
         (openai-repl-mode))
@@ -504,14 +507,19 @@ into a campaign, mission, or excursion."
         (let ((binding (openai-repl--auto-register)))
           (setq-local openai-repl-agent-id (plist-get binding :agent-id))
           (setq-local openai-repl-session-file (plist-get binding :session-file))
-          (setq-local openai-repl--session-id (plist-get binding :session-id))))
+          (setq-local openai-repl--session-id (plist-get binding :session-id))
+          ;; Name the buffer to include the agent id like other agentic REPLs.
+          (setq final-name (format "*openai-repl:%s*" openai-repl-agent-id))
+          (when (and final-name (not (string= final-name (buffer-name))))
+            (rename-buffer final-name)
+            (setq-local openai-repl-buffer-name final-name))))
       (unless (and (markerp agent-chat--prompt-marker)
                    (marker-position agent-chat--prompt-marker))
         (openai-repl--init-display)
         (openai-repl--persist-session-id)))
-    (pop-to-buffer buffer)
+    (pop-to-buffer (or final-name buffer))
     (goto-char (point-max))
-    buffer))
+    (current-buffer)))
 
 ;;;###autoload
 (defun openai-repl (&optional target)
