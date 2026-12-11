@@ -2,6 +2,7 @@
   "Reconcile one Giraffe re-read, optionally dispatch it, and report health."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
+            [futon3c.agency.registry :as registry]
             [futon3c.giraffe.corpus-generation :as generation]
             [futon3c.giraffe.excursions :as excursions]
             [futon3c.giraffe.missions :as missions]
@@ -115,7 +116,9 @@
           contact-for (fn [seat]
                         (or (get contact-fns seat)
                             contact-fn
-                            (if (str/starts-with? seat "kimi-")
+                            (if (if-let [type (:agent/type (registry/get-agent seat))]
+                                  (= :kimi type)
+                                  (str/starts-with? seat "kimi-"))
                               (partial worker/kimi-contact
                                        {:reader-seat seat :kimi-task-repo kimi-task-repo})
                               (partial worker/agency-contact {:reader-seat seat}))))

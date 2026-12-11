@@ -1,6 +1,7 @@
 (ns futon3c.giraffe.reread-cli-test
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
+            [futon3c.agency.registry :as registry]
             [futon3c.giraffe.corpus-generation :as generation]
             [futon3c.giraffe.excursions :as excursions]
             [futon3c.giraffe.readings :as readings]
@@ -70,6 +71,24 @@
                    (catch clojure.lang.ExceptionInfo exc exc))]
     (is (= :giraffe-reread/new-item-cap-required
            (:kind (ex-data error))))))
+
+(deftest custom-named-kimi-reader-keeps-requisition-dispatch
+  (let [root (temp-dir)
+        store (queue/open-store (io/file root "queue.sqlite"))
+        seen (atom nil)]
+    (queue/reconcile! store [{:id "M-toy" :source-pin {:path "/invented" :sha256 "new"}}]
+                      {:members []} 1)
+    (with-redefs [registry/get-agent (fn [seat] (when (= "颈-1" seat) {:agent/type :kimi}))
+                  worker/reading-prompt (constantly "invented prompt")
+                  worker/agency-contact (fn [& _] (throw (ex-info "Bypassed requisition" {})))
+                  worker/kimi-contact (fn [opts request _]
+                                        (reset! seen [opts (:target_id request)])
+                                        {:ok false :reason :fixture})]
+      (cli/drain-once! {:store store :pointer root :reader-seats ["颈-1"]
+                        :kimi-task-repo "/test/ledger" :parallel? false
+                        :new-item-cap 1 :now-ms 100 :mint-window-ms 1000
+                        :mint-state-path (io/file root "mint.edn")})
+      (is (= [{:reader-seat "颈-1" :kimi-task-repo "/test/ledger"} "M-toy"] @seen)))))
 
 (deftest usage-pause-skips-only-that-seat-and-expires
   (let [root (temp-dir)
