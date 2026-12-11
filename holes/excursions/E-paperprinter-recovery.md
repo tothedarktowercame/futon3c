@@ -1096,3 +1096,28 @@ Publication is still on `59ac0e379`. Live index, current HTML, and original
 out-of-directory a94A01 example all matched the local baseline byte-for-byte
 before the final gate. The staged index now links separately to the original
 example and to the new aligned a94A01 page.
+
+### Batch 26 published (09:12 UTC)
+
+P26I delivered as `ea428664a51eae7b34f16eca77a5751e59d5bdb6` (openai-16,
+worktree `~/worktrees/mfuton-share/p26-i-eventually`). It uses the applied
+theorem telescope: the pointwise proof and the eventual predicate must match
+at the same carrier and filter, and the proposed name must be fresh. The
+clause and its existing subproof now both use `n`. Independent review by
+kimi-5 (`invoke-1796980220878-50640-c4fafc11`) passed the final delta against
+Lean 33–36; report in `staging-ea428664a/kimi-5-hf01-gate-ea428664a.md`.
+Author reports 34 focused tests; integration reran 14 covering the real page,
+filter mismatch and name collision. Diff check and both ten-page comparisons
+passed. Only the two dummy occurrences on the same hf01 line change versus
+`08f5ae516`; versus published `59ac0e379`, nine proof texts on seven pages
+change, with statement bodies unchanged. Seven aligned pages have full step
+coverage and zero failed cells, checked against the final indexed inputs.
+
+`pilot/p3-good` is clean at `ea428664a` with robformat-8. Refreshed a01J02,
+a93J03, a94A01, b94J02, b96J01, m01J01 and m93A03. The b01A01, t91A04 and
+t92J02 HTML and original a94A01 example are unchanged byte-for-byte. Seven
+before copies match their previous HTML; the public index and every linked
+file matched disk bytes over HTTPS. The reports, row/coverage logs and
+preservation hashes are in `~/storage/paperprinter-aligned/pilot10/staging-ea428664a/`.
+[Pilot index](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/pilot10/).
+No new aggregate note count, corpus run, prospective holdout, or readiness claim.
