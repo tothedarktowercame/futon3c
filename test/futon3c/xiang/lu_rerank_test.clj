@@ -428,6 +428,13 @@
     (record! store "turn-r6" {:created_at "2026-10-24T00:00:06Z"
                               :pattern_use {:pattern "rej/stored" :source "line"
                                             :outcome "rejected" :text "no seat was capped"}})
+    ;; Text faults are not scope misfits, whether already settled or parsed on demand.
+    (record! store "turn-r7" (merge {:created_at "2026-10-24T00:00:07Z"}
+                                    (shown "rej/text-fresh" "Pattern rej/text-fresh: rejected (text) — THEN is stale")))
+    (record! store "turn-r8" {:created_at "2026-10-24T00:00:07.500Z"
+                              :pattern_use {:pattern "rej/text-stored" :source "line"
+                                            :outcome "rejected" :rejection_kind "text"
+                                            :text "THEN is wrong"}})
     (record! store "turn-now" {:created_at "2026-10-24T00:00:08Z"
                                :source_text "the operator asked for a rerank of patterns here"})
     (is (= [{:pattern "rej/first" :reason "about the sigil index, not this"}

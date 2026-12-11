@@ -5740,12 +5740,12 @@
                      ;; that event.
                      "Pattern use: read the pattern above before acting. End your reply with"
                      " one line in exactly this form:\n"
-                     "  Pattern " id ": applied | adapted | rejected | obvious"
-                     " — <what it changed, or why it does not fit>\n"
+                     "  Pattern " id ": applied | adapted | rejected | rejected (text) | obvious"
+                     " — <what it changed, or why you rejected it>\n"
                      "(applied: you followed its THEN. adapted: you used it with a change."
                      " rejected: it does not fit this turn; give the reason. obvious: you"
-                     " would have done the same without it.) If the pattern's text is"
-                     " wrong, edit the file.\n")))))))
+                     " would have done the same without it. If the pattern text itself is"
+                     " wrong or stale, write rejected (text) and edit the file.)\n")))))))
     (catch Throwable _ nil)))
 
 (defn- memory-prompt-fact

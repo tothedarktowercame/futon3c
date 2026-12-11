@@ -2,7 +2,7 @@
   "The Use record of M-pattern-donkey (DERIVE D2, D3): when a turn settles,
    read the agent's reply for the line the header asked for,
 
-     Pattern <id>: applied | adapted | rejected | obvious — <text>
+     Pattern <id>: applied | adapted | rejected | rejected (text) | obvious — <text>
 
    and write the result on the turn record as :pattern_use. Every settled turn
    whose header carried a pattern gets exactly one (I3); a missing line is a
@@ -34,16 +34,19 @@
   ;; tolerated; the words and their order are fixed, and the id must be a
   ;; library id with a slash ("Pattern use: applied x/y" named a pattern
   ;; called "use" before this was required).
-  #"^[*_`>\s]*Pattern\s+[`~]?([\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+)`?\s*:\s*[*_`]*(applied|adapted|rejected|obvious)[*_`]*\s*(?:[—–:-]+\s*)?(.*)$")
+  #"^[*_`>\s]*Pattern\s+[`~]?([\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+)`?\s*:\s*[*_`]*(applied|adapted|rejected\s*\(text\)|rejected|obvious)[*_`]*\s*(?:[—–:-]+\s*)?(.*)$")
 
 (defn parse-line
-  "The last use line in REPLY as {:pattern :outcome :text}, or nil."
+  "The last use line in REPLY as {:pattern :outcome :text}, or nil.
+   Text faults retain outcome \"rejected\" and add :rejection_kind \"text\"."
   [reply]
   (some (fn [line]
-          (when-let [[_ id outcome text] (re-matches line-re (str/trim line))]
-            {:pattern id
-             :outcome outcome
-             :text (str/trim (str/replace (str text) #"[*_`]+$" ""))}))
+          (when-let [[_ id raw-outcome text] (re-matches line-re (str/trim line))]
+            (let [text-fault? (str/ends-with? raw-outcome "(text)")]
+              (cond-> {:pattern id
+                       :outcome (if text-fault? "rejected" raw-outcome)
+                       :text (str/trim (str/replace (str text) #"[*_`]+$" ""))}
+                text-fault? (assoc :rejection_kind "text")))))
         (reverse (str/split-lines (str reply)))))
 
 (defn- plain-id [v]
@@ -75,7 +78,8 @@
         (assoc base :source "no-line" :reason "rejected-without-reason")
 
         (and line (= pattern (plain-id (:pattern line))))
-        (assoc base :source "line" :outcome (:outcome line) :text (:text line))
+        (cond-> (assoc base :source "line" :outcome (:outcome line) :text (:text line))
+          (:rejection_kind line) (assoc :rejection_kind (:rejection_kind line)))
 
         line
         (assoc base :source "line-other-pattern" :line_pattern (:pattern line)

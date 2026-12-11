@@ -155,6 +155,7 @@
     ;; parts not asked for stay out, and a part stops at the next label
     (is (not (str/includes? header "The plan names an author")))
     (is (not (str/includes? header "queued to fail")))
+    (is (str/includes? header "wrong or stale, write rejected (text)"))
     (is (< (.indexOf header "Pattern use:") (.indexOf header "Reply delivery:")))))
 
 (deftest no-pattern-text-means-no-instruction-to-read-it
@@ -283,8 +284,8 @@
     (is (str/includes?
          header
          (str "End your reply with one line in exactly this form:\n"
-              "  Pattern x/real: applied | adapted | rejected | obvious"
-              " — <what it changed, or why it does not fit>\n")))))
+              "  Pattern x/real: applied | adapted | rejected | rejected (text) | obvious"
+              " — <what it changed, or why you rejected it>\n")))))
 
 ;; --- I5: the pick records which text was printed (2026-12-07) -------------------
 

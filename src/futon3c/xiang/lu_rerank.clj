@@ -183,7 +183,8 @@
   and reported as not fitting, newest last, as [{:pattern :reason}]. Reads
   each earlier operator turn's :pattern_use; when the settle hook has not
   written it yet, the same parse is run on the record's reply. Only a
-  rejection given in the fixed form with a reason counts. Never throws."
+  scope rejection given in the fixed form with a reason counts; faults in
+  the pattern text itself do not count. Never throws."
   [store record-id]
   (try
     (when-let [record (and store (ts/read-record store record-id))]
@@ -196,6 +197,7 @@
              (keep (fn [{:keys [record]}]
                      (let [use (or (:pattern_use record) (pattern-use/use-for record))]
                        (when (and (= "line" (:source use)) (= "rejected" (:outcome use))
+                                  (not= "text" (:rejection_kind use))
                                   (not (str/blank? (str (:text use)))))
                          {:pattern (str (:pattern use))
                           :reason (let [t (str/replace (str (:text use)) #"\s+" " ")]

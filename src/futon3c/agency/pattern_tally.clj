@@ -21,14 +21,17 @@
 (defn tally
   "Per-pattern counts over RECORDS, a seq of turn-record maps. Only records
    whose :pattern_use has :source \"line\" count. Returns {pattern-id
-   {:used n :misfit n :obvious n :shown n :last-at \"<latest :at>\"}}."
+   {:used n :misfit n :text-fault n :obvious n :shown n
+    :last-at \"<latest :at>\"}}."
   [records]
   (reduce
    (fn [acc {:keys [pattern_use]}]
      (if (and (map? pattern_use) (= "line" (:source pattern_use)))
-       (let [{:keys [pattern outcome at]} pattern_use]
-         (if-let [field (outcome->field outcome)]
-           (let [entry (merge {:used 0 :misfit 0 :obvious 0 :shown 0}
+       (let [{:keys [pattern outcome at rejection_kind]} pattern_use]
+         (if-let [field (if (and (= "rejected" outcome) (= "text" rejection_kind))
+                          :text-fault
+                          (outcome->field outcome))]
+           (let [entry (merge {:used 0 :misfit 0 :text-fault 0 :obvious 0 :shown 0}
                               (get acc pattern))
                  at (str at)
                  last-at (:last-at entry)]
@@ -71,12 +74,13 @@
   (tally (keep parse-file (recent-record-files dir days))))
 
 (defn -main
-  "Print one line per pattern: pattern  shown  used  misfit  obvious  last-at,
+  "Print one line per pattern: pattern  shown  used  misfit  text-fault  obvious  last-at,
    sorted by :shown descending then id. First arg overrides DAYS (default 7)."
   [& [days-str]]
   (let [days (if days-str (Long/parseLong days-str) 7)
         entries (tally-dir turn-store/default-directory days)]
-    (doseq [[pattern {:keys [used misfit obvious shown last-at]}]
+    (doseq [[pattern {:keys [used misfit text-fault obvious shown last-at]}]
             (sort-by (fn [[pattern {:keys [shown]}]] [(- shown) pattern]) entries)]
       (println (str pattern "\t" shown "\t" (or used 0) "\t" (or misfit 0)
-                    "\t" (or obvious 0) "\t" (or last-at ""))))))
+                    "\t" (or text-fault 0) "\t" (or obvious 0)
+                    "\t" (or last-at ""))))))

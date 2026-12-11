@@ -41,6 +41,14 @@
                           ["Pattern ~x/y: adapted – with a change" "adapted"]]]
     (is (= outcome (:outcome (pattern-use/use-for (record "x/y" line)))) line)))
 
+(deftest a-text-rejection-is-distinct-from-a-situation-misfit
+  (let [use (pattern-use/use-for
+             (record "x/y" "Pattern x/y: rejected (text) — THEN is stale"))]
+    (is (= "line" (:source use)))
+    (is (= "rejected" (:outcome use)))
+    (is (= "text" (:rejection_kind use)))
+    (is (= "THEN is stale" (:text use)))))
+
 (deftest the-last-line-wins-when-a-reply-quotes-the-form-earlier
   (let [use (pattern-use/use-for
              (record "x/y" "Pattern x/y: applied — quoted example\nmore\nPattern x/y: rejected — does not fit"))]
