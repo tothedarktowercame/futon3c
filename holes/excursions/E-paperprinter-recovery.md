@@ -830,3 +830,13 @@ perfect-field construction, and the accepted tip and tally are unchanged.
 - **Separate pilot gate:** fresh independent ten-page reread/ledger requested from Kimi only,
   `invoke-1796971759767-50405-627b2d45`. Do not derive a new count from the inherited 40/46.
   No corpus run and no prospective holdout result. This checkpoint is before publication.
+
+**Review interruption:** I cancelled my b01A01 reread request
+`invoke-1796971673255-50403-4a209d01` after the reviewer started an out-of-scope Batteries rebuild.
+During the job, 1,105 canonical Batteries build artifacts had new mtimes, and 74 artifacts in
+`batch-1-a01A01-mem` also had new mtimes (including trace files). No package source changes were
+visible via either package's `git status`; neither check proves the two build caches are coherent.
+After cancellation, no Lake/Lean Batteries build process was visible, and direct read-only rc8
+checks of both requested `Main.lean` files against the recorded rf8 source build still passed.
+No restoration was attempted. The rf8 manifest still verifies. The cancelled job is not an
+independent b01A01 verdict; the read-only correction bell is `invoke-1796971894990-50412-a2e23160`.
