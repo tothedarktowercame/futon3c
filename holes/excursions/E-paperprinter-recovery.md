@@ -664,3 +664,27 @@ and run the ten-page comparison before adopting it. Neither preview was publishe
 (including the old b94J02 page, whose red markup mixes open, closed, and encoding notes), rebuild
 and reread all ten pages at the final accepted tip, and distinguish that clean-up result from
 P3's prospective holdout. The zero-marker check does not establish any of those outcomes.
+
+### Open-note audit at `8d3cb7f93` (openai-12, 2026-12-11)
+
+The seven `pilot10/html/` pages contain 37 `sch fixed` boxes and four `sch defect` boxes.
+Their headers name several render commits; the boxes are an inventory, not a reread at the
+accepted tip. The older b94J02 page mixes historical fixes, encoding notes, and live defects
+in red boxes. Against the accepted `pilot-index/8d3cb7f93/pages/b94J02.records.jsonl` there
+are **five live issues** on that page, not the three in the clean-up opener:
+
+| Catalogue ID | What still prints at the accepted tip |
+|---|---|
+| b94J02 5 (remaining step) | The idempotence calculation stops at `x ↦ D²x`; it does not show the final equality to `f` by (3). |
+| b94J02 7 (remaining citation) | Part (a) now names both lemmas, but `using (1)` appears twice: on the outer `IsNilpotent.eq_zero` clause as well as on the inner trace-nilpotence fact that uses it. |
+| b94J02 8 | The extensionality announcement cites (2) before the matrix `B` is defined. The subsequent `tr(B · C) = 0` fact does use (2); keep that citation. |
+| b94J02 10 (closer) | After reducing to entries, the closer says `Hence C = 0`, not `C(i, j) = 0`. |
+| b94J02 10 (display reason) | The trace computation rebinds the page's `i` and prints `diag(i)` without its matrix. Removing the bad reason alone does not close this. |
+
+Together with the four red boxes (a93J03 geometric-series comparison, b01A01 instances and
+recap, m01J01 part headers), this identifies nine live issues without changing the inherited
+37/46 number. The arithmetic agrees, but it does not reconstruct the original denominator:
+the close-out should explicitly disposition m01J01 note 3, for example. The original note
+separately names the graph-to-set identification in parts (b) and (c); the current page says
+it still does not print and discusses it in a scholion. Closing the missing conclusion is
+not itself a verdict on that step. No note was newly marked fixed or reclassified in this audit.
