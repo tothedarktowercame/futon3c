@@ -951,7 +951,13 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
   with HTTP 404 `model_not_found` before creating a branch or worktree.
 - P26C / openai-14: b96J01 note 1 and a93J03 note 5. Acceptance: show the full
   support/order/cardinality chain and explicitly account for the cofinite/atTop bridge.
-  Job: `invoke-1796975039653-50497-bf63e9f6`. Bell-back: pending. Verdict: pending.
+  Job: `invoke-1796975039653-50497-bf63e9f6`. Bell-back: `c60a696aa`, integrated
+  as `48e7b664a`; both named calculations/bridges are visible. Review found a
+  duplicate (5) on b96J01's parent claim because its direct local calculation
+  row had no premise edge; `d05662e77` records the live typed local proof on
+  the row and removes the duplicate heading citation. Verdict: implementation
+  gate passed (nine independent focused tests including the baseline-failing
+  duplicate check, diff check and ten-page batch; only a93J03/b96J01 differ).
 - P26D / openai-16: a01J02 note 4 and a93J03 note 1. Acceptance: identify Borel
   space where the witness is obtained or transported; keep genuinely unused hypotheses
   in the statement and make their encoding status explicit in the alignment.
