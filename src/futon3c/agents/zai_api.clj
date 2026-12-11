@@ -2532,6 +2532,11 @@ CALLS contains maps of tool name, arguments, and result digest."
             ;; running headless while the registry stayed :invoking and new
             ;; turns queued forever. The flag is checked every tool round.
             !interrupted (atom false)
+            ;; Capture the actual harness worker. The HTTP stream worker can
+            ;; disappear when Emacs kills curl, while this nested registry
+            ;; future continues running. Its interrupt control must therefore
+            ;; address this thread directly, not depend on the outer HTTP job.
+            invoke-thread (Thread/currentThread)
             interrupt-token (str sid-prefix "invoke-" (UUID/randomUUID))
             !summary-usage (atom nil)]
         (cond
@@ -2680,6 +2685,7 @@ CALLS contains maps of tool name, arguments, and result digest."
             (try
               (report-activity! agent-id "interrupt requested")
               (catch Throwable _ nil))
+            (.interrupt invoke-thread)
             {:ok true
              :agent-id (str agent-id)
              :action :interrupt-issued
