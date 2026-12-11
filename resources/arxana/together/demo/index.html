@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Arxana Together — public demo</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./demo.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Arxana Together · public demo</p>
+      <h1>A form written together</h1>
+      <p>Read a fictional incubator form, then try revising your own copy. Colours show who wrote each passage.</p>
+    </header>
+    <section aria-labelledby="read-title">
+      <h2 id="read-title">Read the document</h2>
+      <div id="read-view" class="sample"></div>
+      <p id="read-legend" class="legend" aria-label="Sample authors"></p>
+      <button id="try-copy" type="button" hidden>Try editing a copy</button>
+    </section>
+    <section id="scratch" aria-labelledby="edit-title" hidden>
+      <h2 id="edit-title">Edit your copy</h2>
+      <p id="privacy">Try adding a sentence under “What would we test?” Your edits stay in this tab. Reloading the page or resetting the copy clears them.</p>
+      <div class="editor-stack">
+        <div id="edit-view" class="text-layer" aria-hidden="true"></div>
+        <textarea id="copy" class="text-editor" aria-label="Your editable copy" aria-describedby="privacy" spellcheck="false"></textarea>
+      </div>
+      <p id="edit-legend" class="legend" aria-label="Authors in your copy"></p>
+      <button id="reset" type="button">Reset copy</button>
+      <p id="status" role="status"></p>
+    </section>
+    <noscript><p>This demo needs JavaScript for author colours and local editing.</p></noscript>
+  </main>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

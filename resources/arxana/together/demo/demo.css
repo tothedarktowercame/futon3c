@@ -1,0 +1,11 @@
+main { max-width: 52rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem); }
+header, section { margin-bottom: 1.25rem; }
+section { background: #fff; border: 1px solid #cfd4dc; border-radius: .5rem; padding: 1rem; }
+h1, h2 { margin: 0 0 .5rem; }
+h2 { font-size: 1.2rem; }
+.eyebrow { color: #4f5b66; font-weight: 600; margin-bottom: .35rem; }
+.sample { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.editor-stack { height: 16rem; }
+.legend { gap: .5rem 1rem; }
+button { cursor: pointer; padding: .45rem .8rem; font: inherit; }
+#status:empty { display: none; }
