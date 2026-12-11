@@ -940,7 +940,13 @@ Handoffs (each independently committed and reviewed; pending until bell-back):
   reasoning effort rejected on `/v1/chat/completions`). Neither created a checkout.
 - P26B / openai-11: m01J01 notes 2–4. Acceptance: explain the graph identification
   in each affected proof and show the open-mapping antecedent is assumed but unused.
-  Job: `invoke-1796975157216-50506-e8d126cc`. Bell-back: pending. Verdict: pending.
+  Job: `invoke-1796975157216-50506-e8d126cc`. Bell-back: `35077cd1c`; it states both
+  definitional graph identifications and the unused Open Mapping antecedent.
+  Verdict: implementation gate passed, integrated as `8c59f4a76`. The pinned
+  Mathlib `LinearMap.graph` carrier is literally `{p | p.2 = T p.1}`; no independent
+  `eq_comm` step is asserted. Seven independent focused tests and ten-page batch
+  passed (only m01J01 changed), and diff check passed. An earlier broader command
+  including the local-rfl test file timed out without results; no pass claimed for it.
   Supersedes openai-10 job `invoke-1796975039166-50496-db3a5794`, which failed
   with HTTP 404 `model_not_found` before creating a branch or worktree.
 - P26C / openai-14: b96J01 note 1 and a93J03 note 5. Acceptance: show the full
