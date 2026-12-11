@@ -715,3 +715,22 @@ from the three b94J02 items explicitly listed at clean-up start. Do not silently
 as the missing intake note or infer open rows from `46 − 38`; retain the historical tally
 until the per-note ledger is reconciled. The b01A01 instance and recap notes, m01J01 part
 headers, b94J02 repairs, and final all-page reread are still open. No corpus run.
+
+### Batch 22 — conjunction recaps (openai-13, 2026-12-11)
+
+Accepted and published at `e0ad8d4ae` on `pilot/p3-good` (robformat-7). The final line on
+b01A01 (note 4) and t92J02 (original catalogue note 15) now reads “Both parts are shown.”
+The printer uses this form only when the typed constructor resolves both conjuncts to
+parts already shown and the recap owes no premises or lemma citations. If it still owes
+citations, it keeps the long form; the existing t92J02 negative test confirms this by
+restoring the owed citations. Five focused tests passed; the ten-page diff changed only
+those two recaps. Both pages passed coverage and HTML conversion. Before copies are
+`before/b01A01.413cdb606.html` and `before/t92J02.c7a2da1cf.html` in the pilot index; the
+older top-level t92J02 page remains untouched. The pilot index points to the rebuilt page.
+Its inherited count is now **39 of 46**, crediting b01A01 only; the older t92J02 catalogue
+note is outside that tally, and the denominator discrepancy from batch 21 remains.
+
+Fresh accepted index: ten pages, 17 proofs, zero `\seqsplit` / `\grammargap`. Still open:
+b01A01's perfect-field instances; m01J01's part headers; the b94J02 reasons and scope;
+t92J02's two separate homeomorphism-coercion/witness notes; final reconciliation and reread.
+No corpus run and no prospective holdout result.
