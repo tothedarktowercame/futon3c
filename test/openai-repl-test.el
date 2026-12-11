@@ -51,6 +51,20 @@
         (should (equal (alist-get 'agent-id payload) "openai-9"))
         (should-not (assq 'model payload))))))
 
+(ert-deftest openai-repl-renders-active-server-phase-before-tool-results ()
+  (let (progress)
+    (cl-letf (((symbol-function 'agent-chat-update-progress)
+               (lambda (text face) (setq progress (list text face)))))
+      (with-temp-buffer
+        (openai-repl-mode)
+        (openai-repl--handle-agency-event
+         '((type . "invoke.activity")
+           (activity . "m40_find + list_files + mission_context"))
+         (list "") (list nil)))
+      (should (equal progress
+                     '("m40_find + list_files + mission_context"
+                       agent-chat-prompt-face))))))
+
 (ert-deftest openai-repl-interrupt-closes-the-ui-turn-before-resuming ()
   (let (server-url finished-turn finished-pending killed)
     (cl-letf (((symbol-function 'process-live-p) (lambda (_process) t))

@@ -231,16 +231,24 @@ must never break buffer setup."
       (when agent-chat--streaming-started
         (agent-chat-stream-text "")))
      ((equal type "invoke.activity")
-      ;; A queued turn streams only "queued #N" until the running turn ends;
-      ;; without rendering it the REPL sits on "thinking..." with no
-      ;; explanation.
       (let ((activity (or (alist-get 'activity json-obj) "")))
-        (when (and (string-match-p "queued" activity)
-                   (not agent-chat--streaming-started))
+        (cond
+         ;; A queued turn streams only "queued #N" until the running turn ends;
+         ;; retain the explanatory transcript line for that distinct state.
+         ((and (string-match-p "queued" activity)
+               (not agent-chat--streaming-started))
           (agent-chat-insert-message
            "system"
            (format "[%s — waiting for the running turn to finish]"
-                   (string-trim activity))))))
+                   (string-trim activity))))
+         ;; Tool batches are announced before synchronous execution. Until
+         ;; this branch, openai-12 showed "Queued" for a minute while Agency
+         ;; truthfully reported m40_find/list_files/mission_context in flight.
+         ;; Render every non-queue activity so the prompt line reflects the
+         ;; server's last witnessed phase even before tool_result arrives.
+         ((not (string-empty-p (string-trim activity)))
+          (agent-chat-update-progress (string-trim activity)
+                                      'agent-chat-prompt-face)))))
      ((equal type "done")
       (when (fboundp 'agent-chat-note-done-prompt-line)
         (agent-chat-note-done-prompt-line json-obj))
