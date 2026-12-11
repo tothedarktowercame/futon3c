@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime
 
 def load_fixtures(path=None):
-    p = Path(path) if path else Path.home()/"storage/paperprinter-aligned/scholia-3pages.jsonl"
+    p = Path(path).expanduser() if path else Path.home()/"storage/paperprinter-aligned/scholia-3pages.jsonl"
     if not p.exists():
         raise FileNotFoundError(str(p))
     items=[]
