@@ -46,13 +46,37 @@ class E12ReplayTest(unittest.TestCase):
         target = {"id": "new", "pattern": "p/a", "outcome": "applied", "created": 3,
                   "settled": 4, "source": "operator turn", "session": "s"}
         verdicts = {"e1": ("old", "p/a", 2, "void", "verified quote")}
-        rows, count = replay([target], verdicts, {"ids": ["e1"]}, TestModel())
+        rows, count, conflicts = replay([target], verdicts, {"ids": ["e1"]},
+                                        TestModel(), reconstruct=True)
         self.assertEqual(1, count)
+        self.assertIsNone(conflicts)
         self.assertEqual(-0.5, rows[0]["verdict_score"])
         self.assertEqual(-0.5, rows[0]["e12_score"])
         self.assertEqual(0, rows[0]["use_near"])
         with self.assertRaisesRegex(ValueError, "no receipt-backed verdicts"):
-            replay([target], verdicts, {"ids": ["unmatched"]}, TestModel())
+            replay([target], verdicts, {"ids": ["unmatched"]}, TestModel(), reconstruct=True)
+
+    def test_repaired_replay_uses_indexed_vector_and_excludes_conflicting_status(self):
+        class QueryModel:
+            def encode(self, texts):
+                if list(texts) != ["operator turn"]:
+                    raise AssertionError("must not re-embed indexed verdicts")
+                return np.array([[1.]])
+
+        target = {"id": "turn-target", "pattern": "p/a", "outcome": "applied", "created": 4,
+                  "settled": 5, "source": "operator turn", "session": "s"}
+        verdicts = {"e1": ("turn-old", "p/a", 1, "void", "unused"),
+                    "e2": ("turn-conflict", "p/a", 2, "occurrence", "unused")}
+        state = {"ids": ["e1", "e2"], "vectors": np.array([[0.5], [1.]]),
+                 "situations": [{"id": "e1", "record": "turn-old", "pattern": "p/a", "status": "void"},
+                                {"id": "e2", "record": "turn-conflict", "pattern": "p/a", "status": "void"}]}
+        rows, joined, conflicts = replay([target], verdicts, state, QueryModel())
+        self.assertEqual((1, 1), (joined, conflicts))
+        self.assertEqual(-0.25, rows[0]["verdict_score"])
+        self.assertEqual(-0.25, rows[0]["e12_score"])
+        state["situations"][0]["record"] = None
+        with self.assertRaisesRegex(ValueError, "invalid indexed verdict metadata"):
+            replay([target], verdicts, state, QueryModel())
 
     def test_new_negatives_exclude_already_negative_and_insufficient_coverage(self):
         def row(old, new, n):

@@ -94,10 +94,38 @@ def score(rows, vectors, query, target):
         rows[i][4] == "use" and rows[i][1] == target["pattern"] for i in nearest)
 
 
-def replay(targets, verdicts, state, model):
-    # The sidecar is a membership snapshot only. Re-embed verdict text from
-    # the authoritative archive rather than trusting its degraded vectors.
-    archived = [verdicts[sid] for sid in dict.fromkeys(state["ids"]) if sid in verdicts]
+def indexed_verdicts(verdicts, state):
+    """Date stored vectors only with receipts that agree on the verdict."""
+    entries = state["situations"]
+    ids = state["ids"]
+    if ids != [row["id"] for row in entries] or len(ids) != len(set(ids)) or len(ids) != len(state["vectors"]):
+        raise ValueError("situation sidecar is inconsistent; retry against a stable copy")
+    accepted, positions, conflicts = [], [], 0
+    for i, row in enumerate(entries):
+        if not (isinstance(row.get("record"), str) and lu.TURN_RECORD_ID.fullmatch(row["record"])
+                and row.get("pattern") and row.get("status") in VERDICT):
+            raise ValueError(f"invalid indexed verdict metadata for {row['id']}")
+        archive = verdicts.get(row["id"])
+        if archive is None:
+            continue
+        if (row["record"], row["pattern"]) != archive[:2]:
+            raise ValueError(f"indexed verdict identity disagrees with archive for {row['id']}")
+        if row["status"] != archive[3]:
+            # The receipt cannot certify when the other status was visible.
+            conflicts += 1
+            continue
+        accepted.append(archive)
+        positions.append(i)
+    return accepted, state["vectors"][positions], conflicts
+
+
+def replay(targets, verdicts, state, model, *, reconstruct=False):
+    if reconstruct:
+        # Historical fallback for the corrupt, metadata-less snapshot only.
+        archived = [verdicts[sid] for sid in dict.fromkeys(state["ids"]) if sid in verdicts]
+        base_vecs, conflicts = None, None
+    else:
+        archived, base_vecs, conflicts = indexed_verdicts(verdicts, state)
     if not archived:
         raise ValueError("no receipt-backed verdicts joined the situation snapshot")
     base = [(*row[:3], VERDICT[row[3]], "verdict") for row in archived]
@@ -105,11 +133,15 @@ def replay(targets, verdicts, state, model):
     # turn whose quote may have produced the pattern. Obvious is zero/no row.
     feedback = [(t["id"], t["pattern"], t["settled"], USE[t["outcome"]], "use")
                 for t in targets]
-    texts = [row[4] for row in archived] + [t["source"] for t in targets]
+    texts = ([row[4] for row in archived] if reconstruct else []) + [t["source"] for t in targets]
     unique = {text: i for i, text in enumerate(dict.fromkeys(texts))}
     vectors = model.encode(list(unique))
-    aug_vecs = vectors[[unique[text] for text in texts]]
-    base_vecs, queries = aug_vecs[:len(base)], aug_vecs[len(base):]
+    encoded = vectors[[unique[text] for text in texts]]
+    if reconstruct:
+        base_vecs, queries = encoded[:len(base)], encoded[len(base):]
+    else:
+        queries = encoded
+    aug_vecs = np.concatenate([base_vecs, queries])
     augmented = base + feedback
     results = []
     for t, q in zip(targets, queries):
@@ -119,7 +151,7 @@ def replay(targets, verdicts, state, model):
                         "verdict_score": round(old, 6), "e12_score": round(new, 6),
                         "verdict_near": n_old, "e12_near": n_new,
                         "use_near": n_feedback, "same_pattern_use_near": n_same})
-    return results, len(base)
+    return results, len(base), conflicts
 
 
 def summary(results):
@@ -145,16 +177,24 @@ def main():
                         default=Path.home() / ".emacs-graph/session-turn-analysis")
     parser.add_argument("--sidecar", default=lu.sidecar_dir(lu.DEFAULT_MODEL))
     parser.add_argument("--pilot-session-prefix", default="b3a54669")
+    parser.add_argument("--reconstruct-verdict-vectors", action="store_true",
+                        help="repeat the original archive-only diagnostic for a corrupt index")
     args = parser.parse_args()
     targets, verdicts = scan(args.turn_dir)
+    meta_path = Path(args.sidecar) / "meta.json"
+    metadata = meta_path.read_bytes()
     state = lu.load_sidecar(args.sidecar)
     if not targets or state is None:
         parser.error("need settled targets and the existing situation sidecar")
-    if state["ids"] != [v["id"] for v in state["situations"]] or len(state["ids"]) != len(state["vectors"]):
-        parser.error("situation sidecar read was inconsistent; retry against a stable copy")
-    results, joined = replay(targets, verdicts, state, lu.Model(lu.DEFAULT_MODEL))
+    if metadata != meta_path.read_bytes() or len(state["ids"]) != json.loads(metadata)["situations"]:
+        parser.error("situation sidecar changed during read; retry against a stable copy")
+    results, joined, conflicts = replay(targets, verdicts, state, lu.Model(lu.DEFAULT_MODEL),
+                                       reconstruct=args.reconstruct_verdict_vectors)
     pilot = [r for r in results if str(r["session"]).startswith(args.pilot_session_prefix)]
     print(json.dumps({"index_rows": len(state["ids"]), "timestamped_verdict_rows": joined,
+                      "index_built_at": json.loads(metadata)["built_at"],
+                      "verdict_vectors": "reconstructed" if args.reconstruct_verdict_vectors else "indexed",
+                      "status_conflicts_excluded": conflicts,
                       "all": summary(results), "pilot_session": summary(pilot), "rows": results},
                      indent=2, ensure_ascii=False))
 
