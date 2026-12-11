@@ -765,3 +765,24 @@ Remaining: b01A01's perfect-field instances (needs authoritative typed construct
 b94J02's trace computation and scope/citation rows, and an independent reread and reconciliation
 of all ten page ledgers, including the original a94A01 catalogue notes. There is no prospective
 holdout result; do not scale yet.
+
+### Targeted b01A01 / b94J02 review checkpoint (openai-13, 2026-12-11)
+
+Accepted tip unchanged (`c42313362`). Read-only independent review requested from
+kimi-1, job `invoke-1796970689681-50366-e4574e6d`; not an acceptance result.
+
+- b94J02 part (b): candidate `24e8b7492` (`openai-13/pilot-b94-ext`) announces
+  extensionality without the duplicate “using (2)” and closes the displayed entry proof
+  at `C(i,j)=0` rather than `C=0`. Real proof test fails at accepted tip and passes on
+  the candidate. Ten-page batch from `c42313362` changes only b94J02. Candidate records:
+  `~/storage/paperprinter-aligned/pilot-index/24e8b7492/pages/`. Not merged or published.
+  The trace equation is present but still has the misleading `diag(i)` reason; do not
+  replace it with a bare equation and call it fixed. Part (c) still ends at dimension of
+  the image, not rank, even though the preceding reduction names the rank theorem.
+- b01A01: the b18 branch remains unaccepted. Neither PerfectRing construction theorem
+  is in robformat-7's indexed declarations. The earlier canonical Lean metadata probe
+  failed on the incompatible Batteries `Merge.olean`. The next step is authoritative
+  export of those instantiated constructor result types, not adding guessed `instance`
+  flags or inferring the subject from the first explicit argument.
+
+No corpus work and no change to the inherited tally.
