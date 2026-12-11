@@ -14,11 +14,10 @@
      parameter') and require :max_completion_tokens, so this shim passes
      :output-budget-key :max_completion_tokens through zai-api's pluggable
      field-name seam.
-   - Reasoning models (gpt-5 family, o-series) reject an explicit
-     :temperature; they accept :reasoning_effort. The default sampling block
-     therefore omits temperature and sets effort 'low': reasoning stays on,
-     the per-round tax in a multi-round tool loop does not (same reasoning as
-     kimi-api's default).
+   - Reasoning models reject an explicit :temperature. Tool use by
+     gpt-6.2-sol on /chat/completions also rejects reasoning_effort other than
+     'none' (the API directs callers wanting both reasoning and tools to the
+     Responses API), so this chat-completions harness uses 'none'.
    - Models that are Responses-API-only (e.g. gpt-5-pro, deep-research) will
      404 on /chat/completions; pick a chat-completions model.
    - Vision: gpt-5 chat models accept image_url parts; :vision? true gives an
@@ -38,11 +37,12 @@
 
 (def default-sampling
   "OpenAI's accepted sampling block. nil omits the field from the request
-   body. Reasoning models refuse an explicit temperature; reasoning_effort
-   'low' keeps per-round cost down in the tool loop."
+   body. Reasoning models refuse an explicit temperature; gpt-6.2-sol also
+   requires reasoning_effort 'none' when chat-completions function tools are
+   present."
   {:temperature nil
    :thinking nil
-   :reasoning-effort "low"})
+   :reasoning-effort "none"})
 
 (def default-context-policy
   "Context policy for openai seats. NOT requisition-gated (Joe, 2026-12-11):
