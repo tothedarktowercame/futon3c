@@ -141,6 +141,7 @@
                                (str (or (:source_text record) "")))
                      :text-source (if (lu-quote record pattern-id) "lu-quote" "operator-source-text")
                      :record (:turn_id record)
+                     :record-id record-id
                      :agent (:agent_id record)
                      :session (:session_id record)
                      :created-at (:created_at record)
@@ -183,7 +184,7 @@
   (let [ev (situation-evidence record-id record row)]
     {:id (:evidence/id ev)
      :text (get-in ev [:evidence/body :text])
-     :props {:record record-id
+     :props {:record (get-in ev [:evidence/body :record-id])
              :session (:session_id record)
              :pattern (str (:pattern row))
              :status (str (:status row))

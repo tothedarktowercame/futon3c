@@ -28,9 +28,13 @@ selftest (system python3, fake embedder, temp dir; no model, no store):
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import datetime
+import hashlib
 import json
 import os
+from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -164,13 +168,51 @@ def _atomic_write(directory, ids, vectors, situations, model):
         os.replace(tmp, final)
 
 
-def build(model_name: str, directory=None):
-    model = Model(model_name)
+TURN_RECORD_ID = re.compile(r"turn-[A-Za-z0-9_-]{1,32}")
+
+
+def legacy_record_index(turn_dir):
+    candidates = defaultdict(list)
+    for path in Path(turn_dir).glob("turn-*.json"):
+        if not TURN_RECORD_ID.fullmatch(path.stem):
+            continue
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and isinstance(record.get("turn_id"), str):
+            candidates[(record.get("session_id"), record["turn_id"])].append(
+                (path.stem, record.get("at") or record.get("created_at") or ""))
+    return candidates
+
+
+def resolve_record_id(body, sid, pattern, legacy_candidates):
+    """New evidence names the record directly. Legacy aliases only narrow the
+    search: the original situation-id hash decides between archive files."""
+    if "record-id" in body:
+        record_id = body["record-id"]
+        if not isinstance(record_id, str) or not TURN_RECORD_ID.fullmatch(record_id):
+            raise ValueError(f"invalid explicit turn-store record ID for {sid}")
+        return record_id
+    matches = set()
+    for candidate, at in legacy_candidates.get((body.get("session"), body.get("record")), ()):
+        digest = hashlib.sha256(f"{candidate}\n{pattern}\n{at}".encode("utf-8")).hexdigest()[:20]
+        if sid == f"e-lu-{digest}":
+            matches.add(candidate)
+    if len(matches) != 1:
+        raise ValueError(f"cannot prove exact legacy turn-store record ID for {sid}")
+    return matches.pop()
+
+
+def build(model_name: str, directory=None, turn_dir=None):
     directory = directory or sidecar_dir(model_name)
+    turn_dir = turn_dir or os.environ.get("FUTON3C_TURN_ANALYSIS_DIR") or os.path.expanduser(
+        "~/.emacs-graph/session-turn-analysis")
     edges = fetch_edges()
     evidence = fetch_evidence()
     ids, texts, situations = [], [], []
     skipped = 0
+    legacy_candidates = None
     for hx in edges:
         props = hx.get("hx/props", {})
         roles = props.get("roles", {})
@@ -185,18 +227,25 @@ def build(model_name: str, directory=None):
                 body = json.loads(body)
             except ValueError:
                 body = {}
+        if not isinstance(body, dict):
+            raise ValueError(f"invalid situation evidence body for {eid}")
+        if "record-id" not in body and legacy_candidates is None:
+            legacy_candidates = legacy_record_index(turn_dir)
+        pattern = roles.get("pattern")
+        record_id = resolve_record_id(body, eid, pattern, legacy_candidates)
         ids.append(eid)
         texts.append(str(body.get("text", "")))
         situations.append({
             "id": eid,
-            "record": body.get("record"),
+            "record": record_id,
             "session": body.get("session"),
-            "pattern": roles.get("pattern"),
+            "pattern": pattern,
             "status": props.get("status"),
             "chain_mapped": props.get("chain-mapped",
                                       props.get("chain_mapped", 0)),
             "sources": props.get("sources", []),
         })
+    model = Model(model_name)
     vectors = model.encode(texts) if texts else np.zeros((0, model.dim), np.float32)
     _atomic_write(directory, ids, vectors, situations, model_name)
     print(json.dumps({"ok": True, "situations": len(ids),
@@ -345,6 +394,7 @@ def main(argv=None):
     parser.add_argument("--resident", action="store_true")
     parser.add_argument("--base", default=None)
     parser.add_argument("--directory", help="sidecar directory for a staged build or resident")
+    parser.add_argument("--turn-dir", help="turn archive used to verify legacy record IDs during build")
     parser.add_argument("--selftest", action="store_true")
     parser.add_argument("--build", action="store_true")
     args = parser.parse_args(argv)
@@ -354,7 +404,7 @@ def main(argv=None):
     if args.selftest:
         selftest()
     elif args.build:
-        build(args.model, args.directory)
+        build(args.model, args.directory, args.turn_dir)
     elif args.resident:
         resident(args.model, args.directory)
     else:

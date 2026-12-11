@@ -50,7 +50,8 @@
 
 (deftest one-verdict-row-writes-one-evidence-and-one-hyperedge
   (let [store (temp-store)]
-    (record! store "turn-lm1" {:pattern_verdicts verdict
+    (record! store "turn-lm1" {:turn_id "claude-3-turn-77"
+                               :pattern_verdicts verdict
                                :lu_ranked {:source "驴"
                                            :ranked [{:id "f/one" :rank 1
                                                      :quote "quote from lu for f/one"}]}})
@@ -72,7 +73,9 @@
                  (get-in (:body ev) [:evidence/body :text]))
               "the text is 驴's IF quote when there is one")
           (is (= "lu-quote" (get-in (:body ev) [:evidence/body :text-source])))
-          (is (= "turn-lm1" (get-in (:body ev) [:evidence/body :record])))
+          (is (= "claude-3-turn-77" (get-in (:body ev) [:evidence/body :record])))
+          (is (= "turn-lm1" (get-in (:body ev) [:evidence/body :record-id])))
+          (is (= "turn-lm1" (get-in tally [:written-rows 0 :props :record])))
           (is (= "sess-1" (:evidence/session-id (:body ev))))
           (is (= "claude-3" (get-in (:body ev) [:evidence/body :agent]))))
         (let [ev2 (second evidence-posts)]
