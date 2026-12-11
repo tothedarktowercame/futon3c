@@ -1012,7 +1012,11 @@ open ledger; check encoding notes separately and flag any new misleading line.
 Acceptance: verdict for each residual, not counted from marker totals; no proof
 claims beyond Lean. Read-only, no Lean/Lake/cache/writes.
 Job: `invoke-1796978572191-50593-32bf8ee9`.
-Bell-back: pending. Verdict: pending.
+Bell-back: PASS on the seven pages' changed passages against Lean, with a
+nonblocking a01J02 phrasing nit. Full report saved in `staging-83b6cffff/kimi-5-prose-gate-83b6cffff.md`.
+Verdict: accepted as a prose-delta review, **not** a clearance of unchanged
+catalogue notes. The staged row-by-row check separately found the a94A01
+residuals below; the reviewer did not validate the alignment annotations.
 
 Alignment at reviewed-input candidate `83b6cffff` staged at
 `~/storage/paperprinter-aligned/pilot10/staging-83b6cffff/` (seven changed pages,
@@ -1024,3 +1028,20 @@ reread's disposition. Retained as an open scholion in staging. Follow-up P26F:
 openai-14, job `invoke-1796978611180-50595-f29da491`, exact base `83b6cffff`; preserve
 both side facts and their use without the full repeat. Bell-back and verdict
 pending. Any resulting integrated delta needs its own independent prose check.
+
+Additional a94A01 residuals confirmed by reading current steps (not inferred from
+marker counts). The earlier report had conflated the dominated-integral branches
+with the indicator limit's two `{0,1}` branches, and the reviewer at this tip
+reviewed only the deltas. Retained as open defects in staging:
+
+- P26G / openai-12: catalogue 13, `ae_limit_indicator_eq_indicator` steps 20 and 22
+  (Lean 33–36). Both still list insertion/membership/nonzero simp lemmas. Show
+  the two indicator values and the trivial `{0,1}` membership at that point.
+  Job: `invoke-1796978813894-50608-63f1d6f1`. Bell-back: pending. Verdict: pending.
+- P26H / openai-16: catalogue 9, plus one catalogue 16 occurrence in the derived
+  pointwise `hxs` hypothesis. Step 12 attributes the measurable-hull lemma to
+  the enclosing a.e. equality; step 15 repeats the hull and lacks the justification.
+  Acceptance: cite and refold `hxs` where it is obtained. Job:
+  `invoke-1796978814297-50609-e4e5d9ef`. Bell-back: pending. Verdict: pending.
+
+Both are scoped to `83b6cffff` in isolated Python worktrees, no Lean or corpus.
