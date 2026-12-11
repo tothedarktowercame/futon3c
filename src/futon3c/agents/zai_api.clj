@@ -1041,7 +1041,7 @@
 
 (defn- chat!
   [client {:keys [api-key base-url model max-tokens timeout-ms memory-mode
-                  sampling env-prefix vision? no-tools?]} messages]
+                  sampling env-prefix vision? no-tools? output-budget-key]} messages]
   (let [{:keys [temperature thinking reasoning-effort]} (or sampling default-sampling)
         env-prefix (or env-prefix "ZAI")
         thinking-env (getenv (str env-prefix "_THINKING_TYPE"))
@@ -1052,7 +1052,10 @@
                        ;; 8192: 4096 truncated large tool-call arguments in
                        ;; transit (zai-10's write_file loop, claude-18's
                        ;; diagnosis 2026-07-04) — big file writes need headroom.
-                       :max_tokens (or max-tokens default-output-budget)}
+                       ;; The field NAME is provider-shaped: OpenAI's GPT-5
+                       ;; chat models reject :max_tokens and require
+                       ;; :max_completion_tokens (openai-api shim, 2026-12).
+                       (or output-budget-key :max_tokens) (or max-tokens default-output-budget)}
                 ;; A summary call sends plain text and must answer in text.
                 (not no-tools?) (assoc :tools (openai-tools memory-mode vision?)
                                        :tool_choice "auto")
@@ -2262,6 +2265,7 @@ CALLS contains maps of tool name, arguments, and result digest."
   [{:keys [agent-id session-file session-id-atom initial-session-id cwd evidence-store
            api-key api-key-fn api-key-hint base-url model timeout-ms request-timeout-ms
            turn-timeout-ms max-tokens temperature sampling session-id-prefix env-prefix
+           output-budget-key
            vision? max-image-bytes retained-images
            irc-send-fn irc-recent-fn
            memory-mode memory-domain auto-continue-max profile zaif-inputs-fn
@@ -2356,6 +2360,7 @@ CALLS contains maps of tool name, arguments, and result digest."
               :sampling (cond-> (merge default-sampling sampling)
                           (some? temperature) (assoc :temperature temperature))
               :env-prefix env-prefix
+              :output-budget-key output-budget-key
               :vision? (boolean vision?)
               :retained-images (or retained-images default-retained-images)
               :timeout-ms request-timeout-ms

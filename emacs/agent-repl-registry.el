@@ -120,6 +120,13 @@ destroys the item: worse than never polling at all."
      :sender #'kimi-repl--call
      :api-url-var nil
      :hooks nil))
+  (when (fboundp 'openai-repl--call)
+    (agent-repl-register!
+     'openai-repl-mode
+     :agent-name "openai"
+     :sender #'openai-repl--call
+     :api-url-var nil
+     :hooks nil))
   (when (fboundp 'codex-repl--call-codex-async)
     (agent-repl-register!
      'codex-repl-mode
@@ -144,6 +151,7 @@ destroys the item: worse than never polling at all."
 (with-eval-after-load 'claude-repl (agent-repl-registry-install-defaults!))
 (with-eval-after-load 'zai-repl (agent-repl-registry-install-defaults!))
 (with-eval-after-load 'kimi-repl (agent-repl-registry-install-defaults!))
+(with-eval-after-load 'openai-repl (agent-repl-registry-install-defaults!))
 (with-eval-after-load 'codex-repl (agent-repl-registry-install-defaults!))
 
 (provide 'agent-repl-registry)

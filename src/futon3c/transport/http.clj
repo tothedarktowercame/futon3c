@@ -149,6 +149,7 @@
             [futon3c.cascade.live-r1 :as live-r1]
             [futon3c.agents.zai-api :as zai-api]
             [futon3c.agents.kimi-api :as kimi-api]
+            [futon3c.agents.openai-api :as openai-api]
             [futon3c.agents.claude-platform :as claude-platform]
             [futon3c.aif.live-recommendation :as live-recommendation]
             [futon3c.reflection.core :as reflection]
@@ -1614,8 +1615,9 @@
    (unregistered + excluded), so a bellback never bellbacks.
    Widened to :zai 2026-07-04 (M-custom-harness slice-2 live test: a zai
    bell completed but no completion bell routed back to the caller).
-   Widened to :kimi 2026-09-23: same harness, same silent-completion hazard."
-  #{:codex :claude :zai :kimi})
+   Widened to :kimi 2026-09-23: same harness, same silent-completion hazard.
+   Widened to :openai 2026-12-11 (E-kimi-openai-api): same harness again."
+  #{:codex :claude :zai :kimi :openai})
 
 (def ^:private polling-result-callers
   "Machine callers that consume the original invoke-job's terminal result.
@@ -4694,6 +4696,7 @@
    :codex  [:edit :test :coordination/execute]
    :zai    [:explore :edit :test :coordination/execute]
    :kimi   [:explore :edit :test :coordination/execute]
+   :openai [:explore :edit :test :coordination/execute]
    :tickle [:mission-control :discipline :coordination/execute]})
 
 (defn- project-dir-slug
@@ -4758,6 +4761,7 @@
     :codex (format "/tmp/futon-codex-session-id-%s" agent-id)
     :zai (format "/tmp/futon-zai-session-id-%s" agent-id)
     :kimi (format "/tmp/futon-kimi-session-id-%s" agent-id)
+    :openai (format "/tmp/futon-openai-session-id-%s" agent-id)
     nil))
 
 (defn- make-session-id-atom
@@ -4889,18 +4893,39 @@
           (flush)
           nil))
 
+      :openai
+      (try
+        (openai-api/make-invoke-fn
+         (cond-> {:agent-id agent-id
+                  :session-file session-file
+                  :session-id-atom sid-atom
+                  :initial-session-id initial-session-id
+                  :evidence-store evidence-store
+                  :irc-send-fn irc-send-fn
+                  :request-timeout-ms (or request-timeout-ms
+                                          zai-api/default-request-timeout-ms)
+                  :turn-timeout-ms (or turn-timeout-ms
+                                       zai-api/default-turn-timeout-ms)}
+           model (assoc :model model)
+           memory-domain (assoc :memory-domain memory-domain)
+           requested-cwd (assoc :cwd requested-cwd)))
+        (catch Throwable t
+          (println (str "[openai] failed to build invoke-fn for " agent-id ": " (.getMessage t)))
+          (flush)
+          nil))
+
       nil)))
 
 (defn- frame-seat-timeout-policy [agent-id agent-type]
   ;; :kimi runs the same harness as :zai, so it carries the same per-request
   ;; HTTP envelope and the same source stamp.
-  {:request-timeout-ms (if (#{:zai :kimi} agent-type)
+  {:request-timeout-ms (if (#{:zai :kimi :openai} agent-type)
                          zai-api/default-request-timeout-ms
                          :not-applicable)
    :turn-timeout-ms (if (str/ends-with? agent-id "-student")
                       1800000
                       zai-api/default-turn-timeout-ms)
-   :request/source (if (#{:zai :kimi} agent-type)
+   :request/source (if (#{:zai :kimi :openai} agent-type)
                      :zai-api/default-request-timeout-ms
                      :not-applicable)
    :turn/source (if (str/ends-with? agent-id "-student")

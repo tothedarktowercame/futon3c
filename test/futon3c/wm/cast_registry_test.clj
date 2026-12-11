@@ -7,7 +7,7 @@
                {:id "wm-reviewer" :role "reviewer" :backend :claude}
                {:id "wm-repair-reviewer" :role "repair" :backend :kimi}]]
     (is (:ok (cast/validate-specs specs)))
-    (is (= #{:codex :claude :zai :kimi} cast/supported-backends))
+    (is (= #{:codex :claude :zai :kimi :openai} cast/supported-backends))
     (is (= #{"wm-author" "wm-reviewer" "wm-repair-reviewer"}
            cast/role-identities))))
 

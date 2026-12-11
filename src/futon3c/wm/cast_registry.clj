@@ -4,6 +4,7 @@
             [clojure.java.io :as io]
             [futon3c.agency.registry :as reg]
             [futon3c.agents.kimi-api :as kimi-api]
+            [futon3c.agents.openai-api :as openai-api]
             [futon3c.agents.zai-api :as zai-api]))
 
 ;; Zai backends (Joe 2026-10-19: "use zai runners in wm roles rather than
@@ -14,7 +15,7 @@
    {:id "wm-reviewer" :role "war-machine-reviewer" :backend :zai}
    {:id "wm-repair-reviewer" :role "war-machine-repair-reviewer" :backend :zai}])
 
-(def supported-backends #{:codex :claude :zai :kimi})
+(def supported-backends #{:codex :claude :zai :kimi :openai})
 (def role-identities #{"wm-author" "wm-reviewer" "wm-repair-reviewer"})
 
 (defn validate-specs [specs]
@@ -76,7 +77,12 @@
              (assoc common :evidence-store
                     (or (evidence-store)
                         (throw (ex-info "evidence store unavailable"
-                                        {:backend backend}))))))))
+                                        {:backend backend})))))
+      :openai (openai-api/make-invoke-fn
+               (assoc common :evidence-store
+                      (or (evidence-store)
+                          (throw (ex-info "evidence store unavailable"
+                                          {:backend backend}))))))))
 
 (defn install!
   ([] (install! (configured-specs)))
