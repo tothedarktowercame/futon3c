@@ -139,6 +139,11 @@ declarations, 1,308 steps, 1,723 Lean lines).
   final closer. The exact-log proof separately retains primitive normalization, the derivative-zero
   constant argument, and exponential algebra. Independent rerun: warning-free import, no controls,
   monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **t96J04 accepted (codex-19, 2026-12-12).** Six semantic rows cover the theorem's 31 steps;
+  two red scholia match two ledger entries. The totally disconnected instance and the subsequent
+  fibrewise-constancy proof remain one coherent dependency block, followed by reduction to a
+  countable image and the rational/irrational cover contradiction. Independent rerun: warning-free
+  import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
