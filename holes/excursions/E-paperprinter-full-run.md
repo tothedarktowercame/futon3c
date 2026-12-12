@@ -117,6 +117,15 @@ declarations, 1,308 steps, 1,723 Lean lines).
   rows preserve the infinite/finite extended-threshold branches, the dominated-convergence tail
   and conversion from indicator to restricted integrals. Independent rerun: warning-free import,
   no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **m02J05 accepted (codex-18/codex-19 batches, codex-17 assembly, 2026-12-12).** Five explicitly
+  WIP declaration batches were independently reviewed and then assembled in authoritative record
+  order. The accepted page has 135 semantic rows covering 69 declarations and 1,308 steps; 33 red
+  scholia match 33 ledger entries. The rows retain the convexity and submodule construction,
+  Luxemburg sublevel attainment and definiteness, the layer-cake proof of Young's inequality,
+  normalized Hölder, and the final five-clause assembly while collapsing local algebra and
+  normalization. Full-page rerun: warning-free import, no controls, monotone per-declaration
+  ranges, `COVERAGE OK`, and zero failed HTML cells. The retained batch checks record 231, 242,
+  330, 238, and 267 steps, summing to the authoritative 1,308.
 
 ## 2. Check printer fixes with push–pull batching
 
