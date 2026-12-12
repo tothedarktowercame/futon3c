@@ -32,6 +32,10 @@ Record the intended full-run page/module manifest, the exact printer and Lean so
   SHA-256 `a11115713aa63ede1784cc1e5866b1619d531bae2b83a92ee5f5af1e23e41319`.
 - **Output and staging:** `~/storage/paperprinter-aligned/full-run-ea428664a/`. Initial records,
   HTML, row maps, check output and source snapshots are immutable before versions for later fixes.
+- **Proof render timeout:** 300 seconds per declaration, matching `PROOF_TIMEOUT = "300"` in the
+  accepted pilot checker. A 300-second timeout is a printer-performance failure to investigate,
+  not permission to increase the limit; the earlier page-author command's 60 seconds was not the
+  checker contract.
 
 The promoted checker must accept this manifest and these pins as explicit inputs, persist them in
 the base index, and reject a cached index when any pin or the manifest hash differs. Its index is
