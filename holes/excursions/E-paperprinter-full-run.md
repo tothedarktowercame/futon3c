@@ -144,6 +144,14 @@ declarations, 1,308 steps, 1,723 Lean lines).
   fibrewise-constancy proof remain one coherent dependency block, followed by reduction to a
   countable image and the rational/irrational cover contradiction. Independent rerun: warning-free
   import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **m93J03 accepted (codex-19 batches, codex-17 render/assembly, 2026-12-12).** The first render
+  process terminated with an empty record and no diagnostic; after it was gone, the unchanged
+  canonical command completed 51 statements in 160.488 seconds with no proof or statement errors.
+  Three declaration-complete fragments were reviewed and assembled into 88 semantic rows covering
+  51 declarations and 666 steps; 24 red scholia match 24 ledger entries. The page retains the
+  affine-trigonometric reduction, residual linearization and isolation, periodic integral identities,
+  contraction construction, second solution, and explicit nonuniqueness witness. Full-page rerun:
+  warning-free import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
