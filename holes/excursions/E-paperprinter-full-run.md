@@ -49,6 +49,20 @@ Use `~/storage/paperprinter-aligned/pilot10/source/PAGE-PACKET.md`, the packet a
 
 The historical packet, checks, and examples are in `~/storage/paperprinter-aligned/pilot10/source/`. See [the pilot job log](E-paperprinter-recovery.md#ten-page-pilot-aligned-pages-p5-cost-from-2026-12-10) for why the row-alignment listing became mandatory.
 
+### Full-run aligned-page log
+
+- **a00J06 accepted (codex-19, 2026-12-12).** Pinned render: 22 declarations and 498 steps.
+  The first delivery's 22 declaration-wide rows passed coverage but could not establish local
+  sentence provenance, so it was rejected. The accepted page has 80 explicit mathematical rows,
+  21 red scholia matching 21 ledger entries, and two encoding scholia. Independent rerun:
+  `COVERAGE OK`, zero failed HTML cells, no control characters, no nonmonotone ranges, and no
+  Python syntax warnings. This review added full-run packet requirements: TeX-bearing Python
+  prose uses raw literals; page/ledger red counts agree one-to-one; C8 statement observations are
+  encoding rather than red printer defects; generated or generic row prose is not alignment.
+- **a01J06 in correction (codex-18, 2026-12-12).** The declaration-wide first draft and a later
+  heuristic/generic 126-row split were rejected. Acceptance requires explicit reviewed rows whose
+  informal sentences state the mathematics of each idea-bearing block.
+
 ## 2. Check printer fixes with push–pull batching
 
 The [original specification](E-paperprinter-recovery.md#push-pull-batching-of-checks-joe-2026-12-10) is adapted from Xu, Meng, Lin, and Tan, *PISCES* (ICPP 2025); local copy `~/storage/paperprinter-aligned/refs/pisces-icpp25-3754598.3754650.pdf`. The pilot implementation in mfuton-share is `agent-skills/lean/pilot-check.sh`, backed by `src/mfuton/lean/blueprint_render/pilot_check.py`. Run from the selected mfuton-share worktree. These are the existing pilot commands, not yet a full-set gate:
