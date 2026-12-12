@@ -80,6 +80,11 @@ The historical packet, checks, and examples are in `~/storage/paperprinter-align
   Independent rerun: warning-free import, no control characters, `COVERAGE OK`, and zero failed
   HTML cells. Codex-17 corrected a hidden tab in the blackbox's `\texttt` and restored
   `\mathbb{N}`; full-run prose checks must reject tabs as well as other control characters.
+- **m02A02 accepted (codex-19, 2026-12-12).** 66 explicit semantic rows cover 56 declarations
+  and 557 steps; 20 red scholia match 20 ledger entries, with one encoding scholion. The longer
+  finite-support, Fourier-probe, weak-to-strong and final theorem proofs are split at their actual
+  mathematical transitions. Independent rerun: warning-free import, no control characters, no
+  nonmonotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
