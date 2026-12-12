@@ -1,6 +1,7 @@
 # E-paperprinter-full-run — produce aligned proofs and improve printing in batches
 
-**Status:** DEFERRED — instructions handed off 2026-12-11 at Joe's direction; full run not started.
+**Status:** ACTIVE — Joe approved the 468-page pilot-associated run contract on 2026-12-12;
+aligned-page batching and full-set checker promotion are starting.
 
 **Predecessor:** [E-paperprinter-recovery](E-paperprinter-recovery.md), closed after Joe accepted the [ten-page pilot](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/pilot10/). The published pilot was built from mfuton-share `ea428664a51eae7b34f16eca77a5751e59d5bdb6` (`pilot/p3-good`) with robformat-8; see futon3c `7fbef92aa` for the publication record. This is pilot evidence, not a corpus or prospective holdout result.
 
@@ -8,12 +9,41 @@
 
 Record the intended full-run page/module manifest, the exact printer and Lean source revisions, the typed proof export and library/goal-value inputs, and the output/staging location. The pilot pins are examples, not a decision about the full-run inputs. Specify how the checker will use and verify the same manifest and input pins: its current `pilot_pages.json` names ten pages, and its cached base index is looked up by SHA. Do not mistake an old ten-page index for coverage of the full set. No full manifest, tool changes, corpus render, or job dispatch is authorized by this handoff alone.
 
+### Full-run contract (approved by Joe, 2026-12-12)
+
+- **Pages:** the 468 problem ids in
+  `~/storage/paperprinter-corpus/all-shuffled.txt`, SHA-256
+  `3cdf9e194dbbe50b97420377740fdd22f5c1b727e398e6a0392b344c046325a5`.
+  This is the established PaperPrinter competition corpus. It does not silently expand to every
+  directory under `apm-lean/problems`: twelve other top-level problems have no typed export and
+  several contain admitted library boundaries; `m98J02/out-of-competition` is also excluded.
+- **Printer:** mfuton-share
+  `ea428664a51eae7b34f16eca77a5751e59d5bdb6` (`pilot/p3-good`), the accepted pilot tip.
+- **Lean source:** apm-lean
+  `6f4499099df34e8c52830ea30d01f2c17cf58110`, read from the committed tree. Untracked scratch
+  files in the historical worktree are not inputs.
+- **Typed proof export:**
+  `~/worktrees/mfuton-share/codex4-r4/data/tmp/apm-proofs-typed`, produced from mfuton-share
+  `e3e0a6780505010cf666f5e739d36ad214c3797b`; its `surface_emit_receipt.tsv` SHA-256 is
+  `39fe18f7a59cfc9851301fb0bd529e1b74631b36fd0db4323214ab8bf9455a8c`.
+- **Library:** `~/storage/apm-endgame/library/apm-library-decls-robformat-8`, whose recorded
+  manifest hash is `1a72f31b4fa3f645a25213a5344d98f6cc726f3f487833f8ca39e88a916b34b5`.
+- **Goal values:** `~/storage/apm-endgame/library/apm-library-goal-values-1`, with `index.tsv`
+  SHA-256 `a11115713aa63ede1784cc1e5866b1619d531bae2b83a92ee5f5af1e23e41319`.
+- **Output and staging:** `~/storage/paperprinter-aligned/full-run-ea428664a/`. Initial records,
+  HTML, row maps, check output and source snapshots are immutable before versions for later fixes.
+
+The promoted checker must accept this manifest and these pins as explicit inputs, persist them in
+the base index, and reject a cached index when any pin or the manifest hash differs. Its index is
+not keyed by printer SHA alone. `check` and `batch` must return nonzero when any selected render
+fails; the pilot's report-only `<render>` behaviour is not an acceptable full-run gate.
+
 ## 1. Produce one aligned reference page per job
 
 Use `~/storage/paperprinter-aligned/pilot10/source/PAGE-PACKET.md`, the packet actually used for the pilot. Replace its historical `b15bbe463` / robformat-7 paths with the selected inputs. Worked row maps are `EXAMPLE-b94J02.py` (one declaration) and `EXAMPLE-a94A01.py` (several declarations selected by `decl`) in the same directory. The latest pilot examples, checks, and source snapshots are under `~/storage/paperprinter-aligned/pilot10/staging-ea428664a/`. The shared method is recorded in `futon3/library/math-informalisation/lean-route-is-the-page-route.flexiarg`.
 
 1. Give the author the pinned `Main.lean`, problem statement, harvested informal solution, and printer JSONL with sentence sites (`MFUTON_SENTENCE_SITES=1` with `statement_dump`). Keep the exact printer source snapshots referenced by the site's line numbers.
-2. Write a row map with the Lean line range, the matching printer step indices, and an informal explanation following **Lean's** proof. Account for every step of every declaration once, including silent steps. The harvested solution is a comparison, not the reference for what the printer should say.
+2. Write a row map with the Lean line range, the matching printer step indices, and an informal explanation following **Lean's** proof. Account for every step of every declaration once, including silent steps. The harvested solution is a comparison, not the reference for what the printer should say. For each step, decide whether it carries an idea or only normalises the current statement. The informal column must state every idea step in reader-facing notation, even when Lean performs it inside `simp` or `rw`; it must collapse a normalisation step to the one fact the reader needs and never reproduce a simp set. Every part and closer must end on its stated goal. Review omission (C4) and over-printing (C5) together: reducing either by increasing the other is not progress.
 3. Write red `defect` scholia only for misleading or missing content in the pinned printed proof; quote the passage or locate the omission and say what Lean actually does. Use `blackbox` (blue) for cited lemma content, `divergence` (amber) for a different harvested route, and `encoding` (violet) for differences between the problem and the formal statement. Deliver a separate red-note list with Lean line, printed words or omission, and the C1–C8 category from `~/storage/paperprinter-aligned/red-note-catalogue.md`.
 4. On the staged page, run `covcheck.py` and require `COVERAGE OK`; read `rowcheck.py`'s listing against `Main.lean`, including the red-note line references; run `build_aligned.py PAGE.py PAGE.html` from a writable staging cwd and require **zero failed cells**. Coverage alone missed rows placed beside the wrong Lean lines in the pilot. Deliver row map, notes, HTML, check outputs, and start/finish times. Keep the initial HTML and records as the before version when a fix is accepted.
 
