@@ -158,6 +158,12 @@ declarations, 1,308 steps, 1,723 Lean lines).
   invariant disk, separate membership and norm inductions, and geometric uniform-convergence
   closer. Independent rerun: warning-free import, no controls, monotone ranges, `COVERAGE OK`, and
   zero failed HTML cells.
+- **a98J02 accepted (codex-19, 2026-12-12).** 13 semantic rows cover seven declarations and 115
+  steps; two red scholia match two ledger entries, with one encoding scholion recording repairs to
+  the printed statement. The final theorem keeps derivative integrability and integral
+  Cauchy--Schwarz together, then begins the local-energy row at the interval-measure computation and
+  closes by the fundamental theorem and division by the interval length. Independent rerun:
+  warning-free import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
