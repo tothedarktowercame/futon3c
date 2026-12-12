@@ -11,12 +11,26 @@ Record the intended full-run page/module manifest, the exact printer and Lean so
 
 ### Full-run contract (approved by Joe, 2026-12-12)
 
-- **Pages:** the 468 problem ids in
+- **Pages (manifest conflict corrected 2026-12-12):** the 468 problem ids in
   `~/storage/paperprinter-corpus/all-shuffled.txt`, SHA-256
   `3cdf9e194dbbe50b97420377740fdd22f5c1b727e398e6a0392b344c046325a5`.
   This is the established PaperPrinter competition corpus. It does not silently expand to every
   directory under `apm-lean/problems`: twelve other top-level problems have no typed export and
   several contain admitted library boundaries; `m98J02/out-of-competition` is also excluded.
+  The current `apm-lean/README.md` is the authority for the 19 incomplete problems:
+  `t00A03`, `t00J05`, `t01A05`, `t01J01`, `t01J05`, `t02A08`, `t03J01`, `t03J03`,
+  `t03J05`, `t91A01`, `t94J07`, `t96J06`, `t97A05`, `t97A06`, `t97J02`, `t98A06`,
+  `t99A04`, `t99J03`, and `a97A07`. This is an explicit maintained table, not a keyword
+  search. A bounded table parse found exactly 19 entries, and all 19 occur in the supplied
+  468-line list. Thus that list is the competition corpus, not the completed-proof manifest; the
+  intended completed-proof scope has 449 pages. Its derived manifest is
+  `~/storage/paperprinter-aligned/full-run-ea428664a/completed-449.txt`, SHA-256
+  `b2e4c50fccad137ac83b47c616f59781a03e4ce1c035e63ce64bac4a051394e2`; it has 449
+  lines and zero overlap with the persisted exclusion list
+  `incomplete-19-from-apm-lean-README.txt` (SHA-256
+  `c24b7184daecbffd68f7dbc2139339da034cee71a32249c26d527a3dac56c9fd`). Use this
+  manifest for subsequent page dispatch and checker indexing. Pages already made for one of the 19
+  are checked partial artifacts, not accepted full-run pages.
 - **Printer:** mfuton-share
   `ea428664a51eae7b34f16eca77a5751e59d5bdb6` (`pilot/p3-good`), the accepted pilot tip.
 - **Lean source:** apm-lean
@@ -48,8 +62,8 @@ Use `~/storage/paperprinter-aligned/pilot10/source/PAGE-PACKET.md`, the packet a
 
 1. Give the author the pinned `Main.lean`, problem statement, harvested informal solution, and printer JSONL with sentence sites (`MFUTON_SENTENCE_SITES=1` with `statement_dump`). Keep the exact printer source snapshots referenced by the site's line numbers.
 2. Write a row map with the Lean line range, the matching printer step indices, and an informal explanation following **Lean's** proof. Account for every step of every declaration once, including silent steps. The harvested solution is a comparison, not the reference for what the printer should say. For each step, decide whether it carries an idea or only normalises the current statement. The informal column must state every idea step in reader-facing notation, even when Lean performs it inside `simp` or `rw`; it must collapse a normalisation step to the one fact the reader needs and never reproduce a simp set. Every part and closer must end on its stated goal. Review omission (C4) and over-printing (C5) together: reducing either by increasing the other is not progress.
-3. Write red `defect` scholia only for misleading or missing content in the pinned printed proof; quote the passage or locate the omission and say what Lean actually does. Use `blackbox` (blue) for cited lemma content, `divergence` (amber) for a different harvested route, and `encoding` (violet) for differences between the problem and the formal statement. Deliver a separate red-note list with Lean line, printed words or omission, and the C1–C8 category from `~/storage/paperprinter-aligned/red-note-catalogue.md`.
-4. On the staged page, run `covcheck.py` and require `COVERAGE OK`; read `rowcheck.py`'s listing against `Main.lean`, including the red-note line references; run `build_aligned.py PAGE.py PAGE.html` from a writable staging cwd and require **zero failed cells**. Coverage alone missed rows placed beside the wrong Lean lines in the pilot. Deliver row map, notes, HTML, check outputs, and start/finish times. Keep the initial HTML and records as the before version when a fix is accepted.
+3. Write red `defect` scholia only for misleading or missing content in the pinned printed proof; quote the passage or locate the omission and say what Lean actually does. Use `blackbox` (blue) for cited lemma content, `divergence` (amber) for a different harvested route, and `encoding` (violet) for differences between the problem and the formal statement. Deliver a separate red-note list with Lean line, printed words or omission, and the C1–C8 category from `~/storage/paperprinter-aligned/red-note-catalogue.md`. Inventory every visible printer `[gap ...]` marker on the staged page. Each marker must either have a mathematically specific red scholium on its narrow row or an explicit review receipt explaining why it is not a printer defect (for example, duplicate evidence for one annotated omission). Red page/ledger one-to-one is necessary but does not establish this gap-accounting converse.
+4. On the staged page, run `covcheck.py` and require `COVERAGE OK`; read `rowcheck.py`'s listing against `Main.lean`, including the red-note line references; audit visible-gap accounting; run `build_aligned.py PAGE.py PAGE.html` from a writable staging cwd and require **zero failed cells**. Coverage alone missed rows placed beside the wrong Lean lines in the pilot, and red one-to-one alone missed visible gaps that no scholium assessed. Deliver row map, notes, gap-accounting receipt, HTML, check outputs, and start/finish times. Keep the initial HTML and records as the before version when a fix is accepted.
 
 The historical packet, checks, and examples are in `~/storage/paperprinter-aligned/pilot10/source/`. See [the pilot job log](E-paperprinter-recovery.md#ten-page-pilot-aligned-pages-p5-cost-from-2026-12-10) for why the row-alignment listing became mandatory.
 
@@ -192,12 +206,1148 @@ declarations, 1,308 steps, 1,723 Lean lines).
   declaration names; the assembled boundary converts these to the standard builder's final-component
   keys without changing any reviewed prose or weakening the builder. Full-page rerun: warning-free
   import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
-- **t01A05 accepted (codex-19, 2026-12-12).** Eight semantic rows cover five declarations and 54
+- **t01A05 page gated but acceptance withdrawn (codex-19, corrected 2026-12-12).** Eight semantic rows cover five declarations and 54
   steps; three red scholia match three ledger entries, with one encoding scholion marking the main
   collected theorem as a formal specification closed by `sorry`. The longest proved lemma separates
   the embedding witness, smooth constant homotopy, its two endpoints, and the final
   `HasIntersectionNumber` constructor closer. Independent rerun: warning-free import, no controls,
-  monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+  monotone ranges, `COVERAGE OK`, and zero failed HTML cells. Those gates establish alignment of
+  the rendered material, not eligibility for the completed-problem manifest. The page artifacts
+  are retained as a checked partial and must not count toward full-run completion.
+- **t97J06 accepted (codex-18, 2026-12-12).** 22 explicit semantic rows cover nine
+  declarations and 65 steps; two red scholia match two ledger entries. The page retains the
+  determinant computation, the inner cosine antiderivative and its periodic endpoint evaluation,
+  while collapsing the intervening algebraic normalization. Independent check: the page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 163,203-byte HTML with zero
+  failed cells.
+- **t93J06 accepted (codex-18, 2026-12-12).** Two explicit semantic rows cover the sole
+  declaration's 15 steps, with no red defects. The first row derives the contradiction on
+  `S²`; the second derives the corresponding `S⁴` contradiction and closes the stated conjunction.
+  Independent check: the page imports warning-free, is present in `completed-449.txt` and absent
+  from the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`,
+  and builds 12,573-byte HTML with zero failed cells.
+- **t99J02 accepted (codex-19 batches, codex-17 assembly, 2026-12-12).** Seven checked
+  declaration fragments were assembled and sorted by Lean source position into 180 semantic rows
+  covering 62 declarations and 1,749 steps; 66 red scholia match 66 ledger entries. The rows retain
+  the polygon-relation cases, homology computation, half-disk and collar constructions, edge lifts,
+  quotient homeomorphism, connected-sum realization, and the final five-clause theorem while
+  collapsing local coordinate normalization. A first HTML conversion had one transient
+  `latexml-oxide` process failure; the exact sentence converted successfully unchanged, and the
+  unchanged full rebuild passed. Final gates: warning-free import, no controls, monotone
+  declaration-local ranges, `COVERAGE OK`, and 2,822,376-byte HTML with zero failed cells.
+- **t91A07 accepted (codex-19, 2026-12-12).** Eight explicit semantic rows cover two
+  declarations and 68 steps; three red scholia match three ledger entries, with two encoding
+  scholia. The rows retain the earlier encoding's obstruction argument and the repaired theorem's
+  construction, with both final closers stated explicitly. Independent check: the page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 96,834-byte HTML with zero
+  failed cells.
+- **m95J04 accepted (codex-19, 2026-12-12).** 47 explicit semantic rows cover 31
+  declarations and 425 steps, with no red defects. The page preserves the declaration-local
+  mathematical transitions and every closer; its row review corrected initial endpoints that
+  extended into following documentation or definitions. Independent check: the page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 675,739-byte HTML with zero
+  failed cells.
+- **m01J02 accepted (codex-19, 2026-12-12).** Six explicit semantic rows cover the sole
+  declaration's 92 steps, with no red defects and one encoding scholion. The rows retain the
+  projection setup, both directions of the sum and product criteria, and the final intersection
+  implication, with every closer included. Independent check: the page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 167,882-byte HTML with zero failed cells.
+- **t95A02 accepted (codex-19, 2026-12-12).** Two explicit semantic rows cover the sole
+  declaration's ten steps, with no red defects and one encoding scholion. The rows construct
+  properness from closedness and compact fibres, then apply compact-preimage preservation to the
+  compact codomain and state the closer. Independent check: the page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 13,332-byte HTML with zero failed cells.
+- **a95J07 accepted (codex-19, 2026-12-12).** Eight explicit semantic rows cover five
+  declarations and 117 steps, with no red defects and three contextual scholia. The 102-step Vitali
+  proof is divided into the empty-family case, selection and enumeration, disjointness, and
+  fivefold coverage; every declaration closer is retained. Independent check: the page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 133,955-byte HTML with zero
+  failed cells.
+- **a02J01 accepted (codex-19, 2026-12-12).** 13 explicit semantic rows cover five
+  declarations and 112 steps, with no red defects and two encoding scholia. The rows retain
+  measurable square-root factors, `L²` membership, Hölder, pointwise squaring, product
+  integrability, Fubini, column domination, `Tu ∈ L²`, and the final norm comparison. Independent
+  check: the page imports warning-free, is present in `completed-449.txt` and absent from the 19
+  exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds
+  251,088-byte HTML with zero failed cells.
+- **t92J05 blocked at render (codex-19, 2026-12-12).** The canonical render produced 88
+  successful declarations and 993 steps, but declaration record 37,
+  `apm_t92J05_twoOpen_simplyConnectedRight_kernel_aux_ker_le_aux_factor`, hit the fixed
+  300-second proof timeout (`300.133s`) and has no printable proof steps. The pinned 89-record
+  JSONL and failure run log are preserved. No alignment, timeout increase, workaround, or
+  acceptance claim was made; this page requires a printer-performance investigation before exact
+  coverage is possible.
+- **a03J03 blocked at render (codex-19, 2026-12-12).** The sole canonical render
+  completed two declarations but `convolution_tendsto_zero` hit the fixed 300-second proof timeout
+  (`300.028s`). The three-record JSONL, render output, and blocked run record are preserved. No
+  retry, timeout increase, alignment source, HTML, workaround, or acceptance claim was made; exact
+  coverage requires a printer-performance investigation.
+- **t92J05 and a03J03 render blockers repaired on the advanced pin (codex-21,
+  2026-12-12).** Commit `bcdbf58320` on authoritative `apm-lean/master`, represented by pinned
+  lineage commit `736c6f3f19`, factors each oversized proof term into a proof definition while
+  preserving theorem statements and obligations. Under the unchanged 300-second ceiling,
+  `convolution_tendsto_zero` fell from 300.028s to 0.045s and the t92 auxiliary factor proof from
+  300.133s to 0.469s; complete canonical renders now contain 3/3 and 89/89 clean records. Their
+  new records are stored with the `736c6f3f19` pin in their filenames. This clears the underlying
+  performance defect but does not silently mix the advanced-pin records into the frozen
+  `full-run-ea428664a` acceptance set; page alignment awaits an explicit pin-integration decision.
+- **t92J05 repaired-pin WIP batch 00 checked (codex-21, 2026-12-12).** The repaired record
+  contains 89 unique declarations, 1,005 authoritative `steps["sites"]` entries, and zero `error`
+  or `proof_error`. A declaration-complete fragment covers authoritative indices 0–25 with 26
+  declarations, 42 explicit semantic rows, and 295 sites; ten red scholia match ten ledger
+  entries. Exact local coverage, step monotonicity, source bounds, every closer, warning-free
+  import, text checks, and the 337-line pinned-source rowcheck pass. Historical and repaired
+  records remain unchanged. This is banked WIP, not page acceptance; indices 26–88 remain with 63
+  declarations and 710 sites.
+- **t92J05 repaired-pin WIP batch 01 checked (codex-21, 2026-12-12).** The second
+  declaration-complete fragment takes the first 35 declarations in the remaining pinned source
+  order, represented by noncontiguous compiler indices, and covers exactly 300 authoritative sites
+  in 50 semantic rows. Eleven red scholia match eleven ledger entries. The complete 89-record audit,
+  exact identity joins and local coverage, closer review, warning-free import, text and monotonicity
+  checks, and 350-line `Main.lean` rowcheck pass. Batch 00 and both records remain byte-identical.
+  This is banked WIP, not page acceptance; 28 source-ordered declarations and 410 sites remain.
+- **t92J05 repaired-pin WIP batch 02 checked (codex-21, 2026-12-12).** The third
+  declaration-complete fragment covers source-order positions 35–52: 18 declarations, 30 semantic
+  rows, and 194 authoritative sites, joined from noncontiguous compiler indices by exact identity.
+  Six red scholia match six ledger entries. Complete record audit, exact local coverage, closer
+  review, warning-free import, text and monotonicity checks, and the 224-line pinned-source rowcheck
+  pass. Batches 00–01 and both records remain byte-identical. This is banked WIP, not page
+  acceptance; source-order positions 53–62 remain with ten declarations and 216 sites.
+- **t92J05 final repaired-pin WIP batch 03 checked (codex-21, 2026-12-12).** The final
+  declaration-complete fragment covers source-order positions 53–62: ten declarations, 22
+  mathematical rows, and 216 sites. Its 163-site outer-equivalence declaration is split into
+  eleven Lean-local mathematical transitions. All four visible gaps have distinct specific red
+  scholia and ledger entries. Complete record, identity, coverage, closer, import, text,
+  monotonicity, TeX, 238-line rowcheck, Lean-route, and preservation gates pass. Across batches
+  00–03, all 89 declarations and 1,005 authoritative sites are accounted for. The fragments remain
+  WIP until full-page assembly and cross-boundary review.
+- **t92J05 assembly passes mechanical gates but annotation receipts require reader-quality
+  repair (codex-17 review, 2026-12-12).** Assembly reports 89 declarations, 144 rows, 1,005 sites,
+  34 red scholia, and zero failed or missing HTML cells. However, independent inspection of the 56
+  visible-gap receipts found many generic declarations that some note on the same declaration
+  accounts for a marker, without identifying the mathematical fact or a grounded non-defect/
+  duplicate disposition. That does not satisfy the strengthened gap-accounting converse. The page
+  is therefore withheld from the public spot-check sample pending a marker-to-specific-note audit;
+  mechanical success is preserved but final reader-quality acceptance is deferred.
+- **t92J05 reaccepted after marker-specific annotation repair (codex-21, 2026-12-12).** The
+  generic receipt scheme is retracted. All 56 visible markers now have exact dispositions: 50 are
+  covered by 38 mathematically specific red scholia, consolidated only when they expose the same
+  underlying fact, and six `B4.1` connector-endpoint aliases have a grounded non-red disposition
+  because they introduce no assertion or obligation. No row boundary or Lean-route prose changed;
+  batches and records remain byte-identical. Full 89-declaration/1,005-site coverage, error,
+  closer, import, text, order, TeX, 1,149-line rowcheck, annotation, preservation, and HTML gates
+  pass. Rebuilt HTML is 1,773,621 UTF-8 bytes with zero failed or missing cells. Its public
+  spot-check copy is byte-identical (SHA-256
+  `9d6445ac738dabfd1e83720f544a0a23584b58c0ac7a695d4a21c259440616a4`) and returns HTTP 200.
+- **a03J03 accepted on the advanced source pin (codex-19, 2026-12-12).** Six explicit
+  semantic rows cover three exact declarations and all 42 authoritative `steps["sites"]`
+  entries; two red scholia match two ledger entries and there are no encoding scholia. The
+  historical timeout record and repaired record remain preserved. The prior and advanced
+  `Main.lean` files are not byte-identical, so the accepted artifacts explicitly name advanced
+  Lean pin `736c6f3f19` rather than claiming frozen-source equivalence. Exact inventory, both error
+  fields, warning-free import, coverage, text, ordering, personal closer review, printer
+  provenance, and final artifact audits pass. Standard HTML is 51,346 bytes with zero failed or
+  missing cells.
+- **t00A04 blocked at render (codex-19, 2026-12-12).** An initially premature render was
+  archived, then one fresh canonical render ran naturally under the fixed 300-second policy. Audit
+  found `proof_error: timeout` on record 65, `t00A04_relativeMV_middle_aux_small_quotient_exact_literal`,
+  and record 106, `t00A04_relativeMV_injective_aux_small_quotient_kernel`; the latter has no proof
+  or sites. Five checked WIP fragments covering indices 0–96 remain banked, but no further
+  authoring, full-page coverage, HTML, or acceptance is valid until printer performance is fixed.
+  No timeout increase or retry was made after the authoritative timeouts were identified.
+- **m93J06 accepted (codex-19 batches, codex-17 assembly, 2026-12-12).** Twelve checked
+  declaration fragments were assembled and sorted by Lean source position into 211 semantic rows
+  covering 122 declarations and 3,114 steps, with no red defects. The page retains local-flow
+  propagation, compact-state uniqueness, extension and gluing, Gronwall bounds, Hölder and
+  Lipschitz estimates, Picard constructions, power-field formulas, globalisation, smooth
+  dependence, and every closer while collapsing normalization. Full-page gates: warning-free
+  import, no controls, monotone declaration-local ranges, `COVERAGE OK`, and 4,229,066-byte HTML
+  with zero failed cells. The original HTML process was allowed to finish beyond the first
+  observation window; no duplicate build was started.
+- **t00J04 accepted (codex-19, 2026-12-12).** 13 explicit semantic rows cover three
+  declarations and 49 steps; five red scholia match five ledger entries, with one encoding
+  scholion. The corrected rows separate statements, definitions, coordinate smoothness, `d² = 0`,
+  the bump plateau, derivative transfer, and every closer; an initial broad mapping was rejected
+  before build. Independent check: the page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 86,813-byte HTML with zero failed cells.
+- **t02A05 accepted (codex-19, 2026-12-12).** 42 explicit semantic rows cover 30
+  declarations and 205 steps; 13 red scholia match 13 ledger entries. The 70-step polar transport
+  is divided through disk encoding, indicator conversion, coordinate and polar-domain transport,
+  and inside/outside radial cases; oriented coefficients, radial FTC, centered moment, bridge,
+  quadratic minimum, and final closers remain separate. Independent check: the page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 517,856-byte HTML with zero
+  failed cells.
+- **m93J05 accepted (codex-19 batches, codex-17 assembly, 2026-12-12).** Ten checked
+  declaration fragments were assembled and sorted by Lean source position into 270 semantic rows
+  covering 98 declarations and 2,758 steps, with no red defects. The page retains Fourier
+  truncation and Parseval, weak compactness and diagonal extraction, `L¹`/`Lᵖ` limit
+  representations, clipping and step approximation, coercivity and lower semicontinuity,
+  minimizing sequences, stationarity, and every closer while collapsing normalization. Full-page
+  gates: warning-free import, no controls, monotone declaration-local ranges, `COVERAGE OK`, and
+  4,602,888-byte HTML with zero failed cells. The original HTML process completed beyond the first
+  observation window; no duplicate build was started.
+- **t00A05 accepted (codex-19 batches, codex-17 assembly, 2026-12-12).** Thirteen checked
+  declaration fragments were assembled and sorted by Lean source position into 417 semantic rows
+  covering 159 declarations and 3,370 steps, with no red defects. The page retains the square
+  perimeter and angular-density telescopes, cut-dependent corner ordering, radialisation and chart
+  arguments, coordinate nonvanishing, strict monotonicity, axis crossings, signed-area density,
+  frontier homeomorphism, and every closer while collapsing normalization. Full-page gates:
+  warning-free import, no controls, monotone declaration-local ranges, `COVERAGE OK`, and
+  5,728,567-byte HTML with zero failed cells. The original HTML process completed beyond the first
+  observation window; no duplicate build was started.
+- **m02A06 accepted (codex-19 batches, codex-17 assembly, 2026-12-12).** Five checked
+  declaration fragments were assembled and sorted by Lean source position into 150 semantic rows
+  covering 115 declarations and 1,327 steps, with no red defects. The page retains Green-transform
+  bounds and splitting, weighted ODE identities, contraction and fixed-point construction,
+  integrability and tail estimates, derivative decay, finite and infinite Green formulas,
+  existence and uniqueness, and every closer while collapsing normalization. Full-page gates:
+  warning-free import, no controls, monotone declaration-local ranges, `COVERAGE OK`, and
+  2,110,136-byte HTML with zero failed cells.
+- **a95A08 accepted (codex-19, 2026-12-12).** 20 explicit semantic rows cover four
+  declarations and 133 steps; five red scholia match five ledger entries, with one contextual
+  scholion. The page retains the mean-value estimate, inverse-map analyticity, Schwarz equality,
+  rotation recovery, identity-theorem continuation, and strict-length contradiction. An initial
+  inverse-proof ordering mismatch was corrected before the final review. Independent check: the
+  page imports warning-free, is present in `completed-449.txt` and absent from the 19 exclusions,
+  has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 197,790-byte
+  HTML with zero failed cells.
+- **b94A01 accepted (codex-19, 2026-12-12).** 22 explicit semantic rows cover five
+  declarations and 245 steps; five red scholia match five ledger entries. The page retains cyclic
+  automorphism transport, the two order-two actions, Sylow normality, complement and semidirect
+  product structure, exclusion of trivial conjugation, inversion, the final product calculation,
+  and every closer. Independent check: the page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 390,570-byte HTML with zero failed cells.
+- **b97A04 accepted (codex-19, 2026-12-12).** 12 explicit semantic rows cover five
+  declarations and 66 steps; two red scholia match two ledger entries, with two contextual
+  scholia. The page retains finite generation from a cyclic span, Schur/scalar endomorphisms,
+  faithful Burnside representation via density, transport of simple Artinian structure, isotypic
+  decomposition, and the collected closer. Independent check: the page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 97,659-byte HTML with zero failed cells.
+- **m94A04 accepted (codex-19, 2026-12-12).** 19 explicit semantic rows cover 11
+  declarations and 157 steps; two red scholia match two ledger entries. The page retains both
+  Hölder exponent identities, square and cube representatives and norm bounds, finite-measure
+  downgrade, operator construction, bounded linearization, cubic remainder identity,
+  epsilon–delta estimate, and the collected closer. Independent check: the page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 398,059-byte HTML with zero
+  failed cells.
+- **b95J03 accepted (codex-19, 2026-12-12).** Ten explicit semantic rows cover three
+  declarations and 100 steps; one red scholion matches one ledger entry. The page retains
+  uniqueness of the tensor multiplication representation, range/kernel dimension, the two
+  explicit complex kernel vectors, coordinate linear independence, subtype transport, dimension
+  two, and the basis closer. Independent check: the page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 178,454-byte HTML with zero failed cells.
+- **b96J04 accepted (codex-19, 2026-12-12).** 39 explicit semantic rows cover 28
+  declarations and 167 steps; two red scholia match two ledger entries, alongside two encoding
+  notes and one black-box note. The final rowcheck was corrected at five execution-local step
+  placements before acceptance. Independent check: the page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 292,987-byte HTML with zero failed cells.
+- **t97A04 accepted (codex-19, 2026-12-12).** 19 explicit semantic rows cover 12
+  declarations and 88 steps; there are no red defects or ledger entries, and three black-box
+  scholia identify imported mathematical facts. Independent check: the page imports warning-free,
+  is present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 127,508-byte HTML with zero failed cells.
+- **m99A03 accepted (codex-19, 2026-12-12).** 18 explicit semantic rows cover ten
+  declarations and 75 steps; one red scholion matches one ledger entry, alongside one encoding
+  scholion. Two overlapping render invocations initially produced a malformed records file; that
+  artifact was rejected, both processes were allowed to finish, and one fresh render with unchanged
+  inputs produced exactly ten independently parsed JSONL records. The accepted page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 117,478-byte HTML with zero
+  failed cells.
+- **a93A04 accepted (codex-19, 2026-12-12).** 30 explicit semantic rows cover six
+  declarations and 231 steps; one red scholion matches one ledger entry. A single monitored render
+  process produced six independently parsed JSONL records. The page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 352,597-byte HTML with zero failed cells.
+- **a01J02 accepted (codex-19, 2026-12-12).** Five explicit semantic rows cover four
+  declarations and 27 steps; there are no red defects or ledger entries, alongside two encoding
+  scholia. A single monitored render process produced four independently parsed JSONL records. The
+  page imports warning-free, is present in `completed-449.txt` and absent from the 19 exclusions,
+  has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 31,847-byte
+  HTML with zero failed cells.
+- **a93J02 accepted (codex-19, 2026-12-12).** 13 explicit semantic rows cover four
+  declarations and 62 steps; eight red scholia match eight ledger entries. A single monitored
+  render process produced four independently parsed JSONL records. The page imports warning-free,
+  is present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 114,432-byte HTML with zero failed cells.
+- **m94A03 accepted (codex-19, 2026-12-12).** 66 explicit semantic rows cover 41
+  declarations and 661 printer steps; one red scholion matches one ledger entry. Two independently
+  checked WIP fragments were assembled without modification (SHA-256 `2e714a94...` and
+  `0146e1f9...`), then cross-boundary reviewed. A misleading raw-record count was rejected: the
+  full coverage checker independently confirms 661 authoritative `steps["sites"]` entries versus
+  632 execution nodes in `steps["x"]`; the 29-site difference is deferred/silent printer output.
+  The page imports warning-free, is present in `completed-449.txt` and absent from
+  the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and
+  builds 1,036,597-byte HTML with zero failed cells.
+- **t94J11 accepted (codex-19, 2026-12-12).** Three explicit semantic rows cover one
+  declaration and seven authoritative printer sites; one red scholion matches one ledger entry.
+  One canonical render produced one independently parsed record. The page imports warning-free,
+  is present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 15,102-byte HTML with zero failed cells.
+- **a96A01 accepted (codex-19, 2026-12-12).** 41 explicit semantic rows cover ten
+  declarations and 318 authoritative printer sites; nine red scholia match nine ledger entries.
+  The 284-site batch was preserved byte-for-byte, and the remaining 34-site declaration was
+  separately checked before assembly and cross-boundary review. The page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 521,411-byte HTML with zero failed cells.
+- **a97A01 accepted (codex-19, 2026-12-12).** 41 explicit semantic rows cover 24
+  declarations and 436 authoritative printer sites; nine red scholia match nine ledger entries.
+  The 296-site batch was preserved byte-for-byte, and the remaining seven declarations and 140
+  sites were separately checked before assembly and cross-boundary review. The page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 648,388-byte HTML with zero
+  failed cells.
+- **a95J01 accepted (codex-19, 2026-12-12).** 13 explicit semantic rows cover six
+  declarations and 184 authoritative printer sites; two red scholia match two ledger entries,
+  alongside two encoding scholia. One canonical render produced six independently parsed records.
+  The page imports warning-free, is present in `completed-449.txt` and absent from the 19
+  exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds
+  202,766-byte HTML with zero failed cells.
+- **t99A03 accepted (codex-19, 2026-12-12).** 21 explicit semantic rows cover 13
+  declarations and 193 authoritative printer sites; 12 red scholia match 12 ledger entries. One
+  canonical render produced 13 independently parsed records. The page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 337,472-byte HTML with zero failed cells.
+- **t01A02 accepted (codex-19, 2026-12-12).** 42 explicit semantic rows cover 25
+  declarations and 513 authoritative printer sites; 18 red scholia match 18 ledger entries. The
+  222-site and 291-site fragments were independently checked, assembled unchanged, and reviewed
+  across their boundary. The page imports warning-free, is present in `completed-449.txt` and absent
+  from the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`,
+  and builds 737,986-byte HTML with zero failed cells.
+- **m03J02 accepted (codex-19, 2026-12-12).** 40 explicit semantic rows cover 28
+  declarations and 520 authoritative printer sites; 19 red scholia match 19 ledger entries. The
+  276-site and 244-site fragments were independently checked, assembled unchanged, and reviewed
+  across their boundary. The page imports warning-free, is present in `completed-449.txt` and absent
+  from the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`,
+  and builds 591,486-byte HTML with zero failed cells.
+- **a96J04 accepted (codex-19, 2026-12-12).** 28 explicit semantic rows cover 16
+  declarations and 314 authoritative printer sites; nine red scholia match nine ledger entries.
+  The 297-site fragment was preserved unchanged, and the remaining 17-site declaration was
+  separately checked before assembly and cross-boundary review. The page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 291,480-byte HTML with zero failed cells.
+- **m97A02 accepted (codex-19, 2026-12-12).** 33 explicit semantic rows cover 22
+  declarations and 248 authoritative printer sites; the page and ledger contain no red defects.
+  One canonical render produced 22 independently parsed records. The page imports warning-free,
+  is present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 390,674-byte HTML with zero failed cells.
+- **b01A01 accepted (codex-19, 2026-12-12).** Four explicit semantic rows cover one
+  declaration and 21 authoritative printer sites; there are no red defects, alongside one encoding
+  scholion. Personal review separated the non-pth-power irreducibility case from the perfect-field
+  argument before all gates were rerun. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 28,607-byte HTML with zero failed cells.
+- **b93A01 accepted (codex-19, 2026-12-12).** 20 explicit semantic rows cover seven
+  declarations and 232 authoritative printer sites; 12 red scholia match 12 ledger entries,
+  alongside one encoding scholion. Personal review kept the deferred index calculation within its
+  coherent abelian setup and checked every closer. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 294,179-byte HTML with zero failed cells.
+- **m93J07 accepted (codex-19, 2026-12-12).** 59 explicit semantic rows cover 45
+  declarations and 443 authoritative printer sites; 17 red scholia match 17 ledger entries. The
+  295-site and 148-site fragments were independently checked, assembled unchanged, and reviewed
+  across their boundary; two final ranges were narrowed to exclude trailing blank lines before all
+  gates were rerun. The page imports warning-free, is present in `completed-449.txt` and absent from
+  the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and
+  builds 698,908-byte HTML with zero failed cells.
+- **m94J04 accepted (codex-19, 2026-12-12).** 38 explicit semantic rows cover 26
+  declarations and 242 authoritative printer sites; ten red scholia match ten ledger entries.
+  After a full authoring unit exceeded the execution window, the untouched semantic work was
+  recursively divided into six declaration-complete fragments of 3, 39, 42, 31, 64, and 63 sites.
+  Each fragment was checked and preserved unchanged before cross-boundary assembly. The page
+  imports warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no
+  control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 449,590-byte HTML
+  with zero failed cells.
+- **t99J01 accepted (codex-19, 2026-12-12).** 26 explicit semantic rows cover 22
+  declarations and 130 authoritative printer sites; seven red scholia match seven ledger entries.
+  The page separates the connected-cover Schreier argument, component-inclusion bijectivity,
+  restricted-cover sheet count, and arbitrary-component reduction at their mathematical
+  transitions. It imports warning-free, is present in `completed-449.txt` and absent from the 19
+  exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds
+  229,151-byte HTML with zero failed cells.
+- **t96A03 accepted (codex-19, 2026-12-12).** 21 explicit semantic rows cover 17
+  declarations and 86 authoritative printer sites; three red scholia match three ledger entries.
+  The page separates both generated-relation directions, quotient descent and uniqueness, and the
+  transported-homology setup and four goal clauses. It imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 127,428-byte HTML with zero failed cells.
+- **b90A03 accepted (codex-19, 2026-12-12).** 11 explicit semantic rows cover five
+  declarations and 116 authoritative printer sites; six red scholia match six ledger entries,
+  alongside one violet encoding scholion correcting “L/L is Galois” to “L/K is Galois.” The page
+  retains both properness contradictions, forward Sylow normality, reverse uniqueness, and every
+  closer. It imports warning-free, is present in `completed-449.txt` and absent from the 19
+  exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds
+  177,780-byte HTML with zero failed cells.
+- **a98A06 accepted (codex-19, 2026-12-12).** Six explicit semantic rows cover one
+  declaration and 45 authoritative printer sites; two red scholia match two ledger entries,
+  alongside one violet encoding scholion for the ambient-function representation of a
+  punctured-domain function. Personal review corrected the analytic/global-differentiability row
+  boundary before every gate was rerun. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 63,946-byte HTML with zero failed cells.
+- **m97A06 accepted (codex-19, 2026-12-12).** 36 explicit semantic rows cover 17
+  declarations and 541 authoritative printer sites; 32 red scholia match 32 ledger entries. The
+  236-site, 222-site, and 83-site fragments were independently checked, preserved unchanged, and
+  assembled with cross-boundary review; deferred potential-derivative sites remain in one coherent
+  two-derivative block. The page imports warning-free, is present in `completed-449.txt` and absent
+  from the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`,
+  and builds 1,061,808-byte HTML with zero failed cells.
+- **t94J03 accepted (codex-19, 2026-12-12).** Three explicit semantic rows cover one
+  declaration and 34 authoritative printer sites; the page and ledger contain no red defects.
+  Personal review caught a deferred Euclidean-extension closer and corrected the site slices to
+  0–10, 11–26, and 27–33 before every gate was rerun. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 46,641-byte HTML with zero failed cells.
+- **t95J05 accepted (codex-19, 2026-12-12).** 19 explicit semantic rows cover 19
+  declarations and 192 authoritative printer sites; 12 red scholia match 12 ledger entries. An
+  initial build correctly rejected an out-of-range final endpoint; line 410 was corrected to the
+  actual closer at line 409 before every gate was rerun. The page retains the radial cap integral,
+  slicing calculation, coarea mass argument, sphere integral, and final projective-space theorem.
+  It imports warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has
+  no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 389,650-byte HTML
+  with zero failed cells.
+- **t95J02 accepted (codex-19, 2026-12-12).** 36 explicit semantic rows cover 36
+  declarations and 223 authoritative printer sites; 14 red scholia match 14 ledger entries. The
+  complete rowcheck retains the 38-site homology-kernel argument, induced-map injectivity,
+  cross-declaration ordering, and both theorem closers. The page imports warning-free, is present
+  in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 340,060-byte HTML with zero failed cells.
+- **m99A02 accepted (codex-19, 2026-12-12).** 21 explicit semantic rows cover 21
+  declarations and 464 authoritative printer sites; ten red scholia match ten ledger entries. The
+  297-site and 167-site fragments were independently checked, preserved unchanged, and assembled
+  with contiguous cross-boundary review; the latter includes the 128-site integration-by-parts
+  proof. The page imports warning-free, is present in `completed-449.txt` and absent from the 19
+  exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds
+  816,262-byte HTML with zero failed cells.
+- **t96J01 accepted (codex-19, 2026-12-12).** One explicit semantic row covers one
+  declaration and 26 authoritative printer sites; the page and ledger contain no red defects. The
+  row retains compactness transfer through the surjection, closedness of both images, Urysohn
+  separation, subtype continuity, and both endpoint closers. The page imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 24,520-byte HTML with zero failed cells.
+- **t96A02 accepted (codex-19, 2026-12-12).** Four explicit semantic rows cover four
+  declarations and seven authoritative printer sites; the page and ledger contain no red defects.
+  The rows state the rational-homology Lefschetz number, finite wedge triangulation, fixed-point
+  consequence, and final theorem assembly. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and builds 23,131-byte HTML with zero failed cells.
+- **b01A02 accepted (codex-19, 2026-12-12).** Seven explicit semantic rows cover seven
+  declarations and 192 authoritative printer sites; nine red scholia match nine ledger entries.
+  The page retains Sylow counts at orders 85 and 255, Burnside transfer, the normal complement,
+  triviality of the conjugation action, cyclicity, and every closer. It imports warning-free, is
+  present in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and builds 279,209-byte HTML with zero failed cells.
+- **t02A02 accepted (codex-19, 2026-12-12).** Eleven explicit semantic rows cover eleven
+  declarations and 148 authoritative printer sites; the page and ledger contain no red defects.
+  The rows retain quotient-relation equivalence, inverse-pair cancellation, cut-and-paste,
+  square-to-two-crosscap identification, compact-to-Hausdorff promotion, and every closer. The
+  page imports warning-free, is present in `completed-449.txt` and absent from the 19 exclusions,
+  has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 212,636-byte
+  HTML with zero failed cells.
+- **t99J04 accepted (codex-19, 2026-12-12).** Nine explicit semantic rows cover nine
+  declarations and 273 authoritative printer sites; five red scholia match five ledger entries.
+  The rows retain dual-coordinate bijectivity, local and manifold inverse-function bridges,
+  coordinate-map smoothness and derivative bijectivity, compact-source surjectivity, and every
+  closer. The page imports warning-free, is present in `completed-449.txt` and absent from the 19
+  exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and leaves
+  a 361,585-byte HTML artifact with zero failed cells and zero missing cells.
+- **t01A04 accepted (codex-19, 2026-12-12).** 178 explicit semantic rows cover 178
+  declarations and 2,227 authoritative printer sites; 161 red scholia match 161 ledger entries.
+  Nine independently checked fragments were preserved unchanged and assembled with source-ordered
+  review across all eight boundaries. The rows retain the circle- and torus-cover constructions,
+  quotient-respect and continuity arguments, neighbourhood homeomorphisms, parity-kernel range
+  calculation, wedge pieces, and every closer. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and leaves a 3,692,874-byte HTML artifact with zero failed or
+  missing cells.
+- **t95A03 accepted (codex-19, 2026-12-12).** One explicit semantic row covers one
+  declaration and six authoritative printer sites; the page and ledger contain no red defects.
+  The row combines total boundedness of the whole space with completeness and applies the
+  pseudometric compactness criterion, including the compact-space closer. The page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no
+  control characters or nonmonotone ranges, reports `COVERAGE OK`, and leaves an 8,728-byte HTML
+  artifact with zero failed or missing cells.
+- **m02J03 accepted (codex-19, 2026-12-12).** Nineteen explicit semantic rows cover
+  nineteen declarations and 338 authoritative printer sites; nine red scholia match nine ledger
+  entries. Two independently checked fragments were preserved unchanged and assembled with
+  source-ordered boundary review. The rows retain norm convergence, finite convex approximation,
+  support bounds, schedule convergence, strict-coefficient convergence, the collected theorem,
+  and every closer. The page imports warning-free, is present in `completed-449.txt` and absent
+  from the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`,
+  and leaves a 515,612-byte HTML artifact with zero failed or missing cells.
+- **t94A03 accepted (codex-19, 2026-12-12).** Seven explicit semantic rows cover three
+  declarations and 37 authoritative printer sites; one red scholium matches one ledger entry. The
+  rows retain closedness of a Cantor copy, total disconnectedness, the interior-interval
+  contradiction, and the Baire-category obstruction. The page imports warning-free, is present
+  in `completed-449.txt` and absent from the 19 exclusions, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and leaves a 39,028-byte HTML artifact with zero
+  failed or missing cells.
+- **b00J02 accepted (codex-19, 2026-12-12).** Twelve explicit semantic rows cover seven
+  declarations and 36 authoritative printer sites; four red scholia match four ledger entries.
+  The rows retain the residue-field general-linear-group count, unit and determinant lifting,
+  congruence-kernel identification and counting, canonical matrix lifts, reduction surjectivity,
+  and the kernel-times-image closer. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and leaves a 68,258-byte HTML artifact with zero failed or
+  missing cells.
+- **b97A03 accepted (codex-19, 2026-12-12).** Eighty-two explicit semantic rows cover 62
+  declarations and 737 authoritative printer sites; 37 red scholia match 37 ledger entries, with
+  two violet encoding scholia accounted separately. Three independently checked fragments were
+  preserved unchanged and assembled with source-ordered review across both boundaries. The rows
+  retain sixth-root and zeta identities, automorphism counting and surjectivity, cubic-root field
+  membership, order-two subgroup injectivity, the alternating-subgroup characterization, and
+  every closer. The page imports warning-free, is present in `completed-449.txt` and absent from
+  the 19 exclusions, has no control characters or nonmonotone ranges, reports `COVERAGE OK`, and
+  leaves a 1,144,217-byte HTML artifact with zero failed or missing cells.
+- **a03J07 accepted (codex-19, 2026-12-12).** Seven explicit semantic rows cover one
+  declaration and 33 authoritative printer sites; three red scholia match three ledger entries,
+  with one violet encoding scholium accounted separately. The rows retain rotation to the upper
+  half-plane, analytic and growth-bound transfer, subquadratic growth, both boundary-ray bounds,
+  and the Phragmén–Lindelöf closer. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and leaves a 64,529-byte HTML artifact with zero failed or
+  missing cells.
+- **a95J02 accepted (codex-19, 2026-12-12).** Sixteen explicit semantic rows cover four
+  declarations and 143 authoritative printer sites; four red scholia match four ledger entries,
+  with one violet encoding scholium accounted separately. The rows retain zero-set reduction,
+  reciprocal decay and Liouville contradiction, the removable quotient, analytic order and local
+  factor, the two exponent inequalities, bounded quotient, and monomial recovery. The page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and leaves a 194,997-byte HTML artifact
+  with zero failed or missing cells.
+- **a00J01 accepted (codex-19, 2026-12-12).** Eleven explicit semantic rows cover four
+  declarations and 67 authoritative printer sites; four red scholia match four ledger entries,
+  with one violet encoding scholium accounted separately. The rows retain the probability-space
+  upper bound, reciprocal-power convergence, positive finite-measure level sets, the large-exponent
+  lower bound, monotonicity, and both halves of the order-limit argument. The page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and leaves a 120,918-byte HTML artifact
+  with zero failed or missing cells.
+- **b94A02 accepted (codex-19, 2026-12-12).** Seventeen explicit semantic rows cover six
+  declarations and 137 authoritative printer sites; nine red scholia match nine ledger entries,
+  with one violet encoding scholium accounted separately. The rows retain the coefficient map,
+  balanced multiplication and tensor descent, surjectivity and pure-tensor formulas, inverse
+  construction, quotient generator, and the nonzero-kernel contradiction. The page imports
+  warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
+  characters or nonmonotone ranges, reports `COVERAGE OK`, and leaves a 171,528-byte HTML artifact
+  with zero failed or missing cells.
+
+- **a94A06 blocked by pinned-input inventory conflict (codex-19, 2026-12-12).** The sole
+  canonical render exited cleanly with 57 declarations and 364 sites, but those records describe
+  the contour-integration declaration family while the pinned `Main.lean` contains the
+  real-variable antiderivative family; only `integral_x7_over_1_plus_x12` intersects. The complete
+  record has zero `error` and zero `proof_error`, but its sites cannot truthfully align to the
+  pinned source. Evidence is preserved under the standard record path and `a94A06-run.md`; no
+  semantic rows, page, ledger, or HTML were created, and no rerender or workaround was attempted.
+- **a94A06 inventory cause repaired on the advanced pin (codex-21, 2026-12-12).** The cause
+  was a stale `.olean` and typed surface: `statement_dump` trusted their declaration ranges over
+  the exact source root. `mfuton-share` commit `2f0c95af3` adds a global typed/source theorem-
+  inventory preflight and regression. After rebuilding at source pin `736c6f3f19`, the natural
+  render contains exactly the ten pinned declarations, 147 authoritative `steps["sites"]`
+  entries, and no errors; the old contour
+  declarations are absent. The repaired record is stored with the advanced pin in its filename.
+  The checker commit is integrated on `pilot/p3-good`; the repaired page is not silently mixed
+  into the frozen `ea428664a` acceptance set.
+- **a94A06 accepted after inventory repair (codex-19, 2026-12-12).** Seventeen explicit
+  semantic rows cover ten exact declarations and all 147 authoritative `steps["sites"]` entries;
+  twelve red scholia match twelve ledger entries and there are no encoding scholia. The repaired
+  and original mismatched records remain preserved. `Main.lean` is byte-identical at the frozen
+  and advanced Lean pins (SHA-256 `32de39b00ff00388d063a3239b2f05821f827ce23f5008e209d14599e2816450`),
+  and the run record names printer `ea428664a`, guards through `062610598`, and both source pins.
+  Exact inventory, both error fields, warning-free import, coverage, text, ordering, personal
+  closer review, snapshot identity, source equivalence, and artifact audits pass. Standard HTML
+  is 312,557 bytes with zero failed or missing cells.
+- **t00A02 blocked by shared declaration-resolver conflict (codex-19, 2026-12-12).** The sole
+  canonical render and pinned-module comparison are clean: 17 declarations, 160 sites, zero
+  `error`, zero `proof_error`, and no inventory mismatch. Qualified names make `covcheck.py` pass,
+  but `rowcheck.py` and `build_aligned.py` index only terminal components and reject
+  `apm_t00A02_coverWitness.regular`; terminal names are invalid because `covcheck.py` then aliases
+  `regular` with `not_regular` and reports duplicate coverage. The blocked draft, ledger, record,
+  and run evidence are preserved; no checker was weakened, and no HTML or acceptance claim exists.
+- **t00A02 resolver cause repaired on the pilot lineage (codex-21, 2026-12-12).** Commit
+  `5a8aa3d38` introduces one declaration resolver for coverage, row inspection, and building:
+  exact qualified names win, unique component-boundary suffixes remain compatible, and ambiguous
+  suffixes fail explicitly. Focused `regular`/`not_regular` and ambiguous-terminal regressions pass.
+  Against the preserved record, coverage and the 183-line rowcheck pass and a resolver-validation
+  HTML build has zero failed or missing cells. The resolver and `a02J03` collision extension are
+  integrated consecutively on `pilot/p3-good`; a standard-path final artifact audit remains before
+  `t00A02` can move from blocked evidence to page acceptance.
+- **t00A02 accepted after resolver repair (codex-19, 2026-12-12).** Twenty-three explicit
+  semantic rows cover 17 declarations and 160 authoritative printer sites; eight red scholia match
+  eight ledger entries, with one violet encoding scholium accounted separately. The preserved
+  record was not rerendered and the reviewed mathematical prose was unchanged. Exact qualified
+  `regular` and `not_regular` identities pass the integrated resolver, full coverage and ordering,
+  and personal review of every closer. The page imports warning-free, has no control characters or
+  nonmonotone ranges, reports `COVERAGE OK`, and leaves a standard 191,731-byte HTML artifact with
+  zero failed or missing cells.
+- **m98A02 accepted (codex-19, 2026-12-12).** Nine explicit semantic rows cover one
+  declaration and 45 authoritative printer sites; four red scholia match four ledger entries,
+  with one violet encoding scholium accounted separately. The rendered declaration inventory
+  exactly matches the pinned module. The rows retain norm-bound/continuity equivalence,
+  completeness of the operator space, the Neumann inverse and both inverse identities, and the
+  lower and geometric-series upper norm bounds. The page imports warning-free, is present in
+  `completed-449.txt` and absent from the 19 exclusions, has no control characters or nonmonotone
+  ranges, reports `COVERAGE OK`, and leaves a 79,666-byte HTML artifact with zero failed or
+  missing cells.
+- **a02J03 blocked by the shared declaration-resolver conflict (codex-19, 2026-12-12).** The
+  sole canonical render is otherwise clean and inventory-correct: 30 declarations, 907 sites,
+  zero `error`, zero `proof_error`, and no source mismatch. Its exact inventory contains
+  `setIntegral_comp_smul_Icc` and `tendsto_setIntegral_comp_smul_Icc`; suffix coverage conflates
+  them, while the other shared tools reject qualified identities. The record and conflict log are
+  preserved. No fragment was authored, although indices 0–9 would form a 298-site prefix, because
+  the eventual page could not pass coherent resolver gates; no HTML or acceptance claim exists.
+- **The shared declaration resolver now clears both collision families on the pilot lineage
+  (codex-21, 2026-12-12).** Commits `5a8aa3d38` and `74f083670` give coverage, row inspection,
+  and building one identity contract and add real-shape regressions for qualified
+  `regular`/`not_regular`, the `setIntegral_comp_smul_Icc` suffix collision, and genuinely
+  ambiguous terminal names. All three tests pass. Against both preserved records, coverage and
+  complete rowchecks pass and resolver-validation HTML has zero failed or missing cells. Both
+  commits are integrated on `pilot/p3-good`; formal acceptance remains deferred until standard-
+  path final artifact audits replace the `.resolver.html` validation artifacts.
+- **a02J03 accepted after resolver repair (codex-19, 2026-12-12).** Fifty-six explicit
+  semantic rows cover 30 declarations and 907 authoritative printer sites; 31 red scholia match
+  31 ledger entries. Four checked fragments were preserved unchanged and assembled using the
+  integrated exact resolver, which keeps `setIntegral_comp_smul_Icc` distinct from
+  `tendsto_setIntegral_comp_smul_Icc`. Full source-ordered boundary and closer review passes. The
+  page imports warning-free, has no control characters or nonmonotone ranges, reports `COVERAGE
+  OK`, and leaves a standard 1,300,440-byte HTML artifact with zero failed or missing cells.
+- **a02J03 annotations repaired after reader spot-check (codex-18, 2026-12-12).** A complete
+  visible-gap audit found 37 gap-bearing printer steps. Fourteen previously sat in rows without a
+  scholium; they reduce to ten distinct missing mathematical explanations after documented
+  consolidation. The page now has 41 red scholia matching 41 ledger entries, and every visible gap
+  has a Lean-local mathematical annotation; none is intentionally unannotated. The
+  `indicator_bound` note explicitly supplies `k⁻¹(kb-ka)=b-a` and the resulting denominator.
+  Review also corrected three printer-step row boundaries while leaving the informal prose and
+  authoritative 907-site record unchanged. Coverage, import, row, text, monotonicity, TeX, and
+  HTML gates pass. The rebuilt spot-check copy is publicly byte-identical (SHA-256
+  `4bf29095a8f73e542632eb6ed2619572825b69053ae5ee995e90b8356984606c`), returns HTTP 200, and has
+  zero failed or missing-cell markers.
+- **a97J07 blocked by rendered-source inventory failure (codex-19, 2026-12-12).** The pinned
+  `Main.lean` contains theorem `apm_a97j07`, but the sole canonical render emitted only a
+  module-level record with zero sites, `error="SourceInventoryMismatch"`, and no proof declaration.
+  The error record and run evidence are preserved. No rerender, semantic authoring, page, ledger,
+  coverage claim, HTML, timeout change, workaround, or acceptance occurred.
+- **a97J07 inventory parser repaired on the pilot lineage (codex-21, 2026-12-12).** The source,
+  `.olean`, and typed surface were correct; the independent inventory parser lost the final
+  declaration when indented comment-only lines followed its proof. Commit `062610598` removes
+  Lean comments with the existing nested-comment/string-aware scanner before structural command
+  boundary analysis. Focused real-corpus recovery and stale-inventory rejection tests pass. The
+  natural canonical render now exposes exactly `apm_a97j07`, 100 authoritative `steps["sites"]`
+  entries, and no errors. (The initial repair report's count of nine was incorrect.) Its repaired
+  record is stored with the repair commit in its filename; the commit is integrated on
+  `pilot/p3-good`, and formal page acceptance awaits a standard-path artifact audit.
+- **a97J07 accepted after inventory-parser repair (codex-19, 2026-12-12).** Twelve explicit
+  semantic rows cover the exact theorem `apm_a97j07` and all 100 authoritative sites; the page and
+  ledger contain no red or encoding scholia. The original mismatch record remains preserved, and
+  provenance names printer `ea428664a` plus guards through `062610598`. Every row and the line-142
+  closer were reviewed against pinned `Main.lean`. The page imports warning-free, reports
+  `COVERAGE OK`, has no controls, tabs, or nonmonotone ranges, and leaves a standard 218,147-byte
+  HTML artifact with zero failed or missing cells.
+- **t91J06 accepted (codex-19, 2026-12-12).** Thirty-seven explicit semantic rows cover 18
+  declarations and 723 authoritative printer sites; 21 red scholia match 21 ledger entries. Three
+  independently checked fragments were preserved unchanged and assembled with exact pinned
+  declaration identity and source-ordered review across both boundaries. The rows retain ramp
+  extensions, coordinate pieces and seams, continuity and strict increase, range and endpoint
+  identities, orientation cases, stage independence, embedding equivalence, openness, and the
+  final homeomorphism closer. The page imports warning-free, is present in `completed-449.txt` and
+  absent from the 19 exclusions, has no control characters or nonmonotone ranges, reports
+  `COVERAGE OK`, and leaves a 775,170-byte HTML artifact with zero failed or missing cells.
+- **m02A05 blocked at renderer startup pending pipeline diagnosis (codex-20, 2026-12-12).**
+  Selection is valid at zero-based manifest index 93, absent from the 19 exclusions, with no prior
+  staging artifact; its `Main.lean` blob is identical at the frozen and advanced source pins. The
+  sole attempted `statement_dump` invocation exited before record creation while importing
+  `Lean.Level` under `/usr/bin/python3`. No declaration inventory, site count, semantic rows, or
+  acceptance claim exists. The traceback is preserved under `logs/m02A05-062610598.log`; a
+  canonical-environment comparison and structural diagnosis are required before any render retry.
+- **m02A05 startup cause resolved; canonical render clean (codex-20, 2026-12-12).** The failed
+  dispatch used `/usr/bin/python3` 3.12.3, which evaluated a `Lean.Level` type annotation during a
+  circular import. The pilot launcher and successful prior runs use
+  `/home/joe/.venvs/mfuton314/bin/python` 3.14.7, where annotation evaluation is deferred. This is
+  an invocation error, not a printer or page defect; no source change or special case was needed.
+  One canonical recovery render under the established 3.14 environment ended naturally with 49
+  exact declarations, 611 authoritative `steps["sites"]` entries, and zero `error` or
+  `proof_error`. The failed log, diagnosis, exact recovery script, record, and audit are preserved.
+  The first declaration-complete semantic batch is planned as 24 declarations and 279 sites; the
+  remaining 25 declarations contain 332 sites.
+- **m02A05 semantic authoring stopped on a printer correctness conflict (codex-20,
+  2026-12-12).** In `apm_m02a05_hyperbolic_solution_form`, pinned Lean line 410 obtains
+  `u(t) / sinh(t) = C`, and line 411 uses that equality with `sinh(t) != 0` to conclude
+  `u(t) = C * sinh(t)`. Authoritative site 21 instead prints `sinh(t) / t = C`, changing both
+  operands and invalidating the printed transition. The exact-identity join and complete record
+  audit still report 49 declarations, 611 sites, and zero error fields, so those gates alone do
+  not detect this semantic corruption. The source lines, rendered bytes, record hashes, and
+  conflict receipt are preserved. No batch, rerender, or acceptance claim was made; a general
+  printer regression and structural repair are required before authoring resumes.
+- **m02A05 pointwise-division printer repaired (codex-20, 2026-12-12).** In a function quotient
+  applied to `t`, the application dispatcher passed the complete spine to a fraction rule whose
+  last-two-visible-arguments heuristic selected `sinh` and `t`, dropping `u`. Commit `c97d828166`
+  reads the quotient's declared operand positions and distributes a trailing application only when
+  the typed instance identifies pointwise division (`instHDiv` over `Pi.instDiv`). A real-corpus
+  regression that fails before the fix passes afterward; the focused regression, core printer
+  suite, and paper-rule compilation suite pass 42 tests. A broader comparison was interrupted after
+  parent and child reproduced the same six failures, so it is not claimed as passing. One canonical
+  Python 3.14 render contains 49 exact declarations, 611 sites, and no error fields; the disputed
+  site now prints `u(t) / sinh(t) = C`, its closer matches Lean, and two analogous witness equations
+  change for the same structural reason. Old and corrected records remain preserved. Integration
+  into the maintained pilot lineage and semantic batching remain before page acceptance.
+- **m02A05 pointwise-division fix integrated and WIP batch 00 checked (codex-20,
+  2026-12-12).** Maintained `pilot/p3-good` fast-forwarded cleanly to `c97d828166`; the focused
+  regression, printer, and rule-compilation suites pass all 42 tests there. The broader comparison
+  retains the same six failures on parent and child and is not claimed as passing. A permanent
+  declaration-complete fragment covers the first 24 source-order declarations through
+  `apm_m02a05_trig_solution_form`: 87 mathematical rows cover all 279 authoritative sites and all
+  43 closers exactly once. Corrected hyperbolic and trigonometric quotient witnesses and their
+  downstream equalities were checked directly against the record and pinned Lean. All fragment
+  gates pass; 26 red scholia match 26 ledger entries. This is WIP, not page acceptance; 25
+  declarations and 332 sites remain.
+- **m02A05 WIP batch 01 checked with visible-gap accounting (codex-20, 2026-12-12).** The
+  second permanent fragment covers 22 source-order declarations through
+  `apm_m02a05_zero_right_energy_bound`: 75 mathematical rows cover 292 authoritative sites and 44
+  closers exactly once. Each of 13 visible gap occurrences has a mathematically specific red
+  scholium; a fourteenth note records an implicit right-endpoint substitution, and all 14 match the
+  fragment ledger. Complete identity/error audit, coverage, import, text, monotonicity, TeX,
+  corrected-quotient, and personal Lean-route checks pass. Batch 00 and all render/conflict
+  evidence remain unchanged. This is WIP, not page acceptance; three declarations and 40 sites
+  remain.
+- **m02A05 final WIP batch 02 checked (codex-20, 2026-12-12).** The final fragment covers
+  `apm_m02a05_wirtinger_sharp`, `apm_m02a05_wirtinger`, and `apm_m02a05`: 16 mathematical rows
+  cover all 40 authoritative sites and four closers exactly once. Its sole visible gap is annotated
+  with the missing interval-integrability reason, and all three red scholia match the fragment
+  ledger. Full identity/error, coverage, import, text, monotonicity, TeX, corrected-quotient,
+  Lean-route, and preservation checks pass. Across batches 00–02 all 49 declarations and 611 sites
+  are accounted for. The fragments remain WIP until full-page assembly and cross-boundary review.
+- **m02A05 accepted after pointwise-division repair (codex-20, 2026-12-12).** The assembled
+  source-ordered page has 178 mathematical rows covering 49 declarations, 611 authoritative sites,
+  and 91 closers exactly once. It contains 44 red scholia and one encoding scholium. All 43 visible
+  gap occurrences are accounted for: 42 have row-local annotations and one duplicate
+  nonzero-denominator fact is explicitly receipted. Cross-boundary Lean review added a local
+  explanation for splitting the oscillatory integral. Both corrected quotient formulas are present
+  in the record and HTML. Full identity/error, coverage, import, text, order, TeX, annotation,
+  provenance, preservation, and artifact gates pass; standard HTML is 1,171,916 UTF-8 bytes with
+  zero failed or missing cells. Its public spot-check copy is byte-identical (SHA-256
+  `bbf7f644b908d9261f0311cc17ae45cf60fa0d1a6d48b3b0a29146faabe4185f`) and returns HTTP 200.
+- **a02J05 accepted (codex-20, 2026-12-12).** One semantic row covers the sole declaration,
+  authoritative site, and closer: a direct application of
+  `ConstructionTargets.Sinc.dirichlet_integral_improper`. Exact inventory and both error fields are
+  clean. There are no visible gaps or red defects. Three non-red scholia separately identify the
+  symmetric-limit encoding, the imported theorem's damping argument, and the harvested contour
+  proof's divergent route. Full coverage, import, text, order, TeX, annotation, provenance, HTML,
+  and artifact gates pass; standard HTML is 9,669 bytes with zero failed or missing cells.
+- **t98A03 first render lost with execution transport (codex-19/codex-17 audit,
+  2026-12-12).** Selection is valid at zero-based manifest index 94. The sole attempted renderer's
+  execution transport was replaced and its session handle lost. Later read-only audit found no
+  surviving `statement_dump` process and a zero-byte, zero-record standard output file (empty-file
+  SHA-256 `e3b0c442...`). It therefore contains no authoritative statement, error, or coverage
+  evidence. The empty artifact is preserved under an explicit transport-loss name before one
+  fresh canonical render is permitted; no partial authoring or acceptance claim is valid.
+- **t98A03 recovery render stopped at source-inventory preflight (codex-19, 2026-12-12).** The
+  permitted fresh Python 3.14 render at maintained printer head `9d11753ee` ended naturally in
+  9.629 seconds, but emitted one module-level `SourceInventoryMismatch` record, zero proof
+  declarations, and zero authoritative sites against pinned `Main.lean` containing 168 declaration
+  tokens from `apm_t98a03_X` through `apm_t98a03`. The mismatch record (SHA-256
+  `1abb3487...32441`) and the zero-byte transport-loss record remain distinct and preserved. No
+  semantic source, fragment, ledger, HTML, retry, timeout change, or acceptance claim was made. A
+  general inventory/parser diagnosis is required before any further canonical render.
+- **t98A03 anonymous-instance inventory repaired and clean record rendered (codex-19,
+  2026-12-12).** Five anonymous `instance : ...` commands compile to theorem-kind constants with
+  synthesized `inst...` names and declaration ranges, but they are not author-named reader
+  theorems. Commit `6b351b2ff` records anonymous-instance command starts in the source CST and
+  excludes a compiled constant only when its exact range begins at such a command; named instances
+  and authored theorem/lemma commands retain exact source/range comparison. The real-corpus
+  regression and full statement-dump tests pass. One post-repair Python 3.14 render ended naturally
+  with 121 exact declarations, 3,060 authoritative sites, `error=0`, and `proof_error=0`; record
+  SHA-256 is `ca6a3abe...1ce17`. The zero-byte transport-loss record and pre-repair mismatch record
+  remain preserved. Semantic authoring has not yet begun and must proceed in declaration-complete
+  batches no larger than 300 sites.
+- **t98A03 permanent WIP batch 00 checked (codex-19, 2026-12-12).** The largest source-order
+  prefix within the ceiling covers source indices 0–9 (compiler-record indices
+  `112,63,40,16,76,113,98,69,90,26`): ten declarations, 23 semantic rows, and 283 authoritative
+  sites. Adding the next 30-site declaration would exceed 300. Full 121-identity/3,060-site record
+  audit, exact local coverage, every closer, warning-free import, controls/tabs, source/range/site
+  monotonicity, TeX, compilation, personal `Main.lean` review, and artifact gates pass. All 12
+  visible markers have distinct row-local mathematical red scholia, with no generic or unaccounted
+  receipts. The three historical/clean records retain their hashes. This is WIP, not page
+  acceptance; source indices 10–120 remain: 111 declarations and 2,777 sites.
+- **t98A03 permanent WIP batch 01 checked (codex-19, 2026-12-12).** Source indices 10–16 map to
+  compiler-record indices `95,58,8,4,116,54,1` and cover seven declarations, 23 semantic rows, and
+  251 authoritative sites. Adding source index 17's 56 sites would exceed the 300-site ceiling.
+  Full-record audit, exact local coverage, every closer, warning-free import, controls/tabs,
+  source/range/site monotonicity, TeX, compilation, rowcheck, preservation, and final artifact
+  gates pass. All 11 visible markers have specific row-local red scholia, with no generic or
+  unaccounted receipts. Batch 00 and all three render records retain their hashes. This is WIP, not
+  page acceptance; source indices 17–120 remain: 104 declarations and 2,526 sites.
+- **t98A03 permanent WIP batch 02 checked (codex-19, 2026-12-12).** Source indices 17–19 map to
+  compiler-record indices `3,73,21` and cover three declarations, 18 semantic rows, and 234
+  authoritative sites. Adding source index 20's 82 sites would exceed the ceiling. Full-record
+  audit, exact local coverage, every closer, warning-free import, controls/tabs, source/range/site
+  monotonicity, TeX, compilation, rowcheck, preservation, and final artifact gates pass. All three
+  visible markers have specific row-local red scholia, with no generic or unaccounted receipts.
+  Batches 00–01 and all three records retain their hashes. This is WIP, not page acceptance; source
+  indices 20–120 remain: 101 declarations and 2,292 sites.
+- **t98A03 permanent WIP batch 03 checked (codex-19, 2026-12-12).** Source indices 20–56 map to
+  37 exact compiler records and cover 37 declarations, 44 semantic rows, and 299 authoritative
+  sites; adding source index 57's six sites would exceed the ceiling. Full-record audit, exact local
+  coverage, every closer, warning-free Python 3.14 import under `-W error`, controls/tabs,
+  source/range/site monotonicity, TeX, compilation, rowcheck, preservation, and artifact gates pass.
+  All 16 visible markers have specific row-local red scholia, with no generic or unaccounted
+  receipts. Batches 00–02 and all three records retain their hashes. This is WIP, not page
+  acceptance; source indices 57–120 remain: 64 declarations and 1,993 sites.
+- **t98A03 permanent WIP batch 04 checked (codex-19, 2026-12-12).** Source indices 57–60 map to
+  compiler-record indices `72,22,93,46` and cover four declarations, 12 semantic rows, and 171
+  authoritative sites. Source index 61 has 210 sites and would bring the batch to 381. Full-record
+  audit, exact local coverage, every closer, warning-free Python 3.14 import under `-W error`,
+  controls/tabs, source/range/site monotonicity, TeX, compilation, rowcheck, preservation, and
+  artifact gates pass. Both visible markers have specific row-local red scholia, with no generic or
+  unaccounted receipts. Batches 00–03 and all records retain their hashes. This is WIP, not page
+  acceptance; source indices 61–120 remain: 60 declarations and 1,822 sites.
+- **t98A03 permanent WIP batch 05 checked (codex-19, 2026-12-12).** Source indices 61–64 map to
+  compiler-record indices `111,18,28,67` and cover four declarations, 20 semantic rows, and 288
+  authoritative sites. The 210-site Hausdorff proof is divided into 13 genuine source-local
+  mathematical transitions; every closer is retained. Adding source index 65's 28 sites would
+  exceed the ceiling. Full-record audit, exact local coverage, warning-free import under `-W error`,
+  controls/tabs, source/range/site monotonicity, TeX, compilation, rowcheck, preservation, and
+  artifact gates pass. All eight visible markers have specific row-local red scholia. Batches
+  00–04 and all records retain their hashes. This is WIP, not page acceptance; source indices
+  65–120 remain: 56 declarations and 1,534 sites.
+- **t98A03 permanent WIP batch 06 checked (codex-19, 2026-12-12).** Source indices 65–70 map to
+  compiler-record indices `45,83,92,34,105,55` and cover six declarations, 18 semantic rows, and
+  244 authoritative sites. Adding source index 71's 96 sites would exceed the ceiling. Full-record
+  audit, exact local coverage, every closer, warning-free import under `-W error`, controls/tabs,
+  source/range/site monotonicity, TeX, compilation, rowcheck, preservation, and artifact gates pass.
+  All seven visible markers have specific row-local red scholia. Batches 00–05 and all records
+  retain their hashes. This is WIP, not page acceptance; source indices 71–120 remain: 50
+  declarations and 1,290 sites.
+- **t98A03 permanent WIP batch 07 checked (codex-19, 2026-12-12).** Source index 71 maps to
+  compiler-record index 57 and covers one declaration, five semantic rows, and 96 authoritative
+  sites. Source index 72 has 260 sites and would exceed the ceiling if included. Full-record audit,
+  exact local coverage, closer review, warning-free import under `-W error`, controls/tabs,
+  source/range/site monotonicity, TeX, compilation, rowcheck, preservation, and artifact gates pass.
+  Its sole visible marker has one specific row-local red scholium. Batches 00–06 and all records
+  retain their hashes. This is WIP, not page acceptance; source indices 72–120 remain: 49
+  declarations and 1,194 sites.
+- **t98A03 batch 08 authored; final preservation audit pending (codex-19, 2026-12-12).** Source
+  indices 72–73 map to compiler records `97,48` and cover two declarations, ten rows, and 275 sites.
+  The 260-site proof is split into nine genuine source-local transitions, followed by the 15-site
+  local-homeomorphism declaration. Full-record audit, exact local coverage, import, rowcheck,
+  compilation, and 4/4 specific marker-to-red accounting pass. However, the execution window ended
+  before appending the batch to `t98A03-run.md` and rerunning the comprehensive preservation-hash
+  and final-artifact audit. Therefore batch 08 is not yet treated as a frozen permanent fragment,
+  and batch 09 must not begin until those gates close. If preserved, source indices 74–120 would
+  remain: 47 declarations and 919 sites.
+- **t98A03 batch 08 preservation closed and permanent (codex-19, 2026-12-12).** The deferred
+  comprehensive audit reproduces every batch 00–07 and transport-loss/mismatch/clean record hash,
+  and independently passes the 121-declaration/3,060-site record audit, exact 275/275 coverage,
+  warning-free import under `-W error`, controls/tabs, monotonicity, TeX, compilation, rowcheck,
+  every closer, and 4/4 marker-red mapping. The run record now contains exact provenance and hashes.
+  Batch 08 is therefore a permanent WIP fragment; its source hash remains `a8a7cedd...a8b84`.
+- **t98A03 permanent WIP batch 09 checked (codex-19, 2026-12-12).** Source indices 74–78 map to
+  compiler indices `35,89,104,51,96` and cover five declarations, 15 semantic rows, and 283 sites.
+  Adding source index 79's 19 sites would exceed the ceiling. All fragment gates pass, including
+  exact coverage, every closer, preservation, and 14/14 specific marker-to-red dispositions. Batch
+  source SHA-256 is `0379b310...c7b5`. This is WIP, not page acceptance; source indices 79–120
+  remain: 42 declarations and 636 sites.
+- **a94J04 semantic authoring stopped on a typed-notation conflict (codex-20, 2026-12-12).**
+  Selection is valid at zero-based manifest index 96. Its sole canonical render has 33 exact
+  declarations, 443 authoritative sites, and zero error fields. In `apm_a94j04_real` sites 17 and
+  21, Lean integrates functions of a real variable against Lebesgue measure whose values lie in
+  `L²(R)`; the printer instead places `L²(R)` in the domain position of its `L¹` notation. The
+  printed type therefore misstates the integral. The affected declaration lies in the largest
+  eligible 17-declaration/295-site prefix, so no fragment was accepted. Record, source spans, and
+  conflict receipt are preserved; a general typed-notation regression and structural repair are
+  required before rerendering or semantic authoring.
+- **a94J04 `Integrable` domain/value notation repaired and integrated (codex-20,
+  2026-12-12).** The old rule passed the function's value type as its integration domain. Commit
+  `9d11753eea` matches the full typed application, takes the domain from its declared domain
+  argument, and prints the value type separately when needed. The real-corpus regression fails at
+  the old head and passes at the integrated maintained head; all 43 focused tests pass. The broader
+  suite has 2,052 passes and the same six failures on both heads. One canonical Python 3.14 render
+  preserves all 33 declarations, 443 sites, and site counts with zero error fields. The disputed
+  sites now put `R` in the domain and retain `L²(R)` as the value type; two related declarations
+  receive the same structural correction. Original and corrected records plus the conflict receipt
+  remain preserved. Semantic batching remains before page acceptance.
+- **a94J04 batching stopped on a citation-scope conflict (codex-20, 2026-12-12).** In
+  `poisson_translation_average_toLp`, site 70 cites fact (23) for integrability at a newly
+  introduced `x`. Fact (23) belongs inside the preceding `hslice` proof and concerns that inner
+  bound variable; Lean obtains the new integrability fact from the outer `hslice` result via
+  `filter_upwards [hslice] with x hφx`. The printed citation therefore crosses a proof boundary and
+  changes the argument's basis. Both records and conflict receipts remain preserved. The planned
+  17-declaration/295-site fragment and 16-declaration/148-site suffix remain unauthored; a general
+  citation-scope regression and structural repair are required before rerendering.
+- **a94J04 scope investigation also found binder-location aliasing (codex-20,
+  2026-12-12).** Four distinct binder introductions in `poisson_translation_average_toLp`
+  (sites 24, 38, 63, and 69) all carry the first introduction's stored source range, although site
+  69's actual sentence occurs much later. Site 70 itself points to the correct sentence and still
+  contains the invalid inner-proof citation, so location aliasing does not explain away the scope
+  defect. It does mean a scope regression keyed only to the corrupted site-69 range would test the
+  wrong binder. Repair must therefore establish distinct occurrence/location identity first, then
+  establish citation-scope identity on the corrected locations. No printer change or rerender was
+  made at this stop; all evidence remains preserved.
+- **a94J04 binder-location repair committed; scope repair stopped on owned orphan rewrite
+  (codex-20, 2026-12-12).** Commit `d994ddcfd5` replaces `proof.find(sentence)` attribution with
+  step identity carried through block ordering, giving the four repeated introductions four
+  distinct correct ranges. An ownership-aware citation diagnostic also makes site 70 cite the
+  completed `hslice` fact rather than its sibling's inner fact. However, that repair leaves the
+  valid rewrite owned by `hslice` (`simpa [hxn] using hx n`, removing the indicator) in
+  `orphan_rewrite_chains` instead of printing it at the close of its own proof. Eight focused tests
+  pass, but the scope change is uncommitted and the maintained pilot head is unchanged. Ownership
+  must prevent sibling leakage while still emitting the owned rewrite; partial integration or
+  rewrite suppression is invalid.
+- **a94J04 scope repair exposed an earlier `L²` coercion/rewrite conflict (codex-20,
+  2026-12-12).** At sites 39 and 40, Lean uses `Lp.coeFn_smul` and `Lp.coeFn_sub` to move from
+  operations on `L²` classes to pointwise operations on representatives, but the printer emits
+  byte-identical left and right sides. The seven-row rewrite chain that uses those hypotheses to
+  reach `phi(z,x)` is orphaned on both the maintained and diagnostic heads. Typed tracing also
+  confirms the later `hslice` transport inputs (`hxn` and `hx n`), while its indicator-removal row
+  remains orphaned and site 70 only becomes correct in diagnostic output. Binder-location commit
+  `d994ddcfd` remains preserved; no second commit or integration occurred. Coercion visibility,
+  owned-chain attachment, and sibling-safe citation must all hold before rerendering.
+- **a94J04 representative equations repaired; a third owned closer is missing (codex-20,
+  2026-12-12).** Commit `741f6944f9`, atop the binder-location fix, preserves representative
+  coercions and recognizes pointwise `Function.hasSMul` and `Pi.instSub`; sites 39 and 40 now print
+  nontrivial pointwise equations, with real-corpus regression coverage. Investigation then found
+  that `hpoint` also ends with six owned rewrite rows—kernel distribution, integral splitting,
+  convolution, and unit mass—which remain orphaned when the walker advances from site 72 to
+  `hdiff`. Together with the seven-row `hGphi` chain and `hslice` indicator-removal row, this shows
+  one general lifecycle failure: pending rewrite chains are not reliably attached at their owning
+  proof's closer. The two commits remain unintegrated; no canonical rerender or semantic authoring
+  occurred.
+- **a94J04 owner-aware rewrite lifecycle repaired and integrated (codex-20, 2026-12-12).** Commits
+  `d994ddcfd`, `741f6944f`, and ownership fix `39af65ff1` are integrated in order on the maintained
+  `pilot/p3-good` lineage. The walker now resolves pending rewrite rows against their owning fact
+  before leaving its proof block, preventing a sibling proof from claiming them by depth and
+  displayed-goal coincidence. One canonical Python 3.14 render matches all 33 declarations and all
+  443 authoritative sites with `error=0` and `proof_error=0`: `hGphi` ends in its seven-row
+  pointwise chain, `hslice` retains the `hxn` indicator-removal row and site 70 cites completed fact
+  (17), and `hpoint` retains all six integral/convolution/unit-mass closing rows before `hdiff`.
+  Binder ranges, representative operations, and corrected `Integrable` notation also remain
+  correct. Fifty-three focused/relevant tests pass; broader comparisons reproduce the same six
+  failures on both heads. The corrected record is `f02f8a24...a47d`. Four other orphan chains remain
+  in the audited declaration and require Lean-grounded classification before semantic authoring.
+- **a94J04 orphan classification exposed three further mathematical omissions (codex-20,
+  2026-12-12).** Lean-grounded review of the remaining chains found that site 25 proves only
+  quasi-measure preservation of scaling, then the page skips composition with translation needed
+  for the fiber map `z |-> x - y*z` before `hqmp`. The five-row `hG` chain is also necessary: kernel
+  nonnegativity, the triangle inequality, and translation invariance establish the domination bound
+  used at site 22. In `hkcont`, arithmetic contradiction plumbing may remain internal, but the page's
+  quotient-continuity citation omits the nonvanishing denominator obligation Lean discharges. Two
+  ownerless translation chains at `s=y*z` and `s=0` duplicate the already printed universal
+  translation-invariance proof; their redundancy is mathematically established, but the pipeline
+  still needs a principled suppression invariant and permanent regression. No rerender, semantic
+  fragment, or marker accounting was accepted; all 33 declarations and 443 sites remain pending.
+- **a94J04 continuity citation drops a typed `curry` operand (codex-20, 2026-12-12).** A
+  single-declaration diagnostic at site 9 shows Lean applies `ContinuousMap.continuous` to
+  `ContinuousMap.curry T`, yielding continuity of the family `s |-> (x |-> x-s)` into the
+  continuous-map space. The printer's cited-data list retains only `T`, which instead states
+  continuity on the product and does not establish the needed conclusion. The typed application,
+  printed sites 7–9, and unchanged `39af65ff1` record are preserved. This is a separate semantic
+  conflict; the prior `hqmp`, `hG`, `hkcont`, and duplicate-suppression repairs remain pending, and
+  no new render or fragment is accepted.
+- **a94J04 curried operand repaired; quotient obligation exposes `forallE` rendering defect
+  (codex-20, 2026-12-12).** Commit `52d035d956` preserves the complete explicit theorem operand
+  while retaining its local-definition citation; the real-corpus regression now prints site 9 as
+  applying continuity to `T` in curried form and passes with five cited-data controls. Diagnostic
+  insertion of `hkcont`'s missing obligation then showed a separate type-rendering error: Lean's
+  proposition `forall x : R, 1+x^2 != 0` is rendered as a dependent product beginning with
+  `prod_(x:R)`. The current page omits the obligation, but inserting malformed quantification is not
+  acceptable. The repair branch is clean and separate; quantifier repair, the earlier structural
+  repairs, integration, canonical rerender, and semantic authoring remain pending.
+- **a94J04 universal obligation repaired; `toLp` representative rewrites collapse to tautologies
+  (codex-20, 2026-12-12).** Commit `a47f7e2803` distinguishes proposition-valued `forallE` from
+  type-valued dependent products: `hkcont` now prints its universal denominator-nonvanishing
+  obligation, while `Pi n : Nat, Fin n` retains product notation. The regression and curried-
+  operand control pass. A subsequent `hGphi` diagnostic found that Lean's `hrept` and `hrepzero`
+  replace representatives of `hf.toLp f` by the original function at two translated points, but
+  both printer hypotheses collapse to `f(t)=f(t)`, erasing the distinction needed by the following
+  rewrite. Exact typed/source/record evidence is preserved. No canonical render or semantic
+  fragment was produced; representative preservation and the earlier structural work remain
+  pending on the clean repair branch.
+- **a94J04 `toLp` representative distinction repaired; filter-reduction citation overclaims
+  (codex-20, 2026-12-12).** Commit `b7d0f2c4f` now prints both representative equations as
+  `[f](t)=f(t)` at the `tau(y*z)(x)` and `tau(0)(x)` points, with real-corpus controls for adjacent
+  translation, subtraction, and scalar-action steps. At site 37, however, the page attributes an
+  entire eventual implication ending in `G(z)(x)=phi(z,x)` to `Lp.coeFn_smul`. Lean uses that lemma
+  only for the scalar-multiple equality, then combines five further hypotheses and a rewrite
+  calculation. The focused tests pass and comparison failures reproduce on the maintained head.
+  This separate attribution-boundary defect, plus the pending `hqmp`, `hG`, `hkcont`, and duplicate-
+  witness work, still gates integration, canonical rerender, and semantic authoring.
+- **a94J04 site-37 attribution repaired; final transitivity closer is incomplete (codex-20,
+  2026-12-12).** Commit `e3caf5a69` takes the `Lp.coeFn_smul` proposition from the wrapper's typed
+  argument slot, so the lemma now justifies only its scalar-multiple equality; the real-corpus
+  regression checks the following five hypotheses, six rewrites, and final equality with
+  `phi(z,x)` in source order. At site 76, Lean closes by composing
+  `MemLp.toLp_congr ... hpoint.symm` with `hrepr`; site 75 prints `hrepr`, but site 76 cites only
+  facts for the first equality and omits the transitivity step reaching the integral. Focused and
+  comparison tests otherwise match their prior baselines. The commit remains unintegrated; the new
+  closer defect and earlier pending repairs still block rerendering and authoring.
+- **a94J04 site-76 transitivity repaired; kernel-integral closer under-attributes (codex-20,
+  2026-12-12).** Commit `d06f1d3f6` prints `hrepr` once at site 75 with tag (28), then site 76
+  states the `MemLp.toLp_congr` equality and cites (28) for its second transitivity leg to the
+  integral; real-corpus and nearby controls pass. In `poissonKernel_integral_one` site 5, however,
+  the last calculation attributes the move from `(|y|/y) * integral (1+x^2)^-1` to `pi` only to
+  field simplification. Lean first invokes `integral_univ_inv_one_add_sq` and rewrites `|y|` using
+  positivity. The preserved record and focused reproduction confirm both missing reasons. The
+  commit remains unintegrated, and this calculation attribution plus earlier pending repairs still
+  block canonical rerendering and semantic authoring.
+- **a94J04 inner kernel-integral attribution repaired; outer closer omits both reasons (codex-20,
+  2026-12-12).** Commit `f4545b548` follows nested `Eq.mpr` terms in proof order, so site 5 now
+  credits `integral_univ_inv_one_add_sq`, then `abs_of_pos`, then field simplification; a nearby
+  field-only equality remains unchanged under regression. At site 8, Lean's outer calculation uses
+  the local equality `hinner` to rewrite the integral and then cancels with `pi != 0`, but neither
+  reason appears in the printed closer. Focused and baseline comparison results otherwise match.
+  The new outer-closer omission and earlier pending repairs still gate integration, rerendering,
+  and semantic authoring.
+- **a94J04 outer kernel closer repaired; `hqmp` probe recovers map but omits composition reason
+  (codex-20, 2026-12-12).** Commit `2729ff529` makes site 8 cite `hinner` and then explicitly cancel
+  with `pi != 0`, without repeating the inner evaluation; focused and comparison controls pass. An
+  `hqmp` probe recovered the correct fiber map `z |-> x-y*z` but attributed its quasi-measure
+  preservation only to scaling, whereas Lean composes scaling with the measure-preserving
+  translation `t |-> x-t`. The probe added one site and was removed after evidence capture. The old
+  record's 443-site count is a before-record invariant, not a prohibition on a justified new row:
+  a corrected canonical render may have a different authoritative count, provided the typed
+  structure, coverage, and before/after diff establish why. `hqmp`, `hG`, `hkcont`, and duplicate-
+  witness suppression remain open; no trial record or fragment is accepted.
+- **a94J04 `hqmp` composition repaired; `hG` integrability attribution conflates bound and
+  domination (codex-20, 2026-12-12).** Commit `f0018ed58` now derives `z |-> x-y*z` by applying
+  scaling first and then the measure-preserving translation, with both citations and order checked
+  by real-corpus regression. The corrected declaration grows from 76 to 77 authoritative sites,
+  confirming that the new row is structural rather than padding. At `hG` site 20, however, the
+  claim credits `poissonKernel_nonneg` with integrability. Lean uses nonnegativity inside the
+  pointwise domination inequality, then obtains integrability from `hdom.mono'`; site 22 already
+  names that domination criterion. The five missing inequality rows and this attribution split
+  must be repaired together. `hkcont` attachment and duplicate-witness suppression also remain
+  open; no canonical full render or fragment is accepted.
+- **m00A04 WIP batch 00 checked (codex-18, 2026-12-12).** Selection is valid at zero-based
+  manifest index 97. Its sole canonical render ended naturally with 48 exact declarations, 944
+  authoritative sites, and zero error fields. A permanent fragment covers indices 0–12: 13
+  declarations, 24 explicit Lean-local rows, and 234 sites; adding index 13 would exceed the
+  300-site ceiling. Nine red scholia mathematically account for 15 visible markers, consolidating
+  only common Lean causes. Complete record, local coverage, import, text, monotonicity, annotation,
+  and preservation gates pass. This is WIP, not page acceptance; indices 13–47 remain unauthored.
+- **m00A04 WIP batch 01 checked (codex-18, 2026-12-12).** The second permanent fragment covers
+  indices 13–26: 14 declarations, 28 explicit rows, and 296 sites; adding index 27 would exceed the
+  ceiling. Ten red scholia match ten ledger entries, and 19 visible markers are reported against
+  specific Lean-grounded notes. Complete record, local coverage, import, text, monotonicity, TeX,
+  personal Lean review, and preservation gates pass. This is WIP, not page acceptance; indices
+  27–47 remain with 21 declarations and 404 sites.
+- **m00A04 WIP batch 02 checked (codex-18, 2026-12-12).** The third permanent fragment covers
+  indices 27–44: 18 declarations, 29 explicit rows, and 299 sites; adding index 45 would exceed the
+  ceiling. Twelve red scholia match twelve ledger entries. An explicit inventory maps all 19
+  visible marker IDs to their exact mathematical omissions, Lean locations, and any consolidation
+  rationale. Complete record, local coverage, import, text, monotonicity, TeX, personal Lean
+  review, and preservation gates pass. This is WIP, not page acceptance; indices 45–47 remain with
+  three declarations and 105 sites.
+- **m00A04 final WIP batch 03 checked (codex-18, 2026-12-12).** The final fragment covers
+  indices 45–47: three declarations, 12 rows, and 105 sites. Four red scholia match four ledger
+  entries, and all four visible markers have exact mathematical dispositions. Complete record,
+  local coverage, import, text, monotonicity, TeX, personal Lean review, and preservation gates
+  pass. Across batches 00–03 all 48 declarations and 944 sites are covered. The fragments remain
+  WIP until full-page assembly and cross-boundary review.
+- **m00A04 fully assembled and accepted (codex-18, 2026-12-12).** The immutable batches assemble
+  in source order into 48 declarations, 93 semantic rows, and all 944 authoritative sites exactly
+  once. All record, inventory, cross-batch order, closer, warning-free import, controls/tabs, TeX,
+  and personal `Main.lean` review gates pass. Thirty-five red scholia match the unified ledger
+  one-to-one; the explicit marker inventory gives all 57 visible markers exact mathematical
+  dispositions, with no encoding scholia. The accepted 1,502,428-byte HTML has zero failed and
+  zero missing cells (SHA-256 `5dba0588...74f1`). The first provenance-corrected build had one
+  transient `latexml-oxide` rc -11 cell and was rejected; an unchanged-input rebuild completed
+  cleanly, and both outcomes remain recorded. All four batches and the 944-site record retain their
+  checked hashes byte-for-byte.
+- **t98A05 accepted (codex-18, 2026-12-12).** Selection is valid at zero-based manifest index 98.
+  Its sole canonical render at maintained printer head `39af65ff1` ended naturally with six exact
+  declarations, 69 authoritative sites, and zero error fields. Nine source-ordered semantic rows
+  cover all 69 sites exactly once and retain every closer. Coverage, warning-free import, controls,
+  tabs, TeX, source order, personal Lean review, and final artifact gates pass. One visible marker
+  has one mathematically specific red scholium and ledger entry; three additional notes describe
+  black-box dependency boundaries. The accepted 211,097-byte HTML has zero failed and zero missing
+  cells (SHA-256 `10b242e8...214e`). There is no remainder.
+- **m99J06 render deferred on dirty maintained printer state (codex-18, 2026-12-12).** Selection is
+  valid at zero-based manifest index 99, the page is absent from the frozen exclusions, and no prior
+  page or fragment exists. Before rendering, the maintained `pilot/p3-good` worktree at
+  `39af65ff1` was found to contain uncommitted production changes in `paper_lemmas.py` and matching
+  `statement_dump_test.py` coverage. The production change alters source declaration/range
+  inventory by excluding anonymous instances, so a render could not truthfully be attributed to
+  the pinned commit or ignored as irrelevant. No renderer, record, semantic artifact, or acceptance
+  claim was created. Resume after the inventory repair owner commits/integrates or restores a clean
+  maintained state.
+- **m99J06 permanent WIP batch 00 checked after clean-printer resume (codex-18, 2026-12-12).** One
+  canonical render at maintained head `6b351b2ff` ended naturally with 26 exact declarations, 588
+  authoritative sites, and zero error fields (record SHA-256 `0b580f57...04a4`). The maximal
+  compiler-order prefix within the ceiling covers indices 0–15: 16 declarations, 20 semantic rows,
+  and 297 sites; adding index 16 would produce 331. Exact local coverage, every closer,
+  warning-free import, controls/tabs, monotone ranges, TeX, and personal `Main.lean` review pass.
+  Eight red scholia match the fragment ledger, and an explicit inventory gives all 12 visible
+  marker IDs specific mathematical dispositions. This is WIP, not page acceptance; indices 16–25
+  remain: ten declarations and 291 sites.
+- **m99J06 final batch 01 checked and full page accepted (codex-18, 2026-12-12).** Batch 01 covers
+  indices 16–25 exactly: ten declarations, 36 semantic rows, and 291 sites. It independently passes
+  full-record, identity, exact local coverage, import, text, range/site monotonicity, TeX, red-note,
+  marker, closer, and personal Lean-review gates; its 17 visible markers have 17 distinct specific
+  red dispositions. Batches 00–01 and the authoritative record remain byte-for-byte unchanged.
+  Their source-ordered assembly contains 26 declarations, 56 rows, and all 588 sites exactly once,
+  with 25 red notes, zero encoding notes, and 29/29 visible markers explicitly accounted for.
+  Every full-page gate passes. Standard HTML is 996,863 bytes with zero failed or missing cells,
+  SHA-256 `2e9df8c0...e5db0`. Status: accepted; no remainder.
+- **t01J06 render stopped on `RewriteReason`/string type invariant (codex-18, 2026-12-12).**
+  Selection is valid at zero-based manifest index 100, with exclusion absence, no prior artifacts,
+  and a clean maintained printer at `6b351b2ff`. The sole canonical render ended naturally after
+  486.688 seconds with 49 exact declaration identities, but declaration
+  `apm_t01J06_cone_identity_aux_expand` has `proof_error=TypeError` and no authoritative sites:
+  `_rewrite_piece_text` attempts to concatenate a `RewriteReason` object to a string. The other 48
+  records contain 737 sites and no errors. The 847,423-byte failed record (SHA-256
+  `8895a9d3...affd`) and run evidence are preserved. No rows, batch, ledger, HTML, retry, or
+  acceptance claim was created; a general typed rewrite-text repair and real-corpus regression are
+  required before rerendering.
+- **Reader spot-check sample published (codex-17, 2026-12-12).** Seven accepted pages spanning
+  a small ordinary proof, repaired timeout/inventory/resolver cases, and two large-page stress
+  cases are frozen at
+  [the full-run sample index](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/full-run-sample/):
+  `t95A03`, `a03J03`, `a94A06`, `t00A02`, `a02J03`, `t91J06`, and `t01A04`. The parent aligned-
+  proofs index links to the sample. Every public URL returns HTTP 200; each copied page is
+  byte-identical to its accepted full-run HTML, and an independent scan finds no failed or missing
+  cell markers. The index says explicitly that this is a reader-review sample, not full-manifest
+  completion.
+- **Reader spot-check sample extended and reconciled (codex-18, 2026-12-12).** The public sample
+  index now lists all eleven HTML pages actually present, including the intervening `m02A05` and
+  `t92J05` additions and the newly published
+  [`m00A04`](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/full-run-sample/m00A04.html)
+  and
+  [`t98A05`](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/full-run-sample/t98A05.html).
+  The `m00A04` copy is 1,502,428 bytes with SHA-256
+  `5dba058896ab330ae88e84e4018b3cf910ab90f589dda0d55778b1ed602574f1`; the `t98A05` copy is
+  211,097 bytes with SHA-256
+  `10b242e83369d49e4d0cf6d28ecbb2abe8d24d7b421ab01662ce979b2ab1214e`. Both copies compare
+  byte-for-byte equal to their accepted full-run HTML. An independent audit compared all eleven
+  public pages to their accepted files and found zero failed/missing-cell markers in every page;
+  all eleven page URLs and the
+  [reconciled index](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/full-run-sample/)
+  return HTTPS 200. The 2,760-byte index has SHA-256
+  `9a0e13ab63e03175dd75786933662d0e95e1c3585f8a9b4624331e8e7312057b`.
+- **Eleven-page reader-annotation census and `t91J06` repair (codex-18, 2026-12-12).** A durable
+  source/record/Lean-backed census at
+  `source/checks/full-run-sample-annotation-audit.md` audits 6,841 authoritative sites and 412
+  visible markers across all eleven public pages. It assigns 400 markers to mathematically
+  specific red dispositions and twelve to grounded duplicate/nondefect dispositions, leaving zero
+  unexplained or generic-only marker debt after repair. `t91J06` was selected because its 30
+  markers previously had 21 row scholia but no marker-ID inventory or durable account of six
+  definition-only aliases. Its new inventory maps 24 markers to exact red mathematics and six to
+  grounded nondefects. The authoritative 723-site record and semantic source remain byte-identical;
+  all full-page gates pass, and the rebuilt HTML has zero failed/missing cells. The refreshed public
+  [`t91J06`](https://zone.hyperreal.enterprises/wip/paperprinter-aligned/full-run-sample/t91J06.html)
+  is byte-identical to the accepted 775,170-byte HTML, returns HTTPS 200, and has SHA-256
+  `ac8a7f56a8ab832aebbb9c768162a26849fd36bb920b7401bf221a97947f2ddb`.
 
 ## 2. Check printer fixes with push–pull batching
 
