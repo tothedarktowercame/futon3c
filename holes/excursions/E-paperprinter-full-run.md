@@ -132,6 +132,13 @@ declarations, 1,308 steps, 1,723 Lean lines).
   positive-quadratic constants and invariant ball, contraction, fixed point, solution bound, and
   the explicit parabola counterexample. Independent rerun: warning-free import, no controls,
   monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **a99J06 accepted (codex-19, 2026-12-12).** 19 semantic rows cover five declarations and 153
+  steps; four red scholia match four ledger entries. The continuous-lift proof is divided through
+  the empty-domain branch, lift extension, local logarithmic inverse, continuity into the discrete
+  exponential kernel, exclusion of nonzero winding integers, differentiability transfer, and its
+  final closer. The exact-log proof separately retains primitive normalization, the derivative-zero
+  constant argument, and exponential algebra. Independent rerun: warning-free import, no controls,
+  monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
