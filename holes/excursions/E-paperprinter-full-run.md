@@ -152,6 +152,12 @@ declarations, 1,308 steps, 1,723 Lean lines).
   affine-trigonometric reduction, residual linearization and isolation, periodic integral identities,
   contraction construction, second solution, and explicit nonuniqueness witness. Full-page rerun:
   warning-free import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **a94A08 accepted (codex-19, 2026-12-12).** 13 semantic rows cover the theorem's 111 steps;
+  two red scholia match two ledger entries, with one encoding scholion for positive rather than
+  zero-based iterate numbering. The page retains the strict Schwarz estimate, compact-disk maximum,
+  invariant disk, separate membership and norm inductions, and geometric uniform-convergence
+  closer. Independent rerun: warning-free import, no controls, monotone ranges, `COVERAGE OK`, and
+  zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
