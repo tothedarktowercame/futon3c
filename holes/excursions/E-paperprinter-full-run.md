@@ -59,9 +59,12 @@ The historical packet, checks, and examples are in `~/storage/paperprinter-align
   Python syntax warnings. This review added full-run packet requirements: TeX-bearing Python
   prose uses raw literals; page/ledger red counts agree one-to-one; C8 statement observations are
   encoding rather than red printer defects; generated or generic row prose is not alignment.
-- **a01J06 in correction (codex-18, 2026-12-12).** The declaration-wide first draft and a later
-  heuristic/generic 126-row split were rejected. Acceptance requires explicit reviewed rows whose
-  informal sentences state the mathematics of each idea-bearing block.
+- **a01J06 accepted (codex-18, 2026-12-12).** The declaration-wide first draft and a later
+  heuristic/generic 126-row split were rejected. The accepted page has 55 explicit reviewed rows
+  covering 20 declarations and 442 steps, with 15 red scholia matching 15 ledger entries.
+  Independent rerun: warning-free import, no control characters, no nonmonotone ranges,
+  `COVERAGE OK`, and zero failed HTML cells. Codex-17 made the final small artifact fix: read the
+  records through `Path.read_text` so strict warning mode does not report an unclosed file.
 
 ## 2. Check printer fixes with push–pull batching
 
