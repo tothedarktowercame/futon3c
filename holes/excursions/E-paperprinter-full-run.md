@@ -100,6 +100,13 @@ declarations, 1,308 steps, 1,723 Lean lines).
   summand identification, quotient descent, inverse laws and continuity; the final fundamental
   group proof retains the van Kampen/free-product argument. Independent rerun: warning-free
   import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **a95A04 accepted (codex-19, 2026-12-12).** 28 explicit semantic rows cover five declarations
+  and 195 steps; ten red scholia match ten ledger entries, with two contextual scholia. The long
+  proofs preserve midpoint geometry, the even/odd dyadic induction and the limiting primitive
+  argument while collapsing routine interval normalization. Independent rerun: warning-free
+  import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells. The run log
+  preserves a failed build invoked from a read-only cwd; the unchanged source rebuilt from the
+  required writable staging directory.
 
 ## 2. Check printer fixes with push–pull batching
 
