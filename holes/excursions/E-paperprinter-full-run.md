@@ -112,6 +112,11 @@ declarations, 1,308 steps, 1,723 Lean lines).
   frontier proof retains its connectedness/interior split, and the critical-value proof retains
   both frontier inclusion and exclusion of regular boundary preimages. Independent rerun:
   warning-free import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **a94J01 accepted (codex-19, 2026-12-12).** 13 explicit semantic rows cover four declarations
+  and 105 steps; seven red scholia match seven ledger entries, with three contextual scholia. The
+  rows preserve the infinite/finite extended-threshold branches, the dominated-convergence tail
+  and conversion from indicator to restricted integrals. Independent rerun: warning-free import,
+  no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
