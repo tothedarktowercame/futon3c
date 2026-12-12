@@ -164,6 +164,12 @@ declarations, 1,308 steps, 1,723 Lean lines).
   Cauchy--Schwarz together, then begins the local-energy row at the interval-measure computation and
   closes by the fundamental theorem and division by the interval length. Independent rerun:
   warning-free import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **m95J07 accepted (codex-19, 2026-12-12).** 23 semantic rows cover 14 declarations and 198
+  steps; four red scholia match four ledger entries, with one encoding scholion. The page separates
+  local and global slope control, cusp and spike perturbations, empty interior, the Baire-category
+  conclusion, and the closed-graph automatic-continuity argument. The silent `add_spike` closer is
+  aligned with its originating proof block. Independent rerun: warning-free import, no controls,
+  monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
