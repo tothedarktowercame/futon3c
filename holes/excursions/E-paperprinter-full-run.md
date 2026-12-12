@@ -126,6 +126,12 @@ declarations, 1,308 steps, 1,723 Lean lines).
   normalization. Full-page rerun: warning-free import, no controls, monotone per-declaration
   ranges, `COVERAGE OK`, and zero failed HTML cells. The retained batch checks record 231, 242,
   330, 238, and 267 steps, summing to the authoritative 1,308.
+- **m93A02 accepted (codex-19, 2026-12-12).** 14 semantic rows cover three declarations and 143
+  steps; five red scholia match five ledger entries, with two contextual scholia. The 115-step
+  theorem is divided through injectivity and the inverse bound, the separate zero-quadratic case,
+  positive-quadratic constants and invariant ball, contraction, fixed point, solution bound, and
+  the explicit parabola counterexample. Independent rerun: warning-free import, no controls,
+  monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
