@@ -290,3 +290,4 @@ Gates in every fix bell: the relevant mfuton-share tests, the planted-removal ch
 
 - 2026-12-12 claude-13 → codex-17, inventory questions: job `invoke-1797095623206-51813-e915fd2b`,
   answered (summarised above). No helper dispatched yet.
+- 2026-12-12 claude-13 → claude-14, step 0 discovery (four pages: a02J03, a94A06, t00A02, t91J06; read only; defects.jsonl, clusters.md, feedback.md under `second-pilot/discovery/`): job `invoke-1797096030401-51849-dd6c75b1`, park `park-82f5a95b`. Seat chosen by Joe (claude-11 is on another project).
