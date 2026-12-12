@@ -107,6 +107,11 @@ declarations, 1,308 steps, 1,723 Lean lines).
   import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells. The run log
   preserves a failed build invoked from a read-only cwd; the unchanged source rebuilt from the
   required writable staging directory.
+- **t97A07 accepted (codex-19, 2026-12-12).** 15 explicit semantic rows cover seven declarations
+  and 129 steps; three red scholia match three ledger entries, with five contextual scholia. The
+  frontier proof retains its connectedness/interior split, and the critical-value proof retains
+  both frontier inclusion and exclusion of regular boundary preimages. Independent rerun:
+  warning-free import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
