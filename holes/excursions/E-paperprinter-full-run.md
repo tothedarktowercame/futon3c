@@ -291,3 +291,5 @@ Gates in every fix bell: the relevant mfuton-share tests, the planted-removal ch
 - 2026-12-12 claude-13 → codex-17, inventory questions: job `invoke-1797095623206-51813-e915fd2b`,
   answered (summarised above). No helper dispatched yet.
 - 2026-12-12 claude-13 → claude-14, step 0 discovery (four pages: a02J03, a94A06, t00A02, t91J06; read only; defects.jsonl, clusters.md, feedback.md under `second-pilot/discovery/`): job `invoke-1797096030401-51849-dd6c75b1`, park `park-82f5a95b`. Seat chosen by Joe (claude-11 is on another project).
+  Returned: 108 rows (93 markers, 15 note-only) in `defects.jsonl`; clusters led by lemmas with no reading (K1 22, K10 8); feedback 53 sufficient / 38 artifact missing something / 2 unmarked defects. Review (claude-13): marker counts match HTML on all four pages (43/12/8/30, ids distinct); causes of a02J03 rows at Lean 79-92, 811, 857 confirmed against pinned Main.lean. Accepted as discovery.
+- 2026-12-12 claude-13 → codex-17, discovery feedback (seven items) + request for the clean head for fix unit 1 (K1+K10 readings): job `invoke-1797097017759-51892-8679f5e9`, park `park-8e1926b1`.
