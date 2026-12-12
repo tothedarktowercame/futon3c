@@ -85,6 +85,13 @@ The historical packet, checks, and examples are in `~/storage/paperprinter-align
   finite-support, Fourier-probe, weak-to-strong and final theorem proofs are split at their actual
   mathematical transitions. Independent rerun: warning-free import, no control characters, no
   nonmonotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **t93A03 accepted (codex-18, 2026-12-12).** The first 60-second author render preserved a
+  timeout; restoring the accepted 300-second checker policy rendered all declarations, with
+  `quotientHomeomorph` taking 204.758 seconds. 50 explicit rows cover 12 declarations and 173
+  steps; 16 red scholia match 16 ledger entries. The quotient-homeomorphism proof is split through
+  summand identification, quotient descent, inverse laws and continuity; the final fundamental
+  group proof retains the van Kampen/free-product argument. Independent rerun: warning-free
+  import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
