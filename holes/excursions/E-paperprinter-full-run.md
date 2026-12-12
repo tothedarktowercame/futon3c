@@ -170,6 +170,12 @@ declarations, 1,308 steps, 1,723 Lean lines).
   conclusion, and the closed-graph automatic-continuity argument. The silent `add_spike` closer is
   aligned with its originating proof block. Independent rerun: warning-free import, no controls,
   monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **t94J08 accepted (codex-19, 2026-12-12).** 22 semantic rows cover ten declarations and 150
+  steps; two red scholia match two ledger entries, with one encoding and one blackbox scholion. The
+  page follows orientation transport, reduced and ordinary sphere homology, antipodal composition,
+  degree multiplicativity, pointwise normalized-link identification, and separate low- and
+  positive-dimensional closers. Independent rerun: warning-free import, no controls, monotone
+  ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
