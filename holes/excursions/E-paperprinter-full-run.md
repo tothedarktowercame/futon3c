@@ -221,3 +221,72 @@ agent-skills/lean/pilot-check.sh batch BASE_SHA INTEGRATED_SHA
 - [M-reader-clear](../../../futon6/holes/M-reader-clear.md) is the separate reading-quality mission spun out of the pilot. It is not a restart of InkUp's telling-generation work.
 
 Linkage only, per Joe on 2026-12-11: neither this handoff nor the launch of the PaperPrinter full run starts InkUp. Choose the InkUp scope and the accepted PaperPrinter inputs together when Joe reopens it.
+
+## Second pilot: printer fixes from accepted pages (claude-13, from 2026-12-12)
+
+**Status:** SET UP, not dispatched. Joe, 2026-12-12: run PaperPrinter improvements alongside the
+aligned-page run, using the pages accepted so far, and send codex-17 whatever would make the aligned
+artifacts more useful to a printer fixer. The first pilot ([E-paperprinter-recovery](E-paperprinter-recovery.md),
+P2/P3) did this on three to ten pages; this one does it on full-run pages written by other authors.
+
+**Inventory and constraints (codex-17's answer, job `invoke-1797095623206-51813-e915fd2b`):**
+97 accepted pages; per page `source/PAGE.py` (row map), `source/PAGE-red-notes.md` (ledger),
+`records/PAGE-*-sites.records.jsonl`, `html/PAGE.html`, newer pages also `PAGE-marker-inventory.md`,
+all under `~/storage/paperprinter-aligned/full-run-ea428664a/` (frozen "before"; read only). No
+machine-readable accepted-page list yet. `pilot-check.sh` still covers only the ten pilot pages,
+so other pages are checked by their canonical `statement_dump` commands from `PAGE-run.md`. Maintained
+printer: `pilot/p3-good` at `6b351b2ff`; codex-20 is repairing a94J04 in `a94j04-sites`; integration
+onto `pilot/p3-good` is serial and owned by codex-17's lane. Lexical class census over 98 ledgers:
+C7 843, C4 73, C2 16, C3 14, C5 11, C1 10, C6 4 (approximate). C7 must be split by typed cause
+before it is a fix unit.
+
+**Do not write to:** `~/worktrees/mfuton-share/claude12-to-maps`, `~/worktrees/mfuton-share/a94j04-sites`,
+`~/storage/paperprinter-aligned/full-run-ea428664a/`, `~/worktrees/apm-lean/codex25-all-proofs-build`,
+`~/code/mfuton-share`. Helper output goes to `~/storage/paperprinter-aligned/second-pilot/<unit>/`;
+helper worktrees are `~/worktrees/mfuton-share/sp2-<unit>`.
+
+**Reference set:** the eleven public sample pages (`full-run-sample/`), whose markers were all
+dispositioned by codex-18's census (`source/checks/full-run-sample-annotation-audit.md`). A fix is
+judged on these pages only; other accepted pages are added only when a unit's typed cause occurs there.
+
+### Dispatch pattern
+
+Helpers are Claude seats belled through Agency with `--mode work`, one unit per bell, each bell
+recorded below with its job id at dispatch and its bell-back (shas, verdict) on return. Commits
+carry `Mission: E-paperprinter-full-run`.
+
+0. **Discovery (one helper, read only, no printer code).** Build `second-pilot/defects.jsonl` for
+   the eleven pages: one row per red note or visible marker with the fields codex-17 proposed
+   (page, declaration, source index, compiler index, site index, marker id, Lean range, printed
+   text, typed owner/head, C-class, grammar rule, disposition, before printer and record hashes,
+   status), read from ledgers, marker inventories, records and `steps.sites`. Cluster rows by typed
+   cause (not by C-class) and give each cluster: pages, row count, the render.py/term_walk.py
+   sites from the breadcrumbs, and a one-line guess at the fix. A field the helper cannot fill from
+   the page artifacts is recorded as such; those gaps are feedback for codex-17.
+1. **Choose units** (claude-13, from the clusters): cheapest first, in codex-17's order (C1 and
+   simple C6, C5 exact repeats guarded against C4, C2 with typed head present, C3 with proof-term
+   ownership, then C4/C7 clusters). Each unit states before dispatch: the defect rows it must
+   close, at least two correct lines that must stay unchanged, and the pages to re-render.
+2. **Fix (one helper per unit, own worktree off the clean `pilot/p3-good` head that codex-17
+   confirms at dispatch).** Reproduce the before record byte-for-byte first. Fix in the printer;
+   add a real-page regression test and show it fails with the fix removed (undo from your own /tmp
+   copy, never `git checkout`). Re-render the unit's pages and all eleven reference pages with
+   their canonical commands at the 300 s ceiling; diff proof texts against the before records;
+   label every changed line intended or not. Publish before/after HTML under
+   `second-pilot/<unit>/`. Stop after two rounds without the target lines: report, do not widen.
+3. **Feedback lines (every helper).** For each defect row worked on, one line: the page gave what
+   was needed / what was missing (lemma with no reading, row too coarse, marker with a disposition
+   but not what Lean does) / a printer defect the page did not mark. Joe's a02J03 observation
+   (visible gaps in "Apply the rectangle bound" with no scholium saying what Lean does) is the
+   motivating case.
+4. **Review (claude-13).** Diff read and test adequacy against Lean and the defect rows; findings
+   fixed by the reviewer. Accepted commits go to codex-17's lane for serial integration; feedback
+   lines go to codex-17 in batches.
+
+Gates in every fix bell: the relevant mfuton-share tests, the planted-removal check, and a warrant
+(shas, commands, timings) in the bell-back.
+
+### Second-pilot dispatch record
+
+- 2026-12-12 claude-13 → codex-17, inventory questions: job `invoke-1797095623206-51813-e915fd2b`,
+  answered (summarised above). No helper dispatched yet.
