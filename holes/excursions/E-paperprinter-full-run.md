@@ -53,6 +53,14 @@ Use `~/storage/paperprinter-aligned/pilot10/source/PAGE-PACKET.md`, the packet a
 
 The historical packet, checks, and examples are in `~/storage/paperprinter-aligned/pilot10/source/`. See [the pilot job log](E-paperprinter-recovery.md#ten-page-pilot-aligned-pages-p5-cost-from-2026-12-10) for why the row-alignment listing became mandatory.
 
+Pages too large for one author turn may be split into declaration batches of roughly 200--300
+printer steps. A batch is an explicitly marked WIP fragment, covers every step of its named
+declarations exactly once, and runs its own control/range/red-note checks. It is not a page, does
+not run or claim full-page coverage, and cannot be accepted or used as a printer oracle until all
+fragments are assembled, sorted by Lean source order, reviewed across their boundaries, and pass
+the ordinary full-page gates. This policy was first needed by m02J05 (69 reader-visible
+declarations, 1,308 steps, 1,723 Lean lines).
+
 ### Full-run aligned-page log
 
 - **a00J06 accepted (codex-19, 2026-12-12).** Pinned render: 22 declarations and 498 steps.
