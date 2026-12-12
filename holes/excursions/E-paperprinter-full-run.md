@@ -176,6 +176,13 @@ declarations, 1,308 steps, 1,723 Lean lines).
   degree multiplicativity, pointwise normalized-link identification, and separate low- and
   positive-dimensional closers. Independent rerun: warning-free import, no controls, monotone
   ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **t96J08 accepted (codex-19, 2026-12-12).** 34 semantic rows cover 22 declarations and 136
+  steps; six red scholia match six ledger entries, with one encoding scholion. The nonexactness
+  argument identifies the coordinate form, proves smoothness, computes
+  `dω(e₀,e₁,e₂)=1`, and contradicts `d(dη)=0`. The hemisphere calculation separately retains
+  pullback decomposition, antisymmetric cancellation, the radial disk integral, and the `5π/3`
+  closer. Independent rerun: warning-free import, no controls, monotone ranges, `COVERAGE OK`, and
+  zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
