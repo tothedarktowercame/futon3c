@@ -183,6 +183,15 @@ declarations, 1,308 steps, 1,723 Lean lines).
   pullback decomposition, antisymmetric cancellation, the radial disk integral, and the `5π/3`
   closer. Independent rerun: warning-free import, no controls, monotone ranges, `COVERAGE OK`, and
   zero failed HTML cells.
+- **t97J04 accepted (codex-19 batches, codex-17 assembly, 2026-12-12).** Nine checked fragments
+  were assembled in authoritative record order into 192 semantic rows covering 104 declarations
+  and 1,776 steps; 62 red scholia match 62 ledger entries. The page retains the cell-cover and
+  quotient-openness arguments, inner and outer homotopy equivalences, Mayer--Vietoris calculations,
+  van Kampen kernel transports, presentation algebra, two-stage quotient, explicit homeomorphism,
+  and the final fundamental-group and homology assembly. Fragment rows keep namespace-qualified
+  declaration names; the assembled boundary converts these to the standard builder's final-component
+  keys without changing any reviewed prose or weakening the builder. Full-page rerun: warning-free
+  import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
