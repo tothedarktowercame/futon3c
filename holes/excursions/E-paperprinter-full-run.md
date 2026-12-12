@@ -65,6 +65,12 @@ The historical packet, checks, and examples are in `~/storage/paperprinter-align
   Independent rerun: warning-free import, no control characters, no nonmonotone ranges,
   `COVERAGE OK`, and zero failed HTML cells. Codex-17 made the final small artifact fix: read the
   records through `Path.read_text` so strict warning mode does not report an unclosed file.
+- **t00J03 accepted (codex-19, 2026-12-12).** 21 explicit rows cover 12 declarations and 130
+  steps; six red scholia match six ledger entries, with two encoding, one blackbox and one
+  divergence scholion. The longest proof is split into its three argument cases, and its red notes
+  distinguish the angle witnesses from the projective scaling witnesses that the printer calls by
+  the same name. Independent rerun: warning-free import, no control characters, no nonmonotone
+  ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
