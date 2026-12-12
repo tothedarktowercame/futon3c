@@ -192,6 +192,12 @@ declarations, 1,308 steps, 1,723 Lean lines).
   declaration names; the assembled boundary converts these to the standard builder's final-component
   keys without changing any reviewed prose or weakening the builder. Full-page rerun: warning-free
   import, no controls, monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **t01A05 accepted (codex-19, 2026-12-12).** Eight semantic rows cover five declarations and 54
+  steps; three red scholia match three ledger entries, with one encoding scholion marking the main
+  collected theorem as a formal specification closed by `sorry`. The longest proved lemma separates
+  the embedding witness, smooth constant homotopy, its two endpoints, and the final
+  `HasIntersectionNumber` constructor closer. Independent rerun: warning-free import, no controls,
+  monotone ranges, `COVERAGE OK`, and zero failed HTML cells.
 
 ## 2. Check printer fixes with push–pull batching
 
