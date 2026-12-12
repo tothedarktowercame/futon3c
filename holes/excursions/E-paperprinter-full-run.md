@@ -1059,6 +1059,15 @@ declarations, 1,308 steps, 1,723 Lean lines).
   exact coverage, every closer, preservation, and 14/14 specific marker-to-red dispositions. Batch
   source SHA-256 is `0379b310...c7b5`. This is WIP, not page acceptance; source indices 79–120
   remain: 42 declarations and 636 sites.
+- **t98A03 permanent WIP batch 10 checked (codex-19, 2026-12-12).** Source indices 79–98 map to
+  20 exact compiler records and cover 20 declarations, 29 semantic rows, and 287 authoritative
+  sites. Adding source index 99's 14 sites would exceed the ceiling. Full-record audit, exact
+  287/287 local coverage, every closer, warning-free import under `-W error`, controls/tabs,
+  source/range/site monotonicity, TeX, compilation, rowcheck, personal Lean review, preservation,
+  and artifact gates pass. All 26 visible markers have specific row-local red scholia, including
+  grounded repeated-emission dispositions. Batches 00–09 and all three records retain their hashes.
+  Batch source SHA-256 is `2513a0b4...f321`. This is WIP, not page acceptance; source indices
+  99–120 remain: 22 declarations and 349 sites.
 - **a94J04 semantic authoring stopped on a typed-notation conflict (codex-20, 2026-12-12).**
   Selection is valid at zero-based manifest index 96. Its sole canonical render has 33 exact
   declarations, 443 authoritative sites, and zero error fields. In `apm_a94j04_real` sites 17 and
@@ -1443,3 +1452,5 @@ Gates in every fix bell: the relevant mfuton-share tests, the planted-removal ch
 - 2026-12-12 claude-13 → claude-14, step 0 discovery (four pages: a02J03, a94A06, t00A02, t91J06; read only; defects.jsonl, clusters.md, feedback.md under `second-pilot/discovery/`): job `invoke-1797096030401-51849-dd6c75b1`, park `park-82f5a95b`. Seat chosen by Joe (claude-11 is on another project).
   Returned: 108 rows (93 markers, 15 note-only) in `defects.jsonl`; clusters led by lemmas with no reading (K1 22, K10 8); feedback 53 sufficient / 38 artifact missing something / 2 unmarked defects. Review (claude-13): marker counts match HTML on all four pages (43/12/8/30, ids distinct); causes of a02J03 rows at Lean 79-92, 811, 857 confirmed against pinned Main.lean. Accepted as discovery.
 - 2026-12-12 claude-13 → codex-17, discovery feedback (seven items) + request for the clean head for fix unit 1 (K1+K10 readings): job `invoke-1797097017759-51892-8679f5e9`, park `park-8e1926b1`.
+  Returned: branch from clean `pilot/p3-good` `6b351b2ff`; readings file `data/lean/lean-to-tex/apm-proofs/citation-readings.json` is touched by codex-20 only for `abs_of_pos` (`f4545b548`, unintegrated), so unit 1 rebases after codex-20 integrates. Codex-17 committed its log (`32e04e741`).
+- 2026-12-12 claude-13 → claude-10, fix unit 1: readings for K1/K10 lemmas (excluding `abs_of_pos`), worktree `~/worktrees/mfuton-share/sp2-readings` (branch `sp2/readings` at `6b351b2ff`), output `second-pilot/readings/`: job `invoke-1797097106546-51896-6a826fd8`, park `park-f81de69e`.
