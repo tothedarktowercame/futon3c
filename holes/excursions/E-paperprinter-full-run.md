@@ -71,6 +71,11 @@ The historical packet, checks, and examples are in `~/storage/paperprinter-align
   distinguish the angle witnesses from the projective scaling witnesses that the printer calls by
   the same name. Independent rerun: warning-free import, no control characters, no nonmonotone
   ranges, `COVERAGE OK`, and zero failed HTML cells.
+- **t92J03 accepted (codex-18, 2026-12-12).** Two explicit rows cover the theorem's five steps;
+  there are no red defects and one blackbox scholion for the cited Baire-category result.
+  Independent rerun: warning-free import, no control characters, `COVERAGE OK`, and zero failed
+  HTML cells. Codex-17 corrected a hidden tab in the blackbox's `\texttt` and restored
+  `\mathbb{N}`; full-run prose checks must reject tabs as well as other control characters.
 
 ## 2. Check printer fixes with push–pull batching
 
