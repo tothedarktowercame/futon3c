@@ -1437,6 +1437,18 @@ side goal 105; untyped calc row (local) 102.
 - 2026-12-13 census-2 at `c0cff8256` (152 pages): 9 pages hit the outer 540 s limit under load 40+ and are
   being re-rendered with 1800 s. Five cause units were dispatched to new Opus 5.5 seats
   (`campaign/units/dispatch.log`); per claude-17, unit baselines come from census-2 and each unit runs at most 2 renders.
+- 2026-12-13 `c8b2de2ba`: cause unit calc-row (claude-21), rebased from c0cff8256. It covers R2.1.2
+  "(local)" calc rows, 101 markers on 42 pages at census-2. Three typed paths, each with a switch:
+  - a Prop binder with no Step reads "by hypothesis" (`term_walk._retain_row_hypothesis`);
+  - the equation of `set x := v with h` reads "by definition of x" (`algebra_reason._local_definition_form`);
+  - `rw [h]` closed by rfl resolves h through `Eq.mpr e rfl` (`gap_class.peel_scoped rewrite_closed=`).
+
+  Results on 7 pages: local markers 46 → 22, no other gap kind changed, 25 changed lines, all intended.
+  Spot-checked against Main.lean: t99J02 edge_lift (hzx) and b97A03 finThreeActionHom_injective.
+  Tests: calc-row 13/13, campaign + second-pilot 89/89. Left: inline `show P by tac` rewrite arguments
+  (about 15 of the remaining 22). Records: `campaign/units/calc-row/`.
+  The 2-hour Agency job cap killed regularity-leaf, simp-closer, untyped-goal and hyp-simp (exit 137)
+  with their work uncommitted. All four were re-belled as continuations that commit work in progress first.
 
 The pilot-era text follows.
 
