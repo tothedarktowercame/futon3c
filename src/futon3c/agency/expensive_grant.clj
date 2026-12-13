@@ -15,7 +15,11 @@
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str])
-  (:import [java.time Instant]))
+  (:import [java.security MessageDigest SecureRandom]
+           [java.time Instant]
+           [java.util Base64]
+           [javax.crypto SecretKeyFactory]
+           [javax.crypto.spec PBEKeySpec]))
 
 (def ^:dynamic *grants-dir*
   "Directory holding grants.edn and audit.jsonl. Rebind in tests."
@@ -244,3 +248,207 @@
                       :model effective})
              {:error/code :grant/required
               :error/message message})))))))
+
+;; ---------------------------------------------------------------------------
+;; Password (Joe's sign-off): PBKDF2WithHmacSHA256, one EDN record on disk
+;; ---------------------------------------------------------------------------
+
+(def ^:private pbkdf2-alg "PBKDF2WithHmacSHA256")
+
+(def pbkdf2-iterations
+  "OWASP's 2023 floor for PBKDF2-HMAC-SHA256."
+  210000)
+
+(defn- password-file ^java.io.File []
+  (io/file *grants-dir* "password.edn"))
+
+(defn- b64-encode [^bytes bs]
+  (.encodeToString (Base64/getEncoder) bs))
+
+(defn- b64-decode [^String s]
+  (.decode (Base64/getDecoder) s))
+
+(defn- pbkdf2 [^String password ^bytes salt iterations key-length-bits]
+  (let [spec (PBEKeySpec. (.toCharArray password) salt (int iterations) (int key-length-bits))]
+    (.getEncoded (.generateSecret (SecretKeyFactory/getInstance pbkdf2-alg) spec))))
+
+(defn hash-password
+  "Hash PASSWORD with PBKDF2WithHmacSHA256 and a random 16-byte salt. Returns
+   the storable record {:alg :iterations :salt :hash} (salt/hash base64)."
+  [password]
+  (let [salt (byte-array 16)]
+    (.nextBytes (SecureRandom.) salt)
+    {:alg pbkdf2-alg
+     :iterations pbkdf2-iterations
+     :salt (b64-encode salt)
+     :hash (b64-encode (pbkdf2 password salt pbkdf2-iterations 256))}))
+
+(defn verify-password
+  "Constant-time check of PASSWORD against a stored record. False for a
+   missing, unreadable or malformed record: no hash file means no grant is
+   ever accepted."
+  [record password]
+  (boolean
+   (and (map? record)
+        (string? password)
+        (try
+          (let [salt (b64-decode (str (:salt record)))
+                expected (b64-decode (str (:hash record)))
+                actual (pbkdf2 password salt (long (:iterations record))
+                               (* 8 (alength expected)))]
+            (MessageDigest/isEqual expected actual))
+          (catch Throwable _ false)))))
+
+(defn- read-password-record []
+  (try
+    (let [f (password-file)]
+      (when (.isFile f)
+        (edn/read-string (slurp f))))
+    (catch Throwable _ nil)))
+
+(defn write-password-file!
+  "Write RECORD to password.edn, mode 0600 (best-effort POSIX). Returns the
+   file."
+  ^java.io.File [record]
+  (let [f (password-file)]
+    (.mkdirs (.getParentFile f))
+    (spit f (pr-str record))
+    (try
+      (java.nio.file.Files/setPosixFilePermissions
+       (.toPath f)
+       (java.nio.file.attribute.PosixFilePermissions/fromString "rw-------"))
+      (catch Throwable _ nil))
+    f))
+
+(defn -main
+  "set-password: read Joe's new grant password twice from the console and
+   write password.edn (mode 0600). Refuses to run without a console; the
+   password is never taken from argv or the environment."
+  [& [cmd]]
+  (case cmd
+    "set-password"
+    (let [console (System/console)]
+      (if (nil? console)
+        (do (binding [*out* *err*]
+              (println "set-password needs an interactive console; run it from a terminal."))
+            (System/exit 2))
+        (let [p1 (String. (.readPassword console "New grant password: " (make-array Object 0)))
+              p2 (String. (.readPassword console "Repeat the password: " (make-array Object 0)))]
+          (if (or (str/blank? p1) (not= p1 p2))
+            (do (binding [*out* *err*]
+                  (println "Passwords are blank or do not match; nothing written."))
+                (System/exit 1))
+            (do (write-password-file! (hash-password p1))
+                (println (str "Wrote " (.getPath (password-file))
+                              " (mode 0600). Make it root-owned when ready.")))))))
+    (do (binding [*out* *err*]
+          (println "usage: clojure -M -m futon3c.agency.expensive-grant set-password"))
+        (System/exit 2))))
+
+;; ---------------------------------------------------------------------------
+;; Revoking every live grant of one agent (any session)
+;; ---------------------------------------------------------------------------
+
+(defn revoke-agent!
+  "Revoke every live grant of AGENT-ID, any session. Returns the count
+   revoked."
+  [agent-id]
+  (ensure-loaded!)
+  (let [revoked (atom [])
+        grants (swap! !grants
+                      (fn [gs]
+                        (mapv (fn [g]
+                                (if (and (nil? (:revoked-at g))
+                                         (= (str agent-id) (:agent-id g)))
+                                  (let [g' (assoc g :revoked-at (str (Instant/now)))]
+                                    (swap! revoked conj g')
+                                    g')
+                                  g))
+                              gs)))]
+    (when (seq @revoked)
+      (persist! grants)
+      (doseq [g @revoked]
+        (audit! (assoc g :event "revoke"))))
+    (count @revoked)))
+
+;; ---------------------------------------------------------------------------
+;; HTTP handlers (wired into transport/http.clj's router)
+;; ---------------------------------------------------------------------------
+
+(defn- read-json-body [request]
+  (try
+    (let [body (:body request)
+          text (cond (string? body) body
+                     (some? body) (slurp body)
+                     :else "")
+          parsed (json/parse-string text true)]
+      (when (map? parsed) parsed))
+    (catch Throwable _ nil)))
+
+(defn- json-response [status body]
+  {:status status
+   :headers {"Content-Type" "application/json"
+             "Access-Control-Allow-Origin" "*"}
+   :body (json/generate-string body)})
+
+(defn handle-grant
+  "POST /api/alpha/expensive-grants {\"agent-id\" \"password\"} — grant the
+   agent's CURRENT registry session. Wrong or unset password -> 403 (audited
+   as grant-denied, without the password); unknown agent -> 404. OPTS:
+   :get-agent for tests."
+  ([request] (handle-grant request {}))
+  ([request {:keys [get-agent] :or {get-agent registry-get-agent}}]
+   (let [payload (read-json-body request)
+         agent-id (some-> (:agent-id payload) str str/trim not-empty)]
+     (cond
+       (or (nil? payload) (nil? agent-id))
+       (json-response 400 {:ok false :err "missing-agent-id"
+                           :message "agent-id is required"})
+
+       :else
+       (let [agent (get-agent agent-id)]
+         (cond
+           (nil? agent)
+           (json-response 404 {:ok false :err "agent-not-found"
+                               :message (str "Agent not registered: " agent-id)})
+
+           :else
+           (let [record (read-password-record)]
+             (cond
+               (nil? record)
+               (do (audit! {:event "grant-denied" :agent-id agent-id
+                            :reason "no-password-set"})
+                   (json-response 403 {:ok false :err "no-password-set"
+                                       :message "no password set; ask Joe to run set-password"}))
+
+               (not (verify-password record (:password payload)))
+               (do (audit! {:event "grant-denied" :agent-id agent-id
+                            :reason "bad-password"})
+                   (json-response 403 {:ok false :err "bad-password"
+                                       :message "wrong password"}))
+
+               :else
+               (let [session (some-> agent :agent/session-id str)]
+                 (if (nil? session)
+                   (json-response 409 {:ok false :err "no-session"
+                                       :message (str agent-id " has no current session to grant")})
+                   (let [grant (grant! agent-id session)]
+                     (json-response 200 {:ok true :grant grant}))))))))))))
+
+(defn handle-revoke
+  "POST /api/alpha/expensive-grants/revoke {\"agent-id\"} — revoke that
+   agent's live grants, any session. No password: revoking only closes."
+  [request]
+  (let [payload (read-json-body request)
+        agent-id (some-> (:agent-id payload) str str/trim not-empty)]
+    (if (or (nil? payload) (nil? agent-id))
+      (json-response 400 {:ok false :err "missing-agent-id"
+                          :message "agent-id is required"})
+      (json-response 200 {:ok true :revoked (revoke-agent! agent-id)}))))
+
+(defn handle-list
+  "GET /api/alpha/expensive-grants — the grants. The store holds no password
+   material, so nothing here can leak a hash."
+  [_request]
+  (ensure-loaded!)
+  (json-response 200 {:ok true :grants @!grants}))

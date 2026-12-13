@@ -182,3 +182,99 @@
           (grant/check-job {:caller "claude-99" :agent-id "codex-77" :model nil}
                            {:get-agent (fake-registry
                                         (assoc caller-agent "codex-77" {:agent/type :codex}))})))))
+
+;; ---------------------------------------------------------------------------
+;; Step 2b: password-gated grant/revoke endpoints
+;; ---------------------------------------------------------------------------
+
+(defn- post-body
+  "A Ring-style request carrying a JSON body."
+  [m]
+  {:body (json/generate-string m)})
+
+(defn- body-json [response]
+  (json/parse-string (:body response) true))
+
+(deftest password-hash-roundtrip
+  (let [record (grant/hash-password "correct horse")]
+    (is (= 210000 (:iterations record)))
+    (is (string? (:salt record)))
+    (is (string? (:hash record)))
+    (is (true? (grant/verify-password record "correct horse")))
+    (is (false? (grant/verify-password record "wrong horse")))
+    (is (false? (grant/verify-password nil "correct horse")))
+    (is (false? (grant/verify-password {} "correct horse")))
+    (is (false? (grant/verify-password (assoc record :hash "!!!not-base64") "correct horse")))))
+
+(deftest right-password-grants-and-gate-admits
+  (grant/write-password-file! (grant/hash-password "joe-secret"))
+  (let [response (grant/handle-grant
+                  (post-body {:agent-id "claude-99" :password "joe-secret"})
+                  {:get-agent (fake-registry caller-agent)})]
+    (is (= 200 (:status response)))
+    (is (true? (:ok (body-json response))))
+    (is (true? (grant/live-grant? "claude-99" "sess-a")))
+    (is (nil? (grant/check-job
+               {:caller "claude-99" :agent-id "codex-99" :model "gpt-6.2-astra"}
+               {:get-agent (fake-registry caller-agent)}))
+        "the gate now admits an astra job from the granted session")))
+
+(deftest wrong-password-refused-and-audited-without-password
+  (grant/write-password-file! (grant/hash-password "joe-secret"))
+  (let [response (grant/handle-grant
+                  (post-body {:agent-id "claude-99" :password "hunter2"})
+                  {:get-agent (fake-registry caller-agent)})]
+    (is (= 403 (:status response)))
+    (is (= "bad-password" (:err (body-json response))))
+    (is (false? (grant/live-grant? "claude-99" "sess-a")))
+    (let [audit-text (slurp (io/file grant/*grants-dir* "audit.jsonl"))]
+      (is (re-find #"grant-denied" audit-text))
+      (is (not (str/includes? audit-text "hunter2"))
+          "the attempted password never reaches the audit log"))))
+
+(deftest no-password-file-refuses-every-grant
+  (let [response (grant/handle-grant
+                  (post-body {:agent-id "claude-99" :password "anything"})
+                  {:get-agent (fake-registry caller-agent)})]
+    (is (= 403 (:status response)))
+    (is (= "no-password-set" (:err (body-json response))))
+    (is (false? (grant/live-grant? "claude-99" "sess-a")))))
+
+(deftest unknown-agent-is-not-found
+  (let [response (grant/handle-grant
+                  (post-body {:agent-id "ghost-1" :password "x"})
+                  {:get-agent (fake-registry caller-agent)})]
+    (is (= 404 (:status response)))))
+
+(deftest revoke-needs-no-password-and-gate-refuses-again
+  (grant/write-password-file! (grant/hash-password "joe-secret"))
+  (grant/handle-grant (post-body {:agent-id "claude-99" :password "joe-secret"})
+                      {:get-agent (fake-registry caller-agent)})
+  (is (true? (grant/live-grant? "claude-99" "sess-a")))
+  (let [response (grant/handle-revoke (post-body {:agent-id "claude-99"}))]
+    (is (= 200 (:status response)))
+    (is (= 1 (:revoked (body-json response)))))
+  (is (false? (grant/live-grant? "claude-99" "sess-a")))
+  (is (= :grant/required
+         (:error/code (grant/check-job
+                       {:caller "claude-99" :agent-id "codex-99" :model "gpt-6.2-astra"}
+                       {:get-agent (fake-registry caller-agent)})))
+      "after revoke the gate refuses again"))
+
+(deftest list-never-contains-password-material
+  (grant/write-password-file! (grant/hash-password "joe-secret"))
+  (grant/grant! "claude-99" "sess-a")
+  (let [response (grant/handle-list {})
+        body (:body response)]
+    (is (= 200 (:status response)))
+    (is (= 1 (count (:grants (body-json response)))))
+    (doseq [needle ["salt" "hash" "pbkdf2" "joe-secret" "iterations"]]
+      (is (not (str/includes? body needle))
+          (str "GET body must not contain " needle)))))
+
+(deftest password-file-is-written-owner-only
+  (let [f (grant/write-password-file! (grant/hash-password "joe-secret"))
+        perms (java.nio.file.Files/getPosixFilePermissions
+               (.toPath f)
+               (make-array java.nio.file.LinkOption 0))]
+    (is (= #{"OWNER_READ" "OWNER_WRITE"} (set (map str perms))))))
