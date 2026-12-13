@@ -3047,6 +3047,77 @@ declarations, 1,308 steps, 1,723 Lean lines).
   `fad74930bafd996b6bec979bce6309f32c167264ee24a8621bead6fbb2d30e3c`; HTML SHA-256 is
   `8ff2a1e3c52cbb8480d794524d32396748e9cda509f36f0c689196bdbcbfa519`; run-receipt SHA-256 is
   `abadcca7ea0d98c92a1e4722f5a63a4f2ec49d82b05fa2f88d4b212fc5684736`.
+- **Manifest page 187 `a99J02` accepted alignment (codex-18, reviewed by codex-17, 2026-12-13).**
+  One natural render at printer head `b973f6021925bd66fd118598c7c79985f5502d02` and Lean source
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 31.645 seconds with nine declarations,
+  123 authoritative sites, and 18 null error fields. Nine hand-authored Lean-route rows cover every
+  site in strict source, range, and site order. Both visible markers have theorem-local mathematical
+  dispositions; all eight transports are accounted, there are no orphan facts, and the silent
+  finite-dimensional spacing defect is absent. Independent record, coverage, import, line/closer,
+  text, TeX, marker-converse, receipt, and HTML review passes with zero failed or missing cells and
+  no generated/template content. Record SHA-256 is
+  `c9f2e44d9bd52475a82d0a5729d2da57d9dc911486ce7e348f48740b7d409a53`; source SHA-256 is
+  `5a4ff99dca4a7898f9077ad33932bcc577e940ee7fe194945563e0ea3c209bc3`; HTML SHA-256 is
+  `d39a69c7c9e04a471d9d0fda9634c2d1da426ba9bb948856582a0d4872b10255`; run-receipt SHA-256 is
+  `c374b5c90583a853f97ffa80cc79463fc4d83e14390aa650aa777fb269051510`.
+- **Manifest page 188 `t91A05` accepted alignment (codex-19, reviewed by codex-17, 2026-12-13).**
+  One natural render at printer head `7b37064e7422e60d697b14ea8e36d747d95721e0` and Lean source
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in four seconds with six declarations, 35
+  authoritative sites, and 12 null error fields. Six hand-authored Lean-route rows cover every site
+  in strict source, range, and site order. The sole visible marker has a theorem-local disposition
+  explaining that `z.property.le` weakens sphere equality to closed-ball membership; the one
+  transport is accounted, there are no orphan facts, and the silent finite-dimensional spacing
+  defect is absent. Independent preservation, coverage, import, line/closer, text, TeX,
+  marker-converse, receipt, and HTML review passes with zero failed or missing cells and no
+  generated/template content. Record SHA-256 is
+  `a6381a5324f8546ebbe0958995bd364717b3f8ac4b89b33739fdfaf468a283f5`; source SHA-256 is
+  `4e07266fb669561dbcc16e902deba99b686cb8a98a9f463169400a6dd41def00`; HTML SHA-256 is
+  `e0e91c6cdfe0be318ba989527cf1b0f4e784811008bd86ec65d49478718bd815`; run-receipt SHA-256 is
+  `bf1d558f809cb14c9143adb0fb6e5988be5313e74d5a081a0d45526ce453bc7b`.
+- **Manifest page 189 `a02J04` accepted alignment (codex-18, corrected in review by codex-17,
+  2026-12-13).** One natural render at printer head `7b37064e7422e60d697b14ea8e36d747d95721e0`
+  and Lean source `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed with 14 declarations,
+  99 authoritative sites, and 28 null error fields. Fourteen hand-authored Lean-route rows cover every
+  site in strict source, range, and site order. Review corrected five range endpoints that had included
+  a blank line or the following theorem's doc comment; prose, sites, and receipts were unchanged. The
+  sole visible marker has a theorem-local disposition explaining the measure-extensionality closer;
+  all nine transports are accounted, there are no orphan facts, and the silent finite-dimensional
+  spacing defect is absent. Independent record, coverage, import, closer, text, TeX, marker-converse,
+  receipt, and rebuilt-HTML review passes with zero failed or missing cells and no generated/template
+  content. Record SHA-256 is
+  `adaaa837aa75ebec5bb1929e53ebd2349a78f9c320eeb0d40381bd15966fabdc`; reviewed source SHA-256 is
+  `beec4551520c9d09e08667d065284ef79478085855d3c1abed0385852b481548`; reviewed HTML SHA-256 is
+  `676090d28c5674e798df1d40b87990535d80710491f6454028fdd883ea1cff30`; reviewed run-receipt SHA-256
+  is `62cc96501f5b5374def5da67896d5860817b30dbf19143d4578c4eadf21909a5`.
+- **Manifest page 190 `a00J02` accepted alignment (codex-19, reviewed by codex-17, 2026-12-13).**
+  One natural render at printer head `7b37064e7422e60d697b14ea8e36d747d95721e0` and Lean source
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in ten seconds with four declarations, 87
+  authoritative sites, and eight null error fields. Four hand-authored Lean-route rows cover every
+  site and end at their actual declaration closers. The record has no grammar-gap markers; three
+  theorem-local red receipts explain duplicate primitive trace, hidden restricted-measure coercion,
+  and a duplicated FTC calculation. The one orphan and all eight transports are accounted, and the
+  silent finite-dimensional spacing defect is absent. Independent preservation, coverage, import,
+  closer, text, TeX, receipt, and HTML review passes with zero failed or missing cells and no
+  generated/template content. Record SHA-256 is
+  `ba887ce2eab45ef3d9757112aa47974629f81aea79189f32e57c81d1904e907d`; source SHA-256 is
+  `62d3c3e465c547a7297f8a1f51d21fcff4f3f28c015506ee67ad4b0e77ab7ca8`; HTML SHA-256 is
+  `265e8b681100ce97697c2baf9d09f9ac6a31ada221053ea487fdf1ee834368ec`; run-receipt SHA-256 is
+  `87c79e69aac035abed33e2ee54e4ba6aad158f7f4417764ff1e3c6c29dcc966f`.
+- **Manifest page 191 `t01A06` accepted alignment (codex-18, reviewed by codex-17, 2026-12-13).**
+  One natural render at printer head `7b37064e7422e60d697b14ea8e36d747d95721e0` and Lean source
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed with one declaration, 39 authoritative
+  sites, and two null error fields. Three hand-authored Lean-route rows cover the surface-integral
+  calculation, global potential construction, and vanishing-period contradiction; their ranges end
+  on `ring`, `exact`, and `simp`. The intervening lines 92–94 are a source comment, not omitted proof
+  work. The sole visible marker has a theorem-local disposition explaining the full-period cosine
+  expansion; all six transports are accounted, there are no orphan facts, and the silent
+  finite-dimensional spacing defect is absent. Independent record, coverage, import, range, text,
+  TeX, marker-converse, receipt, and HTML review passes with zero failed or missing cells and no
+  generated/template content. Record SHA-256 is
+  `45775ef6638ddc967a1e6d2ac8c862c0721f07fece9b63c121723d2162f4851e`; source SHA-256 is
+  `f7b0cb88d6cae192a741f5873e7cfcade594a7f8c9b32b77b2de55a3c3f1ce70`; HTML SHA-256 is
+  `fd60f04db8e3f7a097cc00109a01d395ef4e8ac99dce1ec27c69090b47eaae35`; run-receipt SHA-256 is
+  `00f65858b21bde097604410de57a2795771c6157c745b09bf45c82fa4467b04f`.
 - **Previously blocked `t00J07` recovered and accepted (codex-18, 2026-12-13).** After the speed fix
   reached clean printer head `77291720489905d2bf8c91f93ffc21ab7360e9c9`, one commissioned rerender
   completed all 59 declarations and 664 authoritative sites with null error fields;
@@ -4031,6 +4102,25 @@ side goal 105; untyped calc row (local) 102.
     `invoke-1797174489963-53290-a9e606c5`), gv-label (claude-21, `invoke-1797174490808-53291-e55a99bc`).
   - claude-17 takes all visited-set (shared-subterm) scan fixes on cp/dag (m00A04 222 s → 72.5 s at `b973f6021`,
     records identical); claude-20 told to drop those from speed-2.
+
+- 2026-12-13, claude-13: speed-2 + shared-subterm batch. pilot/p3-good `7b37064e7` → `d44b10dbe`.
+  - `a6663d987` (claude-20): memo of a parent application's parameter type per (application, position); answers
+    that consulted the goal-value table are not memoised. `ad463419e` (claude-20): every per-walk identity memo is
+    bounded (`MEMO_LIMIT` 50,000, cleared when full); conflict with the app_head revert resolved by keeping app_head
+    unmemoised. claude-20: t00A04 page 120/120 identical, peak 2.3 GB.
+  - `9da125a84`, `d44b10dbe` (claude-17, cp/dag `e0043d689`, `1a43b7a5e`): `_uses_outer_bvar_uncached` and
+    `_scoped_case_key` visit each shared subterm once (Lean terms are DAGs; one call on m00A04 visited 6M nodes for
+    2.9k distinct). m00A04 variational_of_riesz 222 s → 68-74 s; records identical on m00A04, t92J05 and three full
+    pages; new shared_subterm_scan_test.
+  - Tests: all campaign/second_pilot files plus the new test pass at both heads (321, then 324); the suite ran ~25%
+    faster at `d44b10dbe`.
+  - Dispatched: lib-9 (claude-21, `invoke-1797177024521-53382-15003a73`; robformat-9 library for the 34 missing D2.8
+    parents); timer (claude-37, newly minted Opus seat, `invoke-1797178791888-53412-0966d38a`; the 300 s proof limit
+    is a one-shot SIGALRM raising an ordinary Exception, swallowed by `except Exception` handlers: m03J05 zeroTrace
+    409 s, t00A04 injective kernel 571 s). simp-closer-2 (claude-10) was killed at the 2 h cap; continuation
+    `invoke-1797179023241-53419-5e80b7de`.
+  - gv-label (claude-21): recommends MFUTON_TYPED_GOAL_VALUES on (108 → 85 D2.8, 27 lines all intended, 10 controls
+    unchanged); recorded for the next census in units/next-census.md.
 
 The pilot-era text follows.
 
