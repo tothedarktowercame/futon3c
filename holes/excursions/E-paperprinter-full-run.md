@@ -1421,6 +1421,13 @@ side goal 105; untyped calc row (local) 102.
   On m02A05, m02J04, m98J04, m99A02, m93J06 and t01A04: 80 markers closed and 7 inner gaps exposed on the same rows, net 73.
   HasDerivAt.div_const was rejected: its reading drops or repeats a derivation in m02J04 "suffices" closers.
   New test file 14/14, unit 1 file 36/36. Causes left: `campaign/readings-1/causes.md`.
+- 2026-12-13 `c0cff8256`: unit 3 (claude-14), logical connectives in procedure certificates. A layer
+  head that `_logical_rule` types as a logical rule, or an rfl leaf, is no longer listed as a lemma.
+  Its proof arguments are still read. Connective markers on m02J04, m97A04, t00A05, m93J06 and m93J05: 30 → 2.
+  All gaps on those pages: 472 → 454; no page gained a marker. Left: congrArg under Eq.mp/Eq.mpr (5),
+  two Eq.mpr on other paths. Small repetition: some part headers now say ", by linear arithmetic" ahead of
+  parts that give the same reason. Rebased onto `593c33a4e`; connectives, readings-1 and unit 1 tests 65/65.
+  Records: `campaign/connectives/`.
 
 The pilot-era text follows.
 
