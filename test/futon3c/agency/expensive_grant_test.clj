@@ -19,6 +19,7 @@
   (let [dir (str test-dir "/" (System/nanoTime))]
     (.mkdirs (io/file dir))
     (binding [grant/*grants-dir* dir
+              grant/*password-path* (str dir "/password.edn")
               grant/*codex-config-path* (str dir "/config.toml")]
       (grant/reset-grant-store!)
       (f))))
@@ -278,3 +279,20 @@
                (.toPath f)
                (make-array java.nio.file.LinkOption 0))]
     (is (= #{"OWNER_READ" "OWNER_WRITE"} (set (map str perms))))))
+
+(deftest hash-in-the-writable-grants-dir-is-not-read
+  ;; Agents run as the JVM's Unix user, so they can write *grants-dir*. A hash
+  ;; planted there (or a staged copy left by set-password) must not unlock a
+  ;; grant: the gate reads only *password-path*, which defaults outside it.
+  (is (str/starts-with? (.getRawRoot #'grant/*password-path*) "/etc/"))
+  (let [elsewhere (str grant/*grants-dir* "-root/password.edn")]
+    (binding [grant/*password-path* elsewhere]
+      (let [planted (grant/hash-password "agent-chosen")]
+        (grant/write-password-file! planted (io/file grant/*grants-dir* "password.edn"))
+        (grant/write-password-file! planted (io/file grant/*grants-dir* "password.edn.staged")))
+      (let [response (grant/handle-grant
+                      (post-body {:agent-id "claude-99" :password "agent-chosen"})
+                      {:get-agent (fake-registry caller-agent)})]
+        (is (= 403 (:status response)))
+        (is (= "no-password-set" (:err (body-json response))))
+        (is (false? (grant/live-grant? "claude-99" "sess-a")))))))

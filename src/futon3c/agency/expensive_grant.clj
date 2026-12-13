@@ -259,8 +259,19 @@
   "OWASP's 2023 floor for PBKDF2-HMAC-SHA256."
   210000)
 
+(def ^:dynamic *password-path*
+  "Where the grant gate reads Joe's password hash. Outside ~/storage on
+   purpose: agents run as the same Unix user as the JVM, so a hash in a
+   directory that user can write could simply be replaced with the hash of a
+   password an agent chose. /etc/futon3c is root-owned; the JVM only reads.
+   Rebind in tests."
+  "/etc/futon3c/expensive-grant/password.edn")
+
 (defn- password-file ^java.io.File []
-  (io/file *grants-dir* "password.edn"))
+  (io/file *password-path*))
+
+(defn- staged-password-file ^java.io.File []
+  (io/file *grants-dir* "password.edn.staged"))
 
 (defn- b64-encode [^bytes bs]
   (.encodeToString (Base64/getEncoder) bs))
@@ -307,18 +318,18 @@
     (catch Throwable _ nil)))
 
 (defn write-password-file!
-  "Write RECORD to password.edn, mode 0600 (best-effort POSIX). Returns the
-   file."
-  ^java.io.File [record]
-  (let [f (password-file)]
-    (.mkdirs (.getParentFile f))
-    (spit f (pr-str record))
-    (try
-      (java.nio.file.Files/setPosixFilePermissions
-       (.toPath f)
-       (java.nio.file.attribute.PosixFilePermissions/fromString "rw-------"))
-      (catch Throwable _ nil))
-    f))
+  "Write RECORD to FILE (default *password-path*), mode 0600 (best-effort
+   POSIX). Returns the file."
+  (^java.io.File [record] (write-password-file! record (password-file)))
+  (^java.io.File [record ^java.io.File f]
+   (.mkdirs (.getParentFile f))
+   (spit f (pr-str record))
+   (try
+     (java.nio.file.Files/setPosixFilePermissions
+      (.toPath f)
+      (java.nio.file.attribute.PosixFilePermissions/fromString "rw-------"))
+     (catch Throwable _ nil))
+   f))
 
 (defn -main
   "set-password: read Joe's new grant password twice from the console and
@@ -338,9 +349,14 @@
             (do (binding [*out* *err*]
                   (println "Passwords are blank or do not match; nothing written."))
                 (System/exit 1))
-            (do (write-password-file! (hash-password p1))
-                (println (str "Wrote " (.getPath (password-file))
-                              " (mode 0600). Make it root-owned when ready.")))))))
+            (let [staged (write-password-file! (hash-password p1)
+                                               (staged-password-file))]
+              (println (str "Wrote the hash (not the password) to " (.getPath staged) "."))
+              (println "Install it where agents cannot replace it, then remove the staged copy:")
+              (println (str "  sudo install -D -o root -g root -m 0644 " (.getPath staged)
+                            " " (.getPath (password-file))))
+              (println (str "  rm " (.getPath staged)))
+              (println "Check: /etc/futon3c and /etc/futon3c/expensive-grant must be root-owned, not writable by you."))))))
     (do (binding [*out* *err*]
           (println "usage: clojure -M -m futon3c.agency.expensive-grant set-password"))
         (System/exit 2))))
