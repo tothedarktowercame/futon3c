@@ -296,3 +296,31 @@
         (is (= 403 (:status response)))
         (is (= "no-password-set" (:err (body-json response))))
         (is (false? (grant/live-grant? "claude-99" "sess-a")))))))
+
+(deftest one-use-grant-admits-one-job-then-revokes-itself
+  (grant/grant! "claude-99" "sess-a" 1)
+  (let [job {:caller "claude-99" :agent-id "codex-99" :model "gpt-6.2-astra"}
+        opts {:get-agent (fake-registry caller-agent)}]
+    (is (nil? (grant/check-job job opts)) "the first job is admitted")
+    (is (false? (grant/live-grant? "claude-99" "sess-a")) "the grant is spent")
+    (is (= :grant/required (:error/code (grant/check-job job opts)))
+        "a second job is refused without Joe revoking anything")
+    (is (= "used" (:revoked-by (first (:grants (body-json (grant/handle-list nil)))))))))
+
+(deftest one-use-grant-through-the-http-handler
+  (grant/write-password-file! (grant/hash-password "joe-secret"))
+  (let [response (grant/handle-grant
+                  (post-body {:agent-id "claude-99" :password "joe-secret" :uses 1})
+                  {:get-agent (fake-registry caller-agent)})
+        job {:caller "claude-99" :agent-id "codex-99" :model "gpt-6.2-astra"}
+        opts {:get-agent (fake-registry caller-agent)}]
+    (is (= 1 (:uses-left (:grant (body-json response)))))
+    (is (nil? (grant/check-job job opts)))
+    (is (= :grant/required (:error/code (grant/check-job job opts))))))
+
+(deftest plain-grant-is-not-used-up
+  (grant/grant! "claude-99" "sess-a")
+  (let [job {:caller "claude-99" :agent-id "codex-99" :model "gpt-6.2-astra"}
+        opts {:get-agent (fake-registry caller-agent)}]
+    (dotimes [_ 3] (is (nil? (grant/check-job job opts))))
+    (is (true? (grant/live-grant? "claude-99" "sess-a")))))

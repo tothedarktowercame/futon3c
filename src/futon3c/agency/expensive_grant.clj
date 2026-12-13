@@ -144,17 +144,21 @@
 
 (defn grant!
   "Grant AGENT-ID's session SESSION-ID permission to dispatch expensive-model
-   jobs. Returns the grant."
-  [agent-id session-id]
+   jobs. Returns the grant. With USES (a positive integer) the grant admits
+   that many jobs and then revokes itself (:revoked-by \"used\"), so a
+   one-off query does not leave the session open (Joe, 2026-12-13)."
+  ([agent-id session-id] (grant! agent-id session-id nil))
+  ([agent-id session-id uses]
   (ensure-loaded!)
-  (let [grant {:agent-id (str agent-id)
-               :session-id (str session-id)
-               :granted-at (str (Instant/now))
-               :revoked-at nil}
+  (let [grant (cond-> {:agent-id (str agent-id)
+                       :session-id (str session-id)
+                       :granted-at (str (Instant/now))
+                       :revoked-at nil}
+                (pos-int? uses) (assoc :uses-left uses))
         grants (swap! !grants conj grant)]
     (persist! grants)
     (audit! (assoc grant :event "grant"))
-    grant))
+    grant)))
 
 (defn revoke!
   "Revoke the live grant for AGENT-ID's session SESSION-ID. Returns true when
@@ -185,6 +189,37 @@
    (some (fn [g] (and (nil? (:revoked-at g))
                       (matches? agent-id session-id g)))
          @!grants)))
+
+(defn- use-grant!
+  "Admit one job on the live grant for AGENT-ID + SESSION-ID. True when a
+   live grant matched. A grant with :uses-left is decremented in the same
+   swap, and revoked (:revoked-by \"used\") when that reaches zero, so two
+   jobs racing for the last use cannot both be admitted."
+  [agent-id session-id]
+  (ensure-loaded!)
+  (let [used (atom nil)
+        grants (swap! !grants
+                      (fn [gs]
+                        (reset! used nil)
+                        (if-let [i (first (keep-indexed
+                                           (fn [i g] (when (and (nil? (:revoked-at g))
+                                                                (matches? agent-id session-id g))
+                                                       i))
+                                           gs))]
+                          (let [g (nth gs i)
+                                g' (if-let [n (:uses-left g)]
+                                     (cond-> (assoc g :uses-left (dec n))
+                                       (<= n 1) (assoc :revoked-at (str (Instant/now))
+                                                       :revoked-by "used"))
+                                     g)]
+                            (reset! used [g g'])
+                            (assoc gs i g'))
+                          gs)))]
+    (when-let [[g g'] @used]
+      (when (not= g g')
+        (persist! grants)
+        (when (:revoked-at g') (audit! (assoc g' :event "used-up")))))
+    (some? @used)))
 
 ;; ---------------------------------------------------------------------------
 ;; The gate
@@ -230,7 +265,7 @@
              session (some-> caller-agent :agent/session-id str)
              granted? (and (not (anonymous-caller? caller-id caller-agent))
                            (some? session)
-                           (live-grant? caller-id session))]
+                           (use-grant! caller-id session))]
          (if granted?
            (do (audit! {:event "allowed"
                         :agent-id (str agent-id)
@@ -408,8 +443,9 @@
    :body (json/generate-string body)})
 
 (defn handle-grant
-  "POST /api/alpha/expensive-grants {\"agent-id\" \"password\"} — grant the
-   agent's CURRENT registry session. Wrong or unset password -> 403 (audited
+  "POST /api/alpha/expensive-grants {\"agent-id\" \"password\" [\"uses\"]} —
+   grant the agent's CURRENT registry session; with \"uses\" n the grant
+   admits n jobs and then revokes itself. Wrong or unset password -> 403 (audited
    as grant-denied, without the password); unknown agent -> 404. OPTS:
    :get-agent for tests."
   ([request] (handle-grant request {}))
@@ -448,7 +484,8 @@
                  (if (nil? session)
                    (json-response 409 {:ok false :err "no-session"
                                        :message (str agent-id " has no current session to grant")})
-                   (let [grant (grant! agent-id session)]
+                   (let [uses (:uses payload)
+                         grant (grant! agent-id session (when (pos-int? uses) uses))]
                      (json-response 200 {:ok true :grant grant}))))))))))))
 
 (defn handle-revoke

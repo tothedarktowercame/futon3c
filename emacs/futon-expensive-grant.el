@@ -105,8 +105,11 @@ The caller's BODY-STRING is wiped with `clear-string' once CALLBACK has run."
      (cond
       ((and (eq code 200) (alist-get 'ok body))
        (if-let* ((grant (alist-get 'grant body)))
-           (message "Granted %s session %s"
-                    (alist-get 'agent-id grant) (alist-get 'session-id grant))
+           (message "Granted %s session %s%s"
+                    (alist-get 'agent-id grant) (alist-get 'session-id grant)
+                    (if-let* ((n (alist-get 'uses-left grant)))
+                        (format " for %d job%s" n (if (= n 1) "" "s"))
+                      ""))
          (message "%s: %s grant(s) revoked" action (alist-get 'revoked body))))
       (t
        (message "%s refused: %s (%s)"
@@ -115,13 +118,24 @@ The caller's BODY-STRING is wiped with `clear-string' once CALLBACK has run."
                 (or (alist-get 'message body) "no message")))))))
 
 ;;;###autoload
-(defun futon-grant-expensive ()
+(defun futon-grant-expensive-one ()
+  "Grant an agent's current session ONE expensive-model job.
+The grant revokes itself once the gate has admitted that job, so there
+is nothing to turn off afterwards.  Otherwise as `futon-grant-expensive'."
+  (interactive)
+  (futon-grant-expensive 1))
+
+;;;###autoload
+(defun futon-grant-expensive (&optional uses)
   "Grant an agent's current session permission to run expensive models.
 
 Fetches the roster asynchronously, prompts for the agent, reads Joe's
 password with `read-passwd', and POSTs both to the Agency.  The password
-string is wiped as soon as the request body is built."
-  (interactive)
+string is wiped as soon as the request body is built.  With USES (a
+positive integer; interactively, a numeric prefix argument) the grant
+admits that many jobs and then revokes itself."
+  (interactive (list (and current-prefix-arg
+                          (prefix-numeric-value current-prefix-arg))))
   (futon-expensive-grant--get
    "/api/alpha/agents"
    (lambda (outcome)
@@ -137,7 +151,9 @@ string is wiped as soon as the request body is built."
                   (password (read-passwd (format "Grant password for %s: " agent-id)))
                   (body (encode-coding-string
                          (json-encode `(("agent-id" . ,agent-id)
-                                        ("password" . ,password)))
+                                        ("password" . ,password)
+                                        ,@(when (and (integerp uses) (> uses 0))
+                                            `(("uses" . ,uses)))))
                          'utf-8)))
              ;; The password's job is done; it must not linger in memory.
              (clear-string password)
