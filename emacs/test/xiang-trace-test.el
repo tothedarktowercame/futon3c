@@ -46,6 +46,15 @@
              (xiang-trace-test--ev 'failed "t1.json"))))
     (should (assoc "reply end → dispatch" (xiang-trace-violations tr)))))
 
+(ert-deftest xiang-trace-jvm-dispatch-at-send-satisfies-reply-end ()
+  "Under the jvm recorder the dispatch is made at send, before the reply ends."
+  (let ((tr (xiang-trace-test--trace
+             (xiang-trace-test--ev 'sent "t1.json" "s")
+             (xiang-trace-test--ev 'dispatched "t1.json" nil nil :by 'jvm)
+             (xiang-trace-test--ev 'landed "t1.json" "s")
+             (xiang-trace-test--ev 'reply-ended "t1.json"))))
+    (should-not (assoc "reply end → dispatch" (xiang-trace-violations tr)))))
+
 (ert-deftest xiang-trace-silent-dispatch ()
   (let ((tr (xiang-trace-test--trace
              (xiang-trace-test--ev 'reply-ended "t1.json")
@@ -271,7 +280,12 @@ not-requested one (象-off, the Codex autorunner) owes no dispatch at reply end.
                                (list 'dispatched (file-name-nondirectory req))
                                (list 'sent (file-name-nondirectory off)))
                          (mapcar (lambda (e) (list (plist-get e :kind) (plist-get e :path)))
-                                 (reverse xiang-trace--events)))))
+                                 (reverse xiang-trace--events))))
+          ;; The requested turn's reply then ends: the dispatch at send
+          ;; satisfies R1 (four false "!reply end → dispatch" on 12-13).
+          (let ((session-mode--reply-pending-path req)) (xiang-trace--on-reply-end))
+          (should-not (assoc "reply end → dispatch"
+                             (xiang-trace-violations xiang-trace--events))))
       (delete-file xiang-trace-file) (delete-file req) (delete-file off))))
 
 (provide 'xiang-trace-test)

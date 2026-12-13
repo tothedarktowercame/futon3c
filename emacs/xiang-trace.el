@@ -89,7 +89,7 @@ unreadable one is assumed to, so the trace never hides a missing dispatch."
       ;; dispatch is recorded here or R1 fires on every turn.
       (when (and (eq (bound-and-true-p session-mode-turn-recorder) 'jvm)
                  (xiang-trace--requested-p path))
-        (xiang-trace-record 'dispatched path)))
+        (xiang-trace-record 'dispatched path :by 'jvm)))
     path))
 
 (defun xiang-trace--on-reply-end (&rest _)
@@ -166,6 +166,13 @@ unreadable one is assumed to, so the trace never hides a missing dispatch."
                        events)))
     (and e (- (float-time) (plist-get e :at)))))
 
+(defun xiang-trace--jvm-dispatched-p (events path)
+  "Non-nil when EVENTS hold a dispatch of PATH made by the JVM at send."
+  (cl-some (lambda (e) (and (eq (plist-get e :kind) 'dispatched)
+                            (equal (plist-get e :path) path)
+                            (memq (plist-get e :by) '(jvm "jvm"))))
+           events))
+
 (defun xiang-trace-violations (events)
   "Check EVENTS (newest first) against the 象 turn rules.
 Returns a list of (RULE PATH-OR-SESSION STATUS) where STATUS is
@@ -181,10 +188,13 @@ Returns a list of (RULE PATH-OR-SESSION STATUS) where STATUS is
       (pcase f
         ;; R1: a reply end is followed by a dispatch of the same turn.
         (`(reply-ended ,p ,_)
-         (unless (xiang-trace--exists
-                  (lambda (_q) (reazon-fresh (s1 s2)
-                                 (xiang-trace-followso log `(reply-ended ,p ,s1)
-                                                       `(dispatched ,p ,s2)))))
+         ;; Under the jvm recorder the dispatch happens at send, so it
+         ;; precedes the reply end; only that dispatch may come first.
+         (unless (or (xiang-trace--jvm-dispatched-p events p)
+                     (xiang-trace--exists
+                      (lambda (_q) (reazon-fresh (s1 s2)
+                                     (xiang-trace-followso log `(reply-ended ,p ,s1)
+                                                           `(dispatched ,p ,s2))))))
            (funcall note "reply end → dispatch" p 'reply-ended)))
         ;; R3: a dispatch ends in a reading or a failure, never silence.
         (`(dispatched ,p ,_)
