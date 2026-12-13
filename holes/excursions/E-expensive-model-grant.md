@@ -38,3 +38,4 @@ it does not stop an agent that edits the gate.
 ## Log
 
 - 2026-12-13: excursion opened. Step 1 (discovery) dispatched to kimi-1, job `invoke-1797126879168-52792-e6f056b6`; Codex quota is at ~80% for the week, so Kimi first.
+- 2026-12-13: step 1 returned (kimi-1): one check point, `run-invoke-job-body!` (http.clj ~6365), which every bell, whistle and /invoke reaches; jobs record only the self-declared `:caller`, so the caller's session is resolved live from the registry. Verified at the cited lines (claude-17). Step 2 split: 2a = grant ns + hook + tests (kimi-1, job `invoke-1797127095889-52806-252edb36`); 2b = HTTP grant/revoke + password hash + set-password CLI; 3 = Emacs.
