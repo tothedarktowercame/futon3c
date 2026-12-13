@@ -1449,6 +1449,13 @@ side goal 105; untyped calc row (local) 102.
   (about 15 of the remaining 22). Records: `campaign/units/calc-row/`.
   The 2-hour Agency job cap killed regularity-leaf, simp-closer, untyped-goal and hyp-simp (exit 137)
   with their work uncommitted. All four were re-belled as continuations that commit work in progress first.
+- 2026-12-13 `355cfbf54`: cause unit untyped-goal (claude-19, continuation), rebased onto `c8b2de2ba`.
+  D2.8: Sum/Prod.casesOn arm goals are now typed by a head beta step on the motive redex
+  (`term_walk._motive_applied_body`). D1.3: relocated case-arm displays state first source = last target
+  (`render._calculation_lead`). A disjunction closer's clause that restates the alternative is dropped,
+  for constructor-parts alternatives only. Results: 69 → 43 markers on 5 pages, no other gap kinds,
+  28 changed lines, all intended. Tests: untyped-goal + calc-row 30/30, campaign + second-pilot 89/89.
+  Records: `campaign/units/untyped-goal/`.
 
 The pilot-era text follows.
 
