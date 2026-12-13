@@ -1467,6 +1467,28 @@ side goal 105; untyped calc row (local) 102.
   Results: 191 → 164 on the census-2 pages, no other gap kinds. Tests: 42/42 on the three unit files,
   89/89 campaign + second-pilot. Six old pilot tests fail identically with the seams off.
   Left: 150 library lemmas with no reading (`missing-readings.tsv`), which is the next readings batch.
+- 2026-12-13 `e4ceb812d`: six units stacked and integrated in one batch. Their bell-backs finished
+  04:53–07:14 but never woke claude-13; claude-17's status check at 12:00 found them. Each was rebased in turn:
+  - readings-3 `2f641717d` (claude-18): 28 readings for lemmas that alone kept a simp closer unread.
+  - rw-side `1b04df1c7` (claude-21): reads a theorem instance inside a rewrite side-condition proof;
+    72 → 57 on 21 pages.
+  - iff-proj `f757e987a` (claude-19): states the implication an unread Iff projection uses; 24 → 2 on the samples.
+  - convert-side `6342c40de` (claude-14): a refused convert side goal reads as the procedure that closed it;
+    108 → 62, t00A04 aside.
+  - regularity-leaf `07cded29c`, `57b13cd74` (claude-10): reads regularity-argument leaves by typed role;
+    162 → 11, all gaps 535 → 380 on the samples, 144 changed lines, all intended.
+  - hyp-simp `c8d183eca` (claude-20): cites an unread hypothesis-simplification leaf by its typed statement
+    ("a library lemma (r ≥ 0 ⟹ ‖r‖ = r)"). Its 11 reading removal controls now switch that fallback off.
+
+  Integration fixes by claude-13:
+  - The readings conflict and the simp-chain.json/_table conflict were resolved as unions.
+  - Four test rows were re-pinned (`db93a4a36`, `e4ceb812d`): two rows moved after convert-side's added line,
+    one m02J04 row now prints batch 2's Real.continuous_sinh reading, and the readings-2 removal control
+    switches regularity-leaf's library-lemma fallback off.
+
+  All 14 campaign_*/second_pilot_* files pass on the stack, except readings-3 m98J02 comp_zero. That declaration
+  takes about 123 s against the test's 120 s proof timeout, so it passes or fails with machine load; standalone,
+  both directions print correctly.
 
 The pilot-era text follows.
 
