@@ -1490,6 +1490,21 @@ side goal 105; untyped calc row (local) 102.
   takes about 123 s against the test's 120 s proof timeout, so it passes or fails with machine load; standalone,
   both directions print correctly.
 
+- 2026-12-13 `772917204`: printer speed fix (claude-17's `9a58920ff`, cherry-picked as `4d5efd1e5`).
+  `_reason_data_arguments` builds the argument's scoped key once and each define value's key once per walk,
+  instead of rebuilding both for every pair; `LeanTypeExpression.references` is memoised like the hash.
+  claude-17's evidence: old/new records identical apart from timings on t00J07 (58/58; cell_H2_ker now
+  completes, page proof time 343 → 186 s), t00A04 (120/120) and a97J03 (one site's math-list order, which old
+  code already varies). Review (claude-13): `_scoped_case_key` depends only on the expression and its own
+  loose-binder range, and no LeanTypeExpression field is set after `__post_init__`, so both memos keep the
+  decision unchanged. Fix in review (`772917204`): the test-stub printers in pilot_p4/pilot_p2 offer only
+  `proof_same_scoped_expression`, so the pairwise loop is kept for them. Cost: `python_compiled_expression.py`
+  is in the extraction-schema fingerprint, so the first render after this head rebuilds that cache.
+  Tests on the tip: 14 campaign/second_pilot files pass, except the load-flaky readings-3 m98J02 comp_zero;
+  the two pilot_p4/p2 real-page failures fail identically at `e4ceb812d`.
+  Speed unit (one hot spot per declaration, records identical apart from timing): claude-20,
+  job `invoke-1797165999261-53072-2212ed94`, base `772917204`.
+
 The pilot-era text follows.
 
 **Inventory and constraints (codex-17's answer, job `invoke-1797095623206-51813-e915fd2b`):**
