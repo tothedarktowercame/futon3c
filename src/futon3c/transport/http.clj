@@ -112,6 +112,7 @@
             [futon3c.agency.operator-turn-source :as operator-turn-source]
             [futon3c.agency.negation-interpretation :as negation-interpretation]
             [futon3c.agency.answer-population :as answer-population]
+            [futon3c.agency.expensive-grant :as expensive-grant]
             [futon3c.agency.grant-record :as grant-record]
             [futon3c.agency.rule-record :as rule-record-store]
             [futon3c.agency.atomic-file :as agency-atomic-file]
@@ -6369,8 +6370,23 @@
    reached a terminal state while they sat in the queue."
   [{:keys [job-id agent-id prompt caller surface timeout-ms mission-id evidence-store
            model reasoning-effort warrants]}]
-  (let [ev-opts (when mission-id [:mission-id mission-id])
-        execution-started? (atom false)]
+  (if-let [grant-refusal (expensive-grant/check-job
+                          {:caller caller :agent-id agent-id :model model})]
+    ;; Expensive model without a live session grant: refuse before the job
+    ;; starts, in the same terminal shape as the Kimi requisition refusal
+    ;; (failed + typed terminal-code; see E-expensive-model-grant).
+    (let [message (:error/message grant-refusal)]
+      (finalize-invoke-job! job-id "failed" "grant/required" message
+                            {:ok false :error grant-refusal} nil)
+      {:ok false
+       :job-id job-id
+       :error "grant/required"
+       :message message
+       :terminal-state "failed"
+       :terminal-code "grant/required"
+       :terminal-message message})
+    (let [ev-opts (when mission-id [:mission-id mission-id])
+          execution-started? (atom false)]
     (try
       (when-not (mark-invoke-job-running! job-id)
         (throw (ex-info "invoke job is already running or terminal"
@@ -6482,7 +6498,7 @@
          (unregister-job-worker! job-id)
          (finish-controller-execution! job-id)
          ;; Guarantee: every owned terminal outcome resets agent status.
-         (try (reg/mark-agent-idle! (str agent-id)) (catch Throwable _)))))))
+         (try (reg/mark-agent-idle! (str agent-id)) (catch Throwable _))))))))
 
 (defn- run-invoke-job!
   "Run JOB-ID unless it already ended while queued.
