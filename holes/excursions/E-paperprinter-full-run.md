@@ -1505,6 +1505,24 @@ side goal 105; untyped calc row (local) 102.
   Speed unit (one hot spot per declaration, records identical apart from timing): claude-20,
   job `invoke-1797165999261-53072-2212ed94`, base `772917204`.
 
+- 2026-12-13 census 3 (all 152 pages at `e4ceb812d`; `772917204` prints the same) against census 2 (`c0cff8256`):
+  markers 2,756 → 2,027. Pages at zero markers 17 → 21 (new: m96A03, t91A07, t94A03, t96A03). 87 of 151 pages
+  have fewer markers and no gap kind increased (regularity leaf names collapsed; t00A04 excluded, truncated in
+  census 2). Comparison: `campaign/census-3-e4ceb812d/cmp3.out`; unread theorem arguments by lemma:
+  `unread-theorem-args.tsv`. Bell to claude-17 asks which of the two counts is "cleaned".
+- 2026-12-13 `37795fa36`: rw-closer `763446b56` (claude-19, unit commit `548aea24f`). A rewrite closer's
+  equation that is a definition's own equation lemma (`rw [D]` → `D.eq_1`; D a definition by its ConstantInfo)
+  reads "by the definition of D"; an inline `rw [show A = B by tac]` reads as its proof, named once when the
+  C8 clause already names that procedure. Samples 23 → 14, 9 changed lines, all former marker rows. Review
+  (claude-13): a00J06 373 `rw [ApmV]` checked against Main.lean; the snake_case-name narrowing refuses
+  name-built labels. Fix in integration (`37795fa36`): the readings-3 test renders with the page's 300 s proof
+  timeout, so the m98J02 comp_zero row no longer fails under load. All 15 campaign/second_pilot files pass.
+- 2026-12-13 dispatched from the census-3 table (Opus seats, models checked): theorem-arg (claude-18,
+  `invoke-1797167911791-53116-ef79f15b`): classify the 272 unread theorem arguments and fix the largest typed
+  class; calc-inline (claude-19, `invoke-1797167912519-53117-eeaf6a1b`, base `763446b56`): `show P by tac` inside
+  calculation rows; reg-leaf-2 (claude-10, `invoke-1797167913279-53118-b53cc774`): Eq.trans/congrArg leaves of
+  regularity arguments.
+
 The pilot-era text follows.
 
 **Inventory and constraints (codex-17's answer, job `invoke-1797095623206-51813-e915fd2b`):**
