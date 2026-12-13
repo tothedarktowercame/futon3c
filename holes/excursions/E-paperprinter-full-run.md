@@ -1456,6 +1456,17 @@ side goal 105; untyped calc row (local) 102.
   for constructor-parts alternatives only. Results: 69 → 43 markers on 5 pages, no other gap kinds,
   28 changed lines, all intended. Tests: untyped-goal + calc-row 30/30, campaign + second-pilot 89/89.
   Records: `campaign/units/untyped-goal/`.
+- 2026-12-13 `41226d206`: cause unit simp-closer (claude-18), rebased onto `355cfbf54`. A simp-chain leaf
+  with no reading is now resolved in three typed ways:
+  - a page simp auxiliary `D._simp_N_M` is read as the lemma L that it restates, from its ConstantInfo
+    value (propext/eq_true/eq_false/Eq.symm/Iff.symm around L; data key `auxiliary_restating`);
+  - a page theorem reads as "Lemma N";
+  - a local leaf is cited when its binder names a tagged Step.
+
+  The used-citation clause no longer repeats what the chain prints.
+  Results: 191 → 164 on the census-2 pages, no other gap kinds. Tests: 42/42 on the three unit files,
+  89/89 campaign + second-pilot. Six old pilot tests fail identically with the seams off.
+  Left: 150 library lemmas with no reading (`missing-readings.tsv`), which is the next readings batch.
 
 The pilot-era text follows.
 
