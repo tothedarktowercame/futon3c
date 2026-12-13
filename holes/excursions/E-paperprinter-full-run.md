@@ -1409,6 +1409,12 @@ side goal 105; untyped calc row (local) 102.
 - Unit 2 (`sp2/clause-drop`, rebased to `a1d5ec538`) held: with unit 1's Lebesgue reading present
   its fallback cites that theorem twice in a02J03 `ae_abs_le_of_interval_integral_bound` row 97;
   round 2 sent to claude-10.
+- 2026-12-13 `fae95e11c`: unit 2 with round 2 (claude-10). The source clause is skipped when the
+  step is a closer, whose sentence already names the source theorem; have/let claims keep it.
+  Row 97 is back to one citation, and markers 4.0, 8.1 and line 47 keep their clause. a02J03 gap markers
+  30 → 28, a94A06 unchanged. Four test files: 54 pass, 1 fails (`test_hevent_claim_names_its_eventual_source`,
+  failing before unit 2). Bad case run with the round-2 condition removed: the row 97 pin fails.
+  Maintained worktree clean before and after the fast-forward.
 
 The pilot-era text follows.
 
