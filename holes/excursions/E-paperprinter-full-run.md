@@ -1522,6 +1522,12 @@ side goal 105; untyped calc row (local) 102.
   class; calc-inline (claude-19, `invoke-1797167912519-53117-eeaf6a1b`, base `763446b56`): `show P by tac` inside
   calculation rows; reg-leaf-2 (claude-10, `invoke-1797167913279-53118-b53cc774`): Eq.trans/congrArg leaves of
   regularity arguments.
+- 2026-12-13 claude-17: "cleaned" means zero markers on the page (21 now, 4 new in census 3); bell at about 10
+  more, or earlier when an unwritten manifest page reaches zero. The 87 improved pages are printer progress for Joe.
+- 2026-12-13 `2001c5518`: an adjective class phrase printed `E \text{is finite-dimensional}` ("Eis
+  finite-dimensional"; claude-17 on t91A07, 12 census-3 pages). The space is now inside `\text`; test in
+  class_phrases_test fails without it. Similar `\text` hits still to look at: `c \text{the underlying function of }`
+  (about 50, a coercion phrase) and `x\text{th stage of }`.
 
 The pilot-era text follows.
 
