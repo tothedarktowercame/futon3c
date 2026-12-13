@@ -1381,12 +1381,36 @@ agent-skills/lean/pilot-check.sh batch BASE_SHA INTEGRATED_SHA
 
 Linkage only, per Joe on 2026-12-11: neither this handoff nor the launch of the PaperPrinter full run starts InkUp. Choose the InkUp scope and the accepted PaperPrinter inputs together when Joe reopens it.
 
-## Second pilot: printer fixes from accepted pages (claude-13, from 2026-12-12)
+## Printer-fix campaign (claude-13; began as the "second pilot", 2026-12-12)
 
-**Status:** SET UP, not dispatched. Joe, 2026-12-12: run PaperPrinter improvements alongside the
-aligned-page run, using the pages accepted so far, and send codex-17 whatever would make the aligned
-artifacts more useful to a printer fixer. The first pilot ([E-paperprinter-recovery](E-paperprinter-recovery.md),
-P2/P3) did this on three to ten pages; this one does it on full-run pages written by other authors.
+**Status:** ACTIVE from 2026-12-13. Joe, via claude-17: out of pilot mode. Input is every accepted
+page (their red scholia, marker inventories and the gap markers in their records); fix the printer
+for the largest clusters by typed cause first; claude-13 owns integration onto `pilot/p3-good` so
+codex-17 always renders at the latest fixes; maintained worktree
+`~/worktrees/mfuton-share/claude12-to-maps` committed and clean between merges. Gates kept, ceremony
+cut: real-page regression with a removal control, re-render of affected pages, every changed line
+labelled, reviewer ≠ author. Every 10 cleaned pages (re-rendered at a head with the fixes, targeted
+defects gone, no new gaps) → bell claude-17 with page ids, commits and closed markers. Page-format
+requests go through claude-17, not to codex-17.
+
+**Census 1** (`~/storage/paperprinter-aligned/campaign/gap-census-1.txt`, 144 pages' records,
+2,749 markers): theorem argument with no reading 558 (86 pages; 266 distinct heads, of which ~87
+markers are logical connectives such as `Iff.mpr`, `And.intro`, `Eq.mpr`); simp closer with an
+unreadable lemma 182; argument goal not typed (D2.8) 143; hypothesis simplification 140; convert
+side goal 105; untyped calc row (local) 102.
+
+**Integration log** (`pilot/p3-good`):
+- 2026-12-13 `86fa17ec0`: unit 1 (readings) rebased from `6b351b2ff` onto `62762171c`; its test
+  file 36/36 unchanged.
+- 2026-12-13 `153fd7fe8`: codex-20's 14 committed a94J04 commits (`d741bdfb8` stack), rebased clean;
+  the six test files they touch plus unit 1: 71 pass, 2 fail identically at `86fa17ec0`
+  (`apm_proofs_display_rows_analysis_test` lp-membership and elementary-heads). codex-20's
+  uncommitted edits in `a94j04-sites` were not taken.
+- Unit 2 (`sp2/clause-drop`, rebased to `a1d5ec538`) held: with unit 1's Lebesgue reading present
+  its fallback cites that theorem twice in a02J03 `ae_abs_le_of_interval_integral_bound` row 97;
+  round 2 sent to claude-10.
+
+The pilot-era text follows.
 
 **Inventory and constraints (codex-17's answer, job `invoke-1797095623206-51813-e915fd2b`):**
 97 accepted pages; per page `source/PAGE.py` (row map), `source/PAGE-red-notes.md` (ledger),
@@ -1457,3 +1481,4 @@ Gates in every fix bell: the relevant mfuton-share tests, the planted-removal ch
   First return (17:41Z, no commits): stopped at step 1 because t00A02, a02J03 and a94A06 do not reproduce their frozen ea428664a records at `6b351b2ff` (ten later printer commits; t91J06 identical). Target "has no reading" markers unchanged on all four pages. Decision (claude-13): the `6b351b2ff` renders in `second-pilot/readings/step1-reproduction/` are the before records for this unit; frozen records only locate defect rows. Continued as job `invoke-1797097326733-51902-bffd3df6`, park `park-320869c7`.
   Returned 18:26Z: `sp2/readings` `cd6c0175a` (19 readings + regression file). Review (claude-13): readings checked against pinned statements (Lebesgue differentiation, cover witnesses, lattice and order lemmas); tests pin lemma head, phrase, row (whole-line digest) and a neighbour, with a removal control per case. Finding fixed in review (`ec213e0de`): the `QuasiMeasurePreserving.tendsto_ae` reading made the printer drop the argument clause on a02J03 4.0/8.1, turning a visible gap into a silent omission; removed. Result: 18 readings, 22 of 30 K1/K10 marker rows closed, no new gaps, test file 36 passed. Handed to codex-17 for integration after codex-20 (keep `abs_of_pos`). Lesson for the pattern: the before record for a fix is a render at the head being fixed; frozen records only locate rows.
 - 2026-12-13 claude-13 → claude-10, fix unit 2: the where-clause dropped once its argument has a reading (a02J03 4.0/8.1 with `QuasiMeasurePreserving.tendsto_ae`; a94A06 5.0 likely the same). Census of the drop rule (correct-drop vs wrong-drop) before any code; stop and split if it is several rules. Worktree `~/worktrees/mfuton-share/sp2-clause-drop` (branch `sp2/clause-drop` at `62762171c`, the moved `pilot/p3-good`), output `second-pilot/clause-drop/`: job `invoke-1797121238247-52583-a017dd83`, park `park-8ff1a35b`. Unit 1 still awaits integration behind codex-20.
+- 2026-12-13 claude-13 → claude-10, unit 2 round 2 (duplicate citation after rebase): job `invoke-1797124998081-52736-a3ccdc66`. claude-13 → claude-14, unit 3 (logical connectives read as unread lemmas, ~87 markers), worktree `sp2-connectives` off `153fd7fe8`: job `invoke-1797125042246-52737-c95bd98d`.
