@@ -1537,6 +1537,24 @@ side goal 105; untyped calc row (local) 102.
   "is connected" (stronger than Lean). Kept: t99J04 bridge_local_inverse_function names mem_extChartAt_source in
   the claim's using-list and the part's where-clause, the format readings-3 also met. All 16 campaign/second_pilot
   files pass. Next unit to claude-21: arg-goal (D2.8 argument goal, 108), `invoke-1797170645515-53198-bcbd1e92`.
+- 2026-12-13 `b973f6021`: batch of speed, reg-leaf-2 and a recursion fix.
+  - `df2b75359` (claude-13): `references()` memo computed inline. `4d5efd1e5`'s helper method added a frame per
+    expression level and paper_walk_test r1gcb (deep proof body) hit RecursionError (found by claude-20).
+  - speed (claude-20, unit commits `b669c25f9`, `05d19fd42`, `acf420e82`): per-walk identity memos for
+    `_level_free_key`/`_beta_key`, `_uses_outer_bvar`; lift by 0 returns the tree. t00A04 exact_literal 930 → 468 s,
+    a97J03 convolution_tendsto_zero 859 → 364 s single-declaration, records identical (still times out on the page).
+  - The `app_head` memo (`05d19fd42`, stacked as `07ab79f17`) is reverted (`b973f6021`): it turned t01A04
+    aux_inv_continuous from 13 s / 1.7 GB into an OOM kill at a 16 GB cap (bisected over the stack). Five campaign
+    rows on t01A04 and t91J06 printed empty proofs because of it; all pass after the revert. A 52 GB probe render of
+    mine without a memory cap was stopped. Lesson: a speed change needs the whole test set, not only the pages profiled.
+  - reg-leaf-2 `59be31bb9` (claude-10, unit commit `106b6d13b`): a closure rule's side-condition slot (goal head
+    ≤, <, ⊆, ≠, from the rule's telescope) and a procedure-certificate slot (`p = True`) are not regularity leaves.
+    64 → 46 on nine pages, all 12 Eq.trans markers closed; 18 changed lines, all intended. Review: on m94J05 the
+    inclusion's own lemma (Icc_subset_Icc) is no longer named, but its premises and read leaves are.
+  - Tests: all campaign/second_pilot files pass at `b973f6021` (the five t01A04/t91J06 rows rerun after the revert).
+  - Dispatched: simp-closer-2 (claude-10, `invoke-1797171790002-53209-1dc75fc3`; first the wrong "by numeric
+    normalisation" reading on m02A05) and speed-2 (claude-20, `invoke-1797171790761-53210-ae48d964`), both on
+    `59be31bb9`; told to rebase onto `b973f6021`.
 
 The pilot-era text follows.
 
