@@ -130,7 +130,10 @@ string is wiped as soon as the request body is built."
        (let ((ids (futon-expensive-grant--roster-ids (cdr outcome))))
          (if (null ids)
              (message "Grant: no agents on the roster")
-           (let* ((agent-id (completing-read "Grant expensive models to: " ids nil t))
+           ;; This runs in url.el's process sentinel, where quitting is
+           ;; inhibited; without this, C-g at the prompts would not cancel.
+           (let* ((inhibit-quit nil)
+                  (agent-id (completing-read "Grant expensive models to: " ids nil t))
                   (password (read-passwd (format "Grant password for %s: " agent-id)))
                   (body (encode-coding-string
                          (json-encode `(("agent-id" . ,agent-id)
@@ -156,7 +159,8 @@ string is wiped as soon as the request body is built."
        (let ((ids (futon-expensive-grant--live-grant-agent-ids (cdr outcome))))
          (if (null ids)
              (message "Revoke: no live grants")
-           (let* ((agent-id (completing-read "Revoke expensive models from: " ids nil t))
+           (let* ((inhibit-quit nil)     ; sentinel context: let C-g cancel
+                  (agent-id (completing-read "Revoke expensive models from: " ids nil t))
                   (body (encode-coding-string
                          (json-encode `(("agent-id" . ,agent-id)))
                          'utf-8)))
