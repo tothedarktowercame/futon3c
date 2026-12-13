@@ -35,6 +35,11 @@
   "futon3c.agents.claude-platform/make-invoke-fn's default model."
   "claude-sonnet-5-5")
 
+(def codex-cli-default
+  "Stands for the Codex CLI's built-in default when config.toml names no model.
+   Treated as expensive: that default has been astra."
+  "codex-cli-default")
+
 (defn expensive-model?
   "True when MODEL names an expensive model: anything matching \"astra\"
    (e.g. gpt-6.2-astra) or starting \"claude-fable-\". False for nil."
@@ -43,7 +48,8 @@
     (boolean
      (and m
           (or (str/includes? m "astra")
-              (str/starts-with? m "claude-fable-"))))))
+              (str/starts-with? m "claude-fable-")
+              (= m codex-cli-default))))))
 
 (defn- codex-config-model
   "The `model = \"...\"` line of a Codex CLI config.toml, else nil."
@@ -63,14 +69,21 @@
    default via FUTON3C_CLAUDE_MODEL then default-claude-model). Nil when
    nothing decides it."
   [{:keys [model agent-type metadata-model codex-config-path]}]
-  (or (some-> model str str/trim not-empty)
-      (some-> metadata-model str str/trim not-empty)
-      (case (some-> agent-type name keyword)
-        :codex (codex-config-model (or codex-config-path *codex-config-path*))
-        :claude (or (some-> (System/getenv "FUTON3C_CLAUDE_MODEL") str/trim not-empty)
-                    default-claude-model)
-        :claude-platform default-claude-platform-model
-        nil)))
+  (let [type (some-> agent-type name keyword)]
+    ;; Claude CLI seats pin their model at registration; their invoke-fn drops a
+    ;; per-call :model (registry.clj 1265-1271), so a payload model must not
+    ;; mask the seat's real (possibly expensive) model.
+    (or (when-not (= :claude type) (some-> model str str/trim not-empty))
+        (some-> metadata-model str str/trim not-empty)
+        (case type
+          ;; No config model means the Codex CLI's built-in default, which has
+          ;; been astra (2026-09-09 upgrade): fail closed.
+          :codex (or (codex-config-model (or codex-config-path *codex-config-path*))
+                     codex-cli-default)
+          :claude (or (some-> (System/getenv "FUTON3C_CLAUDE_MODEL") str/trim not-empty)
+                      default-claude-model)
+          :claude-platform default-claude-platform-model
+          nil))))
 
 ;; ---------------------------------------------------------------------------
 ;; Grant store

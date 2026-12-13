@@ -163,3 +163,22 @@
         (is (= "grant/required" (:terminal-code job)))
         (is (= "failed" (:state job)))
         (is (re-find #"ask Joe" (str (:terminal-message job))))))))
+
+(deftest claude-seat-payload-model-does-not-mask-fable-registration
+  ;; claude-N invoke-fns drop a per-call :model, so the seat's registered model runs.
+  (is (= :grant/required
+         (:error/code
+          (grant/check-job {:caller "claude-99" :agent-id "claude-fable-seat" :model "claude-sonnet-5-5"}
+                           {:get-agent (fake-registry
+                                        (assoc caller-agent
+                                               "claude-fable-seat" {:agent/type :claude
+                                                                    :agent/metadata {:model "claude-fable-5-2"}}))})))))
+
+(deftest codex-seat-without-config-model-fails-closed
+  ;; No model line in config.toml: the CLI built-in default applies, which has been astra.
+  (spit grant/*codex-config-path* "approval_policy = \"never\"\n")
+  (is (= :grant/required
+         (:error/code
+          (grant/check-job {:caller "claude-99" :agent-id "codex-77" :model nil}
+                           {:get-agent (fake-registry
+                                        (assoc caller-agent "codex-77" {:agent/type :codex}))})))))
