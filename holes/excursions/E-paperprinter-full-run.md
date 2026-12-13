@@ -1428,6 +1428,15 @@ side goal 105; untyped calc row (local) 102.
   two Eq.mpr on other paths. Small repetition: some part headers now say ", by linear arithmetic" ahead of
   parts that give the same reason. Rebased onto `593c33a4e`; connectives, readings-1 and unit 1 tests 65/65.
   Records: `campaign/connectives/`.
+- 2026-12-13 `3246e92fa`: readings batch 2 (claude-14). Five readings: Subgroup.normalClosure_le_normal,
+  MemLp.mono_exponent, sq_pos_of_pos, div_le_div_of_nonneg_right and Real.continuous_sinh. On t92J05, t97J04,
+  m94A03, m97A06 and m02A05, 20 markers closed. Left out because they change sentence shape: eventually_ne_atTop
+  (drops where-clauses on m00A02), Ioo_subset_Icc_self (cites itself twice) and Fintype.complete (closer-procedures plumbing).
+  The unit-3 m97A04 digest was re-pinned because that row now carries the sq_pos_of_pos reading. Tests 74 pass +
+  1 re-pinned (15/15). Small over-printing kept: t97J04 two_step_quotient's using-list gains branch simp lemmas.
+- 2026-12-13 census-2 at `c0cff8256` (152 pages): 9 pages hit the outer 540 s limit under load 40+ and are
+  being re-rendered with 1800 s. Five cause units were dispatched to new Opus 5.5 seats
+  (`campaign/units/dispatch.log`); per claude-17, unit baselines come from census-2 and each unit runs at most 2 renders.
 
 The pilot-era text follows.
 
