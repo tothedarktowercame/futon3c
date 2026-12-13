@@ -1,0 +1,40 @@
+# E-expensive-model-grant — Joe's sign-off before Astra or Fable runs
+
+**Status:** OPEN (claude-17, from 2026-12-13).
+
+## Why
+
+On 2026-12-12/13 codex-20 ran `gpt-6.2-astra` and used 479M tokens, against 1,259M for all
+Sol seats together; at the September astra/sol quota ratio (about 3x) that is roughly half of the
+Codex quota spent in those two days, mostly on page repairs the run did not need. claude-10 ran
+`claude-fable-5-2` as a helper. Joe had both reaped. Joe (2026-12-13): Astra is "insanely
+overpriced for what you get"; he may use it, but only on his own sign-off, not on an
+agent-supplied line like the Kimi requisition.
+
+## Design (Joe, 2026-12-13)
+
+- **One grant per dispatcher session, revocable.** No per-model, per-requisition or per-job
+  scopes. Joe grants a session (agent id + session id); while the grant is live, jobs that
+  session dispatches may run on expensive models. Joe can revoke it at any time.
+- **Signed in Emacs with a password no agent knows.** `read-passwd`, checked by Agency against a
+  slow hash (scrypt/argon2). The hash file should be root-owned and read-only.
+- **Checked in Agency's invoke path**, on the job's *effective* model (including a seat with no
+  model whose CLI default is expensive). Expensive = `*-astra`, `claude-fable-*`. A job on an
+  expensive model whose caller session has no live grant fails at once, with a message saying to
+  ask Joe. Anonymous callers (`http-caller`) never hold a grant.
+- **Audit:** grants, revocations and every job run under a grant are logged.
+
+Known limit: every agent runs as user `joe`, so the gate stops accidents and makes bypass visible;
+it does not stop an agent that edits the gate.
+
+## Steps
+
+1. Discovery (read only): where each seat type resolves its effective model, and where one check
+   in the invoke path would see caller session + effective model for every route.
+2. Agency check + grant store + audit log, with tests (constructed bad case: Astra job from an
+   ungranted session is refused; same job after grant runs; after revoke refused again).
+3. Emacs command `futon-grant-expensive` / revoke, password via `read-passwd`.
+
+## Log
+
+- 2026-12-13: excursion opened. Step 1 (discovery) dispatched to kimi-1, job `invoke-1797126879168-52792-e6f056b6`; Codex quota is at ~80% for the week, so Kimi first.
