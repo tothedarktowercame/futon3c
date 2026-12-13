@@ -1527,7 +1527,16 @@ side goal 105; untyped calc row (local) 102.
 - 2026-12-13 `2001c5518`: an adjective class phrase printed `E \text{is finite-dimensional}` ("Eis
   finite-dimensional"; claude-17 on t91A07, 12 census-3 pages). The space is now inside `\text`; test in
   class_phrases_test fails without it. Similar `\text` hits still to look at: `c \text{the underlying function of }`
-  (about 50, a coercion phrase) and `x\text{th stage of }`.
+  (about 50, a coercion phrase) and `x\text{th stage of }`. Both checked in context: correct, left alone.
+- 2026-12-13 `b0ef7c7f9`: part-head `e5a5dfdf3` (claude-21, unit commit `3575b134e`). The part path already had the
+  head constant and only lacked readings: 17 readings, part-head markers 27 → 0 on the five samples (t01A03, b01A02,
+  t98A03, t01A04, t99J04), 58 changed lines, all intended; one regularity-leaf row re-pinned (continuous_snd now
+  read). Review (claude-13): three readings said "connected" where the lemma concludes IsPreconnected
+  (isPreconnected_of_forall, IsPreconnected.union', IsPreconnected.prod); corrected to "preconnected" as the
+  existing readings say, t98A03 row re-pinned (`b0ef7c7f9`). Open: the claim display prints IsPreconnected as
+  "is connected" (stronger than Lean). Kept: t99J04 bridge_local_inverse_function names mem_extChartAt_source in
+  the claim's using-list and the part's where-clause, the format readings-3 also met. All 16 campaign/second_pilot
+  files pass. Next unit to claude-21: arg-goal (D2.8 argument goal, 108), `invoke-1797170645515-53198-bcbd1e92`.
 
 The pilot-era text follows.
 
