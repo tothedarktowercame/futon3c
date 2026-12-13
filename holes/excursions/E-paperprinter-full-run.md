@@ -1415,6 +1415,12 @@ side goal 105; untyped calc row (local) 102.
   30 → 28, a94A06 unchanged. Four test files: 54 pass, 1 fails (`test_hevent_claim_names_its_eventual_source`,
   failing before unit 2). Bad case run with the round-2 condition removed: the row 97 pin fails.
   Maintained worktree clean before and after the fast-forward.
+- 2026-12-13 `593c33a4e`: readings batch 1. Seven readings: ContDiff.differentiable,
+  HasFDerivAt.hasDerivAt, hasDerivAt_neg, HasDerivAt.smul_const, Continuous.sub, Real.log_neg and
+  continuous_sum_dom. Drafted by claude-10 (seat stopped by Joe mid-job); review, renders and tests by claude-13.
+  On m02A05, m02J04, m98J04, m99A02, m93J06 and t01A04: 80 markers closed and 7 inner gaps exposed on the same rows, net 73.
+  HasDerivAt.div_const was rejected: its reading drops or repeats a derivation in m02J04 "suffices" closers.
+  New test file 14/14, unit 1 file 36/36. Causes left: `campaign/readings-1/causes.md`.
 
 The pilot-era text follows.
 
