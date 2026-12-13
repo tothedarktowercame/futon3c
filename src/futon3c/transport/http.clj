@@ -13414,6 +13414,18 @@
   (let [method (:request-method request)
         uri    (:uri request)]
     (cond
+      ;; E-expensive-model-grant: Joe's password-gated session grants. Here
+      ;; rather than in make-handler's cond so a plain Drawbridge reload
+      ;; activates them.
+      (and (= :post method) (= "/api/alpha/expensive-grants" uri))
+      (expensive-grant/handle-grant request)
+
+      (and (= :post method) (= "/api/alpha/expensive-grants/revoke" uri))
+      (expensive-grant/handle-revoke request)
+
+      (and (= :get method) (= "/api/alpha/expensive-grants" uri))
+      (expensive-grant/handle-list request)
+
       ;; Cascade Live R1 (M-cascade-live-causal E2). Here rather than in
       ;; make-handler's cond so a plain Drawbridge reload activates them.
       (and (= :get method) (= "/api/alpha/cascade-live/r1" uri))
@@ -14328,16 +14340,6 @@
 
           (and (= :post method) (= "/api/alpha/bell" uri))
           (handle-bell request config)
-
-          ;; E-expensive-model-grant: Joe's password-gated session grants
-          (and (= :post method) (= "/api/alpha/expensive-grants" uri))
-          (expensive-grant/handle-grant request)
-
-          (and (= :post method) (= "/api/alpha/expensive-grants/revoke" uri))
-          (expensive-grant/handle-revoke request)
-
-          (and (= :get method) (= "/api/alpha/expensive-grants" uri))
-          (expensive-grant/handle-list request)
 
           ;; E-pilot-hop-trigger-wiring §(5): agency hop endpoints
           (and (= :post method) (= "/api/alpha/agency/hop" uri))
