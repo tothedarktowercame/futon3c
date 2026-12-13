@@ -7429,6 +7429,15 @@
             :bb-opts nil}))
       (catch Throwable _ nil))))
 
+(defn- adopted-invoke-activity
+  "Project an orphaned predecessor's activity as waiting status, never as
+   a reply or tool event belonging to the waiting request."
+  [event]
+  (when (= "invoke.activity" (str (:type event)))
+    (when-let [activity (some-> (:activity event) str str/trim not-empty)]
+      {:type "invoke.activity"
+       :activity (str "queued behind the previous turn: " activity)})))
+
 (defn- handle-invoke-stream
   "POST /api/alpha/invoke-stream — streaming invoke via NDJSON.
    Same request body as /invoke. Returns application/x-ndjson with chunked events:
@@ -7575,17 +7584,14 @@
                   ;; Tell the operator what the turn is waiting on (if anything).
                   (when-let [ev (queued-turn-activity aid turn-id)]
                     (sink-fn ev))
-                  ;; The turn ahead may have lost its own stream (the client
-                  ;; timed out while the agent worked on). Show its progress
-                  ;; here until our turn starts; its terminal event stays out,
-                  ;; since a done on this channel would end OUR turn.
+                  ;; If the predecessor lost its stream, expose only waiting
+                  ;; status here. The sink stamps OUR turn-id; predecessor
+                  ;; text/tool/done events would be misattributed as our own.
                   (let [adopt-fn (fn [event]
-                                   (when-not (= "done" (str (:type event)))
-                                     (sink-fn event)))]
+                                   (when-let [activity (adopted-invoke-activity event)]
+                                     (sink-fn activity)))]
                     (swap! !own-sinks conj adopt-fn)
-                    (when (reg/adopt-invoke-event-sink! aid adopt-fn)
-                      (sink-fn {:type "invoke.activity"
-                                :activity "attached to the agent's in-flight turn; this turn starts after it"})))
+                    (reg/adopt-invoke-event-sink! aid adopt-fn))
                   (catch clojure.lang.ExceptionInfo e
                     (sink-fn {:type "done" :ok false
                               :error (name (or (:reason (ex-data e)) :queue-refused))

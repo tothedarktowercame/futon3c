@@ -34,7 +34,8 @@
             [futon3c.test-registry.sqlite-backend :as registry-sqlite]
             [futon3c.aif.stack-generator :as stack-generator]
             [clojure.java.io :as io]
-            [clojure.string :as str])
+            [clojure.string :as str]
+            [org.httpkit.server :as hk])
   (:import [java.nio.charset StandardCharsets]
            [java.nio.file Files StandardOpenOption]
            [java.nio.file.attribute FileAttribute]))
@@ -76,6 +77,37 @@
            (mapv :type stamped)))
     (is (every? #(= "turn-identity-1" (:turn-id %)) stamped)
         "started, intermediate, and terminal events share one identity")))
+
+(deftest queued-invoke-stream-adopts-only-predecessor-waiting-status
+  (let [sent (atom [])]
+    (with-redefs [hk/as-channel (fn [_ callbacks] ((:on-open callbacks) :stream))
+                  hk/send! (fn [_ payload _]
+                             (swap! sent conj
+                                    (json/parse-string (if (map? payload)
+                                                         (:body payload)
+                                                         payload) true)))
+                  http/repl-through-queue? (constantly true)
+                  turn-queue/drainer-v2-enabled? (constantly true)
+                  turn-queue/accept-async! (constantly nil)
+                  reg/adopt-invoke-event-sink!
+                  (fn [_ sink]
+                    (doseq [event [{:type "text" :text "old answer"}
+                                   {:type "tool_use" :tools ["Read"]}
+                                   {:type "tool_result" :result "old output"}
+                                   {:type "done" :result "old result"}
+                                   {:type "invoke.activity" :activity " "}
+                                   {:type "invoke.activity" :activity "using bash"
+                                    :turn-id "old-turn" :result "not ours"}]]
+                      (sink event))
+                    true)]
+      (#'http/handle-invoke-stream
+       {:body (json/generate-string {:agent-id "codex-test" :prompt "new question"
+                                     :turn-id "waiting-turn"})}
+       {})
+      (is (= [{:type "started" :turn-id "waiting-turn"}
+              {:type "invoke.activity" :turn-id "waiting-turn"
+               :activity "queued behind the previous turn: using bash"}]
+             @sent)))))
 
 (deftest invoke-reply-absence-classifies-interruption-error-and-evidence-id
   (let [classify #'http/invoke-reply-absence]
@@ -570,9 +602,11 @@
                   events (mapv #(json/parse-string % true)
                                (str/split-lines (:body response)))]
               (is (= 200 (:status response)))
-              (is (= ["started" "invoke.activity" "done"]
-                     (mapv :type events)))
-              (is (= "using bash" (:activity (second events))))
+              (is (= "started" (:type (first events))))
+              (is (= "done" (:type (last events))))
+              (is (some #(and (= "invoke.activity" (:type %))
+                             (= "using bash" (:activity %)))
+                        (butlast (rest events))))
               (is (apply = (map :turn-id events))
                   "every pushed event retains the request's stream identity"))))))))
 
