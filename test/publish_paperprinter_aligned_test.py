@@ -48,6 +48,15 @@ class PublisherTest(unittest.TestCase):
             writer.writeheader()
             writer.writerows(rows)
 
+    def add_state_row(self, row):
+        with self.state.open(newline="") as stream:
+            rows = list(csv.DictReader(stream, delimiter="\t"))
+        rows.append(row)
+        with self.state.open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=publisher.STATE_FIELDS, delimiter="\t", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+
     def test_real_suppliers_partition_exactly(self):
         pages = publisher.load_manifest(REAL / "completed-449.txt")
         states = publisher.load_state(STATE, pages, REAL)
@@ -72,9 +81,41 @@ class PublisherTest(unittest.TestCase):
             publisher.load_state(self.state, self.pages(), self.artifacts)
 
     def test_other_page_receipt_cannot_forge_acceptance(self):
-        wrong = self.artifacts / "source/wrong.md"
-        shutil.copy2(REAL / "source/t94A10-run.md", wrong)
-        self.rewrite_accepted(receipt_path="source/wrong.md", receipt_sha256=publisher.sha256_path(wrong))
+        wrong = self.artifacts / "source/wrong-v2.md"
+        wrong.write_text("\n".join([
+            "- Page: manifest 224, `b98A01`.",
+            "- Fresh record: `" + "1" * 64 + "`.",
+            "- HTML SHA-256: `" + "2" * 64 + "`.",
+            "A8 FINAL CHECK OK page=b98A01 declarations=1 sites=1 A6=PASS HTML=0/0",
+        ]))
+        self.rewrite_accepted(receipt_path="source/wrong-v2.md", receipt_sha256=publisher.sha256_path(wrong))
+        with self.assertRaises(publisher.PublicationError):
+            publisher.load_state(self.state, self.pages(), self.artifacts)
+
+    def test_fabricated_accepted_state_without_typed_evidence_is_rejected(self):
+        self.add_state_row({
+            "set": "accepted", "page": "b98A01", "printer_pin": "fake",
+            "updated_at_utc": "2026-12-14T00:00:00Z", "note": "fabricated",
+            "receipt_path": "-", "receipt_sha256": "-", "record_sha256": "-", "html_sha256": "-",
+        })
+        with self.assertRaises(publisher.PublicationError):
+            publisher.load_state(self.state, self.pages(), self.artifacts)
+
+    def test_missing_receipt_is_rejected(self):
+        self.rewrite_accepted(receipt_path="source/missing.md")
+        with self.assertRaises(publisher.PublicationError):
+            publisher.load_state(self.state, self.pages(), self.artifacts)
+
+    def test_wrong_receipt_record_and_html_hashes_are_rejected(self):
+        for field in ("receipt_sha256", "record_sha256", "html_sha256"):
+            with self.subTest(field=field):
+                shutil.copy2(STATE, self.state)
+                self.rewrite_accepted(**{field: "0" * 64})
+                with self.assertRaises(publisher.PublicationError):
+                    publisher.load_state(self.state, self.pages(), self.artifacts)
+
+    def test_missing_accepted_html_is_rejected(self):
+        (self.artifacts / "html/b97A01.html").unlink()
         with self.assertRaises(publisher.PublicationError):
             publisher.load_state(self.state, self.pages(), self.artifacts)
 
@@ -90,6 +131,14 @@ class PublisherTest(unittest.TestCase):
         row = next(row for row in publisher.classify(self.pages(), states, self.artifacts)
                    if row["page"] == "b98A01")
         self.assertEqual("pending", row["evidence"])
+
+    def test_symlink_standard_html_is_rejected(self):
+        target = self.artifacts / "html/b97A01-batch-00.html"
+        target.write_text("batch")
+        (self.artifacts / "html/b98A01.html").symlink_to(target.name)
+        states = publisher.load_state(self.state, self.pages(), self.artifacts)
+        with self.assertRaisesRegex(publisher.PublicationError, "symlink"):
+            publisher.classify(self.pages(), states, self.artifacts)
 
     def test_escaping_index_link_is_rejected(self):
         release = self.root / "release"
@@ -119,6 +168,30 @@ class PublisherTest(unittest.TestCase):
         log.write_bytes(publisher.LOG_HEADER.encode())
         with self.assertRaisesRegex(publisher.PublicationError, "truncated"):
             publisher.validate_log(log, staging, public)
+
+    def test_same_length_log_rewrite_is_rejected(self):
+        staging = self.root / "staging"
+        public = self.root / "public"
+        receipt_dir = staging / "20260101T000000Z-deadbeefdeadbeef"
+        receipt_dir.mkdir(parents=True)
+        log = self.root / "publication-log.tsv"
+        original = publisher.LOG_HEADER.encode() + b"one\n"
+        log.write_bytes(original)
+        (receipt_dir / "release-receipt.json").write_text(json.dumps({
+            "log_prefix": {"length": len(original), "sha256": hashlib.sha256(original).hexdigest()}
+        }))
+        log.write_bytes(publisher.LOG_HEADER.encode() + b"two\n")
+        with self.assertRaisesRegex(publisher.PublicationError, "rewritten"):
+            publisher.validate_log(log, staging, public)
+
+    def test_index_claims_are_bound_to_labels_and_rows(self):
+        receipt = {
+            "counts": {"accepted": 1, "legacy-completed": 0, "preview": 2, "pending": 1},
+            "accepted_pages": ["b97A01"], "next_pages": ["b98A01"],
+        }
+        text = """<ul><li>Accepted (current A1–A8): <strong>2</strong></li><li>Legacy completed packet — awaiting A1–A8 requalification: <strong>0</strong></li><li>Generated preview — awaiting packet/requalification: <strong>1</strong></li><li>Pending: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>Pending</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>Pending</td><td>next</td></tr></table>"""
+        with self.assertRaises(publisher.PublicationError):
+            publisher.verify_index_claims(text, receipt)
 
     def test_failed_public_probe_rolls_back_current(self):
         public = self.root / "public"

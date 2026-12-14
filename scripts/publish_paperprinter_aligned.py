@@ -146,6 +146,8 @@ def classify(pages: list[str], states: dict[str, list[dict[str, str]]], artifact
         accepted = next((row for row in rows if row["set"] == "accepted"), None)
         page_html = artifact_root / "html" / f"{page}.html"
         run = artifact_root / "source" / f"{page}-run.md"
+        if page_html.is_symlink():
+            raise PublicationError(f"standard HTML is a symlink: {page}")
         if accepted:
             evidence = "accepted"
         elif page_html.is_file() and run.is_file():
@@ -228,6 +230,8 @@ def build(args) -> tuple[Path, dict]:
         "counts": {key: counts[key] for key in ("accepted", "legacy-completed", "preview", "pending")},
         "samples": {key: next((row["page"] for row in rows if row["evidence"] == key), None)
                     for key in ("accepted", "legacy-completed", "preview", "pending")},
+        "accepted_pages": [row["page"] for row in rows if row["evidence"] == "accepted"],
+        "next_pages": [row["page"] for row in rows if "next" in row["workflow"].split(",")],
     }
     (final_stage / "release-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     verify_release(final_stage, rows, receipt)
@@ -256,10 +260,43 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
     for row in rows:
         if row["html"] and f'pages/{row["page"]}.html' not in index:
             raise PublicationError(f"index omits page link {row['page']}")
-    if receipt["counts"].get("accepted") != 1 or "b97A01" not in index:
-        raise PublicationError("accepted b97A01 invariant failed")
-    if "b98A01" not in index or "next" not in index:
-        raise PublicationError("pending/next b98A01 invariant failed")
+    verify_index_claims(index, receipt)
+
+
+def parse_index_claims(text: str) -> tuple[dict[str, int], dict[str, tuple[str, str]]]:
+    labels = {
+        "Accepted (current A1–A8)": "accepted",
+        "Legacy completed packet — awaiting A1–A8 requalification": "legacy-completed",
+        "Generated preview — awaiting packet/requalification": "preview",
+        "Pending": "pending",
+    }
+    counts = {}
+    for label, key in labels.items():
+        match = re.search(rf"<li>{re.escape(label)}: <strong>(\d+)</strong></li>", text)
+        if not match:
+            raise PublicationError(f"index omits labelled count: {label}")
+        counts[key] = int(match.group(1))
+    rows = {}
+    pattern = re.compile(
+        r'<tr data-status="([^"]+)"><td>\d+</td><td>(?:<a [^>]+>)?([^<]+)(?:</a>)?</td>'
+        r'<td>[^<]*</td><td>([^<]*)</td>'
+    )
+    for status, page, workflow in pattern.findall(text):
+        rows[html.unescape(page)] = (status, html.unescape(workflow))
+    return counts, rows
+
+
+def verify_index_claims(text: str, receipt: dict) -> None:
+    counts, rows = parse_index_claims(text)
+    if counts != receipt["counts"]:
+        raise PublicationError(f"index counts differ: {counts} != {receipt['counts']}")
+    for page in receipt["accepted_pages"]:
+        if rows.get(page, (None,))[0] != "accepted":
+            raise PublicationError(f"accepted page is mislabelled: {page}")
+    for page in receipt["next_pages"]:
+        status, workflow = rows.get(page, (None, ""))
+        if status != "pending" or "next" not in workflow.split(","):
+            raise PublicationError(f"next page is mislabelled: {page}")
 
 
 def append_log(path: Path, receipt: dict, result: str) -> None:
@@ -285,7 +322,10 @@ def publish(args, stage: Path, receipt: dict) -> None:
     archive_run.mkdir()
     for child in list(root.iterdir()):
         if child.name not in {"releases", "current"}:
-            os.replace(child, archive_run / child.name)
+            if child.name == "index.html" and child.is_file() and child.read_bytes() == REDIRECT:
+                child.unlink()
+            else:
+                os.replace(child, archive_run / child.name)
     redirect_tmp = root / ".index.html.next"
     redirect_tmp.write_bytes(REDIRECT)
     os.replace(redirect_tmp, root / "index.html")
@@ -338,9 +378,7 @@ def verify_http(public_url: str, receipt: dict) -> None:
     text = index.decode()
     if receipt["release_id"] not in text:
         raise PublicationError("current HTTP index does not name release")
-    for key, count in receipt["counts"].items():
-        if f"<strong>{count}</strong>" not in text:
-            raise PublicationError(f"HTTP index omits count for {key}")
+    verify_index_claims(text, receipt)
     for key in ("accepted", "legacy-completed", "preview"):
         sample = receipt["samples"][key]
         if sample and not fetch(urljoin(public_url, f"current/pages/{sample}.html")):
