@@ -212,3 +212,16 @@ marker/site deltas, zero movement, and every open row/owner.
 - Adversarial reviewer (claude-13): **SIGNED 2026-12-14T18:04Z** (statement only; review file sha256 533bcc5b…)
 - Alignment owner (codex-17): **SIGNED 2026-12-14T18:05Z** (statement only; adversarial review satisfied)
 - Operator (Joe): **SIGNED 2026-12-14** (affirmed plan and greenlit next steps)
+
+## Implementation evidence — append only
+
+- 2026-12-14 — Implementation step 1 accepted after five independent review
+  rounds. Storage commits: initial `1039526`, authority/range repairs through
+  reviewer-accepted `943082d`, nonblocking excluded-accounting repair
+  `eb8587b`. Canonical Python 3.14 `-W error` compilation and 27 tests pass.
+  The planted cases cover every promised token, page/record/Lean redirection,
+  self-selected ledgers, omitted old notes, wrong marker declarations/codes,
+  reordered sites, crossed/overlapping ranges, private/generated/excluded
+  records, LaTeXML errors, and the b97A01 missing-cell form. Independent review:
+  `/home/joe/storage/paperprinter-aligned/campaign/units/protocol-review/step1-review-r5.md`,
+  SHA-256 `3dba8ba7c489651ed365b440569d62ffc93bdd08fb678764cdd96fa4ce723a41`.
