@@ -1,5 +1,5 @@
 set	page	printer_pin	updated_at_utc	note
-active	b97A01	d44b10dbeee76b4c2d6f4bbac722eb7a2861f740	2026-12-14T20:50:00Z	E 0cb60702c53182eb45e980e83ade5e7f304d1928c23117cf10c0a01e74a20108 admitted; fresh A1 render authorized
+accepted	b97A01	d44b10dbeee76b4c2d6f4bbac722eb7a2861f740	2026-12-14T21:20:00Z	A1-A8 passed at E 0cb60702c53182eb45e980e83ade5e7f304d1928c23117cf10c0a01e74a20108; receipt source/b97A01-run-v2.md
 next	b98A01	UNPINNED	2026-12-14T18:00:00Z	must wait for a complete E manifest
 cleanup	a00J01	fb7fec670	2026-12-14T18:00:00Z	provisional census-5 cleanup block
 cleanup	a03J03	fb7fec670	2026-12-14T18:00:00Z	provisional census-5 cleanup block
