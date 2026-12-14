@@ -211,4 +211,4 @@ marker/site deltas, zero movement, and every open row/owner.
 
 - Adversarial reviewer (claude-13): **SIGNED 2026-12-14T18:04Z** (statement only; review file sha256 533bcc5b…)
 - Alignment owner (codex-17): **SIGNED 2026-12-14T18:05Z** (statement only; adversarial review satisfied)
-- Operator (Joe): **PENDING**
+- Operator (Joe): **SIGNED 2026-12-14** (affirmed plan and greenlit next steps)
