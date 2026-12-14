@@ -49,9 +49,10 @@ the four evidence classes and come only from
 - Public root `W`: `/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned`
 
 `M`, `S`, the publisher source, and every copied HTML file are hashed into the
-release receipt. A release id is the SHA-256 of `P`. Public updates create a
-new immutable release directory and atomically repoint `current`; old releases
-are not edited or deleted by the publisher.
+release receipt. A release id is `<utc-compact>-<first 16 hex of sha256(P)>`;
+the receipt records the full SHA-256 of `P`. Public updates create a new
+immutable release directory and atomically repoint `current`; old releases are
+not edited or deleted by the publisher.
 
 ## Ordered checks
 
@@ -74,8 +75,10 @@ partition of `M`. Require every linked HTML source to be the regular file
 `html/<page>.html`; review, resolver, and batch HTML never promote a page.
 For accepted pages, re-hash that file and require the typed accepted hash.
 
-P4. Build `P`, the index, and a release tree. Re-hash every copied file and
-require it to equal `P`. Require every index link to resolve inside the release.
+P4. Build `P`, the index, and the complete release tree under
+`/home/joe/storage/paperprinter-aligned/release-staging/<release-id>/`, outside
+W. Re-hash every copied file and require it to equal `P`. Require every index
+link to resolve inside the staged release. Nothing enters W during P1–P5.
 
 P5. Plant and catch these failures against a real fixture: missing manifest
 page, duplicate page, fabricated accepted state, an accepted row pointing at
@@ -83,8 +86,12 @@ its legacy receipt, an accepted row pointing at another page's v2 receipt,
 missing accepted receipt, wrong receipt/record/HTML hash, accepted HTML changed
 after acceptance, missing HTML, a batch HTML for a pending page, a link
 escaping the release, and a truncated or rewritten `L`.
+Plant a P6 fetch failure and require `current` to resolve to the previous
+release afterward.
 
-P6. Publish only after P1–P5 pass. Move all pre-v1 material out of W to
+P6. Publish only after P1–P5 pass. Atomically move the passed staged release
+into `W/releases/`; failed P1–P5 builds remain in staging and are never served.
+Move all pre-v1 material out of W to
 `/home/joe/storage/paperprinter-aligned/public-archive-pre-v1/`; it is
 preserved but no longer served. Atomically replace `W/current`, and make
 `W/index.html` a fixed redirect whose exact bytes and SHA-256 are recorded in
@@ -94,15 +101,19 @@ inside `releases/`; and require the index hash to equal the receipt. Fetch the
 exact operator URL and one page from each nonempty evidence class. Require
 HTTP 200, the release id, class totals equal to `P` (including an asserted
 zero for empty classes), `b97A01` shown as current accepted, and `b98A01`
-shown as pending/next.
+shown as pending/next. If any fetch or post-promotion check fails, atomically
+repoint `current` to the previous release before recording failure in L.
 
 P7. After each future A8 transition, run P1–P6 and append its result to `L`;
 never edit the A8 receipt. Acceptance stands if publication fails, but the
 previous public release remains current and no further page may enter `active`
 until publication succeeds. This keeps running the publisher separate from
 proving A1–A8 while making stale public state visible and blocking advancement.
-A failed release directory is retained but never linked; a retry creates a
-new release id and never reuses or edits the failed directory.
+Before each append, record L's byte length and SHA-256 in the release receipt.
+The next run requires the first recorded length bytes of L to equal that
+recorded SHA-256; a mismatch stops before publication. A failed staged release
+is retained but never linked; a retry creates a new timestamped release id and
+never reuses or edits the failed directory.
 
 ## Failures (append-only)
 
@@ -118,6 +129,10 @@ new release id and never reuses or edits the failed directory.
   and impossible over mathematical pages; P6 now enforces the exact public
   tree and redirect hashes. S2–S4 added manifest-position, receipt-path, and
   append-only-log checks.
+- 2026-12-14: adversarial review T1–T3 found that staging inside W could serve
+  a failed release, L had no prefix witness, and content-only release ids
+  collided on retry. P4–P7 now stage outside W, roll back failed promotion,
+  witness L's prefix, and use timestamped content ids.
 
 ## Signatures
 
