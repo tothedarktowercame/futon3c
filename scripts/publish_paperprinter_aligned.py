@@ -261,6 +261,11 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
     for row in rows:
         if row["html"] and f'pages/{row["page"]}.html' not in index:
             raise PublicationError(f"index omits page link {row['page']}")
+    expected_counts = Counter(row["evidence"] for row in rows)
+    expected_counts = {key: expected_counts[key] for key in ("accepted", "legacy-completed", "preview", "pending")}
+    expected_claims = {row["page"]: [row["evidence"], row["workflow"]] for row in rows}
+    if receipt["counts"] != expected_counts or receipt["claims"] != expected_claims:
+        raise PublicationError("release receipt claims/counts differ from classified rows")
     verify_index_claims(index, receipt)
 
 
