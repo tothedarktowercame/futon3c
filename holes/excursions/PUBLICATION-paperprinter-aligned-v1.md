@@ -136,7 +136,9 @@ never reuses or edits the failed directory.
 
 ## Signatures
 
-- Alignment owner (codex-17): PENDING
-- Adversarial PaperPrinter reader (claude-13): PENDING
+- Alignment owner (codex-17): SIGN, 2026-12-14, contract
+  `49b20fc30308b647f952ef49763ba13c2a26cbda153f2c0f114d12aee42e6b05`
+- Adversarial PaperPrinter reader (claude-13): SIGN, 2026-12-14, Round 4
+  review `a2b9bb99b1490a593a9703504bf84dfc63f8c02be9ce9bda6790a28a890b79f7`
 - Operator (Joe): requested and authorised the publication mission above;
   theorem sign-off pending review.

@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""Build and publish the checked PaperPrinter aligned-proof index."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import html
+import json
+import os
+import re
+import shutil
+import sys
+import urllib.request
+from urllib.parse import urljoin
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+EXPECTED_PAGES = 449
+SETS = {"accepted", "active", "next", "cleanup", "blocked"}
+STATE_FIELDS = [
+    "set", "page", "printer_pin", "updated_at_utc", "note",
+    "receipt_path", "receipt_sha256", "record_sha256", "html_sha256",
+]
+LOG_HEADER = "utc\trelease_id\tpage\treceipt_sha256\tresult\n"
+REDIRECT = b"""<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=current/\"><title>Aligned proofs</title><p><a href=\"current/\">Open the current aligned-proof corpus</a>.</p>\n"""
+
+
+class PublicationError(RuntimeError):
+    pass
+
+
+def sha256_path(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_prefix(path: Path, length: int) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        remaining = length
+        while remaining:
+            chunk = stream.read(min(1024 * 1024, remaining))
+            if not chunk:
+                raise PublicationError("publication log is shorter than witnessed prefix")
+            h.update(chunk)
+            remaining -= len(chunk)
+    return h.hexdigest()
+
+
+def load_manifest(path: Path) -> list[str]:
+    pages = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+    if len(pages) != EXPECTED_PAGES:
+        raise PublicationError(f"manifest has {len(pages)} pages, expected {EXPECTED_PAGES}")
+    if len(set(pages)) != len(pages):
+        raise PublicationError("manifest contains duplicate pages")
+    if any(not re.fullmatch(r"[abmt](?:\d\d[AJ]\d\d|unk\d\d)", page) for page in pages):
+        raise PublicationError("manifest contains an invalid page id")
+    return pages
+
+
+def load_state(path: Path, pages: list[str], artifact_root: Path) -> dict[str, list[dict[str, str]]]:
+    by_page: dict[str, list[dict[str, str]]] = defaultdict(list)
+    with path.open(newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames != STATE_FIELDS:
+            raise PublicationError(f"state fields differ: {reader.fieldnames}")
+        for row in reader:
+            if row["set"] not in SETS:
+                raise PublicationError(f"unknown state set {row['set']}")
+            if row["page"] not in pages:
+                raise PublicationError(f"state names unknown page {row['page']}")
+            if any(old["set"] == row["set"] for old in by_page[row["page"]]):
+                raise PublicationError(f"duplicate state ({row['set']}, {row['page']})")
+            if row["set"] == "accepted":
+                validate_accepted(row, pages, artifact_root)
+            elif any(row[field] != "-" for field in STATE_FIELDS[-4:]):
+                raise PublicationError(f"non-accepted row {row['page']} has acceptance fields")
+            by_page[row["page"]].append(row)
+    return by_page
+
+
+def validate_accepted(row: dict[str, str], pages: list[str], artifact_root: Path) -> None:
+    rel = Path(row["receipt_path"])
+    if rel.is_absolute() or ".." in rel.parts or rel.parts[:1] != ("source",):
+        raise PublicationError(f"unsafe receipt path for {row['page']}")
+    receipt = artifact_root / rel
+    source = (artifact_root / "source").resolve()
+    if receipt.is_symlink() or not receipt.is_file() or source not in receipt.resolve().parents:
+        raise PublicationError(f"receipt is not a regular in-source file for {row['page']}")
+    if sha256_path(receipt) != row["receipt_sha256"]:
+        raise PublicationError(f"receipt hash mismatch for {row['page']}")
+    ordinal = pages.index(row["page"]) + 1
+    text = receipt.read_text()
+    tokens = [
+        f"- Page: manifest {ordinal}, `{row['page']}`.",
+        f"- Fresh record: `{row['record_sha256']}`.",
+        f"- HTML SHA-256: `{row['html_sha256']}`.",
+    ]
+    if any(token not in text for token in tokens):
+        raise PublicationError(f"receipt tokens mismatch for {row['page']}")
+    gates = [line for line in text.splitlines() if line.startswith(f"A8 FINAL CHECK OK page={row['page']} ")]
+    if len(gates) != 1 or not gates[0].endswith("A6=PASS HTML=0/0"):
+        raise PublicationError(f"A8 token mismatch for {row['page']}")
+    page_html = artifact_root / "html" / f"{row['page']}.html"
+    if not page_html.is_file() or page_html.is_symlink():
+        raise PublicationError(f"accepted HTML missing for {row['page']}")
+    if sha256_path(page_html) != row["html_sha256"]:
+        raise PublicationError(f"accepted HTML changed for {row['page']}")
+
+
+def newest_receipt(staging: Path, public_root: Path) -> Path | None:
+    receipts = list(staging.glob("*/release-receipt.json"))
+    releases = public_root / "releases"
+    if releases.exists():
+        receipts += list(releases.glob("*/release-receipt.json"))
+    return max(receipts, key=lambda p: p.parent.name, default=None)
+
+
+def validate_log(log_path: Path, staging: Path, public_root: Path) -> tuple[int, str]:
+    prior = newest_receipt(staging, public_root)
+    if log_path.exists():
+        data = log_path.read_bytes()
+        if not data.startswith(LOG_HEADER.encode()):
+            raise PublicationError("publication log header is missing or changed")
+    else:
+        data = b""
+    if prior:
+        witness = json.loads(prior.read_text())["log_prefix"]
+        if len(data) < witness["length"]:
+            raise PublicationError("publication log was truncated")
+        if hashlib.sha256(data[: witness["length"]]).hexdigest() != witness["sha256"]:
+            raise PublicationError("publication log witnessed prefix was rewritten")
+    return len(data), hashlib.sha256(data).hexdigest()
+
+
+def classify(pages: list[str], states: dict[str, list[dict[str, str]]], artifact_root: Path):
+    result = []
+    for ordinal, page in enumerate(pages, 1):
+        rows = states.get(page, [])
+        accepted = next((row for row in rows if row["set"] == "accepted"), None)
+        page_html = artifact_root / "html" / f"{page}.html"
+        run = artifact_root / "source" / f"{page}-run.md"
+        if accepted:
+            evidence = "accepted"
+        elif page_html.is_file() and run.is_file():
+            evidence = "legacy-completed"
+        elif page_html.is_file():
+            evidence = "preview"
+        else:
+            evidence = "pending"
+        workflows = ",".join(sorted(row["set"] for row in rows)) or "-"
+        note = " | ".join(row["note"] for row in rows) or ""
+        result.append({
+            "page": page, "ordinal": ordinal, "evidence": evidence,
+            "workflow": workflows, "note": note, "html": page_html if page_html.is_file() else None,
+        })
+    if len(result) != len(pages):
+        raise PublicationError("classification is not exhaustive")
+    return result
+
+
+def render_index(rows, release_id: str, counts: Counter) -> str:
+    labels = {
+        "accepted": "Accepted (current A1–A8)",
+        "legacy-completed": "Legacy completed packet — awaiting A1–A8 requalification",
+        "preview": "Generated preview — awaiting packet/requalification",
+        "pending": "Pending",
+    }
+    body = []
+    for row in rows:
+        page = html.escape(row["page"])
+        link = f'<a href="pages/{page}.html">{page}</a>' if row["html"] else page
+        body.append(
+            f'<tr data-status="{row["evidence"]}"><td>{row["ordinal"]}</td><td>{link}</td>'
+            f'<td>{html.escape(labels[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
+            f'<td>{html.escape(row["note"])}</td></tr>'
+        )
+    summary = "".join(f"<li>{html.escape(labels[k])}: <strong>{counts[k]}</strong></li>" for k in labels)
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by the current A1–A8 state and exact receipt/record/HTML hashes. Legacy packets and previews remain available for inspection but are awaiting requalification.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th></tr></thead><tbody>{''.join(body)}</tbody></table></body></html>"""
+
+
+def build(args) -> tuple[Path, dict]:
+    pages = load_manifest(args.manifest)
+    states = load_state(args.state, pages, args.artifact_root)
+    log_length, log_hash = validate_log(args.log, args.staging, args.public_root)
+    rows = classify(pages, states, args.artifact_root)
+    counts = Counter(row["evidence"] for row in rows)
+    created = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    provisional = created + "-pending"
+    temp = args.staging / provisional
+    if temp.exists():
+        raise PublicationError(f"staging path already exists: {temp}")
+    (temp / "pages").mkdir(parents=True)
+    manifest_rows = []
+    for row in rows:
+        if row["html"]:
+            destination = temp / "pages" / f"{row['page']}.html"
+            shutil.copyfile(row["html"], destination)
+            digest, size, source = sha256_path(destination), destination.stat().st_size, str(row["html"])
+        else:
+            digest, size, source = "-", 0, "-"
+        manifest_rows.append([row["page"], row["ordinal"], row["evidence"], row["workflow"], source, size, digest])
+    manifest_path = temp / "release-manifest.tsv"
+    with manifest_path.open("w", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(["page", "ordinal", "evidence", "workflow", "source", "bytes", "sha256"])
+        writer.writerows(manifest_rows)
+    manifest_hash = sha256_path(manifest_path)
+    release_id = f"{created}-{manifest_hash[:16]}"
+    final_stage = args.staging / release_id
+    os.replace(temp, final_stage)
+    index = render_index(rows, release_id, counts)
+    (final_stage / "index.html").write_text(index)
+    receipt = {
+        "release_id": release_id,
+        "manifest_sha256": manifest_hash,
+        "source_manifest_sha256": sha256_path(args.manifest),
+        "state_sha256": sha256_path(args.state),
+        "publisher_sha256": sha256_path(Path(__file__)),
+        "redirect_sha256": hashlib.sha256(REDIRECT).hexdigest(),
+        "log_prefix": {"length": log_length, "sha256": log_hash},
+        "counts": {key: counts[key] for key in ("accepted", "legacy-completed", "preview", "pending")},
+        "samples": {key: next((row["page"] for row in rows if row["evidence"] == key), None)
+                    for key in ("accepted", "legacy-completed", "preview", "pending")},
+    }
+    (final_stage / "release-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    verify_release(final_stage, rows, receipt)
+    return final_stage, receipt
+
+
+def verify_release(release: Path, rows, receipt: dict) -> None:
+    manifest = release / "release-manifest.tsv"
+    if sha256_path(manifest) != receipt["manifest_sha256"]:
+        raise PublicationError("release manifest hash changed")
+    with manifest.open(newline="") as stream:
+        records = list(csv.DictReader(stream, delimiter="\t"))
+    if len(records) != EXPECTED_PAGES:
+        raise PublicationError("release manifest is not exhaustive")
+    for record in records:
+        if record["sha256"] != "-":
+            page = release / "pages" / f"{record['page']}.html"
+            if not page.is_file() or sha256_path(page) != record["sha256"]:
+                raise PublicationError(f"copied page mismatch: {record['page']}")
+    index = (release / "index.html").read_text()
+    for href in re.findall(r'href="([^"]+)"', index):
+        if href.startswith(("/", "http:", "https:")) or ".." in Path(href).parts:
+            raise PublicationError(f"index link escapes release: {href}")
+        if href.startswith("pages/") and not (release / href).is_file():
+            raise PublicationError(f"index link is missing: {href}")
+    for row in rows:
+        if row["html"] and f'pages/{row["page"]}.html' not in index:
+            raise PublicationError(f"index omits page link {row['page']}")
+    if receipt["counts"].get("accepted") != 1 or "b97A01" not in index:
+        raise PublicationError("accepted b97A01 invariant failed")
+    if "b98A01" not in index or "next" not in index:
+        raise PublicationError("pending/next b98A01 invariant failed")
+
+
+def append_log(path: Path, receipt: dict, result: str) -> None:
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(LOG_HEADER)
+    with path.open("a") as stream:
+        stream.write(f"{datetime.now(timezone.utc).isoformat()}\t{receipt['release_id']}\t-\t-\t{result}\n")
+
+
+def publish(args, stage: Path, receipt: dict) -> None:
+    root = args.public_root
+    releases = root / "releases"
+    archive = args.archive
+    releases.mkdir(parents=True, exist_ok=True)
+    archive.mkdir(parents=True, exist_ok=True)
+    old_current = os.readlink(root / "current") if (root / "current").is_symlink() else None
+    destination = releases / receipt["release_id"]
+    if destination.exists():
+        raise PublicationError("release destination already exists")
+    os.replace(stage, destination)
+    archive_run = archive / receipt["release_id"]
+    archive_run.mkdir()
+    for child in list(root.iterdir()):
+        if child.name not in {"releases", "current"}:
+            os.replace(child, archive_run / child.name)
+    redirect_tmp = root / ".index.html.next"
+    redirect_tmp.write_bytes(REDIRECT)
+    os.replace(redirect_tmp, root / "index.html")
+    current_tmp = root / ".current.next"
+    current_tmp.symlink_to(Path("releases") / receipt["release_id"])
+    os.replace(current_tmp, root / "current")
+    try:
+        verify_public_tree(root, receipt)
+        verify_http(args.public_url, receipt)
+    except Exception:
+        if old_current is None:
+            (root / "current").unlink(missing_ok=True)
+        else:
+            rollback = root / ".current.rollback"
+            rollback.symlink_to(old_current)
+            os.replace(rollback, root / "current")
+        append_log(args.log, receipt, "FAIL")
+        raise
+    append_log(args.log, receipt, "PASS")
+
+
+def verify_public_tree(root: Path, receipt: dict) -> None:
+    if {entry.name for entry in root.iterdir()} != {"index.html", "current", "releases"}:
+        raise PublicationError("public root has unexpected entries")
+    current = root / "current"
+    if not current.is_symlink():
+        raise PublicationError("current is not a symlink")
+    target = (root / os.readlink(current)).resolve()
+    releases = (root / "releases").resolve()
+    if releases not in target.parents:
+        raise PublicationError("current points outside releases")
+    if sha256_path(root / "index.html") != receipt["redirect_sha256"]:
+        raise PublicationError("public redirect hash mismatch")
+    if receipt["release_id"] not in (target / "index.html").read_text():
+        raise PublicationError("public release index does not name release")
+
+
+def fetch(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=20) as response:
+        if response.status != 200:
+            raise PublicationError(f"HTTP {response.status} for {url}")
+        return response.read()
+
+
+def verify_http(public_url: str, receipt: dict) -> None:
+    root = fetch(public_url)
+    if hashlib.sha256(root).hexdigest() != receipt["redirect_sha256"]:
+        raise PublicationError("public URL does not serve the fixed redirect")
+    index = fetch(urljoin(public_url, "current/"))
+    text = index.decode()
+    if receipt["release_id"] not in text:
+        raise PublicationError("current HTTP index does not name release")
+    for key, count in receipt["counts"].items():
+        if f"<strong>{count}</strong>" not in text:
+            raise PublicationError(f"HTTP index omits count for {key}")
+    for key in ("accepted", "legacy-completed", "preview"):
+        sample = receipt["samples"][key]
+        if sample and not fetch(urljoin(public_url, f"current/pages/{sample}.html")):
+            raise PublicationError(f"empty HTTP sample for {key}")
+
+
+def options(argv=None):
+    parser = argparse.ArgumentParser()
+    base = Path("/home/joe/storage/paperprinter-aligned/full-run-ea428664a")
+    parser.add_argument("--artifact-root", type=Path, default=base)
+    parser.add_argument("--manifest", type=Path, default=base / "completed-449.txt")
+    parser.add_argument("--state", type=Path, default=Path("/home/joe/code/futon3c/holes/excursions/paperprinter-alignment-state.tsv"))
+    parser.add_argument("--staging", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/release-staging"))
+    parser.add_argument("--archive", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/public-archive-pre-v1"))
+    parser.add_argument("--log", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/publication-log.tsv"))
+    parser.add_argument("--public-root", type=Path, default=Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned"))
+    parser.add_argument("--public-url", default="https://zone.hyperreal.enterprises/wip/paperprinter-aligned/")
+    parser.add_argument("--publish", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    args = options(argv)
+    try:
+        stage, receipt = build(args)
+        if args.publish:
+            publish(args, stage, receipt)
+            print(f"PUBLISHED {receipt['release_id']} counts={receipt['counts']}")
+        else:
+            print(f"BUILT {stage} counts={receipt['counts']}")
+        return 0
+    except (OSError, ValueError, PublicationError) as error:
+        print(f"PUBLICATION FAILED: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
