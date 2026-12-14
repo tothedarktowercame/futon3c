@@ -41,7 +41,8 @@ the four evidence classes and come only from
 - Artifact root `A`: `/home/joe/storage/paperprinter-aligned/full-run-ea428664a`
 - Alignment state `S`: `/home/joe/code/futon3c/holes/excursions/paperprinter-alignment-state.tsv`
 - Publication log `L`: `/home/joe/storage/paperprinter-aligned/publication-log.tsv`,
-  append-only columns `utc, release_id, page, receipt_sha256, result`.
+  append-only columns `utc, release_id, page, receipt_sha256, result`. P7
+  creates it with exactly that header on first use and thereafter only appends.
 - Published release manifest `P`: one immutable TSV per release containing
   page, ordinal, evidence class, workflow set, source path, byte count and
   SHA-256.
@@ -62,8 +63,11 @@ rows. An accepted row must supply `receipt_path`, `receipt_sha256`,
 `record_sha256`, and `html_sha256`. Require the receipt file hash and these
 exact receipt tokens: `- Page: manifest <n>, \`<page>\`.`, `- Fresh record:
 \`<record_sha256>\`.`, `- HTML SHA-256: \`<html_sha256>\`.`, and `A8 FINAL
-CHECK OK page=<page> ` ending with `A6=PASS HTML=0/0`. Other sets use `-` for
-the four typed fields. Display every cleanup row as provisional.
+CHECK OK page=<page> ` ending with `A6=PASS HTML=0/0`. The manifest number in
+the receipt must equal the page's 1-based line in M. `receipt_path` must be a
+normalised relative path strictly inside `A/source/`, resolving to a regular
+file that is not a symlink. Other sets use `-` for the four typed fields.
+Display every cleanup row as provisional.
 
 P3. Classify every page by the fixed statement. Require a disjoint, exhaustive
 partition of `M`. Require every linked HTML source to be the regular file
@@ -77,24 +81,28 @@ P5. Plant and catch these failures against a real fixture: missing manifest
 page, duplicate page, fabricated accepted state, an accepted row pointing at
 its legacy receipt, an accepted row pointing at another page's v2 receipt,
 missing accepted receipt, wrong receipt/record/HTML hash, accepted HTML changed
-after acceptance, missing HTML, a batch HTML for a pending page, and a link
-escaping the release.
+after acceptance, missing HTML, a batch HTML for a pending page, a link
+escaping the release, and a truncated or rewritten `L`.
 
-P6. Publish only after P1–P5 pass. Move all pre-v1 material under one archive
-directory whose index says it predates A1–A8 and asserts no evidence class.
-Atomically replace `W/current`, and make `W/index.html` the release index or a
-fixed redirect to it. Fetch the exact operator URL and one page from each
-nonempty evidence class. Require HTTP 200, the release id, class totals equal
-to `P` (including an asserted zero for empty classes), `b97A01` shown as
-current accepted, and `b98A01` shown as pending/next. Scan every HTML file
-reachable under W outside `releases/` and reject “Cleared”, “accepted”,
-“complete”, or “clean” used as a page-status claim.
+P6. Publish only after P1–P5 pass. Move all pre-v1 material out of W to
+`/home/joe/storage/paperprinter-aligned/public-archive-pre-v1/`; it is
+preserved but no longer served. Atomically replace `W/current`, and make
+`W/index.html` a fixed redirect whose exact bytes and SHA-256 are recorded in
+the release receipt. Require `ls -A W` to be exactly `index.html`, `current`,
+and `releases`; require `current` to be a symlink whose normalised target is
+inside `releases/`; and require the index hash to equal the receipt. Fetch the
+exact operator URL and one page from each nonempty evidence class. Require
+HTTP 200, the release id, class totals equal to `P` (including an asserted
+zero for empty classes), `b97A01` shown as current accepted, and `b98A01`
+shown as pending/next.
 
 P7. After each future A8 transition, run P1–P6 and append its result to `L`;
 never edit the A8 receipt. Acceptance stands if publication fails, but the
 previous public release remains current and no further page may enter `active`
 until publication succeeds. This keeps running the publisher separate from
 proving A1–A8 while making stale public state visible and blocking advancement.
+A failed release directory is retained but never linked; a retry creates a
+new release id and never reuses or edits the failed directory.
 
 ## Failures (append-only)
 
@@ -106,6 +114,10 @@ proving A1–A8 while making stale public state visible and blocking advancement
   typed state fields, accepted-HTML binding, root-URL replacement, separate
   publication log, failure order, standard-HTML definition, and allowed set
   names above are the repairs.
+- 2026-12-14: adversarial review S1 rejected a prose word scan as subjective
+  and impossible over mathematical pages; P6 now enforces the exact public
+  tree and redirect hashes. S2–S4 added manifest-position, receipt-path, and
+  append-only-log checks.
 
 ## Signatures
 
