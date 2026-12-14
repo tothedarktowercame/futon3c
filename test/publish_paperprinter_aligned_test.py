@@ -2,6 +2,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -38,6 +39,18 @@ class PublisherTest(unittest.TestCase):
 
     def pages(self):
         return publisher.load_manifest(self.manifest)
+
+    def real_index_fixture(self):
+        pages = publisher.load_manifest(REAL / "completed-449.txt")
+        states = publisher.load_state(STATE, pages, REAL)
+        rows = publisher.classify(pages, states, REAL)
+        counts = {key: sum(row["evidence"] == key for row in rows)
+                  for key in ("accepted", "legacy-completed", "preview", "pending")}
+        receipt = {
+            "counts": counts,
+            "claims": {row["page"]: [row["evidence"], row["workflow"]] for row in rows},
+        }
+        return publisher.render_index(rows, "fixture", counts), receipt
 
     def rewrite_accepted(self, **changes):
         with self.state.open(newline="") as stream:
@@ -192,6 +205,30 @@ class PublisherTest(unittest.TestCase):
         text = """<ul><li>Accepted (current A1–A8): <strong>2</strong></li><li>Legacy completed packet — awaiting A1–A8 requalification: <strong>0</strong></li><li>Generated preview — awaiting packet/requalification: <strong>1</strong></li><li>Pending: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>Pending</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>Pending</td><td>next</td></tr></table>"""
         with self.assertRaises(publisher.PublicationError):
             publisher.verify_index_claims(text, receipt)
+
+    def test_legacy_row_relabelled_accepted_is_rejected(self):
+        text, receipt = self.real_index_fixture()
+        text = text.replace('<tr data-status="legacy-completed">', '<tr data-status="accepted">', 1)
+        with self.assertRaisesRegex(publisher.PublicationError, "claim differs"):
+            publisher.verify_index_claims(text, receipt)
+
+    def test_missing_index_row_is_rejected(self):
+        text, receipt = self.real_index_fixture()
+        text = re.sub(r'<tr data-status="[^"]+"><td>449</td>.*?</tr>', '', text, count=1)
+        with self.assertRaisesRegex(publisher.PublicationError, "partition differs"):
+            publisher.verify_index_claims(text, receipt)
+
+    def test_next_workflow_is_independent_of_evidence_class(self):
+        text, receipt = self.real_index_fixture()
+        receipt["counts"]["pending"] -= 1
+        receipt["counts"]["legacy-completed"] += 1
+        receipt["claims"]["b98A01"][0] = "legacy-completed"
+        text = text.replace('Legacy completed packet — awaiting A1–A8 requalification: <strong>220</strong>',
+                            'Legacy completed packet — awaiting A1–A8 requalification: <strong>221</strong>')
+        text = text.replace('Pending: <strong>228</strong>', 'Pending: <strong>227</strong>')
+        text = text.replace('<tr data-status="pending"><td>224</td><td>b98A01</td><td>Pending</td><td>next</td>',
+                            '<tr data-status="legacy-completed"><td>224</td><td>b98A01</td><td>Legacy completed packet — awaiting A1–A8 requalification</td><td>next</td>')
+        publisher.verify_index_claims(text, receipt)
 
     def test_failed_public_probe_rolls_back_current(self):
         public = self.root / "public"

@@ -232,6 +232,7 @@ def build(args) -> tuple[Path, dict]:
                     for key in ("accepted", "legacy-completed", "preview", "pending")},
         "accepted_pages": [row["page"] for row in rows if row["evidence"] == "accepted"],
         "next_pages": [row["page"] for row in rows if "next" in row["workflow"].split(",")],
+        "claims": {row["page"]: [row["evidence"], row["workflow"]] for row in rows},
     }
     (final_stage / "release-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     verify_release(final_stage, rows, receipt)
@@ -282,7 +283,10 @@ def parse_index_claims(text: str) -> tuple[dict[str, int], dict[str, tuple[str, 
         r'<td>[^<]*</td><td>([^<]*)</td>'
     )
     for status, page, workflow in pattern.findall(text):
-        rows[html.unescape(page)] = (status, html.unescape(workflow))
+        page = html.unescape(page)
+        if page in rows:
+            raise PublicationError(f"index contains duplicate page row: {page}")
+        rows[page] = (status, html.unescape(workflow))
     return counts, rows
 
 
@@ -290,13 +294,16 @@ def verify_index_claims(text: str, receipt: dict) -> None:
     counts, rows = parse_index_claims(text)
     if counts != receipt["counts"]:
         raise PublicationError(f"index counts differ: {counts} != {receipt['counts']}")
-    for page in receipt["accepted_pages"]:
-        if rows.get(page, (None,))[0] != "accepted":
-            raise PublicationError(f"accepted page is mislabelled: {page}")
-    for page in receipt["next_pages"]:
-        status, workflow = rows.get(page, (None, ""))
-        if status != "pending" or "next" not in workflow.split(","):
-            raise PublicationError(f"next page is mislabelled: {page}")
+    claims = {page: tuple(claim) for page, claim in receipt["claims"].items()}
+    if len(claims) != EXPECTED_PAGES:
+        raise PublicationError(f"receipt has {len(claims)} page claims, expected {EXPECTED_PAGES}")
+    if rows.keys() != claims.keys():
+        missing = sorted(claims.keys() - rows.keys())
+        extra = sorted(rows.keys() - claims.keys())
+        raise PublicationError(f"index page partition differs; missing={missing} extra={extra}")
+    for page, claim in claims.items():
+        if rows[page] != claim:
+            raise PublicationError(f"index claim differs for {page}: {rows[page]} != {claim}")
 
 
 def append_log(path: Path, receipt: dict, result: str) -> None:
@@ -323,7 +330,7 @@ def publish(args, stage: Path, receipt: dict) -> None:
     for child in list(root.iterdir()):
         if child.name not in {"releases", "current"}:
             if child.name == "index.html" and child.is_file() and child.read_bytes() == REDIRECT:
-                child.unlink()
+                continue
             else:
                 os.replace(child, archive_run / child.name)
     redirect_tmp = root / ".index.html.next"
