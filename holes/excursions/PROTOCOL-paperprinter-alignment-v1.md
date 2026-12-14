@@ -1,0 +1,214 @@
+# PaperPrinter × Alignment joint protocol — statement draft v2
+
+Status: **STATEMENT DRAFT — no proof step is authorised until both owners sign.**
+
+Authors: codex-17 (Alignment), claude-13 (PaperPrinter campaign).
+Review evidence: `PROTOCOL-paperprinter-alignment-v1-review.md`.
+
+## THEOREM
+
+For manifest page `P`, printer commit/export `H`, Lean commit `L`, render
+environment `E`, canonical record `R`, aligned source `S`, ledgers `D`, semantic
+reread `Q`, and standard HTML `A`, `P` is **accepted at `(H,L,E)`** exactly
+when A1–A8 run in order, pass, and their commands, verdicts, paths, and hashes
+are recorded in the page receipt.
+
+Printer unit `U` is **accepted into batch `B`** exactly when G1–G7 run in
+order and pass. Unit acceptance does not imply page acceptance. A page consumes
+a unit only through a frozen `(B,E)` supplying `R`, followed by A1–A8.
+Acceptance is valid only at `(H,L,E)`. A later `B` requires A2–A8 again; A6
+may reread changed lines only if A5 checks all old notes and Q identifies and
+hashes the earlier whole-proof PASS.
+
+Alignment uses only the epoch in `paperprinter-alignment-admitted-epoch.tsv`.
+A merge never changes an active page pin. Running ahead is allowed; advancing
+acceptance is governed by A1–A8. The current legacy epoch admits frozen records
+only: no new render is allowed until its complete `E` manifest exists.
+
+## Named terms and suppliers
+
+| Term | Supplier |
+|---|---|
+| `P` | immutable manifest identity/ordinal, copied into receipt |
+| `H` | clean checkout SHA; or archive commit plus export-time SHA-256 tree manifest; render receipt |
+| `L` | Lean SHA and `P/lean/Main.lean` SHA-256; render receipt |
+| `E` | manifest path/hash containing library path/index hash, goal-values path/hash, typed-export path/hash, all `MFUTON_*` flags, proof/process timeouts, interpreter path/version |
+| `R` | JSONL path/hash; fields `declaration`, `error`, `proof_error`, `proof`, `walk_exhausted`, `steps.sites`, `r1_term_facts_unprinted`, `steps.transport_facts`, `steps.unowned_transport_facts` |
+| `S` | source path/hash; rows give identity, Lean range, site ownership, heading, prose, scholia |
+| `D` | marker, red-note, orphan and transport ledger paths/hashes |
+| `Q` | `reread-N/<P>.md` plus tally line; page, `(H,L,E)`, `R_hash`, row ids, reader, verdict, old-note and changed-line verdicts, findings |
+| `A` | HTML path/hash, builder receipt, independent failed/missing scan |
+| `U` | `units/<unit>.md`, `units/<unit>/`, branch/tip/seam/cause, records, classifications, tests, readers, queue entry |
+| `B` | `units/int-bN/`: head, ordered units, campaign log, baseline failures, exact-head census |
+
+No narrative phrase such as “merged”, “tests green”, “zero markers”, or
+“reviewed” supplies a term.
+
+## Alignment steps
+
+New pages use `source/<P>-check.py`; it emits the named PASS tokens and exits
+nonzero otherwise. A replacement command is fixed before execution and its
+path/hash and exact expected token go in the receipt.
+
+Implementation step 1 is a shared checker template
+`source/page_check_template.py` (each `source/<P>-check.py` is generated from
+it) supporting `--record-audit`, `--coverage`, `--rows`, `--accounting`,
+`--markers`, and `--old-notes`, each printing exactly the PASS token named in
+A2–A5 and exiting nonzero otherwise, together with the A7 scanner command that
+prints `HTML FINAL AUDIT failed=<n> missing=<m>`. Its acceptance test constructs,
+for every token, a planted failing input and shows the checker rejects it.
+Until that template and scanner pass, no page is accepted under v2. Existing
+`*-check.py`, `*.covcheck.txt`, `*.rowcheck.txt`, and `*-build.txt` are legacy
+evidence and do not supply A2–A5 or A7.
+
+### A1 — freeze identity and inputs
+**CHECK:** resolve `P`; record `H`, `L`, Main hash, complete `E` manifest/hash,
+UTC start, and render command before rendering.
+**PASS:** all exist; checkout is clean or archive manifest matches; E hashes
+its actual inputs.
+
+### A2 — produce and audit R
+**CHECK:** one natural render at E's timeouts; then
+`python3 -W error source/<P>-check.py --record-audit`.
+**PASS:** `RECORD AUDIT OK`; expected identity/order; null errors except an
+explicit commissioned timeout; every `walk_exhausted=false`; R path/hash fixed.
+
+### A3 — author and cover S
+**CHECK:** `python3 -W error -m py_compile source/<P>.py`; then
+`python3 -W error source/<P>-check.py --coverage`.
+**PASS:** `IMPORT OK`, `COVERAGE OK`; each authoritative site exactly once and
+order exact. A site delta in a unit bell triggers remap review; changed site
+count/order is reviewed, never inherited mechanically.
+
+### A4 — ranges and record accounting
+**CHECK:** `python3 -W error source/<P>-check.py --rows --accounting`.
+**PASS:** `ROWS OK`, `ACCOUNTING OK`; exact declaration starts, own nonblank
+closers, no later declaration, and record-derived totals equal D.
+
+### A5 — annotations and old notes
+**CHECK:** `python3 -W error source/<P>-check.py --markers --old-notes`, against
+R at the new head.
+**PASS:** `MARKER CONVERSE OK`, `OLD NOTES OK`; each marker has one specific
+disposition, every red note names a real defect, every old note is `resolved`,
+`open`, or `wrong-fix`. Marker disappearance alone does not resolve a note.
+
+### A6 — independent semantics
+**CHECK:** non-author reads the complete proof, changed census lines, citations,
+witnesses, binders and case goals against Main; writes Q and tally line.
+**PASS:** `Q.verdict=PASS`, `Q.R_hash=sha256(R)`, fixed reader/row ids, no open
+reader-blocking finding. Check each displayed `Lemma k` in page scope until the
+batch-6 candidate `lemma-scope` passes its census. G5 never substitutes A6.
+
+### A7 — HTML
+**CHECK:** from full-run source,
+`python3 -W error::SyntaxWarning build_aligned.py <P>.py ../html/<P>.html`, then
+the independent scanner command recorded in `<P>-build.txt`.
+**PASS:** builder says `0 failed cells`; scanner says
+`HTML FINAL AUDIT failed=0 missing=0`; inventory and hashes match.
+
+### A8 — acceptance
+**CHECK:** final checker runs A1–A7 from immutable inputs and writes receipt.
+**PASS:** receipt records commands, expected/actual verdicts, paths/hashes,
+readers and `(H,L,E)`; only then may manifest say accepted and expose next.
+
+## PaperPrinter steps
+
+### G1 — fix statement
+**CHECK:** `units/<unit>.md` names one behaviour, cause, seam, bounded rows,
+controls, targets and real fields.
+**PASS:** `units/dispatch.log` has `DISPATCH <unit> ...` with packet hash after
+adversarial check.
+
+### G2 — establish base
+**CHECK:** render bound at unit base; record path/hash; compare census.
+**PASS:** every delta belongs to another queued unit or E. If base already
+fixes target, `already-fixed <unit>` validly ends work and prevents duplication.
+
+### G3 — one seam
+**CHECK:** real-row test, seam-off removal control, planted bad case on real
+dependency.
+**PASS:** target closes only seam-on, removal restores failure, bad case bites,
+source restored. If no real row distinguishes a restriction after N recorded
+candidates, PASS requires a SCOPE amendment marking it unpinned and listing it
+at G6; otherwise return to author.
+
+### G4 — complete reach
+**CHECK:** render static bound; label each changed line `fixed`, `intended`,
+`renumber`, or `regression` against Main.
+**PASS:** no unexplained marker increase or regression; each open row has owner
+or `no owner`; bound method and over/under-count recorded. Any G7 change outside
+bound returns to G4.
+
+### G5 — independent unit review
+**CHECK:** non-author reads every changed line on zero/active/next pages, at
+least one row per mechanism elsewhere, and judges tests.
+**PASS:** PASS with commit/evidence paths. Other lines retain `reader=seat:<id>`
+and await A6. G5 never substitutes A6.
+
+### G6 — trial integration
+**CHECK:** run `units/int-bN/camp.sh`; compare
+`units/int-bN/camp9a-bN.fail`; classify each failure `B`, `M`, `C`, or `R`.
+**PASS:** all classified; positional pins rewritten to local-name + digest;
+M reviewed; C disables competing rules; zero open R; G3 amendments listed.
+
+### G7 — exact-head census and handoff
+**CHECK:** `census-N-<sha>/run.sh` invokes recorded `render.sh` at exact `(B,E)`;
+produce zero-page diff, totals, per-page rc/secs, errors/timeouts, site deltas,
+and open rows.
+**PASS:** census commit/environment match B/E; records audited; moved zero pages
+named. Bell gives branch/tip/seam/batch, before→after, Lean line, reader,
+marker/site deltas, zero movement, and every open row/owner.
+
+## Scheduling and ownership
+
+1. Alignment publishes `active|next|cleanup|blocked` in
+   `paperprinter-alignment-state.tsv`: set, page, printer pin, UTC update.
+   PaperPrinter reads it before dispatch and never changes an active pin.
+   A row whose pin is not the admitted epoch is evidence-only: it may run
+   A1–A6 as drafts but cannot reach A8 until that pin and complete E manifest
+   are admitted by a new line in the epoch file.
+2. PaperPrinter owns mutable `campaign/reread-1/pending-recheck.tsv`. It gains
+   `row_id`, `reader`, and `status` (`open|b5|b6|fixed|guard|weak|held`). Each
+   mutation appends to `pending-recheck.log`: UTC, row_id, field, old, new, by.
+   The log, not the state table, is append-only.
+   On migration, existing rows receive `reader=claude-13` only where their text
+   records that read; otherwise `reader=unrecorded`, which A6 treats as
+   `seat:<id>`.
+3. Alignment owns pages/checks/receipts and sends defects with page,
+   declaration, range, current text, required content, and R hash.
+4. PaperPrinter sends two labelled bells per unit. A G5 **queued** bell when it
+   enters the queue is provisional and reports per-line readers and predicted
+   site/order changes; A3/A5/A6 do not consume it. A G7 **accepted** bell after
+   census reports branch/tip/seam/batch, before→after with Lean line, reader,
+   measured per-page site/order deltas, zero-page movement, and all open rows
+   with owners. Only the G7 bell triggers A3 remap or A5/A6 rechecks.
+5. Repairs remain inside their failed step; successful earlier evidence stays.
+
+## FAILURES — append only
+
+- 2026-12-14 — Marker-free acceptance falsified. Supplier
+  `campaign/reread-1/tally.txt` currently has 62 lines, 10 PASS; the directory
+  has 73 page files. Earlier `9 of 72` speech lacks a current supplier and is
+  superseded, not erased. Marker/coverage/HTML do not prove A6.
+- 2026-12-14 — Head `7800426b3` is not admitted: four open regression tests,
+  no whole integration rerun, census 7 at `8947dcc9b` before `749f22b33`.
+- 2026-12-14 — Declaration-local `Lemma k` can change meaning on assembled
+  pages. A6 checks page scope until `lemma-scope` passes its b6 census.
+- 2026-12-14 — Census-5 cleanup drafts have 15 sources but no checks, rereads,
+  HTML or receipts; none is accepted.
+
+## FALSIFIED / SCOPE — append only
+
+- 2026-12-14 — `(H,L)` did not determine R; acceptance now uses `(H,L,E)`.
+- 2026-12-14 — G2 exact census reproduction was false on unit branches;
+  replaced by base render plus full delta attribution.
+- 2026-12-14 — G3's real-row bad case was unmet by `have-body` and
+  `choice-unfold`; they need a G6 unpinned amendment or return to author.
+- 2026-12-14 — Prior G5 did not read every changed row; its actual scope is
+  now explicit and A6 retains whole-page responsibility.
+
+## Signatures
+
+- Adversarial reviewer (claude-13): **SIGNED 2026-12-14T18:04Z** (statement only; review file sha256 533bcc5b…)
+- Alignment owner (codex-17): **SIGNED 2026-12-14T18:05Z** (statement only; adversarial review satisfied)
+- Operator (Joe): **PENDING**
