@@ -29,6 +29,8 @@ class PublisherTest(unittest.TestCase):
         shutil.copy2(REAL / "source/b97A01-run-v2.md", self.artifacts / "source")
         shutil.copy2(REAL / "source/b97A01-run.md", self.artifacts / "source")
         shutil.copy2(REAL / "html/b97A01.html", self.artifacts / "html")
+        shutil.copy2(REAL / "source/b98A01-run-v2.md", self.artifacts / "source")
+        shutil.copy2(REAL / "html/b98A01.html", self.artifacts / "html")
         self.manifest = self.root / "manifest.txt"
         shutil.copy2(REAL / "completed-449.txt", self.manifest)
         self.state = self.root / "state.tsv"
@@ -74,7 +76,7 @@ class PublisherTest(unittest.TestCase):
         pages = publisher.load_manifest(REAL / "completed-449.txt")
         states = publisher.load_state(STATE, pages, REAL)
         rows = publisher.classify(pages, states, REAL)
-        self.assertEqual({"accepted": 1, "legacy-completed": 220, "preview": 0, "pending": 228},
+        self.assertEqual({"accepted": 2, "legacy-completed": 220, "preview": 1, "pending": 226},
                          {key: sum(row["evidence"] == key for row in rows)
                           for key in ("accepted", "legacy-completed", "preview", "pending")})
 
@@ -149,16 +151,16 @@ class PublisherTest(unittest.TestCase):
             publisher.load_state(self.state, self.pages(), self.artifacts)
 
     def test_batch_html_does_not_promote_pending_page(self):
-        (self.artifacts / "html/b98A01-batch-00.html").write_text("batch")
+        (self.artifacts / "html/t97J03-batch-00.html").write_text("batch")
         states = publisher.load_state(self.state, self.pages(), self.artifacts)
         row = next(row for row in publisher.classify(self.pages(), states, self.artifacts)
-                   if row["page"] == "b98A01")
+                   if row["page"] == "t97J03")
         self.assertEqual("pending", row["evidence"])
 
     def test_symlink_standard_html_is_rejected(self):
         target = self.artifacts / "html/b97A01-batch-00.html"
         target.write_text("batch")
-        (self.artifacts / "html/b98A01.html").symlink_to(target.name)
+        (self.artifacts / "html/t97J03.html").symlink_to(target.name)
         states = publisher.load_state(self.state, self.pages(), self.artifacts)
         with self.assertRaisesRegex(publisher.PublicationError, "symlink"):
             publisher.classify(self.pages(), states, self.artifacts)
@@ -230,18 +232,19 @@ class PublisherTest(unittest.TestCase):
 
     def test_next_workflow_is_independent_of_evidence_class(self):
         text, receipt = self.real_index_fixture()
-        receipt["counts"]["pending"] -= 1
+        receipt["counts"]["preview"] -= 1
         receipt["counts"]["legacy-completed"] += 1
-        receipt["claims"]["b98A01"][0] = "legacy-completed"
+        receipt["claims"]["a93J03"][0] = "legacy-completed"
         text = text.replace('Legacy completed packet — awaiting A1–A7 qualification: <strong>220</strong>',
                             'Legacy completed packet — awaiting A1–A7 qualification: <strong>221</strong>')
-        text = text.replace('Pending: <strong>228</strong>', 'Pending: <strong>227</strong>')
+        text = text.replace('Generated preview — awaiting packet/requalification: <strong>1</strong>',
+                            'Generated preview — awaiting packet/requalification: <strong>0</strong>')
         row_match = re.search(
-            r'<tr data-status="pending"[^>]*><td>224</td><td>b98A01</td>.*?</tr>', text)
+            r'<tr data-status="preview"[^>]*><td>228</td><td><a [^>]+>a93J03</a></td>.*?</tr>', text)
         self.assertIsNotNone(row_match)
         changed_row = row_match.group(0).replace(
-            'data-status="pending"', 'data-status="legacy-completed"', 1).replace(
-                '<td>Pending</td>',
+            'data-status="preview"', 'data-status="legacy-completed"', 1).replace(
+                '<td>Generated preview — awaiting packet/requalification</td>',
                 '<td>Legacy completed packet — awaiting A1–A7 qualification</td>', 1)
         text = text[:row_match.start()] + changed_row + text[row_match.end():]
         publisher.verify_index_claims(text, receipt)
