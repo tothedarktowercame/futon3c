@@ -52,7 +52,8 @@ def _activity(row, job, now):
     state = job.get("state") or job.get("status")
     if state not in publisher.LIVE_STATES:
         return None
-    started = _agency_time(job.get("started-at") or job.get("started_at") or job.get("created_at"))
+    started = _agency_time(job.get("started-at") or job.get("started_at") or
+                           job.get("created-at") or job.get("created_at"))
     if started is None or started > now:
         raise FeedError(f"Agency start time is invalid for {row['agency_job_id']}")
     events = job.get("events") or []
