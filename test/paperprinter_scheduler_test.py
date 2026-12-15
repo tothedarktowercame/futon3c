@@ -54,6 +54,14 @@ class SchedulerTest(unittest.TestCase):
                                lambda *_: {"job-id": "job-1", "state": "running"})
         self.assertEqual([first["task_id"]], calls)
 
+    def test_reserved_agents_are_never_dispatched(self):
+        calls = []
+        tasks = [self.task(1, agent="codex-24"), self.task(2, agent="codex-20")]
+        scheduler.tick(tasks, scheduler.initial_state(), "x", 4, 26, "now",
+                       lambda _, task: calls.append(task["agent"]) or "job-1",
+                       lambda *_: {"job-id": "job-1", "state": "running"})
+        self.assertEqual(["codex-20"], calls)
+
     def test_missing_job_id_and_unknown_state_are_loud(self):
         with mock.patch.object(scheduler, "request_json", return_value={"ok": True}):
             with self.assertRaises(scheduler.SchedulerError) as caught:

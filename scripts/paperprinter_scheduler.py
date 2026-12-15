@@ -18,6 +18,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 SCHEMA = "paperprinter-scheduler/v1"
+EXCLUDED_AGENTS = {"codex-23", "codex-24"}
 LIVE_STATES = {"queued", "running", "in-progress", "pending"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
 
@@ -176,7 +177,8 @@ def tick(queue, state, base, floor, ceiling, now=None, dispatch_fn=dispatch, job
     for task in queue:
         if active_cores >= floor:
             break
-        if (task["task_id"] in state["tasks"] or task["agent"] in busy_agents or
+        if (task["agent"] in EXCLUDED_AGENTS or task["task_id"] in state["tasks"] or
+                task["agent"] in busy_agents or
                 task["page"] in busy_pages):
             continue
         if active_cores + task["core_limit"] > ceiling:
