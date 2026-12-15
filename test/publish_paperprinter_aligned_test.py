@@ -218,13 +218,13 @@ class PublisherTest(unittest.TestCase):
 
     def test_legacy_row_relabelled_accepted_is_rejected(self):
         text, receipt = self.real_index_fixture()
-        text = text.replace('<tr data-status="legacy-completed">', '<tr data-status="accepted">', 1)
+        text = text.replace('<tr data-status="legacy-completed"', '<tr data-status="accepted"', 1)
         with self.assertRaisesRegex(publisher.PublicationError, "claim differs"):
             publisher.verify_index_claims(text, receipt)
 
     def test_missing_index_row_is_rejected(self):
         text, receipt = self.real_index_fixture()
-        text = re.sub(r'<tr data-status="[^"]+"><td>449</td>.*?</tr>', '', text, count=1)
+        text = re.sub(r'<tr data-status="[^"]+"[^>]*><td>449</td>.*?</tr>', '', text, count=1)
         with self.assertRaisesRegex(publisher.PublicationError, "partition differs"):
             publisher.verify_index_claims(text, receipt)
 
@@ -236,8 +236,14 @@ class PublisherTest(unittest.TestCase):
         text = text.replace('Legacy completed packet — awaiting A1–A7 qualification: <strong>220</strong>',
                             'Legacy completed packet — awaiting A1–A7 qualification: <strong>221</strong>')
         text = text.replace('Pending: <strong>228</strong>', 'Pending: <strong>227</strong>')
-        text = text.replace('<tr data-status="pending"><td>224</td><td>b98A01</td><td>Pending</td><td>active</td>',
-                            '<tr data-status="legacy-completed"><td>224</td><td>b98A01</td><td>Legacy completed packet — awaiting A1–A7 qualification</td><td>active</td>')
+        row_match = re.search(
+            r'<tr data-status="pending"[^>]*><td>224</td><td>b98A01</td>.*?</tr>', text)
+        self.assertIsNotNone(row_match)
+        changed_row = row_match.group(0).replace(
+            'data-status="pending"', 'data-status="legacy-completed"', 1).replace(
+                '<td>Pending</td>',
+                '<td>Legacy completed packet — awaiting A1–A7 qualification</td>', 1)
+        text = text[:row_match.start()] + changed_row + text[row_match.end():]
         publisher.verify_index_claims(text, receipt)
 
     def test_failed_public_probe_rolls_back_current(self):

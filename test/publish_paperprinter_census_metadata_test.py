@@ -2,6 +2,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -117,7 +118,7 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         text = publisher.render_index(publication_rows, "fixture",
                                       {"accepted": 0, "legacy-completed": 0, "preview": 0, "pending": 3},
                                       rows["t01A05"])
-        self.assertEqual(3, text.count('<tr data-status="pending">'))
+        self.assertEqual(3, len(re.findall(r'<tr data-status="pending"', text)))
         self.assertIn("t01A05</strong>: zero markers at census 7; outside the 449-page publication manifest (listed incomplete); no Alignment evidence class.", text)
 
     def test_census_only_nonzero_count_is_rendered_and_counted_as_nonzero(self):
@@ -275,6 +276,57 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         self.assertIn("Printer census: zero markers at census 7 — not A1–A7 machine qualification", text)
         self.assertIn("Printer census: 1 markers at census 7 — not A1–A7 machine qualification", text)
         self.assertIn("not in this printer census", text)
+
+    def test_zero_highlight_is_distinct_and_does_not_mutate_classification(self):
+        rows = []
+        before = []
+        for ordinal in range(1, 76):
+            evidence = "accepted" if ordinal == 1 else "pending"
+            workflow = "accepted" if ordinal == 1 else "-"
+            row = {"page": f"a{ordinal:02d}A01", "ordinal": ordinal,
+                   "evidence": evidence, "workflow": workflow, "note": "", "html": None,
+                   "printer_census": {"marker_count": 0} if ordinal <= 74 else None}
+            rows.append(row)
+            before.append((evidence, workflow))
+        text = publisher.render_index(
+            rows, "fixture", {"accepted": 1, "legacy-completed": 0, "preview": 0, "pending": 74})
+        self.assertEqual(74, text.count('class="printer-census-zero"'))
+        self.assertIn('data-status="accepted" class="printer-census-zero"', text)
+        self.assertIn('tr[data-status=accepted]{background:#e8f7e8}', text)
+        self.assertIn('tr.printer-census-zero{background:#e7f2ff', text)
+        self.assertEqual(before, [(row["evidence"], row["workflow"]) for row in rows])
+
+    def test_census_sort_contract_is_numeric_stable_and_non_census_last(self):
+        rows = [
+            {"page": "a00A01", "ordinal": 4, "evidence": "pending", "workflow": "-",
+             "note": "", "html": None, "printer_census": {"marker_count": 10}},
+            {"page": "b00A01", "ordinal": 2, "evidence": "pending", "workflow": "-",
+             "note": "", "html": None, "printer_census": {"marker_count": 2}},
+            {"page": "t00A01", "ordinal": 1, "evidence": "pending", "workflow": "-",
+             "note": "", "html": None, "printer_census": {"marker_count": 2}},
+            {"page": "m00A01", "ordinal": 3, "evidence": "pending", "workflow": "-",
+             "note": "", "html": None, "printer_census": None},
+        ]
+        text = publisher.render_index(
+            rows, "fixture", {"accepted": 0, "legacy-completed": 0, "preview": 0, "pending": 4})
+        encoded = re.findall(
+            r'<tr data-status="[^"]+"(?: class="[^"]+")? data-census-marker="([^"]*)" '
+            r'data-manifest-ordinal="(\d+)"><td>\d+</td><td>([^<]+)</td>', text)
+
+        def projection(ascending):
+            numeric = [(int(marker), int(ordinal), page) for marker, ordinal, page in encoded if marker]
+            absent = [(int(ordinal), page) for marker, ordinal, page in encoded if not marker]
+            numeric.sort(key=lambda item: ((item[0] if ascending else -item[0]), item[1]))
+            absent.sort()
+            return [item[2] for item in numeric] + [item[1] for item in absent]
+
+        self.assertEqual(["t00A01", "b00A01", "a00A01", "m00A01"], projection(True))
+        self.assertEqual(["a00A01", "t00A01", "b00A01", "m00A01"], projection(False))
+        self.assertIn('aria-sort="none"', text)
+        self.assertIn('<button type="button" id="printer-census-sort">', text)
+        self.assertIn('Number(av)-Number(bv)', text)
+        self.assertIn('ascending=ascending===true?false:true', text)
+        self.assertIn('heading.setAttribute("aria-sort",ascending?"ascending":"descending")', text)
 
     def test_release_receipt_binds_supplier_sidecar_and_counts(self):
         release = self.storage / "release"

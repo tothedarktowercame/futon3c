@@ -358,13 +358,20 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
         census = row.get("printer_census")
         if census is None:
             census_text = "not in this printer census"
+            census_value = ""
+            row_class = ""
         elif census["marker_count"] == 0:
             census_text = "Printer census: zero markers at census 7 — not A1–A7 machine qualification"
+            census_value = "0"
+            row_class = ' class="printer-census-zero"'
         else:
             census_text = (f"Printer census: {census['marker_count']} markers at census 7 "
                            "— not A1–A7 machine qualification")
+            census_value = str(census["marker_count"])
+            row_class = ""
         body.append(
-            f'<tr data-status="{row["evidence"]}"><td>{row["ordinal"]}</td><td>{link}</td>'
+            f'<tr data-status="{row["evidence"]}"{row_class} data-census-marker="{census_value}" '
+            f'data-manifest-ordinal="{row["ordinal"]}"><td>{row["ordinal"]}</td><td>{link}</td>'
             f'<td>{html.escape(labels[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
             f'<td>{html.escape(row["note"])}</td><td>{html.escape(census_text)}</td></tr>'
         )
@@ -376,12 +383,15 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
         marker_count = census_only["marker_count"]
         marker_text = ("zero markers" if marker_count == 0 else
                        "1 marker" if marker_count == 1 else f"{marker_count} markers")
+        census_only_style = (' class="printer-census-zero" '
+                             'style="background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2;padding:.1rem .75rem"'
+                             if marker_count == 0 else "")
         census_only_html = (
-            '<section id="printer-census-only"><h2>Printer census only</h2>'
+            f'<section id="printer-census-only"{census_only_style}><h2>Printer census only</h2>'
             f'<p><strong>{html.escape(census_only["page"])}</strong>: {marker_text} at census 7; '
             'outside the 449-page publication manifest (listed incomplete); '
             'no Alignment evidence class.</p></section>')
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Printer census:</strong> separate read-only printer metadata; it changes neither Evidence nor Workflow.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th>Printer census</th></tr></thead><tbody>{''.join(body)}</tbody></table>{census_only_html}</body></html>"""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}tr.printer-census-zero{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Printer census:</strong> separate read-only printer metadata; it changes neither Evidence nor Workflow.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Printer census</button></th></tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});}})();</script></body></html>"""
 
 
 def build(args) -> tuple[Path, dict]:
@@ -541,7 +551,7 @@ def parse_index_claims(text: str) -> tuple[dict[str, int], dict[str, tuple[str, 
         counts[key] = int(match.group(1))
     rows = {}
     pattern = re.compile(
-        r'<tr data-status="([^"]+)"><td>\d+</td><td>(?:<a [^>]+>)?([^<]+)(?:</a>)?</td>'
+        r'<tr data-status="([^"]+)"[^>]*><td>\d+</td><td>(?:<a [^>]+>)?([^<]+)(?:</a>)?</td>'
         r'<td>[^<]*</td><td>([^<]*)</td>'
     )
     for status, page, workflow in pattern.findall(text):
