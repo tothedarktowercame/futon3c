@@ -193,10 +193,19 @@ def refresh(args):
         except (OSError, ValueError):
             previous = None
     try:
-        live, _ = publisher.load_live_work_attribution(
-            pages, args.supplier, args.log, args.storage_root, args.commit_repo,
-            require_git_commit=not args.allow_uncommitted, now=now)
         scheduled = scheduler_rows(args.scheduler_state)
+        try:
+            live, _ = publisher.load_live_work_attribution(
+                pages, args.supplier, args.log, args.storage_root, args.commit_repo,
+                require_git_commit=not args.allow_uncommitted, now=now)
+        except publisher.PublicationError as error:
+            if not scheduled:
+                raise
+            live = []
+            sources["legacy_attribution_recovery"] = {
+                "status": "excluded", "cause": str(error),
+                "action": "serve scheduler-owned jobs only",
+            }
         jobs = {row["agency_job_id"] for row in live}
         live.extend(row for row in scheduled if row["agency_job_id"] not in jobs)
         feed = build_feed(live, lambda job: query_agency(args.agency_url, job), sources, now)

@@ -192,6 +192,8 @@ class LiveWorkTest(unittest.TestCase):
              for n, p in enumerate(self.pages)], "fixture", Counter({"pending": 449}))
         self.assertIn('id="author-pace"', html)
         self.assertIn("pages/hour observed", html)
+        self.assertIn('text("working-cores","")', html)
+        self.assertIn("cards.replaceChildren();return", html)
 
 
 if __name__ == "__main__":
