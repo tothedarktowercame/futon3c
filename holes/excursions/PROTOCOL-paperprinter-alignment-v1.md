@@ -362,7 +362,9 @@ marker/site deltas, zero movement, and every open row/owner.
 - Bell-back: **BLOCKED before authoring**; fragment registry defines indices,
   declarations and sites but page authority defines no companion source or
   ledger destinations. No artifact changed. Structural authority job
-  `invoke-1797305557411-55588-fc3bc50a` (codex-22) pending before Stage S may
+  `invoke-1797305557411-55588-fc3bc50a` (codex-22) returned commit
+  `56182a459873b113cdf75955d8a1804d7a23e922`; independent authority review job
+  `invoke-1797305760576-55599-691e2ce9` (codex-30) pending before Stage S may
   be redispatched.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
