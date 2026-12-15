@@ -109,6 +109,26 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         self.assertEqual(3, text.count('<tr data-status="pending">'))
         self.assertIn("t01A05</strong>: zero markers at census 7; outside the 449-page publication manifest (listed incomplete); no Alignment evidence class.", text)
 
+    def test_census_only_nonzero_count_is_rendered_and_counted_as_nonzero(self):
+        self.rows = [self.row("a00A01", 0), self.row("t01A05", 1)]
+        self.write()
+        with mock.patch.object(publisher, "EXPECTED_CENSUS_ROWS", 2), \
+             mock.patch.object(publisher, "EXPECTED_ZERO_MARKER_PAGES", 1), \
+             mock.patch.object(publisher, "EXPECTED_NONZERO_MARKER_PAGES", 1), \
+             mock.patch.object(publisher, "EXPECTED_CENSUS_INTERSECTION", 1), \
+             mock.patch.object(publisher, "EXPECTED_PUBLICATION_ONLY", 2), \
+             mock.patch.object(publisher, "INCOMPLETE_LIST_SHA256", publisher.sha256_path(self.incomplete)):
+            rows, _ = publisher.load_printer_census_metadata(
+                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete)
+        publication_rows = [{"page": page, "ordinal": n, "evidence": "pending", "workflow": "-",
+                             "note": "", "html": None, "printer_census": rows.get(page)}
+                            for n, page in enumerate(self.pages, 1)]
+        text = publisher.render_index(
+            publication_rows, "fixture",
+            {"accepted": 0, "legacy-completed": 0, "preview": 0, "pending": 3}, rows["t01A05"])
+        self.assertIn("t01A05</strong>: 1 marker at census 7", text)
+        self.assertNotIn("t01A05</strong>: zero markers", text)
+
     def test_duplicate_unknown_missing_and_extra_pages(self):
         cases = [
             ([dict(self.rows[0]), dict(self.rows[0])], "duplicate printer-census page"),
@@ -225,6 +245,7 @@ class PrinterCensusMetadataTest(unittest.TestCase):
                 "zero_marker_pages": 2, "nonzero_marker_pages": 0,
                 "intersection_pages": 1, "publication_only_pages": 0,
                 "census_only_pages": ["t01A05"],
+                "census_only_marker_count": 0,
                 "incomplete_list_path": "paperprinter-aligned/full-run-ea428664a/incomplete-19-from-apm-lean-README.txt",
                 "incomplete_list_sha256": publisher.INCOMPLETE_LIST_SHA256,
             },
