@@ -136,6 +136,21 @@ never reuses or edits the failed directory.
   review commit `0c04c1d85f084f647671640d7da66253982a5262`, review SHA-256
   `3099a3b1e4a0a3b83d5922416d137ca2a8ce74011da56e7bf7959a2f40dfad47`.
 
+## Recorded handoff — printer-census metadata consumer
+
+- Mission: `paperprinter-alignment-second-half`
+- Spec: consume the PaperPrinter-owned 152-row census supplier and sidecar;
+  derive zero status from marker counts and add a separate public-index column.
+- Acceptance: 74/78 printer counts and 1/220/0/228 publication classes remain
+  separate; metadata cannot change evidence, workflow, pins, or receipts; all
+  297 non-census pages say `not in this printer census`.
+- Gates: content/path/hash validation, exact bad fixtures, warning-strict
+  focused tests, distinct reviewer, and no deployment before both supplier and
+  consumer receive SIGN.
+- Worker: codex-32
+- Job: `invoke-1797304989488-55563-10622b9d`
+- Bell-back: pending worker commit and independent verdict.
+
 ## Failures (append-only)
 
 - 2026-12-14: the live site is a stale three-page demonstration and does not
