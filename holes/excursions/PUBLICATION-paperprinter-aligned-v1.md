@@ -161,6 +161,11 @@ never reuses or edits the failed directory.
   cores; review park `park-f7a3ae71-c5bc-42b4-82ee-b8cbeb49abaf` resumes with
   a distinct one-core reviewer. No deployment is authorised until both
   consumer and supplier receive SIGN.
+- Consumer review `invoke-1797305520166-55585-ee1ff333` returned **CHANGES
+  REQUIRED** at review commit `37a59eb0cdc1fb7eef0c15448e2d2e49f5dccc25`:
+  census-only text and totals treated `t01A05` as zero unconditionally.
+  Reviewer-fix job `invoke-1797305646088-55594-6d42e91c` must derive both from
+  the validated marker count and add a swapped-distribution regression.
 
 ## Failures (append-only)
 
