@@ -115,6 +115,18 @@ recorded SHA-256; a mismatch stops before publication. A failed staged release
 is retained but never linked; a retry creates a new timestamped release id and
 never reuses or edits the failed directory.
 
+## Recorded handoff — A1--A7 public labels
+
+- Mission: `paperprinter-alignment-second-half`
+- Spec: replace obsolete A1--A8 acceptance wording with A1--A7 machine
+  qualification and identify A8 as later human qualification.
+- Acceptance: wording changes only; evidence classes, membership, hashes, and
+  publication checks are unchanged; 19 focused tests pass.
+- Worker: codex-17
+- Job: author commit `cba725b62`; independent review job
+  `invoke-1797304439838-55534-a0fd12df` (codex-30).
+- Bell-back: pending independent verdict; no deployment before SIGN.
+
 ## Failures (append-only)
 
 - 2026-12-14: the live site is a stale three-page demonstration and does not
