@@ -88,6 +88,18 @@ class SchedulerTest(unittest.TestCase):
             path.write_text('{bad json}\n')
             with self.assertRaises(scheduler.SchedulerError): scheduler.load_queue(path)
 
+    def test_pending_manifest_discovery_is_deterministic_and_excludes_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "release.tsv"
+            pages = ["a00J01", "a00J02"]
+            manifest.write_text("page\tevidence\n" + "".join(f"{p}\tpending\n" for p in pages))
+            state = scheduler.initial_state()
+            state["tasks"]["old"] = {"page": "a00J01"}
+            tasks = scheduler.discover_pending_tasks(manifest, state, [])
+            self.assertEqual(["a00J02"], [task["page"] for task in tasks])
+            self.assertEqual("codex-20", tasks[0]["agent"])
+            self.assertNotIn(tasks[0]["agent"], scheduler.EXCLUDED_AGENTS)
+
     def test_external_live_cores_excludes_scheduler_owned_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "live.json"

@@ -7,6 +7,7 @@ the coordinator's conversational inbox.
 """
 
 import argparse
+import csv
 import fcntl
 import json
 import os
@@ -19,6 +20,7 @@ from urllib.request import Request, urlopen
 
 SCHEMA = "paperprinter-scheduler/v1"
 EXCLUDED_AGENTS = {"codex-23", "codex-24"}
+AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-25", "codex-26", "codex-27")
 LIVE_STATES = {"queued", "running", "in-progress", "pending"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
 
@@ -82,6 +84,33 @@ def load_queue(path):
             if task["task_id"] in seen or not isinstance(task["core_limit"], int) or task["core_limit"] <= 0:
                 raise SchedulerError("integrity", "validate-task", f"line {number}: duplicate id or invalid cores")
             seen.add(task["task_id"]); tasks.append(task)
+    return tasks
+
+
+def discover_pending_tasks(manifest, state, existing):
+    """Derive durable author candidates from pending publication rows."""
+    if not manifest.is_file():
+        raise SchedulerError("transport", "discover-pending", f"missing manifest {manifest}")
+    known_ids = {task["task_id"] for task in existing}
+    known_pages = {record["page"] for record in state["tasks"].values()}
+    tasks = []
+    with manifest.open(newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    for row in rows:
+        page = row.get("page")
+        if row.get("evidence") != "pending" or not page or page in known_pages:
+            continue
+        inputs = [Path(f"/home/joe/code/apm-lean/problems/{page}/lean/Main.lean"),
+                  Path(f"/home/joe/storage/paperprinter-corpus/decls/{page}.decls.tsv"),
+                  Path(f"/home/joe/storage/paperprinter-corpus/runs/R5-2c375a1/rows/{page}.records.jsonl")]
+        if not all(path.is_file() for path in inputs):
+            continue
+        task_id = f"aligned-page-{page}-scheduler-auto-v1"
+        if task_id in known_ids:
+            continue
+        agent = AUTO_AGENTS[len(tasks) % len(AUTO_AGENTS)]
+        tasks.append({"task_id": task_id, "page": page, "agent": agent,
+                      "core_limit": 4, "kind": "author", "source": "pending-manifest"})
     return tasks
 
 
@@ -206,6 +235,8 @@ def main(argv=None):
                         help="cores held by work outside this scheduler during migration")
     parser.add_argument("--live-status", type=Path, default=Path(
         "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/live-status.json"))
+    parser.add_argument("--pending-manifest", type=Path, default=Path(
+        "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/release-manifest.tsv"))
     parser.add_argument("--floor", type=int, default=24); parser.add_argument("--ceiling", type=int, default=26)
     args = parser.parse_args(argv)
     args.lock.parent.mkdir(parents=True, exist_ok=True)
@@ -214,7 +245,9 @@ def main(argv=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             state = load_state(args.state)
             reserved = max(args.reserved_cores, external_live_cores(args.live_status, state))
-            state = tick(load_queue(args.queue), state, args.base, args.floor,
+            queue = load_queue(args.queue)
+            queue.extend(discover_pending_tasks(args.pending_manifest, state, queue))
+            state = tick(queue, state, args.base, args.floor,
                          args.ceiling, reserved_cores=reserved)
             atomic_json(args.state, state)
             print(json.dumps({"ok": True, "active_cores": state["active_cores"],
