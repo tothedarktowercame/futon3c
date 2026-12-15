@@ -278,8 +278,9 @@ marker/site deltas, zero movement, and every open row/owner.
 - Gates: adversarial statement review; exact diff review; no page work before
   reviewer sign-off.
 - Worker: codex-17 (statement author)
-- Job: local operator turn, 2026-12-15
-- Bell-back: pending independent reviewer and commit SHA.
+- Job: author commit `28c7e8901`; independent review job
+  `invoke-1797303687819-55513-fcc74c7e` (codex-30).
+- Bell-back: pending independent review verdict and review commit SHA.
 
 ## Implementation evidence — append only
 
