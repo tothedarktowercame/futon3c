@@ -115,11 +115,13 @@ def scheduler_progress(path, now, pending_pages=226):
                  if task.get("status") == "terminal" and task.get("terminal_state") in {"done", "completed"}}
     if not starts:
         return {"completed_pages": len(completed), "elapsed_hours": 0, "pages_per_hour": None,
-                "target_pages_per_hour": 12, "projected_pending_hours": None}
+                "target_pages_per_hour": 12, "target_pending_hours": pending_pages / 12,
+                "projected_pending_hours": None}
     elapsed = max((now - min(starts)).total_seconds() / 3600, 1 / 3600)
     rate = len(completed) / elapsed
     return {"completed_pages": len(completed), "elapsed_hours": elapsed,
             "pages_per_hour": rate, "target_pages_per_hour": 12,
+            "target_pending_hours": pending_pages / 12,
             "projected_pending_hours": pending_pages / rate if rate else None}
 
 

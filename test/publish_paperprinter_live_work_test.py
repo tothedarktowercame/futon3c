@@ -176,6 +176,7 @@ class LiveWorkTest(unittest.TestCase):
         self.assertEqual(2, progress["completed_pages"])
         self.assertAlmostEqual(2.0, progress["pages_per_hour"])
         self.assertAlmostEqual(113.0, progress["projected_pending_hours"])
+        self.assertAlmostEqual(226 / 12, progress["target_pending_hours"])
         html = publisher.render_index(
             [{"page": p, "ordinal": n + 1, "evidence": "pending", "workflow": "-", "note": "", "html": None}
              for n, p in enumerate(self.pages)], "fixture", Counter({"pending": 449}))
