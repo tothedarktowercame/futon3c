@@ -1803,6 +1803,30 @@
  },
  {
   "src": "futon3c",
+  "entity": "diagramprover",
+  "name": "DiagramProver",
+  "aka": "M-diagramprover, causal diagram engine, causal receipts pipeline",
+  "status": "partly",
+  "what": "A prover and receipt pipeline for claims expressed as causal or wiring diagrams. Its D1 layer checks finite DAG/Pearl-style structure and emits proofs, counterexamples or typed refusals; D2 causal-category and D3 Markov-category layers remain frontier work driven by client demands.",
+  "where": "futon3c/holes/labs/M-diagramprover/; futon3c/holes/labs/M-diagramprover/flow-claim-kit.md; futon3c/holes/labs/M-diagramprover/rob-demo-onepager.md",
+  "evidence": "FUTON capability proof F4 records the oracle-triangulated D1 checker and six self-answered receipts; flow-claim-kit.md records applications to real code paths.",
+  "relations": "checks cascade-live causal models and capability-proof claims; emits causal receipts; D2/D3 extended only on typed refusal",
+  "since": "2026-08"
+ },
+ {
+  "src": "futon3c",
+  "entity": "xiang-2000",
+  "name": "象-2000",
+  "aka": "M-象-2000, Xiang 2000, the 象 development laboratory",
+  "status": "partly",
+  "what": "The development and replay programme around 象: it reconstructs operator/agent interaction traces, intent and move structure, tests atomic state and harness behaviour, and develops stricter accounts of how operator turns enter the stack. Its proposed use for estimating the downstream causal effect of design patterns has not yet been realised.",
+  "where": "futon3c/holes/labs/M-象-2000/ (BUILD-PLAN-象2000.md, interaction/replay labs, graph builder and tests)",
+  "evidence": "The laboratory contains implemented replay, mission-graph, move-grammar and interactional-compliance checks; the pattern-effect estimator remains a proposal in capability-proof-futon-causal.edn.",
+  "relations": "extends xiang-elephant; reads operator-turn and evidence-store traces; proposed-to-update cascade-live with pattern-effect estimates",
+  "since": "2026-10"
+ },
+ {
+  "src": "futon3c",
   "entity": "ways-of-working",
   "name": "Ways of working",
   "aka": "M-ways-of-working, the ways",

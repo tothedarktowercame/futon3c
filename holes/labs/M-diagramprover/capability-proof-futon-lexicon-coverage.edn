@@ -1,9 +1,9 @@
 {:schema :futon-causal-lexicon-coverage/v1,
  :source "resources/arxana/lexicon/all.json",
- :count 255,
+ :count 257,
  :counts
  {:actualised-support 143,
-  :causal-core 19,
+  :causal-core 21,
   :partial-support 69,
   :unrealised-support 10,
   :retired-context 14},
@@ -774,6 +774,16 @@
    :lexicon-status "partly",
    :coverage :causal-core,
    :causal-node :cascade-live}
+  {:src "futon3c",
+   :entity "diagramprover",
+   :lexicon-status "partly",
+   :coverage :causal-core,
+   :causal-node :diagramprover}
+  {:src "futon3c",
+   :entity "xiang-2000",
+   :lexicon-status "partly",
+   :coverage :causal-core,
+   :causal-node :xiang-2000}
   {:src "futon3c",
    :entity "ways-of-working",
    :lexicon-status "partly",

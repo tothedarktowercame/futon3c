@@ -60,8 +60,8 @@
          "**. This is deliberately reported rather than silently treated as complete.")
     ""
     "The check fails on an omitted or duplicate lexicon identity, an unknown edge endpoint, a witnessless edge, an actualised edge through an unrealised node, or an unrecognised actuality/status class."
-    "" "## Proof-path receipt" ""]
-   (for [[k v] (:proof-path model)]
+    "" "## Change receipt" ""]
+   (for [[k v] (:change-receipt model)]
      (str "- **" (name k)":** " (if (sequential? v) (str/join "; " v) v)))
    [""]))
 (spit out (str/join "\n" lines))

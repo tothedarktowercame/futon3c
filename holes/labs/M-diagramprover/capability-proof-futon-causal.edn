@@ -27,9 +27,6 @@
    :changes "Work is routed between operator, seats and durable jobs." :lexicon [[:futon3c "agency"]]}
   {:id :evidence :label "Evidence store" :actualisation :actualised
    :changes "Actions and outcomes become durable, attributable observations." :lexicon [[:storage "evidence-store"]]}
-  {:id :proof-path :label "Proof path" :actualisation :partial
-   :changes "Intent, operation, verification and commit become one auditable event chain." :lexicon []
-   :lexicon-gap "The governing pattern exists, but Proof Path is not yet a lexicon entity."}
   {:id :giraffe :label "Giraffe" :actualisation :partial
    :changes "A work pool becomes a reachable, ready and consequence-aware frontier." :lexicon [[:futon3c "giraffe"]]}
   {:id :cascade-live :label "Cascade Live" :actualisation :partial
@@ -38,11 +35,12 @@
    :changes "Belief, wants and a ready frontier become a scored and selected policy." :lexicon [[:futon2 "war-machine"]]
    :note "The controller exists and has run, but current stop-the-line findings prevent claiming reliable strategic autonomy."}
   {:id :diagramprover :label "DiagramProver" :actualisation :partial
-   :changes "A proposed causal diagram receives a structural proof, counterexample or typed refusal." :lexicon []
-   :lexicon-gap "DiagramProver is present in the capability proof but absent from the lexicon."}
-  {:id :xiang-2000 :label "象-2000" :actualisation :unrealised
-   :changes "Pattern receipts and downstream outcomes become estimates of pattern effects." :lexicon []
-   :lexicon-gap "象-2000 is proposed work and is not yet a lexicon entity."}
+   :changes "A proposed causal diagram receives a structural proof, counterexample or typed refusal."
+   :lexicon [[:futon3c "diagramprover"]]}
+  {:id :xiang-2000 :label "象-2000 pattern-effect estimator" :actualisation :unrealised
+   :changes "Pattern receipts and downstream outcomes become estimates of pattern effects."
+   :lexicon [[:futon3c "xiang-2000"]]
+   :note "The wider 象-2000 laboratory is partly realised; this particular estimator is not."}
   {:id :capability-proof :label "Capability proof" :actualisation :partial
    :changes "Verified event chains become bounded capability claims with warrants." :lexicon [[:storage "capability-star-map"]]}
   {:id :math-formalisation :label "Mathematics formalisation pipeline" :actualisation :actualised
@@ -77,10 +75,6 @@
    :witness "gated handoff and review paths"}
   {:from :agency :to :evidence :mechanism :records-event :status :implemented
    :witness "I-evidence-per-turn and Agency evidence writes"}
-  {:from :agency :to :proof-path :mechanism :executes-phases :status :partial
-   :witness "proof-path pattern; per-commit receipts exist, but coverage is not universal"}
-  {:from :proof-path :to :evidence :mechanism :commits-witness :status :partial
-   :witness "PSR/PUR and mission receipts"}
   {:from :evidence :to :giraffe :mechanism :updates-work-facts :status :partial
    :witness "Giraffe reads missions/tickets; live outcome feedback remains incomplete"}
   {:from :evidence :to :cascade-live :mechanism :updates-causal-belief :status :partial
@@ -101,8 +95,8 @@
    :witness "DiagramProver D1 exists; FUTON-wide model has not been submitted"}
   {:from :diagramprover :to :capability-proof :mechanism :bounds-claim :status :partial
    :witness "F4 D1 receipts; D2/D3 remain registered"}
-  {:from :proof-path :to :capability-proof :mechanism :supplies-certificate :status :partial
-   :witness "current F1-F12 certificates; not every change follows a complete path"}
+  {:from :evidence :to :capability-proof :mechanism :supplies-certificate :status :partial
+   :witness "current F1-F12 certificates; evidential coverage is not yet universal"}
   {:from :compute-substrate :to :math-formalisation :mechanism :carries-workload :status :implemented
    :witness "zone services and APM ground-control runs"}
   {:from :math-formalisation :to :capability-proof :mechanism :supplies-formal-closures :status :implemented
@@ -134,7 +128,7 @@
   :status-map {"exists" :actualised-support "partly" :partial-support
                "hypothesised" :unrealised-support "retired" :retired-context}}
 
- :proof-path
+ :change-receipt
  {:clock-in "Joe requested continued lexicon-first development."
   :observe ["canonical F1-F12 proof" "255-entry lexicon" "feature docs and code locators carried by lexicon entries"]
   :propose-claim "An exhaustive identity check plus explicit core mechanisms distinguishes causal explanation from mere inventory."
