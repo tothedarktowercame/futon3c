@@ -92,6 +92,21 @@ R at the new head.
 disposition, every red note names a real defect, every old note is `resolved`,
 `open`, or `wrong-fix`. Marker disappearance alone does not resolve a note.
 
+### Permanent semantic fragments (scoped amendment)
+When a complete canonical record is too large for one permanent semantic page,
+A2 still audits that complete record and its canonical hash; a filtered or
+rewritten record cannot supply A2. A3--A5 may operate on a fragment only when
+an Alignment-owned authority binds the page and fragment id to the complete
+record path/hash, one contiguous source-index interval, the exact ordered
+declaration identities derived from that interval, and its record-derived site
+total. The page names only the fragment id; the checker derives the subset.
+Before assembly, the checker verifies all companion intervals in authority
+order as a disjoint exact partition of indices `0..len(R)-1`, and derives every
+companion's declarations and site total from R. Gaps, overlaps, reordering,
+wrong totals, record redirection, and non-Alignment authority fail the check.
+Coverage, rows, accounting, markers, and old-note evidence are fragment-local;
+full-page behavior is unchanged when no fragment id is present.
+
 ### A6 — independent semantics
 **CHECK:** non-author reads the complete proof, changed census lines, citations,
 witnesses, binders and case goals against Main; writes Q and tally line.
@@ -206,6 +221,9 @@ marker/site deltas, zero movement, and every open row/owner.
   `choice-unfold`; they need a G6 unpinned amendment or return to author.
 - 2026-12-14 — Prior G5 did not read every changed row; its actual scope is
   now explicit and A6 retains whole-page responsibility.
+- 2026-12-15 — A3--A5 previously required every nonempty declaration in R on
+  one page. Their scope now permits authority-derived permanent fragments;
+  A2 remains a complete-record audit and assembly requires an exact partition.
 
 ## Signatures
 
