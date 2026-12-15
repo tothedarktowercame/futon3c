@@ -331,7 +331,10 @@ marker/site deltas, zero movement, and every open row/owner.
   dispositions would invalidate its hash. No artifact changed. Revised Stage
   S job `invoke-1797304361416-55531-f4ca2961` permits draft source/red-ledger
   authoring but forbids A5 claims; independent semantic review and authority
-  repin must precede the final A2--A5 run.
+  repin must precede the final A2--A5 run. Stage S returned at storage commit
+  `4c03116`: 14 rows, 290 sites, five red notes, no acceptance claim.
+  Independent semantic review job `invoke-1797304607407-55543-1448e33c`
+  (codex-18) pending.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
