@@ -1,0 +1,11 @@
+[Unit]
+Description=Replenish bounded PaperPrinter page work
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/joe/code/futon3c/scripts
+ExecStart=/home/joe/.venvs/mfuton314/bin/python -W error /home/joe/code/futon3c/scripts/paperprinter_scheduler.py
+Nice=10
+CPUQuota=100%
+

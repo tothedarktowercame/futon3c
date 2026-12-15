@@ -1,0 +1,12 @@
+[Unit]
+Description=Replenish PaperPrinter page work every seven seconds
+
+[Timer]
+OnBootSec=2s
+OnUnitActiveSec=7s
+AccuracySec=1s
+Persistent=false
+Unit=paperprinter-scheduler.service
+
+[Install]
+WantedBy=timers.target

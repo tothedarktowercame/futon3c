@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Bounded, durable PaperPrinter page dispatcher.
+
+Codex-33 owns queue admission and QC.  This process owns the hot path from a
+validated ready task to an Agency job, and replenishes work without waiting for
+the coordinator's conversational inbox.
+"""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import tempfile
+from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+SCHEMA = "paperprinter-scheduler/v1"
+LIVE_STATES = {"queued", "running", "in-progress", "pending"}
+TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
+
+
+class SchedulerError(RuntimeError):
+    def __init__(self, layer, operation, cause, task_id=None, agent_id=None):
+        super().__init__(cause)
+        self.detail = {"error/layer": layer, "error/operation": operation,
+                       "error/cause": str(cause), "error/task-id": task_id,
+                       "error/agent-id": agent_id, "error/propagated": True}
+
+
+def utc_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def atomic_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", delete=False) as stream:
+        stream.write(data); stream.flush(); os.fchmod(stream.fileno(), 0o644); os.fsync(stream.fileno())
+        temporary = Path(stream.name)
+    os.replace(temporary, path)
+
+
+def request_json(base, path, body=None, operation="request", task=None):
+    request = Request(base.rstrip("/") + path,
+                      data=json.dumps(body).encode() if body is not None else None,
+                      headers={"Content-Type": "application/json", "Accept": "application/json"},
+                      method="POST" if body is not None else "GET")
+    try:
+        with urlopen(request, timeout=15) as response:
+            if response.status not in (200, 201, 202):
+                raise SchedulerError("transport", operation, f"HTTP {response.status}",
+                                     task and task.get("task_id"), task and task.get("agent"))
+            return json.load(response)
+    except SchedulerError:
+        raise
+    except HTTPError as error:
+        raise SchedulerError("transport", operation, f"HTTP {error.code}: {error.read().decode(errors='replace')[:400]}",
+                             task and task.get("task_id"), task and task.get("agent")) from error
+    except (URLError, OSError, ValueError) as error:
+        raise SchedulerError("transport", operation, error,
+                             task and task.get("task_id"), task and task.get("agent")) from error
+
+
+def load_queue(path):
+    tasks = []
+    seen = set()
+    with path.open() as stream:
+        for number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                task = json.loads(line)
+            except ValueError as error:
+                raise SchedulerError("integrity", "load-queue", f"line {number}: {error}") from error
+            required = {"task_id", "page", "agent", "core_limit", "kind"}
+            if not required <= set(task) or task["kind"] not in {"author", "review", "repair", "gate"}:
+                raise SchedulerError("validation", "validate-task", f"line {number}: invalid task shape")
+            if task["task_id"] in seen or not isinstance(task["core_limit"], int) or task["core_limit"] <= 0:
+                raise SchedulerError("integrity", "validate-task", f"line {number}: duplicate id or invalid cores")
+            seen.add(task["task_id"]); tasks.append(task)
+    return tasks
+
+
+def prompt_for(task):
+    if task.get("prompt"):
+        return task["prompt"]
+    page = task["page"]
+    if task["kind"] != "author":
+        raise SchedulerError("validation", "render-prompt", "non-author task requires explicit prompt",
+                             task["task_id"], task["agent"])
+    return f"""HANDOFF_ID: {task['task_id']}
+Produce the aligned-LaTeX page for {page} from:
+- Lean: /home/joe/code/apm-lean/problems/{page}/lean/Main.lean
+- declarations: /home/joe/storage/paperprinter-corpus/decls/{page}.decls.tsv
+- records: /home/joe/storage/paperprinter-corpus/runs/R5-2c375a1/rows/{page}.records.jsonl
+Use an isolated page worktree. Hard envelope <={task['core_limit']} cores and 30 minutes wall. Commit the best faithful page packet with Mission: paperprinter-alignment-second-half. Return PAGE PACKET READY FOR INDEPENDENT REVIEW or DEADLINE MISS with exact remaining declarations. Do not edit state, epoch, authority, pins, publication, dashboard, or other pages; do not claim acceptance.
+This task was admitted by Codex-33's durable QC queue and dispatched programmatically by the PaperPrinter scheduler."""
+
+
+def initial_state():
+    return {"schema": SCHEMA, "updated_at": None, "tasks": {}, "failures": [], "qc_pending": []}
+
+
+def load_state(path):
+    if not path.exists():
+        return initial_state()
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise SchedulerError("integrity", "load-state", error) from error
+    if value.get("schema") != SCHEMA or not isinstance(value.get("tasks"), dict):
+        raise SchedulerError("integrity", "load-state", "schema/tasks differ")
+    return value
+
+
+def external_live_cores(path, state):
+    try:
+        feed = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise SchedulerError("transport", "load-live-feed", error) from error
+    if feed.get("health") != "ok" or not isinstance(feed.get("page_rows"), list):
+        raise SchedulerError("integrity", "load-live-feed", "live feed is unavailable or malformed")
+    owned = {record.get("job_id") for record in state["tasks"].values()
+             if record.get("status") == "dispatched"}
+    rows = list(feed["page_rows"]) + list(feed.get("global_rows") or [])
+    return sum(row.get("core_limit") or 0 for row in rows
+               if row.get("agency_job_id") not in owned)
+
+
+def job_state(base, job_id):
+    envelope = request_json(base, "/api/alpha/invoke/jobs/" + quote(job_id, safe=""), operation="query-job")
+    job = envelope.get("job") if isinstance(envelope, dict) else None
+    if not isinstance(job, dict) or job.get("job-id") != job_id:
+        raise SchedulerError("identity", "query-job", f"job identity differs for {job_id}")
+    return job
+
+
+def dispatch(base, task):
+    body = {"agent-id": task["agent"], "caller": "paperprinter-scheduler",
+            "mode": "work", "timeout-ms": 14_400_000, "prompt": prompt_for(task)}
+    response = request_json(base, "/api/alpha/bell", body, "dispatch", task)
+    job_id = response.get("job-id") or response.get("job_id")
+    if not job_id:
+        raise SchedulerError("invocation", "dispatch", f"missing job-id: {response}",
+                             task["task_id"], task["agent"])
+    return job_id
+
+
+def tick(queue, state, base, floor, ceiling, now=None, dispatch_fn=dispatch, job_fn=job_state,
+         reserved_cores=0):
+    now = now or utc_now()
+    active_cores = reserved_cores
+    busy_agents = set()
+    for task_id, record in list(state["tasks"].items()):
+        if record["status"] != "dispatched":
+            continue
+        job = job_fn(base, record["job_id"])
+        status = job.get("state") or job.get("status")
+        if status in LIVE_STATES:
+            active_cores += record["core_limit"]; busy_agents.add(record["agent"])
+        elif status in TERMINAL_STATES:
+            record.update(status="terminal", terminal_state=status, finished_at=now)
+            state["qc_pending"].append({"task_id": task_id, "page": record["page"],
+                                        "job_id": record["job_id"], "terminal_state": status})
+        else:
+            raise SchedulerError("invocation", "reconcile-job", f"unknown job state {status!r}",
+                                 task_id, record["agent"])
+    for task in queue:
+        if active_cores >= floor:
+            break
+        if task["task_id"] in state["tasks"] or task["agent"] in busy_agents:
+            continue
+        if active_cores + task["core_limit"] > ceiling:
+            continue
+        job_id = dispatch_fn(base, task)
+        state["tasks"][task["task_id"]] = {**task, "prompt": prompt_for(task), "status": "dispatched",
+                                                 "job_id": job_id, "dispatched_at": now}
+        active_cores += task["core_limit"]; busy_agents.add(task["agent"])
+    state["updated_at"] = now
+    state["active_cores"] = active_cores
+    state["reserved_cores"] = reserved_cores
+    state["floor"] = floor; state["ceiling"] = ceiling
+    return state
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--queue", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl"))
+    parser.add_argument("--state", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/campaign/scheduler/state.json"))
+    parser.add_argument("--lock", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/campaign/scheduler/scheduler.lock"))
+    parser.add_argument("--failure-log", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/campaign/scheduler/failures.jsonl"))
+    parser.add_argument("--base", default="http://127.0.0.1:7070")
+    parser.add_argument("--reserved-cores", type=int, default=0,
+                        help="cores held by work outside this scheduler during migration")
+    parser.add_argument("--live-status", type=Path, default=Path(
+        "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/live-status.json"))
+    parser.add_argument("--floor", type=int, default=20); parser.add_argument("--ceiling", type=int, default=26)
+    args = parser.parse_args(argv)
+    args.lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with args.lock.open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            state = load_state(args.state)
+            reserved = max(args.reserved_cores, external_live_cores(args.live_status, state))
+            state = tick(load_queue(args.queue), state, args.base, args.floor,
+                         args.ceiling, reserved_cores=reserved)
+            atomic_json(args.state, state)
+            print(json.dumps({"ok": True, "active_cores": state["active_cores"],
+                              "dispatched": sum(r["status"] == "dispatched" for r in state["tasks"].values()),
+                              "qc_pending": len(state["qc_pending"])}))
+            return 0
+    except BlockingIOError:
+        print(json.dumps({"ok": True, "recovery": "single-flight-already-running"}))
+        return 0
+    except SchedulerError as error:
+        args.failure_log.parent.mkdir(parents=True, exist_ok=True)
+        failure = error.detail | {"error/ts": utc_now()}
+        with args.failure_log.open("a") as stream:
+            stream.write(json.dumps(failure, sort_keys=True) + "\n")
+        print(json.dumps({"ok": False, **failure}), file=os.sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

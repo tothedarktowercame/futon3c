@@ -1,0 +1,85 @@
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).parents[1]
+SPEC = importlib.util.spec_from_file_location("scheduler", ROOT / "scripts/paperprinter_scheduler.py")
+scheduler = importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(scheduler)
+
+
+class SchedulerTest(unittest.TestCase):
+    def task(self, n, cores=4, agent=None):
+        return {"task_id": f"author-page-{n}", "page": f"p{n}", "agent": agent or f"codex-{n}",
+                "core_limit": cores, "kind": "author"}
+
+    def test_replenishes_to_floor_without_exceeding_ceiling(self):
+        jobs = {}
+        def dispatch(_base, task):
+            job = f"job-{task['task_id']}"; jobs[job] = "running"; return job
+        def query(_base, job): return {"job-id": job, "state": jobs[job]}
+        state = scheduler.tick([self.task(n) for n in range(1, 8)], scheduler.initial_state(),
+                               "http://agency", 20, 26, "2026-01-01T00:00:00Z", dispatch, query)
+        self.assertEqual(20, state["active_cores"])
+        self.assertEqual(5, len(state["tasks"]))
+        jobs[next(iter(jobs))] = "done"
+        state = scheduler.tick([self.task(n) for n in range(1, 8)], state,
+                               "http://agency", 20, 26, "2026-01-01T00:01:00Z", dispatch, query)
+        self.assertEqual(20, state["active_cores"])
+        self.assertEqual(1, len(state["qc_pending"]))
+        self.assertEqual(6, len(state["tasks"]))
+
+    def test_agent_is_single_flight_and_tasks_are_idempotent(self):
+        calls = []
+        tasks = [self.task(1, agent="codex-1"), self.task(2, agent="codex-1")]
+        state = scheduler.tick(tasks, scheduler.initial_state(), "x", 20, 26, "now",
+                               lambda _, task: calls.append(task["task_id"]) or "job-1",
+                               lambda *_: {"job-id": "job-1", "state": "running"})
+        self.assertEqual(["author-page-1"], calls)
+        self.assertEqual(4, state["active_cores"])
+
+    def test_missing_job_id_and_unknown_state_are_loud(self):
+        with mock.patch.object(scheduler, "request_json", return_value={"ok": True}):
+            with self.assertRaises(scheduler.SchedulerError) as caught:
+                scheduler.dispatch("http://agency", self.task(1))
+        self.assertEqual("invocation", caught.exception.detail["error/layer"])
+        state = scheduler.initial_state()
+        state["tasks"]["x"] = {**self.task(1), "status": "dispatched", "job_id": "j"}
+        with self.assertRaises(scheduler.SchedulerError) as caught:
+            scheduler.tick([], state, "x", 20, 26, "now", job_fn=lambda *_: {"job-id": "j", "state": "mystery"})
+        self.assertEqual("invocation", caught.exception.detail["error/layer"])
+
+    def test_reserved_cores_are_included_in_floor_and_ceiling(self):
+        calls = []
+        state = scheduler.tick([self.task(n) for n in range(1, 8)], scheduler.initial_state(),
+                               "x", 20, 26, "now",
+                               lambda _, task: calls.append(task["task_id"]) or f"j-{len(calls)}",
+                               lambda *_: None, reserved_cores=8)
+        self.assertEqual(20, state["active_cores"])
+        self.assertEqual(3, len(calls))
+
+    def test_queue_integrity_plants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "q"
+            path.write_text('{bad json}\n')
+            with self.assertRaises(scheduler.SchedulerError): scheduler.load_queue(path)
+
+    def test_external_live_cores_excludes_scheduler_owned_jobs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live.json"
+            path.write_text(json.dumps({"health": "ok", "page_rows": [
+                {"agency_job_id": "owned", "core_limit": 4},
+                {"agency_job_id": "external", "core_limit": 5}], "global_rows": []}))
+            state = scheduler.initial_state()
+            state["tasks"]["x"] = {"status": "dispatched", "job_id": "owned"}
+            self.assertEqual(5, scheduler.external_live_cores(path, state))
+            row = self.task(1)
+            path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
+            with self.assertRaises(scheduler.SchedulerError): scheduler.load_queue(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
