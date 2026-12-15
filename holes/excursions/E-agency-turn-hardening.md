@@ -129,6 +129,21 @@ boot drain has failed any orphans). Test
   timeout, delivery conformance: 404s and ledger-flusher NPEs, which look
   like cross-namespace isolation). Not caused by this work; not yet looked at.
 
+## Live regression: Codex-33 auto-bellbacks (2026-12-15)
+
+O1's expected queueing behaviour was contradicted by a new live occurrence.
+Three secondary auto-bellback jobs attempted to resume Codex-33's thread while
+it still had an active writer and failed with `thread-store conflict` (code
+`-32600`). Their originating author, reviewer, and consequential-delivery jobs
+all completed and were delivered, so this is specifically a completion-turn
+injection failure rather than a failure of the delegated work.
+
+The full observed/expected contrast, six job ids, quarantine boundary, and
+investigation criteria are pinned in
+[`E-agency-injection-hardening.md`](../missions/E-agency-injection-hardening.md).
+Until that mission identifies the route, these failed secondary deliveries are
+retained as transport evidence and cannot change downstream campaign state.
+
 ## Also seen
 
 - Joe's confused turn was recorded and analysed three times (turns 168,
