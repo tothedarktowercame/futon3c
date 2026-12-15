@@ -338,7 +338,9 @@ marker/site deltas, zero movement, and every open row/owner.
   no artifact changed. Replacement mathematical review job
   `invoke-1797304685718-55550-bbc5ae61` (codex-31): **SIGN** at review commit
   `4c3e3cd92706f44b59e6eeb4f3ce5661fb034de9`. Authority-repin job
-  `invoke-1797304905816-55562-4b669f11` (codex-22) pending.
+  `invoke-1797304905816-55562-4b669f11` (codex-22) returned commit
+  `4cf4199d19f280a1e23b6de05a52b2e78711853c`; independent authority review job
+  `invoke-1797305055269-55568-c2095316` (codex-30) pending.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
