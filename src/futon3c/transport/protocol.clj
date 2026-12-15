@@ -228,6 +228,9 @@
      {\"type\": \"tool_action\", \"tool\": \"read\", \"args\": [...]}
      {\"type\": \"peripheral_stop\", \"reason\": \"done\"}
      {\"type\": \"invoke_result\", \"invoke_id\": \"...\", ...}
+     {\"type\": \"tt_mirror_join\", \"room\": \"...\", \"token\": \"...\",
+      \"role\": \"host-snapshot|host-input|terminal\", \"client_id\": \"...\"}
+     {\"type\": \"tt_mirror_data\", \"channel\": \"...\", \"payload\": \"...\"}
 
    Returns:
      {:ws/type :ready :agent-id \"...\" :session-id \"...\"}
@@ -430,6 +433,20 @@
               {:ws/type :evidence
                :evidence/entry entry}))
 
+          ;; --- Authenticated tt-mirror relay frames (Q15) ---
+          (= "tt_mirror_join" (str frame-type))
+          {:ws/type :tt-mirror-join
+           :mirror/room (:room parsed)
+           :mirror/token (:token parsed)
+           :mirror/role (:role parsed)
+           :mirror/client-id (or (:client_id parsed) (:client-id parsed))}
+
+          (= "tt_mirror_data" (str frame-type))
+          {:ws/type :tt-mirror-data
+           :mirror/channel (:channel parsed)
+           :mirror/payload (:payload parsed)
+           :mirror/to (:to parsed)}
+
           :else
           (transport-error :invalid-frame
                            (str "Unknown WS frame type: " frame-type)
@@ -544,6 +561,12 @@
    Sent by the server after successful readiness handshake (R7)."
   []
   (json/generate-string {"type" "ready_ack"}))
+
+(defn render-tt-mirror-joined
+  "Render acknowledgement of an authenticated tt-mirror relay join."
+  [role]
+  (json/generate-string {"type" "tt_mirror_joined"
+                         "role" (name role)}))
 
 (defn render-irc-message
   "Render an IRC message as a WS frame for relay to an agent.

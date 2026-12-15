@@ -30,6 +30,7 @@
             [futon3c.peripheral.registry :as preg]
             [futon3c.peripheral.runner :as runner]
             [futon3c.transport.ws.invoke :as ws-invoke]
+            [futon3c.transport.ws.tt-mirror :as tt-mirror]
             [futon3c.transport.peripheral-events :as peripheral-events]
             [futon3c.evidence.boundary :as boundary]
             [org.httpkit.server :as hk])
@@ -170,7 +171,8 @@
         patterns (:patterns config)
         on-connect-hook (:on-connect config)
         on-disconnect-hook (:on-disconnect config)
-        irc-interceptor (:irc-interceptor config)]
+        irc-interceptor (:irc-interceptor config)
+        mirror-relay (tt-mirror/make-relay send-fn close-fn)]
 
     {:connections !connections
 
@@ -209,8 +211,45 @@
                       (:connected? conn))
                  (irc-interceptor ch conn parsed)
 
+                 ;; A mirror connection is a capability-scoped data pipe, not
+                 ;; an authenticated social agent. Never let its connected flag
+                 ;; unlock message, invoke, evidence, or peripheral handlers.
+                 (and (:tt-mirror conn)
+                      (not (#{:tt-mirror-data :tt-mirror-join}
+                             (:ws/type parsed))))
+                 (send-fn ch (proto/render-ws-frame
+                              (transport-error :mirror-frame-only
+                                               "tt-mirror connections accept mirror frames only")))
+
                  :else
                  (case (:ws/type parsed)
+
+                 ;; --- Authenticated tt-mirror relay (Q15) ---
+                 :tt-mirror-join
+                 (if (:connected? conn)
+                   (send-fn ch (proto/render-ws-frame
+                                (transport-error :mirror-already-joined
+                                                 "Connection is already authenticated")))
+                   (let [result ((:join! mirror-relay) ch parsed)]
+                     (if (error? result)
+                       (do
+                         (send-fn ch (proto/render-ws-frame result))
+                         (close-fn ch))
+                       (do
+                         (swap! !connections assoc ch
+                                (assoc conn :connected? true :tt-mirror result))
+                         (send-fn ch
+                                  (proto/render-tt-mirror-joined
+                                   (:mirror/role result)))))))
+
+                 :tt-mirror-data
+                 (if-let [membership (:tt-mirror conn)]
+                   (let [result ((:route! mirror-relay) ch membership parsed)]
+                     (when (error? result)
+                       (send-fn ch (proto/render-ws-frame result))))
+                   (send-fn ch (proto/render-ws-frame
+                                (transport-error :not-ready
+                                                 "tt-mirror join required before data"))))
 
                  ;; --- Readiness handshake (R7) ---
                  :ready
@@ -559,6 +598,8 @@
      :on-close
      (fn on-close [ch _status]
        (let [conn (get @!connections ch)]
+         (when-let [membership (:tt-mirror conn)]
+           ((:leave! mirror-relay) ch membership))
          ;; Seam 4: stop active peripheral before disconnect
          (when (and conn (:peripheral conn))
            (stop-peripheral! !connections ch conn "connection-closed"))
