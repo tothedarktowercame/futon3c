@@ -199,7 +199,11 @@ def refresh(args):
                 pages, args.supplier, args.log, args.storage_root, args.commit_repo,
                 require_git_commit=not args.allow_uncommitted, now=now)
         except publisher.PublicationError as error:
-            if not scheduled:
+            # A present, schema-valid scheduler state is the current authority
+            # even when it truthfully has no dispatched work.  Do not let an
+            # expired legacy lease turn that known-empty state into an outage.
+            # Without scheduler authority, retain outage-not-zero semantics.
+            if not args.scheduler_state.is_file():
                 raise
             live = []
             sources["legacy_attribution_recovery"] = {

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -194,6 +195,33 @@ class LiveWorkTest(unittest.TestCase):
         self.assertIn("pages/hour observed", html)
         self.assertIn('text("working-cores","")', html)
         self.assertIn("cards.replaceChildren();return", html)
+
+    def test_expired_legacy_lease_defers_to_valid_empty_scheduler_state(self):
+        expired = self.row()
+        expired["lease_expires_at_utc"] = "2026-12-15T18:24:00Z"
+        self.write([expired], [])
+        scheduler = self.root / "scheduler.json"
+        scheduler.write_text(json.dumps({
+            "schema": "paperprinter-scheduler/v1", "tasks": {}}))
+        output = self.root / "live-status.json"
+        args = SimpleNamespace(
+            manifest=self.manifest, supplier=self.supplier, log=self.log,
+            storage_root=self.storage, commit_repo=self.repo,
+            scheduler_state=scheduler, output=output, allow_uncommitted=True,
+            agency_url="http://agency")
+
+        self.assertEqual(0, feed.refresh(args))
+        value = json.loads(output.read_text())
+        self.assertEqual("ok", value["health"])
+        self.assertEqual((0, 0), (value["active_page_count"], value["bounded_cores"]))
+        self.assertEqual("excluded", value["source"]["legacy_attribution_recovery"]["status"])
+
+        scheduler.unlink()
+        self.assertEqual(1, feed.refresh(args))
+        value = json.loads(output.read_text())
+        self.assertEqual("unavailable", value["health"])
+        self.assertIsNone(value["active_page_count"])
+        self.assertIsNone(value["bounded_cores"])
 
 
 if __name__ == "__main__":
