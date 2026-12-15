@@ -11,21 +11,21 @@ Review evidence: `PROTOCOL-paperprinter-alignment-v1-review.md`.
 For manifest page `P`, printer commit/export `H`, Lean commit `L`, render
 environment `E`, canonical record `R`, aligned source `S`, ledgers `D`, and
 standard HTML `A`, `P` is **machine-accepted at `(H,L,E)`** exactly when
-A1--A5, A7, and A8 run in order, pass, and their commands, verdicts, paths,
-and hashes are recorded in the page receipt. A6 is a later corpus-level human
-audit and is not a per-page machine-acceptance gate.
+A1--A7 run in order, pass, and their commands, verdicts, paths, and hashes are
+recorded in the page receipt. A8 is the later corpus-level human qualification
+and is not a per-page machine-acceptance gate.
 
 Printer unit `U` is **accepted into batch `B`** exactly when G1–G7 run in
 order and pass. Unit acceptance does not imply page acceptance. A page consumes
 a unit only through a frozen `(B,E)` supplying `R`, followed by the applicable
 Alignment steps. Machine acceptance is valid only at `(H,L,E)`. A later `B`
-requires A2--A5, A7, and A8 again. A later corpus audit may reuse a prior human
+requires A2--A7 again. A later A8 audit may reuse a prior human
 reading only when A5 checks all old notes and the audit identifies and hashes
 the earlier whole-proof verdict.
 
 Alignment uses only the epoch in `paperprinter-alignment-admitted-epoch.tsv`.
 A merge never changes an active page pin. Running ahead is allowed; advancing
-machine acceptance is governed by A1--A5, A7, and A8. The current legacy epoch
+machine acceptance is governed by A1--A7. The current legacy epoch
 admits frozen records only: no new render is allowed until its complete `E`
 manifest exists.
 
@@ -58,12 +58,12 @@ Implementation step 1 is a shared checker template
 `source/page_check_template.py` (each `source/<P>-check.py` is generated from
 it) supporting `--record-audit`, `--coverage`, `--rows`, `--accounting`,
 `--markers`, and `--old-notes`, each printing exactly the PASS token named in
-A2–A5 and exiting nonzero otherwise, together with the A7 scanner command that
+A2–A5 and exiting nonzero otherwise, together with the A6 scanner command that
 prints `HTML FINAL AUDIT failed=<n> missing=<m>`. Its acceptance test constructs,
 for every token, a planted failing input and shows the checker rejects it.
 Until that template and scanner pass, no page is accepted under v2. Existing
 `*-check.py`, `*.covcheck.txt`, `*.rowcheck.txt`, and `*-build.txt` are legacy
-evidence and do not supply A2–A5 or A7.
+evidence and do not supply A2--A6.
 
 ### A1 — freeze identity and inputs
 **CHECK:** resolve `P`; record `H`, `L`, Main hash, complete `E` manifest/hash,
@@ -129,32 +129,31 @@ wrong totals, record redirection, and non-Alignment authority fail the check.
 Coverage, rows, accounting, markers, and old-note evidence are fragment-local;
 full-page behavior is unchanged when no fragment id is present.
 
-### A6 — deferred corpus-level human semantics audit
-**CHECK:** after the automated new-page corpus is complete, non-authors read
-complete proofs, citations, witnesses, binders and case goals against Main and
-write Q with a tally line for every audited page.
-**PASS:** for each audited page, `Q.verdict=PASS`,
-`Q.R_hash=sha256(R)`, fixed reader/row ids, and no open reader-blocking finding.
-A6 changes a page from `machine-accepted` to `human-read`; it is not required
-for per-page A8 machine acceptance. Existing readings and findings remain
-evidence and are never discarded. G5 does not substitute for the later A6
-audit.
-
-### A7 — HTML
+### A6 — HTML
 **CHECK:** from full-run source,
 `python3 -W error::SyntaxWarning build_aligned.py <P>.py ../html/<P>.html`, then
 the independent scanner command recorded in `<P>-build.txt`.
 **PASS:** builder says `0 failed cells`; scanner says
 `HTML FINAL AUDIT failed=0 missing=0`; inventory and hashes match.
 
-### A8 — acceptance
-**CHECK:** final checker runs A1--A5 and A7 from immutable inputs and writes
-the machine-acceptance receipt; it records any existing A6 evidence without
+### A7 — machine acceptance
+**CHECK:** final checker runs A1--A6 from immutable inputs and writes the
+machine-acceptance receipt; it records any existing A8 evidence without
 requiring it.
 **PASS:** receipt records commands, expected/actual verdicts, paths/hashes,
 and `(H,L,E)`; only then may the manifest say `machine-accepted` and expose
-next. A later A6 PASS may additionally label the page `human-read` without
-changing its frozen machine evidence.
+next.
+
+### A8 — corpus-level human qualification
+**CHECK:** after the automated aligned-proof and gap-filling campaigns are
+complete, non-authors read complete proofs, citations, witnesses, binders and
+case goals against Main and write Q with a tally line for every audited page.
+Spot checks may be recorded earlier but do not imply corpus completion.
+**PASS:** for each qualified page, `Q.verdict=PASS`,
+`Q.R_hash=sha256(R)`, fixed reader/row ids, and no open reader-blocking finding.
+A8 changes a page from `machine-accepted` to `human-read`. Existing readings
+and findings remain evidence and are never discarded. G5 does not substitute
+for A8.
 
 ## PaperPrinter steps
 
@@ -188,7 +187,7 @@ bound returns to G4.
 **CHECK:** non-author reads every changed line on zero/active/next pages, at
 least one row per mechanism elsewhere, and judges tests.
 **PASS:** PASS with commit/evidence paths. Other lines retain `reader=seat:<id>`
-for the later corpus A6 audit. G5 never substitutes A6.
+for the later corpus A8 audit. G5 never substitutes A8.
 
 ### G6 — trial integration
 **CHECK:** run `units/int-bN/camp.sh`; compare
@@ -210,14 +209,14 @@ marker/site deltas, zero movement, and every open row/owner.
    `paperprinter-alignment-state.tsv`: set, page, printer pin, UTC update.
    PaperPrinter reads it before dispatch and never changes an active pin.
    A row whose pin is not the admitted epoch is evidence-only: it may run
-   A1--A5 and A7 as drafts but cannot reach A8 until that pin and complete E manifest
+   A1--A6 as drafts but cannot reach A7 until that pin and complete E manifest
    are admitted by a new line in the epoch file.
 2. PaperPrinter owns mutable `campaign/reread-1/pending-recheck.tsv`. It gains
    `row_id`, `reader`, and `status` (`open|b5|b6|fixed|guard|weak|held`). Each
    mutation appends to `pending-recheck.log`: UTC, row_id, field, old, new, by.
    The log, not the state table, is append-only.
    On migration, existing rows receive `reader=claude-13` only where their text
-   records that read; otherwise `reader=unrecorded`, which the later corpus A6
+   records that read; otherwise `reader=unrecorded`, which the later corpus A8
    audit treats as `seat:<id>`.
 3. Alignment owns pages/checks/receipts and sends defects with page,
    declaration, range, current text, required content, and R hash.
@@ -226,7 +225,7 @@ marker/site deltas, zero movement, and every open row/owner.
    site/order changes; A3/A5 do not consume it. A G7 **accepted** bell after
    census reports branch/tip/seam/batch, before→after with Lean line, reader,
    measured per-page site/order deltas, zero-page movement, and all open rows
-   with owners. Only the G7 bell triggers A3 remap or A5 rechecks; A6 is
+   with owners. Only the G7 bell triggers A3 remap or A5 rechecks; A8 is
    scheduled after automated new-page production.
 5. Repairs remain inside their failed step; successful earlier evidence stays.
 
@@ -235,11 +234,11 @@ marker/site deltas, zero movement, and every open row/owner.
 - 2026-12-14 — Marker-free acceptance falsified. Supplier
   `campaign/reread-1/tally.txt` currently has 62 lines, 10 PASS; the directory
   has 73 page files. Earlier `9 of 72` speech lacks a current supplier and is
-  superseded, not erased. Marker/coverage/HTML do not prove A6.
+  superseded, not erased. Marker/coverage/HTML do not prove A8.
 - 2026-12-14 — Head `7800426b3` is not admitted: four open regression tests,
   no whole integration rerun, census 7 at `8947dcc9b` before `749f22b33`.
 - 2026-12-14 — Declaration-local `Lemma k` can change meaning on assembled
-  pages. A6 checks page scope until `lemma-scope` passes its b6 census.
+  pages. A8 checks page scope until `lemma-scope` passes its b6 census.
 - 2026-12-14 — Census-5 cleanup drafts have 15 sources but no checks, rereads,
   HTML or receipts; none is accepted.
 
@@ -251,32 +250,34 @@ marker/site deltas, zero movement, and every open row/owner.
 - 2026-12-14 — G3's real-row bad case was unmet by `have-body` and
   `choice-unfold`; they need a G6 unpinned amendment or return to author.
 - 2026-12-14 — Prior G5 did not read every changed row; its actual scope is
-  now explicit and A6 retains whole-page responsibility.
+  now explicit and A8 retains whole-page responsibility.
 - 2026-12-15 — A3--A5 previously required every nonempty declaration in R on
   one page. Their scope now permits authority-derived permanent fragments;
   A2 remains a complete-record audit and assembly requires an exact partition.
-- 2026-12-15 — The original statement required a complete human reread at A6
-  before every page could reach A8. The operator cancelled that per-page gate:
-  A6 is now a deferred corpus-level audit, while A1--A5, A7, and A8 continue
-  to gate machine acceptance. Existing A6 evidence remains valid evidence.
+- 2026-12-15 — The original statement required a complete human reread at old
+  A6 before every page could reach old A8. The operator cancelled that
+  per-page gate and normalized the numbering: HTML is A6, machine acceptance
+  is A7, and human qualification is A8. A1--A7 gate machine acceptance.
+  Existing human-read evidence remains valid A8 evidence.
 
 ## Signatures
 
 - Adversarial reviewer (claude-13): **SIGNED 2026-12-14T18:04Z** (statement only; review file sha256 533bcc5b…)
 - Alignment owner (codex-17): **SIGNED 2026-12-14T18:05Z** (statement only; adversarial review satisfied)
 - Operator (Joe): **SIGNED 2026-12-14** (affirmed plan and greenlit next steps)
-- Operator amendment (Joe): **APPROVED 2026-12-15** (cancel per-problem A6;
-  perform human reading after automated new-page production)
+- Operator amendment (Joe): **APPROVED 2026-12-15** (A1--A7 machine
+  completion; renumber old A6 human reread as deferred A8)
 - Independent amendment reviewer (codex-30): **SIGNED 2026-12-15** (review
   SHA-256 `4bda661fb06bf867667fecbf1d12643e4a89458acb0e61da16ca16548331ee1d`)
 
-## Recorded handoff — A6 deferral amendment
+## Recorded handoff — human qualification deferral and renumbering
 
 - Mission: `paperprinter-alignment-second-half`
-- Spec: revise A6 from a per-page prerequisite to a deferred corpus audit;
-  preserve all automated gates and all existing human findings.
-- Acceptance: statement distinguishes `machine-accepted` from `human-read`,
-  and A8 does not require Q.
+- Spec: revise old A6 from a per-page prerequisite to deferred A8; renumber
+  HTML and machine acceptance as A6 and A7; preserve all automated gates and
+  all existing human findings.
+- Acceptance: statement says A1--A7 complete machine acceptance and A8 alone
+  supplies later `human-read` qualification.
 - Gates: adversarial statement review; exact diff review; no page work before
   reviewer sign-off.
 - Worker: codex-17 (statement author)
@@ -285,7 +286,8 @@ marker/site deltas, zero movement, and every open row/owner.
 - Bell-back: **SIGN**; review commit
   `58ae2e6e12d026aeb8dd16dcb50f53a4c5c3ea92`, review SHA-256
   `4bda661fb06bf867667fecbf1d12643e4a89458acb0e61da16ca16548331ee1d`;
-  A1--A5, A7, and A8 remain mandatory and A8 does not require Q.
+  superseded by the operator's numbering clarification; new independent review
+  is required for the A1--A7/A8 formulation.
 
 ## Implementation evidence — append only
 
