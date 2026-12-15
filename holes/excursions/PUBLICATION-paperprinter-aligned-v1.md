@@ -129,7 +129,11 @@ never reuses or edits the failed directory.
 - Worker: codex-17
 - Job: author commit `cba725b62`; independent review job
   `invoke-1797304439838-55534-a0fd12df` (codex-30).
-- Bell-back: pending independent verdict; no deployment before SIGN.
+- Bell-back: **CHANGES REQUIRED** at review commit
+  `8b9ba77b5cf1ffe055be67c41f626462281cd0cd`: P7 still named the old A8
+  machine trigger. Corrected by `9f6ccd39d` and test fix `9efb95bb5`;
+  follow-up review job `invoke-1797304578541-55537-b62d412d` pending. No
+  deployment before SIGN.
 
 ## Failures (append-only)
 
