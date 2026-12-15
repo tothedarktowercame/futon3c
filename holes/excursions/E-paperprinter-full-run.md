@@ -3118,6 +3118,825 @@ declarations, 1,308 steps, 1,723 Lean lines).
   `f7b0cb88d6cae192a741f5873e7cfcade594a7f8c9b32b77b2de55a3c3f1ce70`; HTML SHA-256 is
   `fd60f04db8e3f7a097cc00109a01d395ef4e8ac99dce1ec27c69090b47eaae35`; run-receipt SHA-256 is
   `00f65858b21bde097604410de57a2795771c6157c745b09bf45c82fa4467b04f`.
+- **Manifest page 192 `a01J05` accepted alignment (codex-19, reviewed by codex-17, 2026-12-13).**
+  One natural render at printer head `7b37064e7422e60d697b14ea8e36d747d95721e0` and Lean source
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed with 84 declarations, 1,257 authoritative
+  sites, and 168 null error fields. Five permanent reviewed batches contain 289, 277, 300, 300, and
+  91 sites. Their 84 manually titled, hand-authored Lean-route rows cover every site in strict source,
+  range, and site order. All 38 visible markers have theorem-local mathematical dispositions; ten
+  orphan facts and all 121 transports are accounted, and the silent finite-dimensional spacing defect
+  is absent. Coding-handoff review corrected one batch-00 range and replaced batch-01's generated
+  headings plus its inherited doc-comment endpoints before acceptance. Independent preservation,
+  coverage, import, closer, text, TeX, marker-converse, receipt, and HTML review passes with zero
+  failed or missing cells and no generated/name-derived/template content. Record SHA-256 is
+  `47e6588bbc4f5d19a2424aa7dc300e1b83a20a2faffca94835d30a57f41e86af`; source SHA-256 is
+  `e179cef4e127e8ab96b905ba495d090e3e5e73fb1bc266723d8a56a50d8b3825`; HTML SHA-256 is
+  `5ac5b7eaa838b2ada64df103414ee5e214f523e219585e3de65341915309a5ad`; run-receipt SHA-256 is
+  `d2774087edcdc23d881817415911c7cdd773769428a3f2d04e5197aae842d148`.
+- **Manifest page 193 `a97A08` accepted alignment (codex-18, corrected and reviewed by codex-17, 2026-12-13).**
+  One natural render at printer head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and Lean source
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 32.426 seconds with eight declarations,
+  156 authoritative sites, and 16 null error fields. Eight manually titled, hand-authored Lean-route
+  rows cover every site exactly once. All eight visible markers have specific theorem-local
+  dispositions; the one unprinted R1 fact and all 26 transports (seven owned and 19 unowned) remain
+  present in the row prose, and the finite-dimensional spacing defect is absent. Coding-handoff
+  review found that seven inherited range endpoints landed on blank lines or following doc comments;
+  it shortened them to their actual proof closers without changing prose, receipts, site ownership,
+  or the frozen record. Warning-fatal import, exact identity/coverage/order, strict closer, marker
+  converse, TeX, receipt, and rebuilt HTML gates pass with zero failed or missing cells. Record
+  SHA-256 is `b91540644ce125b9f99e8256e1d82ab14d85e463eccc34f156999129a76a3728`;
+  corrected source SHA-256 is `a0f3fa812cf42fa970db1e45433aa776c981c4822da86586b770706af5433144`;
+  corrected HTML SHA-256 is `54278994cf179e649e7804b96de3e11b1bb9df854bf8eea830f1ec7c765013d9`;
+  corrected run-receipt SHA-256 is `019fc1e28820b97b1d045f8676d7da3864260d44ee10fc629c493a4b258ef09f`.
+- **Manifest page 194 `t02A07` accepted alignment (codex-19, reviewed by codex-17, 2026-12-13).**
+  One natural render at printer head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and Lean source
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 180.003 seconds with 25 declarations,
+  372 authoritative sites, and 50 null error fields. Two permanent reviewed batches cover source
+  indices 0–17 (267 sites) and 18–24 (105 sites). Their 25 manually titled, hand-authored Lean-route
+  rows cover every site in strict source, range, and site order and end on their own proof closers.
+  All 17 visible markers have specific theorem-local dispositions; three orphan facts and all 24
+  transport groups (25 named facts) are accounted, and the finite-dimensional spacing defect is
+  absent. Independent preservation, warning-fatal import, exact coverage, closer, text, TeX,
+  marker-converse, receipt, and HTML review passes with zero failed or missing cells and no
+  generated/name-derived/template content. Record SHA-256 is
+  `ffa4765aa6fba48d121405b7a376177fcfa0b28e10c4fd57383be2b4345eb9bc`; batch SHA-256 values are
+  `76fc0c504cedacb52e0e5a5619f1f566fcb279a62ea701056a4982a3c81387e8` and
+  `8fc22f6386fef4ac3a2f7a5ff696cd6da07e6fd57fd5250ddebba47ead861805`; source SHA-256 is
+  `c68e2e56403f852230248decec56fbc50e2ceeeb73d5f3324ad6d0f3e1a068e0`; HTML SHA-256 is
+  `0da251291994f84db24b36f7523d4df3f9ec490e6b6bf0f2aff474d26c652591`; run-receipt SHA-256 is
+  `3fbc7037c81e0eb6adfdc88112f94ee1b6eb591b453adfed64b7ff9af30ffc90`.
+- **Manifest page 195 `a96A07` WIP batch 00 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  The sole canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 119.609 seconds with 40
+  declarations, 1,512 authoritative sites, and null error fields. Permanent batch 00 covers source
+  indices 0–10: 11 manually titled, hand-authored rows and exact 290/290 site coverage. All ten visible
+  markers have specific theorem-local receipts; there are zero orphan facts and five transport
+  groups/facts. Independent preservation, warning-fatal import, exact identity/coverage/order,
+  strict closer, text, TeX, marker-converse, spacing, and isolated-HTML checks pass with zero failed
+  or missing cells. Record SHA-256 is
+  `be6fc43c7f3648b3ce4eb0e57da6f8234a9ac79196e3ee2dc3e8d43643939c7c`; batch source SHA-256 is
+  `362a6aa9453872fc0d50caa76f3c6f50cfe4477b8f621d7f40c5f81b22e6511b`; isolated HTML SHA-256 is
+  `53dc1e078257debfdbe1f553bd76c1b8a5272bf927bbd02d09d3a436715b85e5`. Page status remains WIP;
+  source indices 11–39 remain, and manifest page 196 is stopped.
+- **Manifest page 195 `a96A07` WIP batch 01 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  Permanent batch 01 covers source indices 11–17: seven manually titled, hand-authored rows and exact
+  247/247 site coverage. All 15 visible markers have specific theorem-local receipts; there are zero
+  orphan facts, 11 owned transport groups containing 20 named facts, and 14 unowned named transport
+  facts. Independent record/batch-00 preservation, warning-fatal import, exact identity/coverage/order,
+  strict closer, text, TeX, marker-converse, spacing, and isolated-HTML checks pass with zero failed or
+  missing cells. Batch source SHA-256 is
+  `0362d94b79a2d2e4d49c188e6ebfbfc37c1f92b2fff275ca81e6a9c3af1571ba`; isolated HTML SHA-256 is
+  `657d9fd27b37266210160d701a57f63f48a92ce189c3e716d7d88fd474b307ca`. Page status remains WIP;
+  source indices 18–39 remain, and manifest page 196 is stopped.
+- **Manifest page 195 `a96A07` WIP batch 02 accepted after accounting correction (codex-18, reviewed by codex-17, 2026-12-13).**
+  Permanent batch 02 covers source indices 18–19: two manually titled, hand-authored rows and exact
+  300/300 site coverage. All nine visible markers have specific theorem-local receipts. Coding-handoff
+  review rejected the first checker because it confused a visible hoisted row with an orphan and
+  named the wrong transports. The corrected record-derived ledgers verify zero orphan facts, five
+  owned transport groups (`hCAB`, `hre`, `hre`, `hwe`, `hCAB`), and ten unowned named facts, with a
+  mathematical disposition for each. Independent record/batches-00–01 preservation, warning-fatal
+  import, exact identity/coverage/order, strict closer, text, TeX, marker-converse, spacing, and
+  isolated-HTML checks pass with zero failed or missing cells. The unchanged batch source SHA-256 is
+  `9ad6b9c8b3ddb6999e1adb16ca7b14ec1f715b8ade03126aee6ca16cb7419726`; orphan-ledger SHA-256 is
+  `f79ab6673fdaef582ea95abb43a234edaba2bf275e4585055eb2f0cc587d832b`; transport-ledger SHA-256 is
+  `f92ea0ae886901b663fa75878300ad9c5f2bb4c396b9bf38f19c7fb2da59a0b6`; isolated HTML SHA-256 is
+  `590616c748274587cc6c0b47fde66010885f60bf33d30ee04d8a5c0a97198397`. Page status remains WIP;
+  source indices 20–39 remain, and manifest page 196 is stopped.
+- **Manifest page 195 `a96A07` WIP batch 03 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  Permanent batch 03 covers source indices 20–30: 11 manually titled, hand-authored rows and exact
+  242/242 site coverage. All 16 visible markers have specific theorem-local receipts. The sole
+  unprinted R1 fact is retained in the divided-difference row; one owned transport group names `hpe`,
+  and all 21 unowned named transports have record-derived dispositions. Independent preservation of
+  the record and batches 00–02, warning-fatal import, exact identity/coverage/order, strict closer,
+  text, TeX, marker-converse, spacing, and isolated-HTML checks pass with zero failed or missing
+  cells. Batch source SHA-256 is
+  `667062be4026c315d3b4ec4edcc9facc809e377ab6da9a06f5f69c50496f77f9`; orphan-ledger SHA-256 is
+  `ba9f7d4800c108d94969e7a4b32a65772ee121e6e3ecb921ca1c63c3fbacb80e`; transport-ledger SHA-256 is
+  `8efff94a211e3deb5d1f624b0d94a157a1ea7a9b6a88f481b2e1dd30b61f9dbb`; isolated HTML SHA-256 is
+  `1b864492a40bc393d292dda3c8c121b2a456020f1f9f150e535f2774b0888d1b`. Page status remains WIP;
+  source indices 31–39 remain, and manifest page 196 is stopped.
+- **Manifest page 195 `a96A07` WIP batch 04 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  Permanent batch 04 covers source indices 31–35: five manually titled, hand-authored rows and exact
+  264/264 site coverage. All nine visible markers have specific theorem-local receipts. Three
+  unprinted R1 facts remain in the regular-boundary crossing route; 16 owned transport groups contain
+  28 named fact occurrences, and the five unowned transports `this`, `hs`, `hn₂`, `hn₁`, and `hc₂`
+  have record-derived dispositions. Independent preservation of the record and batches 00–03,
+  warning-fatal import, exact identity/coverage/order, strict closer, text, TeX, marker-converse,
+  spacing, and isolated-HTML checks pass with zero failed or missing cells. Batch source SHA-256 is
+  `804cc28e269cdea43fdd6cfb17a80ca3190c25854f3ff5a55f0b07a3860368b3`; orphan-ledger SHA-256 is
+  `8edf9401b1b56e7370280adf65b1be2bed79ad8d3a4f0c89d035ae33e777ee3e`; transport-ledger SHA-256 is
+  `1e96035c0c3b4e6bfbc3b54565d9f5aeb2fafe6a96a68da9248e2d53a1905388`; isolated HTML SHA-256 is
+  `d5fb28080e753fc982f025beced476ed9b7c3933a2a7126ccaeb0df8ff5e3bb1`. Page status remains WIP;
+  source indices 36–39 remain, and manifest page 196 is stopped.
+- **Manifest page 195 `a96A07` WIP batch 05 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  Final permanent batch 05 covers source indices 36–39: four manually titled, hand-authored rows and
+  exact 169/169 site coverage. Direct record review confirms zero visible markers, receipts, orphan
+  facts, owned groups/facts, and unowned transports. Independent preservation of the record and
+  batches 00–04, warning-fatal import, exact identity/coverage/order, strict closer, text, TeX,
+  marker-converse, spacing, and isolated-HTML checks pass with zero failed or missing cells. The six
+  batches now partition source indices 0–39 exactly with zero remainder. Batch source SHA-256 is
+  `b3e60aa5178d441c1561c5047445ebcc05351ecf181168be7f2ff62c615c14ac`; orphan-ledger SHA-256 is
+  `59e009c040432d38bc197148707428315835bb9412bc2f54422b0275e40cd2a2`; transport-ledger SHA-256 is
+  `74dd01d3219eea5ea233c98f275d0caae470b5304e6aa15adcdcfd2c715fc6ae`; isolated HTML SHA-256 is
+  `777da320e08556ed3c0a21de5ecf8d0089ceb2352505dde1f235cd8f87df3332`. Page status remains WIP
+  pending separate full-page assembly; manifest page 196 is stopped.
+- **Manifest page 195 `a96A07` accepted alignment (codex-18 assembly, reviewed by codex-17, 2026-12-13).**
+  The six immutable reviewed batches assemble to 40 manually titled, hand-authored rows covering all
+  40 declarations and exactly 1,512/1,512 authoritative sites. The sole natural render at printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` has null dual-error fields throughout. Independent
+  cross-batch review verifies strict source/range/site order and every actual proof closer. All 59
+  visible markers have specific theorem-local receipts; four unprinted R1 facts, 36 owned transport
+  groups containing 57 named fact occurrences, and 52 unowned named transports have record-derived
+  dispositions, including the corrected batch-02 accounting. Warning-fatal import, controls/tabs,
+  TeX, marker converse, spacing, preservation, standard receipt, and standard HTML gates pass with
+  zero failed or missing cells and no generated/name-derived/template content. Record SHA-256 is
+  `be6fc43c7f3648b3ce4eb0e57da6f8234a9ac79196e3ee2dc3e8d43643939c7c`; standard source SHA-256 is
+  `7e69ab992063ebed112204fb6dd6bf0698c9e701f12b2e5e63989493636e5d30`; HTML SHA-256 is
+  `e71acd10333eafeae3713df16acbb81776710a2e38d50fb71e49b5b14fea3af1`; run-receipt SHA-256 is
+  `3a7232ce1c77fba3c5f5ad8a13e1a0acab7bae021af09da5570c583b27dd5b8d`.
+- **Manifest page 196 `m99A05` accepted alignment (codex-19, reviewed by codex-17, 2026-12-13).**
+  One natural render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 60.56 seconds with one declaration, 86
+  authoritative sites, and null error fields. One manually titled, hand-authored row follows the
+  weak-not-strong example, strong-to-weak implication, finite-dimensional converse, uniform
+  boundedness, and uniqueness through the actual line-120 closer. All four visible markers have
+  specific theorem-local receipts; direct record review confirms zero orphan facts, owned groups or
+  facts, and unowned transports. Warning-fatal import, exact identity/coverage/order, controls/tabs,
+  TeX, marker converse, spacing, receipt, and standard HTML checks pass with zero failed or missing
+  cells and no generated/name-derived/template content. Record SHA-256 is
+  `7953d0f8f4e803d4bcbe2480e923414c4fe0271b60369f470c87dd0826a77b57`; source SHA-256 is
+  `81ab1a1d583dd5420695e37a4373df9c8b4704f5cf41cf171f06bbba1f698a65`; HTML SHA-256 is
+  `6079e9f2f81e6fa4a7443c8d31472837de7aa6222acdda8491883f294782a177`; run-receipt SHA-256 is
+  `abd63dfd9c6bf3bd5043a90ac19f930f599dcd48d56dd183516be5c5f91134a4`.
+- **Manifest page 197 `m95A04` WIP batch 00 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  The sole canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 171.743 seconds with 60
+  declarations, 753 sites, and null dual-error fields. Permanent batch 00 covers source indices 0–18:
+  19 manually titled, hand-authored rows and exact 296/296 site coverage. All ten visible markers
+  have specific receipts; one unprinted R1 fact, eight owned transport groups containing 26 named
+  occurrences, and 23 unowned named transports have record-derived dispositions. Independent
+  warning-fatal import, exact identity/coverage/order, strict closer, text, TeX, marker-converse,
+  spacing, preservation, and isolated-HTML checks pass with zero failed or missing cells. Record
+  SHA-256 is `d39bc67b86b6dae2a62e23b7d9b750527ba0931b6a20361ae4b11a3d609aa8b7`; batch source SHA-256 is
+  `fb3d716b1d66374997c4e9a507b6d4dbf59af85a47d868908fb3901aa0cc54d8`; isolated HTML SHA-256 is
+  `6d58210c84d1d318f764a2e4601775f897510ccd40c2fbb9a3ea889b88f54e34`. Page status remains WIP;
+  source indices 19–59 remain, and manifest page 198 is stopped.
+- **Manifest page 197 `m95A04` WIP batch 01 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  Permanent batch 01 covers source indices 19–53: 35 manually titled, hand-authored rows and exact
+  273/273 authoritative-site coverage. Independent reruns reproduce the clean 60-record dual-error
+  audit, strict identity/source/range/site order, exact declaration starts and own closers,
+  warning-fatal Python import/compilation, controls/tabs, TeX, spacing, and marker-converse gates.
+  Direct record accounting gives 16 visible markers with 16 specific receipts, zero unprinted R1
+  facts, four owned transport groups containing ten named occurrences, and six unowned named
+  transports. The isolated HTML has zero failed or missing cells. Record and batch 00 retain their
+  commissioned hashes; batch 01 SHA-256 is
+  `0c97051b99d4731793d1b68a97d3b31168e182a6b9c92b9acee2cc96518a1edc`; isolated HTML SHA-256 is
+  `bff1177d1f22d9ed821f2158aaedc25408e78227e2c4b1bbde3afafacd083776`; WIP receipt SHA-256 is
+  `dab6532cc4db8aa4e27c5f8f422e5cdc54efb04b9d39a618cf7078e3cbf46666`. Page status remains WIP;
+  the final source slice is indices 54–59, six declarations and 184 sites, and manifest page 198 is
+  stopped.
+- **Manifest page 197 `m95A04` WIP batch 02 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  The final permanent batch covers source indices 54–59: six manually authored rows and exact
+  184/184 authoritative-site coverage. Independent inspection reproduces the clean full-record
+  error audit, exact identity/order, declaration-bound ranges and own closers, warning-fatal Python
+  compilation, controls/tabs, TeX, spacing, preservation, and isolated-HTML gates. Direct record
+  accounting gives three visible markers with three specific receipts, one unprinted R1 fact, two
+  owned transport groups containing seven named occurrences, and thirteen unowned named transports.
+  The isolated HTML has zero failed or missing cells. Record and batches 00–01 retain their required
+  hashes; batch 02 SHA-256 is
+  `ec658e69274a88b88329eee0fef9e921aa038fbe6661e1a50e0c76132494bca6`; isolated HTML SHA-256 is
+  `c562d0c5c707f3eeb68225f3ad2918e6ca171363eebe924ee08460869ee6bf25`; WIP receipt SHA-256 is
+  `4982fd536dc1f0d18b04215b3dcae9ecfc4bacc68663d082e637e4fe3198a387`. All source indices 0–59
+  are covered with zero authoritative remainder. Full-page assembly remains separate, and manifest
+  page 198 is stopped.
+- **Manifest page 197 `m95A04` accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  The standard page assembles all three immutable reviewed batches without changing their headings,
+  prose, sites, or receipts. Independent full-page checks reproduce 60 exact declarations and rows,
+  null dual-error fields, exact 753/753 coverage, strict cross-batch source/range/site order, exact
+  declaration starts and own closers, warning-fatal Python compilation, controls/tabs, text and
+  Lean-line fidelity, TeX, and every closer. Unified record accounting gives 29 visible markers with
+  29 specific receipts, two unprinted R1 facts, fourteen owned transport groups containing 43 named
+  occurrences, and 42 unowned named transports; the finite-dimensional spacing defect is absent.
+  The standard HTML has zero failed or missing cells. Record and all three batch hashes remain exact.
+  Standard source SHA-256 is `06182b97cc1b929d669e1878065874921365ccc3797dc103825b07b0ce2dd9e3`;
+  HTML SHA-256 is `4b346710c0558ef6f906c052c4236222a24dcbfec29df8a0168a018222fe817d`;
+  run-receipt SHA-256 is `69c5efce052a42225f153dde39a8d5f7ae4951cdcdf713e72765e596bf48efc5`.
+  Manifest page 198 is `m94A01`.
+- **Manifest page 198 `m94A01` accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  Exactly one natural render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 120.808 seconds. Independent review
+  reproduces nine exact declarations and manually authored rows, null dual-error fields, exact
+  192/192 site coverage, strict identity/source/range/site order, declaration starts and own closers,
+  warning-fatal Python compilation, controls/tabs, TeX, marker converse, spacing, and final artifact
+  gates. Direct record accounting gives one visible marker with one specific receipt, zero unprinted
+  R1 facts, six owned transport groups containing thirteen named occurrences, and eleven unowned
+  named transports. Standard HTML has zero failed or missing cells. Record SHA-256 is
+  `7a8a481aa2b0edbce333c9a27ccd707501b9d2b1db6561300bb9c6cc5620d29f`; source SHA-256 is
+  `a533683be88c6f7fbe12fbfe3680a55f5f660fabc42bddb55dc9b7c3102c827a`; HTML SHA-256 is
+  `d48cffb26772f393fe3d10f1898ae30772c53a9e1aad6a9a4b6efc27acfb4829`; run-receipt SHA-256 is
+  `62c681f5fc1dddeaf0105d3c9ee078a280a4c42142b875b5a45eec4cc7fb397c`. Manifest page 199 is
+  `a96A08`.
+- **Manifest page 199 `a96A08` accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  Exactly one natural render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 12.37 seconds. Independent executable
+  and direct-record checks reproduce nine declarations and manually authored rows, null dual-error
+  fields, exact 62/62 coverage, exact identity/source/range/site order, declaration starts and own
+  closers, warning-fatal Python compilation, controls/tabs, text/Lean-line fidelity, TeX, marker
+  converse, spacing, and final artifact gates. Record accounting gives six visible markers with six
+  specific receipts, zero unprinted R1 facts, two owned transport groups containing two named
+  occurrences, and seven unowned named transports. Standard HTML has zero failed or missing cells.
+  Record SHA-256 is `6a77cdc4e597f3d040aa0e0ad491862dd151bb51da2d8feeb2a49ccf17ed1265`;
+  source SHA-256 is `25b01f66311d6e243f1f78299ce487ea6e690a2e5c8c94c8a395598d9754b389`;
+  HTML SHA-256 is `cfc13769a6f0fa9a22f33ca2718e1a1a4930e67cbb43b5a135f8290e97f13f24`;
+  run-receipt SHA-256 is `7a3293a95ed47697400f9186577f7825d23fcfc5ee831cb9088a60a99f596c13`.
+  Manifest page 200 is `a92J06`.
+- **Manifest page 200 `a92J06` accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  Exactly one natural render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 32.156 seconds. Independent checks
+  reproduce seven declarations and manually authored rows, null dual-error fields, exact 59/59
+  coverage, exact identity/source/range/site order, declaration starts and own closers, warning-fatal
+  Python compilation, controls/tabs, TeX, marker converse, spacing, and final artifact gates. Direct
+  record accounting gives three visible markers with three specific receipts, one unprinted R1 fact,
+  one owned transport group containing one named occurrence, and ten unowned named transports.
+  Standard HTML has zero failed or missing cells. Record SHA-256 is
+  `1b07b1b2d8b6d33954bfdd6e36958d8d67b4725ec9301117ba98c3f304b48d8b`; source SHA-256 is
+  `d90169fe17561d3ffbb0d45b40d2381b7d675f42f7f2e36013627c7e161cc7e7`; HTML SHA-256 is
+  `54e5b75c47fe810d684beb9bd7d009a77fee7a268e13ac24cf8c59162b52f94d`; run-receipt SHA-256 is
+  `013623c424db472b8f69d32107eb65f265d24fb579dbe66d3b5505e75d950775`. Manifest page 201 is
+  `t94J09`.
+- **Manifest page 201 `t94J09` WIP batch 00 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  The sole canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 28.98 seconds with 44
+  declarations, 360 sites, and null dual-error fields. Permanent batch 00 covers source indices
+  0–25: 26 manually authored rows and exact 256/256 coverage. Independent executable and direct
+  checks reproduce exact identity/source/range/site order, declaration starts and own closers,
+  warning-fatal Python compilation, controls/tabs, TeX, marker converse, spacing, preservation, and
+  isolated-HTML gates. Record accounting gives ten visible markers with ten specific receipts, zero
+  unprinted R1 facts, four owned transport groups containing four named occurrences, and five
+  unowned named transports. Isolated HTML has zero failed or missing cells. Record SHA-256 is
+  `b04b52cc2042970ea42f144219158412b06f47536da8d7f9073e551246a840d7`; batch source SHA-256 is
+  `b4147f0d531ad759c3a982a1b237ec893a23ce7abf3b9efbd6ce34d66001fd16`; isolated HTML SHA-256 is
+  `ca554304a2e6142b4abbe7091e313e8ebe9e05bd535bf219c6fe5ad9ec7e55c8`. Page status remains WIP;
+  source indices 26–43 remain, and manifest page 202 is stopped.
+- **Manifest page 201 `t94J09` WIP batch 01 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  The final permanent batch covers source indices 26–43: 18 manually authored rows and exact
+  104/104 authoritative-site coverage. Independent execution reproduces exact identity/order,
+  declaration starts and own closers, warning-fatal Python compilation, controls/tabs, TeX, marker
+  converse, spacing, preservation, and isolated-HTML gates. Direct record accounting gives two
+  visible markers with two specific receipts and zero unprinted R1 facts, owned transport groups,
+  owned named facts, or unowned named transports. Isolated HTML has zero failed or missing cells.
+  Record and batch 00 retain their required hashes; batch 01 SHA-256 is
+  `6167703a7b52d745304852ef76e59cf962442cb7bed5f14cc09987afa0157303`; isolated HTML SHA-256 is
+  `d63e369b7858944c46aec0cad36318b0f2cb260ce482d4705c9ea90e7083ca41`; WIP receipt SHA-256 is
+  `4cc6401e922f614b538b0f7d0fc719dee3fcadb122dc3ca09333ae6dfecb6e2f`. Both batches now cover
+  all 44 declarations and 360 sites with zero authoritative remainder. Full-page assembly remains
+  separate, and manifest page 202 is stopped.
+- **Manifest page 201 `t94J09` accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  The standard page assembles both immutable reviewed batches without changing their headings,
+  prose, sites, or receipts. Independent execution reproduces 44 exact declarations and rows, null
+  dual-error fields, exact 360/360 coverage, strict cross-batch source/range/site order, declaration
+  starts and own closers, warning-fatal Python compilation, controls/tabs, text and Lean-line
+  fidelity, TeX, marker converse, spacing, preservation, and final artifact gates. Unified direct
+  record accounting gives twelve visible markers with twelve specific receipts, zero unprinted R1
+  facts, four owned transport groups containing four named occurrences, and five unowned named
+  transports. Standard HTML has zero failed or missing cells. Record and both batch hashes remain
+  exact. Standard source SHA-256 is `c90db7cb329c148250714e0a683187b6f7be959569b61f7c485ed57183b7cb78`;
+  HTML SHA-256 is `86a277f046bf0664637a65ecfceedb362363ca7f7ff523b678964c967a947260`;
+  run-receipt SHA-256 is `dee35eda6f135dc776b754752859827e747992373c2caca9f08467c81e05e82e`.
+  Manifest page 202 is `a94A05`.
+- **Manifest page 202 `a94A05` accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  Exactly one natural render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed in 4.584 seconds. Independent executable
+  and direct-record checks reproduce three declarations and manually authored rows, null dual-error
+  fields, exact 98/98 coverage, exact identity/source/range/site order, declaration starts and own
+  closers, warning-fatal Python compilation, controls/tabs, TeX, marker converse, spacing, and final
+  artifact gates. The record has zero visible markers and unprinted R1 facts, three owned transport
+  groups containing three named occurrences, and four unowned named transports. Standard HTML has
+  zero failed or missing cells. Record SHA-256 is
+  `9810e57ddb17e4804eb07a4bf5e9c9ad3fddd1d7ed1622adf403a61dfa345d6c`; source SHA-256 is
+  `4aa22d8a5c39e4eb4c48b4062cfbf666a0836d731bee16f0c0fb9d13a9d20fd3`; HTML SHA-256 is
+  `4b0026325ad82fb2bfd417b0cda1bbc3d215f07c8a70343fd96590a4c6c1a078`; run-receipt SHA-256 is
+  `b0c54c1dbb1e28843cb70a906e5e8ac761a9f20d5aedd5c43d3fa529675c6bfb`. Manifest page 203 is
+  `m02A03`.
+- **Manifest page 203 `m02A03` WIP batch 00 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  The sole canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 154.13 seconds with 45
+  declarations, 455 sites, and null dual-error fields. Permanent batch 00 covers source indices
+  0–32: 33 manually authored rows and exact 297/297 coverage. Independent execution reproduces exact
+  identity/source/range/site order, declaration starts and own closers, warning-fatal Python
+  compilation, controls/tabs, TeX, marker converse, spacing, preservation, and isolated-HTML gates.
+  Direct record accounting gives 23 visible markers with 23 specific receipts, one unprinted R1
+  fact, nine owned transport groups containing sixteen named occurrences, and seven unowned named
+  transports. Isolated HTML has zero failed or missing cells. Record SHA-256 is
+  `58bf04643db97b1ca6256bb26e2c9debfae979a22cf18f531b3b24bfee07026f`; batch source SHA-256 is
+  `53a59258a031effa70bf992b12b304d346af6597520016da04e38a34879e9df4`; isolated HTML SHA-256 is
+  `2fc8fcadbe1239754d3ebe17c4d9ce5353ad2090d434c0b8f8540735ffb3caa4`. Page status remains WIP;
+  source indices 33–44 remain, and manifest page 204 is stopped.
+- **Manifest page 203 `m02A03` WIP batch 01 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  The final permanent batch covers source indices 33–44: twelve manually authored rows and exact
+  158/158 authoritative-site coverage. Independent execution reproduces exact identity/order,
+  declaration starts and own closers, warning-fatal Python compilation, controls/tabs, TeX, marker
+  converse, spacing, preservation, and isolated-HTML gates. Direct record accounting gives three
+  visible markers with three specific receipts, zero unprinted R1 facts, two owned transport groups
+  containing four named occurrences, and seven unowned named transports. Isolated HTML has zero
+  failed or missing cells. Record and batch 00 retain their required hashes; batch 01 SHA-256 is
+  `2e6d94975bc5edbcd66bc0ce659840594a28149b06ab476fe3e4a6dd658ff6b1`; isolated HTML SHA-256 is
+  `3d8220e5eb66d2766ff22b697634550f0bf3f2b0e5f50a27507b8ecb8ee504db`; WIP receipt SHA-256 is
+  `7807a63b2cf876ef1f4f36aecf7da4a43e7603e16071c117677203ffbdd1e080`. Both batches now cover
+  all 45 declarations and 455 sites with zero authoritative remainder. Full-page assembly remains
+  separate, and manifest page 204 is stopped.
+- **Manifest page 203 `m02A03` accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  The standard page assembles both immutable reviewed batches without changing their headings,
+  prose, sites, or receipts. Independent execution reproduces 45 exact declarations and rows, null
+  dual-error fields, exact 455/455 coverage, strict cross-batch source/range/site order, declaration
+  starts and own closers, warning-fatal Python compilation, controls/tabs, text and Lean-line
+  fidelity, TeX, marker converse, spacing, preservation, and final artifact gates. Unified direct
+  record accounting gives 26 visible markers with 26 specific receipts, one unprinted R1 fact,
+  eleven owned transport groups containing twenty named occurrences, and fourteen unowned named
+  transports. Standard HTML has zero failed or missing cells. Record and both batch hashes remain
+  exact. Standard source SHA-256 is `9e3b34553cbafdcca0d74017239835bb2ef9f46aad182a4650dd8050c423a550`;
+  HTML SHA-256 is `0828aefb73553344efa104ec69fa6d99cbb5c89f37c89b3405c22b58a05af017`;
+  run-receipt SHA-256 is `69d2ebfe91c1e3a4d1914820bc405560c2d1f973df4458b5e705bda529771399`.
+  Manifest page 204 is `m02J01`.
+- **Manifest page 204 `m02J01` WIP batch 00 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  The sole canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 102.233 seconds with 41
+  declarations, 349 sites, and null dual-error fields. Permanent batch 00 covers source indices 0–6:
+  seven manually authored rows and exact 92/92 coverage; the remaining declaration-complete suffix
+  has 257 sites, so both planned batches satisfy the 300-site ceiling. Independent execution
+  reproduces exact identity/source/range/site order, declaration starts and own closers,
+  warning-fatal Python compilation, controls/tabs, TeX, marker converse, spacing, preservation, and
+  isolated-HTML gates. Direct record accounting gives four visible markers with four specific
+  receipts, zero unprinted R1 facts, four owned transport groups containing four named occurrences,
+  and five unowned named transports. Isolated HTML has zero failed or missing cells. Record SHA-256
+  is `559eedac73b9b80ae9c57d1676e4674b14b4fac103b4fa1591d5e96533eae912`; batch source SHA-256 is
+  `9930d16c8b03c654692893807d781df7f12225cc76bd932685cb24b424f93028`; isolated HTML SHA-256 is
+  `0ea77a30b1309c8dea5da5fa4171f416a2441fecc1142f6efc4291d0eb56a2fe`. Page status remains WIP;
+  source indices 7–40 remain, and manifest page 205 is stopped.
+- **Manifest page 204 `m02J01` WIP batch 01 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  The final permanent batch covers source indices 7–40: 34 manually authored rows and exact 257/257
+  authoritative-site coverage. Independent execution reproduces exact identity/order, declaration
+  starts and own closers, warning-fatal Python compilation, controls/tabs, TeX, marker converse,
+  spacing, preservation, and isolated-HTML gates. Direct record accounting gives nine visible
+  markers with nine specific receipts, zero unprinted R1 facts, nine owned transport groups
+  containing ten named occurrences, and eight unowned named transports. Isolated HTML has zero
+  failed or missing cells. Record and batch 00 retain their required hashes; batch 01 SHA-256 is
+  `a648b4b4d3e944744db2f636b565e8b4e2eb7bf25117b6f0e7c00293a12d49c3`; isolated HTML SHA-256 is
+  `bb25bba7eca38bdc5bf97da4de6f416a146cae5fa71a92741691eb8d042b00bb`; WIP receipt SHA-256 is
+  `b275fb3fe3bdbd069d4880c9bb06e26a2b8a53bc1aae2a3147f4ae4a5a6d0a42`. Both batches now cover
+  all 41 declarations and 349 sites with zero authoritative remainder. Full-page assembly remains
+  separate, and manifest page 205 is stopped.
+- **Manifest page 204 `m02J01` batch 01 acceptance retracted; assembly blocked (codex-18, reviewed by
+  codex-17, 2026-12-13).** Full-page review proved that twelve immutable batch-01 ranges extend past
+  their theorem's actual closer into later definitions. For example,
+  `integralSupportedInCLM_apply` used lines 161–181 although it closes at 174, and
+  `continuous_normalizedPrimitiveSupportedInLM` used 707–790 although it closes at 761. The batch
+  checker also retained a stale full-record claim of 348 sites although the frozen record has 349.
+  Independent inspection of pinned `Main.lean` confirms both failures. The previous batch-01 SHA
+  `a648b4b4d3e944744db2f636b565e8b4e2eb7bf25117b6f0e7c00293a12d49c3` is therefore not an accepted
+  permanent batch. Record and batch 00 remain preserved. Blocker receipt SHA-256 is
+  `0c9ab01d87d642fb23018e6d8e27b04c1209db0dd92db0fdd2adaf1373b72acc`. No standard page, HTML,
+  or acceptance receipt exists; manifest page 205 remains stopped pending a reviewed corrected
+  batch 01.
+- **Manifest page 204 `m02J01` corrected WIP batch 01 accepted (codex-19, reviewed by codex-17,
+  2026-12-13).** The twelve rejected endpoints now end on their actual nonblank proof closers:
+  173, 185, 198, 228, 287, 308, 359, 383, 393, 445, 628, and 761. Independent execution verifies
+  all 34 ranges begin at exact declarations, end on own proof code, and include no later definition;
+  the full-record audit now correctly states 41 declarations and 349 sites, with exact 257/257 local
+  coverage. All manually authored headings, prose, sites, nine receipts, and accounting ledgers remain
+  byte-identical. Warning-fatal compilation, controls/tabs, TeX, marker converse, direct accounting,
+  spacing, preservation, and isolated-HTML gates pass with zero failed or missing cells. Superseded
+  batch SHA-256 `a648b4b4d3e944744db2f636b565e8b4e2eb7bf25117b6f0e7c00293a12d49c3` is replaced by corrected
+  batch SHA-256 `949812423e34da9b089faceac4405df9fe5c1fad61f0c359fa12dfebbedb6574`; corrected isolated HTML
+  SHA-256 is `724514f5102cfb8c041e065f23144a3a783062feebf525fd5604d73c5625093b`; corrected WIP receipt
+  SHA-256 is `1aca9720d3e575fb4ff25eff75d5fbd971eda049f6789dc7437002e5f88384a8`. Record and batch 00 remain
+  unchanged. Page status remains WIP pending full assembly; manifest page 205 is stopped.
+- **Manifest page 204 `m02J01` accepted after corrected batch assembly (codex-18, reviewed by
+  codex-17, 2026-12-13).** Independent full-page execution reproduces 41 exact declarations and
+  rows, null dual-error fields, exact 349/349 coverage, strict cross-batch source/range/site order,
+  declaration starts and actual nonblank closers, warning-fatal Python compilation, controls/tabs,
+  text and Lean-line fidelity, TeX, marker converse, spacing, preservation, and final artifact gates.
+  All twelve formerly overlong ranges now end before later definitions, and the false 348-site
+  assertion is absent. Unified direct record accounting gives thirteen visible markers with thirteen
+  specific receipts, zero unprinted R1 facts, thirteen owned transport groups containing fourteen
+  named occurrences, and thirteen unowned named transports. Standard HTML has zero failed or
+  missing cells. Record, batch 00, and corrected batch 01 retain their required hashes. Standard
+  source SHA-256 is `fb7edbfb6a184bb259bf64dbdb50e53c0ffe1b58ddc48690446d03a2f6fe5a67`;
+  HTML SHA-256 is `6c79146e18dff6e15d151625c3c726ad940dcd0b2e855bb80acada981f167796`;
+  run-receipt SHA-256 is `53690ef4c733ee0cf47459f26a41436a70b9121a5049e28d0fe41e36c6a720dc`.
+  Manifest page 205 is `b97J03`.
+- **Manifest page 205 `b97J03` WIP batch 00 accepted (codex-19, reviewed by codex-17, 2026-12-13).**
+  The sole canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned
+  Lean `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 102.76 seconds with 45
+  declarations, 454 sites, and null dual-error fields. Permanent batch 00 is the maximal prefix,
+  source indices 0–36: 37 manually authored rows and exact 300/300 coverage. Independent execution
+  reproduces exact identity/source/range/site order, declaration starts and own nonblank closers,
+  absence of later declarations inside ranges, warning-fatal Python compilation, controls/tabs, TeX,
+  marker converse, spacing, preservation, and isolated-HTML gates. Direct record accounting gives
+  24 visible markers with 24 specific receipts, two unprinted R1 facts, eleven owned transport groups
+  containing fifteen named occurrences, and eight unowned named transports. Isolated HTML has zero
+  failed or missing cells. Record SHA-256 is
+  `2817e0bf0b627dfbd695d45e1d1f91a6e1bcd6a5b46fe168aefa196b4f0340ae`; batch source SHA-256 is
+  `443ee5fb0e1eaaecbf11e1eb1da47f711daba9cb16b4260d936024126f5d7dfd`; isolated HTML SHA-256 is
+  `3dc958f2f283abe7e7d12b5b7486536c8a75dd2ec4d8791913c39c7319c56672`. Page status remains WIP;
+  source indices 37–44 remain, and manifest page 206 is stopped.
+- **Manifest page 205 `b97J03` WIP batch 01 accepted (codex-18, reviewed by codex-17, 2026-12-13).**
+  The final permanent batch covers source indices 37–44: eight manually authored rows and exact
+  154/154 authoritative-site coverage. Independent execution reproduces exact identity/order,
+  declaration starts and own nonblank closers, nested-declaration exclusion, warning-fatal Python
+  compilation, controls/tabs, TeX, marker converse, spacing, preservation, and isolated-HTML gates.
+  Direct record accounting gives six visible markers with six specific receipts, one unprinted R1
+  fact, eight owned transport groups containing ten named occurrences, and eight unowned named
+  transports. Isolated HTML has zero failed or missing cells. Record and batch 00 retain their
+  required hashes; batch 01 SHA-256 is
+  `0a2a5ed1c53a59d9d95db79193db05f9a4b18f6a7a87b0756e5ef694245bb0fa`; isolated HTML SHA-256 is
+  `f0edeae4660cf3844179a7c2602111250c35eb16335f8913c68e24ff0a58dba2`; WIP receipt SHA-256 is
+  `49c5f393f5eee178f83481a2b676fc906890e4a07a3c87576df8f695f3c9ddf6`. Both batches now cover
+  all 45 declarations and 454 sites with zero authoritative remainder. Full-page assembly remains
+  separate, and manifest page 206 is stopped.
+- **Manifest page 205 `b97J03` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The two
+  immutable reviewed batches assemble in exact source order to 45 declarations, 45 manually authored
+  rows, and exact 454/454 authoritative-site coverage with null dual-error fields. Independent review
+  reproduces exact declaration starts, own nonblank closers, exclusion of later declarations from
+  every range, warning-fatal Python compilation, controls/tabs, text and Lean-line fidelity, TeX,
+  marker converse, preservation, final artifact inventory, and standard HTML with zero failed or
+  missing cells. Direct record accounting gives thirty visible markers with thirty specific receipts,
+  three unprinted R1 facts, nineteen owned transport groups containing twenty-five named occurrences,
+  and sixteen unowned named transports; the finite-dimensional spacing defect is absent. Record and
+  both permanent batch hashes remain exact. Standard source SHA-256 is
+  `3335f8c8445f10816b3b35896b1b356598fee3eee7b841f6b13aa8e7ce4d8080`; HTML SHA-256 is
+  `f35c85b0d4e0108fa14f4e248f4cfb624472d776ef889bfc594bc79ce5c8e3d9`; run-receipt SHA-256 is
+  `1c2ff0d81848df53b52da66a3ea7f1373faa4b31098216c7bd2928746945e482`. Manifest page 206 is
+  `b97J01` and remains stopped pending its own model check and dispatch.
+- **Manifest page 206 `b97J01` accepted (codex-18, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 13.515 seconds with one
+  declaration, 71 authoritative sites, and null dual-error fields. The one manually authored row
+  spans exact lines 28–128, begins at its theorem, ends on its own nonblank closer, and contains no
+  later declaration or definition. Independent checker execution reproduces exact 71/71 coverage,
+  three visible markers with three specific receipts, zero unprinted R1 facts, three owned transport
+  groups containing five named occurrences, two unowned transports, warning-fatal Python
+  compilation, controls/tabs, TeX, marker converse, ledgers, finite-dimensional spacing, preservation,
+  and standard HTML with zero failed or missing cells. Record SHA-256 is
+  `f1cc6952ff7ed835394b660b79f3dd345b2fb2594b7f032c947871ecc3e695f2`; source SHA-256 is
+  `8837ff90a6e957ac4aea4e0deca2837cf650690c30aef46c0890827901dfa43c`; HTML SHA-256 is
+  `4b482a942263da9eb0d27543c93ea2ca48a700b54af178891fee5a6314e0f4da`; run-receipt SHA-256 is
+  `943c03f37d0e7f93494bd58844812f685f6373f1b38b960b89a5821306690a69`. Manifest page 207 is
+  `a94A10` and remains stopped pending its own model check and dispatch.
+- **Manifest page 207 `a94A10` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 13.71 seconds with nine
+  declarations, 223 authoritative sites, and null dual-error fields. Nine manually authored rows
+  have exact declaration starts, own nonblank closers, and no later declaration within a range.
+  Independent checker execution reproduces exact 223/223 coverage, twelve visible markers with
+  twelve specific receipts, two unprinted R1 facts, six owned transport groups containing seven
+  named occurrences, one unowned transport, warning-fatal Python compilation, controls/tabs, text
+  and Lean-line fidelity, TeX, marker converse, ledgers, finite-dimensional spacing, preservation,
+  and standard HTML with zero failed or missing cells. Record SHA-256 is
+  `5559f54332032db9543c0c5ac771caa39e7ef5d32076a7107c6c7320ff898858`; source SHA-256 is
+  `0852ba05875c2cb0976dbaca196244f0f038322f7b6e8493be7ba5fe4c718cde`; HTML SHA-256 is
+  `1e5a55d5b89169408bfaba665bc31a87d6f9572ed98e5cedc76c2926056aaec3`; run-receipt SHA-256 is
+  `4579427d4f9bed67856a857b3e3bd2436b8546f7b593dc2675552ff0e29e4b19`. Manifest page 208 is
+  `b99A03` and remains stopped pending its own model check and dispatch.
+- **Manifest page 208 `b99A03` accepted (codex-18, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 13.796 seconds with one
+  declaration, 96 authoritative sites, and null dual-error fields. Seven manually authored rows
+  partition exact lines 34–136 and 96/96 sites; the declaration begins at line 34, ends on its own
+  nonblank closer at line 136, and contains no later declaration or definition. Independent checker
+  execution reproduces two visible markers with two specific receipts, two unprinted R1 facts, two
+  owned transport groups containing two named occurrences, six unowned transports, warning-fatal
+  Python compilation, controls/tabs, TeX, marker converse, ledgers, finite-dimensional spacing,
+  preservation, and standard HTML with zero failed or missing cells. Record SHA-256 is
+  `62dc017f053e67308b495ff5260e6f96279211cbf848f1f298a8ca7bff358b91`; source SHA-256 is
+  `baba2a18df7557f7dd1810358e44c82316056e8c208a5d797aad5fa7c1dcbeb8`; HTML SHA-256 is
+  `d64db3ff133e9e447560b90bb4f2bfa706fbf51af8afe777ee26d0a475e68d93`; run-receipt SHA-256 is
+  `366915b698d79e9798dca6e86e347e417e9981e8ede1ea77cacc9e950f460233`. Manifest page 209 is
+  `a92J07` and remains stopped pending its own model check and dispatch.
+- **Manifest page 209 `a92J07` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 23.10 seconds with two
+  declarations, 108 authoritative sites, and null dual-error fields. Two manually authored rows have
+  exact declaration starts, own nonblank closers, and no later declaration or definition within a
+  range. Independent checker execution reproduces exact 108/108 coverage, four visible markers with
+  four specific receipts, zero unprinted R1 facts, four owned transport groups containing ten named
+  occurrences, three unowned transports, warning-fatal Python compilation, controls/tabs, text and
+  Lean-line fidelity, TeX, marker converse, ledgers, finite-dimensional spacing, preservation, and
+  standard HTML with zero failed or missing cells. Record SHA-256 is
+  `0d2d20a275ed674efa27e84d292505776949d0e789a694bb0ab992205a5fdb12`; source SHA-256 is
+  `8788c9c40520b6040350768955a015cc4c34b770c8c499f074beaee672fa3526`; HTML SHA-256 is
+  `b5e5cee743d4a11181dd1ce6ab28997f2ed177b7d7cb831b9813af60ca1cdbb3`; run-receipt SHA-256 is
+  `e2dfa322d99ec9d94de17262f67943322d0ec97f1d4c2f33ad3eaebddefc42bd`. Manifest page 210 is
+  `a94J02` and remains stopped pending its own model check and dispatch.
+- **Manifest page 210 `a94J02` accepted (codex-18, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 8.414 seconds with ten
+  declarations, 137 authoritative sites, and null dual-error fields. Ten manually authored rows have
+  exact declaration starts, own nonblank closers, and no later declaration or definition within a
+  range. Independent checker execution reproduces exact 137/137 coverage, six visible markers with
+  six specific receipts, zero unprinted R1 facts, three owned transport groups containing three named
+  occurrences, five unowned transports, warning-fatal Python compilation, controls/tabs, TeX, marker
+  converse, ledgers, finite-dimensional spacing, preservation, and standard HTML with zero failed or
+  missing cells. Record SHA-256 is
+  `2c882446ce40fed0dbd0f939cc137f1d0d57d0b4f702cb7d3b5fb4415a6d6295`; source SHA-256 is
+  `1b856fa9d9e1dbbee6652720fc4dd2d650184d5ffac71cc2f11cb41105d2bbe7`; HTML SHA-256 is
+  `c8343165c0ace2b5708b8375180df8b1dd0618da7e84685bd483ecfdf9b65d93`; run-receipt SHA-256 is
+  `00c1572a29590ed8c61edbc3952915536c8b39774a1ad0f31b266a4088909dfa`. Manifest page 211 is
+  `t96J03` and remains stopped pending its own model check and dispatch.
+- **Manifest page 211 `t96J03` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 1.91 seconds with one
+  declaration, 16 authoritative sites, and null dual-error fields. The manually authored row starts
+  at its declaration, ends on its own nonblank closer, and contains no later declaration or
+  definition. Independent checker execution reproduces exact 16/16 coverage, zero visible markers,
+  zero unprinted R1 facts, one owned transport group containing one named occurrence, zero unowned
+  transports, warning-fatal Python compilation, controls/tabs, text and Lean-line fidelity, TeX,
+  marker converse, ledgers, finite-dimensional spacing, preservation, and standard HTML with zero
+  failed or missing cells. Record SHA-256 is
+  `7eee6fa9f50caedc1aa0cf36c4ecdd40cb579cc75e0175c19fff1a342b2aee38`; source SHA-256 is
+  `573a3965146d734317950c5071e691e1e2efa75696c127091dc6e7747898bdd6`; HTML SHA-256 is
+  `31e3f1950b7d35989ad136e223d827b71beeaee7f4abb92e1c42d357a16e2f56`; run-receipt SHA-256 is
+  `49831dfccadad7382177715727ad8d792554310dcc8a1bd78df78b8cb4e2b6c8`. Manifest page 212 is
+  `m99J05` and remains stopped pending its own model check and dispatch.
+- **Manifest page 212 `m99J05` accepted (codex-18, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 8.707 seconds with one
+  declaration, 44 authoritative sites, and null dual-error fields. The manually authored row covers
+  exact lines 26–76 and all 44 sites, ending on its theorem's own nonblank closer with no later
+  declaration or definition inside. Independent checker execution reproduces zero visible markers,
+  zero unprinted R1 facts, three owned transport groups containing three named occurrences, one
+  unowned transport, warning-fatal Python compilation, controls/tabs, TeX, marker converse, ledgers,
+  finite-dimensional spacing, preservation, and standard HTML with zero failed or missing cells.
+  Record SHA-256 is `bffc4d865d8ce3a241731db91eb553d3073cf26af89d820614d21c6179dbdd17`;
+  source SHA-256 is `0cc57a60b1f33bdcf22ae95d6c74bccf7ae2f554b1871bc5fc3dd73e4494f368`;
+  HTML SHA-256 is `c683664c347ef1679aa0ba242b6c68a14de64884e1a0777edacdc995014699e9`;
+  run-receipt SHA-256 is `e15d9bf7eb3f23b97a689f33ea1901cad3b66f51861f778e581833e2da40aeda`.
+  Manifest page 213 is `a98A05` and remains stopped pending its own model check and dispatch.
+- **Manifest page 213 `a98A05` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 27.62 seconds with four
+  declarations, 92 authoritative sites, and null dual-error fields. Four manually authored rows have
+  exact declaration starts, own nonblank closers, and no later declaration or definition within a
+  range. Independent checker execution reproduces exact 92/92 coverage, five visible markers with
+  five specific receipts, zero unprinted R1 facts, three owned transport groups containing five named
+  occurrences, three unowned transports, warning-fatal Python compilation, controls/tabs, text and
+  Lean-line fidelity, TeX, marker converse, ledgers, finite-dimensional spacing, preservation, and
+  standard HTML with zero failed or missing cells. Record SHA-256 is
+  `6f4efcf27859766084de22e42cbd931f53ad0bed6dc68d44663742f052d9b2e9`; source SHA-256 is
+  `7b48d388ae54c6688320740cbb4e1d1960112f107d9a09dc42d6a2812855b82a`; HTML SHA-256 is
+  `052d875b244d4b735c503d5e84e5988766d6a0dbd51b1398fb65d03c5aabbf73`; run-receipt SHA-256 is
+  `5f4df29158c0c5a07c7019bcf3728eb42d64dc4ff212427352bc9880897e7160`. Manifest page 214 is
+  `t91A03` and remains stopped pending its own model check and dispatch.
+- **Manifest page 214 `t91A03` accepted (codex-18, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally with one declaration, five
+  authoritative sites, and null dual-error fields. The manually authored row covers exact lines
+  17–20 and all 5/5 sites. Independent checker execution reproduces zero visible markers, zero
+  unprinted R1 facts, zero owned or unowned transports, warning-fatal Python compilation,
+  controls/tabs, TeX, marker converse, ledgers, finite-dimensional spacing, preservation, and
+  standard HTML with zero failed or missing cells. Record SHA-256 is
+  `d7ad0eff0b91093d950af15a0f493da88e205760728d01aa3893c40501097c54`; source SHA-256 is
+  `ffd3c8b55bbd7fd37cd98325e84432cf157675ed22eede7ba718fa51094fdc5e`; HTML SHA-256 is
+  `c79f07c5f80059698c29507b56ff5b7a1c96f7609cc0efe819101efbde2190cb`; run-receipt SHA-256 is
+  `274d550aa2bbaa8736bf5c2f8c09f6b860a7fde83faec47f0ebb95c80600eb41`. Manifest page 215 is
+  `t96A07` and remains stopped pending its own model check and dispatch.
+- **Manifest page 215 `t96A07` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The sole
+  canonical render at clean printer `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 14.34 seconds with thirteen
+  declarations, 67 authoritative sites, and null dual-error fields. Thirteen manually authored rows
+  have exact declaration starts, own nonblank closers, and no later declaration or definition within
+  a range. Independent checker execution reproduces exact 67/67 coverage, zero visible markers,
+  zero unprinted R1 facts, zero owned or unowned transports, warning-fatal Python compilation,
+  controls/tabs, text and Lean-line fidelity, TeX, marker converse, ledgers, finite-dimensional
+  spacing, preservation, and standard HTML with zero failed or missing cells. Record SHA-256 is
+  `1cced217616e1f0f6a16c55f9ad13517250bc87e7cce855b68770a9ec08f6b9e`; source SHA-256 is
+  `9dc4438dc3e1067747632843f917d02d3e8a2aca06deaa188c54ca64375e27bc`; HTML SHA-256 is
+  `bf167737b3688992c74d0f2cfe5f2fd0289ce1114f8a5adb177ae5fdc1efa0d1`; run-receipt SHA-256 is
+  `822dc7163626393cbac4379d41f4a75aa3b6a273d188a1faa401bb33d7030f5d`. Manifest page 216 is
+  `b97J04` and remains stopped pending its own model check and dispatch.
+- **Manifest page 216 `b97J04` canonical record frozen; page not accepted (codex-18, reviewed by
+  codex-17, 2026-12-13).** Exactly one render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` completed naturally in 28.916 seconds with eight
+  declarations, 282 authoritative sites, and null dual-error fields. Independent record audit
+  reproduces compiler-order site counts `29, 30, 26, 46, 23, 20, 20, 88`, eighteen visible markers,
+  zero unprinted R1 facts, ten owned transport groups containing eleven named occurrences, and eleven
+  unowned transports. Frozen record SHA-256 is
+  `8bbdbdcc3fd4e8b09ea6789d3606031496caec1f76bde9f788f3474157686146` (176,534 bytes). Semantic
+  authoring, receipts, PAGE-PACKET gates, standard receipt, and HTML remain outstanding; no source or
+  acceptance claim exists. Manifest page 217 `t91A04` remains stopped.
+- **Manifest page 216 `b97J04` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The preserved
+  frozen record was not rerendered. One permanent batch contains eight manually authored rows with
+  exact 282/282 coverage, declaration starts, own nonblank closers, and no later declaration or
+  definition within any range. Independent checker execution reproduces eighteen visible markers
+  with eighteen specific receipts, zero unprinted R1 facts, ten owned transport groups containing
+  eleven named occurrences, eleven unowned transports, warning-fatal Python compilation,
+  controls/tabs, text and Lean-line fidelity, TeX, marker converse, ledgers, finite-dimensional
+  spacing, record preservation, and standard HTML with zero failed or missing cells. Record SHA-256
+  remains `8bbdbdcc3fd4e8b09ea6789d3606031496caec1f76bde9f788f3474157686146`; source SHA-256 is
+  `2030c59ba604f8beb2f7cd08a69297f743e340ca6d697e8111cb7366fceb1b27`; HTML SHA-256 is
+  `00bc8a7b329eac41b2a3e16050cb3f9aaa2545d2c2abfe54bcd243067eb91f1b`; run-receipt SHA-256 is
+  `49f315ef3205935c7398887c62c0cee999225924dd31922d56c4f743d29d5a32`. Manifest page 217 is
+  `t91A04` and remains stopped pending its own model check and dispatch.
+- **Manifest page 217 `t91A04` canonical record frozen; page not accepted (codex-18, reviewed by
+  codex-17, 2026-12-13).** Exactly one render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` completed naturally in 1.267 seconds with one
+  declaration, 21 authoritative sites, and null dual-error fields. Independent record audit also
+  gives zero visible markers, zero unprinted R1 facts, and zero owned or unowned transports. Frozen
+  record SHA-256 is `4674681b51e398ea6bd82753a928a0bf5d92d3fdb90bde64ad0aee03b63c24fb`
+  (9,378 bytes). Semantic authoring, PAGE-PACKET gates, standard receipt, and HTML remain
+  outstanding; no source or acceptance claim exists. Manifest page 218 `t94J10` remains stopped.
+- **Manifest page 217 `t91A04` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The preserved
+  frozen record was not rerendered. One manually authored row has exact 21/21 coverage, begins at the
+  declaration, ends on its own nonblank closer, and contains no later declaration or definition.
+  Independent checker execution reproduces zero visible markers, zero unprinted R1 facts, zero owned
+  or unowned transports, warning-fatal Python compilation, controls/tabs, text and Lean-line fidelity,
+  TeX, marker converse, durable zero ledgers, finite-dimensional spacing, record preservation, and
+  standard HTML with zero failed or missing cells. Record SHA-256 remains
+  `4674681b51e398ea6bd82753a928a0bf5d92d3fdb90bde64ad0aee03b63c24fb`; source SHA-256 is
+  `9ee2b5ad5a67e133b77c9aca570992185d4826ed7d5a0a8ec6dcb6eb8c7332d8`; HTML SHA-256 is
+  `dcf3df00df337f9bd9099d695d75e1c97b664830c70dfdf69a276ad32c0907a4`; run-receipt SHA-256 is
+  `4bd3e8770108902fb4bb5057d8e68349f54ae369a90483227da6cd4f1af66729`. Manifest page 218 is
+  `t94J10` and remains stopped pending its own model check and dispatch.
+- **Manifest page 218 `t94J10` planning turn produced no artifacts (codex-18, reviewed by codex-17,
+  2026-12-13).** The execution window ended before a canonical render began. Independent inspection
+  confirms no `t94J10` record, source, or HTML exists and the maintained printer remains clean at
+  committed `pilot/p3-good` head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740`. Page 218 therefore
+  remains wholly unstarted; manifest page 219 `t02A06` remains stopped.
+- **Manifest page 218 `t94J10` accepted (codex-19, reviewed by codex-17, 2026-12-13).** After the
+  prior no-op planning turn, exactly one canonical render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 1.04 seconds with one
+  declaration, three authoritative sites, and null dual-error fields. One manually authored row has
+  exact 3/3 coverage, begins at the declaration, ends on its own nonblank closer, and contains no
+  later declaration or definition. Independent checker execution reproduces zero visible markers,
+  zero unprinted R1 facts, zero owned or unowned transports, warning-fatal Python compilation,
+  controls/tabs, text and Lean-line fidelity, TeX, marker converse, durable zero ledgers,
+  finite-dimensional spacing, record preservation, and standard HTML with zero failed or missing
+  cells. Record SHA-256 is `0cf28d49b6ba8156bf36dccc6907bf4c6d40e3d5e68b5f5fa902dba17a92d564`;
+  source SHA-256 is `5a506b2bd3667a228644dfd96667301d27e22beeb6b736ce42c8bb8cc655ddc5`;
+  HTML SHA-256 is `e070e7fc140d3ab470162d532468dcb5274992427245b6fc7876e2f31bfeec6f`;
+  run-receipt SHA-256 is `ed917b28033b3d5126b5c055c51b030c5dbb49f66324be1320ec506e2b630b66`.
+  Manifest page 219 is `t02A06` and remains stopped pending its own model check and dispatch.
+- **Manifest page 219 `t02A06` planning turn produced no artifacts (codex-18, reviewed by codex-17,
+  2026-12-13).** The execution window ended before a canonical render began. Independent inspection
+  confirms no `t02A06` record, source, or HTML exists and the maintained printer remains clean at
+  committed `pilot/p3-good` head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740`. Page 219 therefore
+  remains wholly unstarted; manifest page 220 `t91J04` remains stopped.
+- **Manifest page 219 `t02A06` accepted (codex-19, reviewed by codex-17, 2026-12-13).** After the
+  prior no-op planning turn, exactly one canonical render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 29.89 seconds with twenty-five
+  declarations, 252 authoritative sites, and null dual-error fields. One permanent batch contains
+  twenty-five manually authored rows with exact starts, own nonblank closers, and no later declaration
+  or definition within any range. Independent checker execution reproduces exact 252/252 coverage,
+  eleven visible markers with eleven specific receipts, one unprinted R1 fact, nine owned transport
+  groups containing eleven named occurrences, sixteen unowned transports, warning-fatal Python
+  compilation, controls/tabs, text and Lean-line fidelity, TeX, marker converse, ledgers,
+  finite-dimensional spacing, record preservation, and standard HTML with zero failed or missing
+  cells. Record SHA-256 is `5b08feb89e9f97bfaeee0a6786f344564a6cea050d6d17e687f4fea461bda427`;
+  source SHA-256 is `0224e257b1d53b83da5ef4d4450b10cf995f92cce6fc1166848eab37532c217f`;
+  HTML SHA-256 is `67998913da01ff33a24ad03e2dd95d38fa84a210a9c674d628fe08cbe70df5c2`;
+  run-receipt SHA-256 is `1165bfd8a735a5ea1ecf6eccc44a1e80d5f63bdbda2b849efcbafacea5d9dfa3`.
+  Manifest page 220 is `t91J04` and remains stopped pending its own model check and dispatch.
+- **Manifest page 220 `t91J04` planning turn produced no artifacts (codex-18, reviewed by codex-17,
+  2026-12-13).** The execution window ended before a canonical render began. Independent inspection
+  confirms no `t91J04` record, source, or HTML exists and the maintained printer remains clean at
+  committed `pilot/p3-good` head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740`. Page 220 therefore
+  remains wholly unstarted; manifest page 221 `a96A03` remains stopped.
+- **Manifest page 220 `t91J04` accepted (codex-19, reviewed by codex-17, 2026-12-13).** After the
+  prior no-op planning turn, exactly one canonical render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 1.73 seconds with one
+  declaration, 24 authoritative sites, and null dual-error fields. One manually authored row has
+  exact 24/24 coverage, begins at the declaration, ends on its own nonblank closer, and contains no
+  later declaration or definition. Independent checker execution reproduces three visible markers
+  with three specific receipts, zero unprinted R1 facts, zero owned or unowned transports,
+  warning-fatal Python compilation, controls/tabs, text and Lean-line fidelity, TeX, marker converse,
+  durable ledgers, finite-dimensional spacing, record preservation, and standard HTML with zero
+  failed or missing cells. Record SHA-256 is
+  `cd6ae4fba3b3775b952060b11f5eacea0e1cde7188549d9633eb1ec940c56f83`; source SHA-256 is
+  `4ad07d215d945a90415b2586f9440f09fe6d65db71d6de65022e80ca20ee1d73`; HTML SHA-256 is
+  `574adadb338ad175db81f595fd8e8c8cc69e5fc4c65e225b15c76a5d7746a578`; run-receipt SHA-256 is
+  `3c879e573ca4f0205c35203bb39b2132bb679017139ccb9daf02868b10625510`. Manifest page 221 is
+  `a96A03` and remains stopped pending its own model check and dispatch.
+- **Manifest page 221 `a96A03` planning turn produced no artifacts (codex-18, reviewed by codex-17,
+  2026-12-13).** The execution window ended before a canonical render began. Independent inspection
+  confirms no `a96A03` record, source, or HTML exists and the maintained printer remains clean at
+  committed `pilot/p3-good` head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740`. Page 221 therefore
+  remains wholly unstarted; manifest page 222 `t94A10` remains stopped.
+- **Manifest page 221 `a96A03` canonical record frozen; page not accepted (codex-19, reviewed by
+  codex-17, 2026-12-13).** After the prior no-op planning turn, exactly one render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally in 3.63 seconds with two
+  declarations, 97 authoritative sites, and null dual-error fields. Independent record audit gives
+  two visible markers, zero unprinted R1 facts, three owned transport groups containing three named
+  occurrences, and two unowned transports. Frozen record SHA-256 is
+  `5e6f96563eff7a49df09efa37612e9a7f86cba9202c6afdf3657e609732e4e5e` (61,100 bytes).
+  Semantic authoring, receipts, PAGE-PACKET gates, standard receipt, and HTML remain outstanding; no
+  page source or acceptance claim exists. Manifest page 222 `t94A10` remains stopped.
+- **Manifest page 221 `a96A03` first authoring continuation produced no artifacts (codex-18,
+  reviewed by codex-17, 2026-12-13).** The execution window ended before proof inspection or
+  semantic authoring began. Independent inspection confirms the frozen record remains byte-identical
+  at SHA-256 `5e6f96563eff7a49df09efa37612e9a7f86cba9202c6afdf3657e609732e4e5e`
+  and no source, ledger, checker, receipt, or HTML exists. Page 221 remains WIP from its preserved
+  record; manifest page 222 `t94A10` remains stopped.
+- **Manifest page 221 `a96A03` accepted (codex-19, reviewed by codex-17, 2026-12-13).** The preserved
+  frozen record was not rerendered. Two manually authored rows have exact 97/97 coverage, exact
+  declaration starts, own nonblank closers, and no later declaration or definition within either
+  range. Independent checker execution reproduces two visible markers with two specific receipts,
+  zero unprinted R1 facts, three owned transport groups containing three named occurrences, two
+  unowned transports, warning-fatal Python compilation, controls/tabs, text and Lean-line fidelity,
+  TeX, marker converse, ledgers, finite-dimensional spacing, record preservation, and standard HTML
+  with zero failed or missing cells. Record SHA-256 remains
+  `5e6f96563eff7a49df09efa37612e9a7f86cba9202c6afdf3657e609732e4e5e`; source SHA-256 is
+  `16d237707cceec746000e3576dea8b5fcae2242d5e153752b51b41ebf3e68a92`; HTML SHA-256 is
+  `50461bba21954f85aac741a91bdc43e2982568626a8c3552c88518909dceb53b`; run-receipt SHA-256 is
+  `fa5c7ea5c6b005b7c6a6f69d620516cf49e74690b2e916bae37ea1d63e002024`. Manifest page 222 is
+  `t94A10` and remains stopped pending its own model check and dispatch.
+- **Manifest page 222 `t94A10` planning turn produced no artifacts (codex-18, reviewed by codex-17,
+  2026-12-13).** The execution window ended before a canonical render began. Independent inspection
+  confirms no `t94A10` record, source, or HTML exists and the maintained printer remains clean at
+  committed `pilot/p3-good` head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740`. Page 222 therefore
+  remains wholly unstarted; manifest page 223 `b97A01` remains stopped.
+- **Manifest page 222 `t94A10` accepted (codex-19, reviewed by codex-17, 2026-12-13).** After the
+  prior no-op planning turn, exactly one canonical render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally with ten declarations, 64
+  authoritative sites, and null dual-error fields. Ten manually authored rows have exact starts, own
+  nonblank closers, and no later declaration or definition within any range. Independent checker
+  execution reproduces exact 64/64 coverage, two visible markers with two specific receipts, one
+  specifically dispositioned unprinted R1 fact, zero owned transports, five individually accounted
+  unowned transports, warning-fatal Python compilation, controls/tabs, text and Lean-line fidelity,
+  TeX, marker converse, ledgers, finite-dimensional spacing, record preservation, and standard HTML
+  with zero failed or missing cells. Record SHA-256 is
+  `39bc3a12f26ec386d72fcf331f116a0a24776b5ba254c0d1f1e205c546221751`; source SHA-256 is
+  `392085f2ac73cee32ab4c96616aa8b60111fe9da90726d751f0b9ad8af70db19`; HTML SHA-256 is
+  `44be9da708fd9c029aad9c55350a6cabaf138edf0b6aa4409214bb1cbe29b708`; run-receipt SHA-256 is
+  `cca827cefe085150c9f033355c48c82d72c32afe14e6409c82c2633a1fc6eae7`. Manifest page 223 is
+  `b97A01` and remains stopped pending its own model check and dispatch.
+- **Manifest page 223 `b97A01` planning turn produced no artifacts (codex-18, reviewed by codex-17,
+  2026-12-13).** The execution window ended before a canonical render began. Independent inspection
+  confirms no `b97A01` record, source, or HTML exists and the maintained printer remains clean at
+  committed `pilot/p3-good` head `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740`. Page 223 therefore
+  remains wholly unstarted; manifest page 224 `b98A01` remains stopped.
+- **Manifest page 223 `b97A01` WIP batch 00 accepted (codex-19, reviewed by codex-17,
+  2026-12-13).** Exactly one canonical render at clean printer
+  `d44b10dbeee76b4c2d6f4bbac722eb7a2861f740` and pinned Lean
+  `736c6f3f19c27cf4fe47ac2440aed86590774e12` completed naturally with 36 declarations, 525
+  authoritative sites, and null dual-error fields. Permanent batch 00 is the maximal prefix, source
+  indices 0–24: 25 manually authored rows and exact 297/297 coverage. Independent checker execution
+  reproduces exact declaration starts, own nonblank closers, five visible markers with five specific
+  receipts, zero unprinted R1 facts, seven owned transport groups containing seven named occurrences,
+  zero unowned transports, warning-fatal Python compilation, controls/tabs, text and Lean-line
+  fidelity, TeX, marker converse, ledgers, finite-dimensional spacing, record preservation, and
+  isolated HTML with zero failed or missing cells. Record SHA-256 is
+  `d54733487bd308072efb037f3b134961a6cfc4b3c869e692c74a32fb00afe7bd`; batch source SHA-256 is
+  `72068e4842ae1ce04cc6429998137ce7d3ec98ae6960e83eacb41cbdd2a62891`; isolated HTML SHA-256 is
+  `5a786f20ad35ca2f8e88e8bbbe4c7da1c5f14633362cc3c390017497d52833fb`; WIP receipt SHA-256 is
+  `0acf3427d8e8e99b1c6f3e8768f5bde02116bbe329362b956d230f2cdc0592b9`. Final batch 01 is source
+  indices 25–35: eleven declarations and 228 sites beginning at Lean line 448. Page 223 remains WIP;
+  manifest page 224 `b98A01` remains stopped.
+- **Manifest page 223 `b97A01` first batch-01 continuation produced no artifacts (codex-18,
+  reviewed by codex-17, 2026-12-13).** The execution window ended before content review or authoring
+  began. Independent inspection confirms the frozen record remains
+  `d54733487bd308072efb037f3b134961a6cfc4b3c869e692c74a32fb00afe7bd`, accepted batch 00 remains
+  `72068e4842ae1ce04cc6429998137ce7d3ec98ae6960e83eacb41cbdd2a62891`, and no batch-01 source or
+  HTML exists. Page 223 remains WIP; manifest page 224 `b98A01` remains stopped.
+- **Manifest page 223 `b97A01` WIP batch 01 accepted (codex-19, reviewed by codex-17,
+  2026-12-13).** Final permanent batch 01 covers exact source indices 25–35: eleven manually
+  authored rows and exact 228/228 authoritative-site coverage. Independent checker execution
+  reproduces exact declaration starts, own nonblank closers, five visible markers with five specific
+  receipts, zero unprinted R1 facts, four owned transport groups containing five named occurrences,
+  fourteen unowned transports, warning-fatal Python compilation, controls/tabs, text and Lean-line
+  fidelity, TeX, marker converse, ledgers, finite-dimensional spacing, record and batch-00
+  preservation, and isolated HTML with zero failed or missing cells. Record and batch 00 remain
+  `d54733487bd308072efb037f3b134961a6cfc4b3c869e692c74a32fb00afe7bd` and
+  `72068e4842ae1ce04cc6429998137ce7d3ec98ae6960e83eacb41cbdd2a62891`; batch 01 SHA-256 is
+  `2ad44acba3a385f1495fe0f0b1bf3690ab29907162bb7de273cc0bdc93550201`; isolated HTML SHA-256 is
+  `cda0ac08ffee8bebcb98990462be06d75c34781a28c0614ee71db632eec36a3f`; batch-01 WIP receipt
+  SHA-256 is `fe522a36b3eda8cdddd52b227a72996875af3c1bb82453998ff34e15b6ee2ea1`.
+  Batches 00–01 now cover all 36 declarations and 525 sites with zero authoritative remainder. Full
+  assembly remains separate; manifest page 224 `b98A01` remains stopped.
+- **Manifest page 223 `b97A01` first assembly continuation produced no artifacts (codex-18,
+  reviewed by codex-17, 2026-12-13).** The execution window ended before assembly began. Independent
+  inspection confirms the frozen record and batches 00–01 retain their required hashes
+  `d54733487bd308072efb037f3b134961a6cfc4b3c869e692c74a32fb00afe7bd`,
+  `72068e4842ae1ce04cc6429998137ce7d3ec98ae6960e83eacb41cbdd2a62891`, and
+  `2ad44acba3a385f1495fe0f0b1bf3690ab29907162bb7de273cc0bdc93550201`; no unified source,
+  checker, receipt, or standard HTML exists. Page 223 remains WIP; page 224 `b98A01` remains stopped.
+- **Manifest page 223 `b97A01` assembly blocked by one standard-HTML cell (codex-19, reviewed by
+  codex-17, 2026-12-13).** The unified semantic checker passes 36 declarations/rows, exact 525/525
+  coverage, null dual-error fields, cross-batch order and closers, ten visible markers with ten
+  specific receipts, zero unprinted R1 facts, eleven owned transport groups containing twelve named
+  occurrences, and fourteen unowned transports. Record and both batch hashes remain exact. The
+  required standard HTML gate fails once: declaration `apm_b97A01_SL23_unipotent_order`, record
+  `closer` step 3, diagnostic `latexml-oxide failed (rc -11)`. Independent inspection reproduces one
+  `class='missing'` cell and one matching diagnostic in `html/b97A01.html`; no acceptance receipt was
+  created. Durable blocker `source/b97A01-assembly-blocker.txt` has SHA-256
+  `834a0c001fd6cc5a5f0df8be85f893fdc7bb0cf843bb9d31e15f8156735807ea`. No rerender, batch
+  alteration, workaround, printer investigation, or page-224 work occurred. Page 223 remains
+  unaccepted and manifest page 224 `b98A01` remains stopped.
 - **Previously blocked `t00J07` recovered and accepted (codex-18, 2026-12-13).** After the speed fix
   reached clean printer head `77291720489905d2bf8c91f93ffc21ab7360e9c9`, one commissioned rerender
   completed all 59 declarations and 664 authoritative sites with null error fields;
