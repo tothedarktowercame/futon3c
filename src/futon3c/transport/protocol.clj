@@ -445,6 +445,7 @@
           {:ws/type :tt-mirror-data
            :mirror/channel (:channel parsed)
            :mirror/payload (:payload parsed)
+           :mirror/encoding (:encoding parsed)
            :mirror/to (:to parsed)}
 
           :else

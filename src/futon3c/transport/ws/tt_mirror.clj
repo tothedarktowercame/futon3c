@@ -24,6 +24,14 @@
        (MessageDigest/isEqual (.getBytes ^String a StandardCharsets/UTF_8)
                               (.getBytes ^String b StandardCharsets/UTF_8))))
 
+(defn- send-peer! [send-fn target event client-id]
+  (when target
+    (send-fn target
+             (json/generate-string
+              {"type" "tt_mirror_peer"
+               "event" (name event)
+               "client_id" client-id}))))
+
 (defn make-relay
   "Return an isolated tt-mirror relay using SEND-FN and CLOSE-FN.
 
@@ -82,11 +90,18 @@
                                     (assoc-in room-state [:terminals client-id] ch)
                                     (assoc room-state role ch))]
                    (swap! rooms assoc room room-state)
+                   (if (= role :terminal)
+                     (doseq [target [(:host-snapshot room-state)
+                                     (:host-input room-state)]]
+                       (send-peer! send-fn target :joined client-id))
+                     (doseq [existing-client (keys (:terminals room-state))]
+                       (send-peer! send-fn ch :joined existing-client)))
                    {:mirror/room room :mirror/role role
                     :mirror/client-id client-id})))))))
 
      :route!
      (fn route! [ch membership {:keys [mirror/channel mirror/payload
+                                        mirror/encoding
                                         mirror/to]}]
        (let [{:keys [mirror/room mirror/role mirror/client-id]} membership
              channel (keyword channel)
@@ -127,6 +142,7 @@
                             (cond-> {"type" "tt_mirror_data"
                                      "channel" (name channel)
                                      "payload" payload}
+                              encoding (assoc "encoding" encoding)
                               client-id (assoc "from" client-id)))]
                  (doseq [target targets]
                    (when-not (identical? target ch)
@@ -150,4 +166,8 @@
                         (nil? (:host-snapshot next-state))
                         (nil? (:host-input next-state)))
                  (swap! rooms dissoc room)
-                 (swap! rooms assoc room next-state)))))))}))
+                 (swap! rooms assoc room next-state))
+               (when (= role :terminal)
+                 (doseq [target [(:host-snapshot next-state)
+                                 (:host-input next-state)]]
+                   (send-peer! send-fn target :left client-id))))))))}))

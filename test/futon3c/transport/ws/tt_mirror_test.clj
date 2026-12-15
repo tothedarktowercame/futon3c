@@ -22,6 +22,11 @@
     (is (= :host-snapshot (:mirror/role ((:join! r) :snap (join "host-snapshot")))))
     (is (= :host-input (:mirror/role ((:join! r) :input (join "host-input")))))
     (is (= :terminal (:mirror/role ((:join! r) :term (join "terminal" client)))))
+    (is (= #{[:snap "joined" client] [:input "joined" client]}
+           (->> @sent
+                (map (fn [[ch frame]] [ch (:event frame) (:client_id frame)]))
+                (filter second)
+                set)))
 
     ((:route! r) :snap (join :host-snapshot)
      {:mirror/channel "snapshot" :mirror/payload "(:seq 1)"})
