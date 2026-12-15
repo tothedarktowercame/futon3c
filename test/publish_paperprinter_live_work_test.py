@@ -110,6 +110,8 @@ class LiveWorkTest(unittest.TestCase):
     def test_two_real_activities_on_one_page_are_visible_but_page_is_counted_once(self):
         rows = [self.row("repair", job="invoke-1-2-a"),
                 self.row("review", job="invoke-1-2-b")]
+        for row in rows:
+            row["core_limit"] = 2
         result = feed.build_feed(rows, lambda _: self.job(), {}, NOW)
         self.assertEqual(1, result["active_page_count"])
         self.assertEqual(2, result["page_activity_count"])
