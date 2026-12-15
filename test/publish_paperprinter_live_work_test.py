@@ -165,6 +165,23 @@ class LiveWorkTest(unittest.TestCase):
         self.assertEqual(0o644, output.stat().st_mode & 0o777)
         self.assertEqual({"health": "ok"}, json.loads(output.read_text()))
 
+    def test_scheduler_progress_is_clocktime_based_and_visible(self):
+        state = self.root / "scheduler.json"
+        state.write_text(json.dumps({"tasks": {
+            "one": {"page": "p1", "status": "terminal", "terminal_state": "done",
+                    "dispatched_at": "2026-12-15T16:25:00Z"},
+            "two": {"page": "p2", "status": "terminal", "terminal_state": "done",
+                    "dispatched_at": "2026-12-15T16:25:00Z"}}}))
+        progress = feed.scheduler_progress(state, NOW)
+        self.assertEqual(2, progress["completed_pages"])
+        self.assertAlmostEqual(2.0, progress["pages_per_hour"])
+        self.assertAlmostEqual(113.0, progress["projected_pending_hours"])
+        html = publisher.render_index(
+            [{"page": p, "ordinal": n + 1, "evidence": "pending", "workflow": "-", "note": "", "html": None}
+             for n, p in enumerate(self.pages)], "fixture", Counter({"pending": 449}))
+        self.assertIn('id="author-pace"', html)
+        self.assertIn("pages/hour observed", html)
+
 
 if __name__ == "__main__":
     unittest.main()

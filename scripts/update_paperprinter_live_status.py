@@ -105,6 +105,24 @@ def scheduler_rows(path):
     return rows
 
 
+def scheduler_progress(path, now, pending_pages=226):
+    if not path.is_file():
+        return None
+    value = json.loads(path.read_text())
+    tasks = list(value.get("tasks", {}).values())
+    starts = [_agency_time(task.get("dispatched_at")) for task in tasks if task.get("dispatched_at")]
+    completed = {task["page"] for task in tasks
+                 if task.get("status") == "terminal" and task.get("terminal_state") in {"done", "completed"}}
+    if not starts:
+        return {"completed_pages": len(completed), "elapsed_hours": 0, "pages_per_hour": None,
+                "target_pages_per_hour": 12, "projected_pending_hours": None}
+    elapsed = max((now - min(starts)).total_seconds() / 3600, 1 / 3600)
+    rate = len(completed) / elapsed
+    return {"completed_pages": len(completed), "elapsed_hours": elapsed,
+            "pages_per_hour": rate, "target_pages_per_hour": 12,
+            "projected_pending_hours": pending_pages / rate if rate else None}
+
+
 def build_feed(live_rows, agency_reader, sources, now=None):
     now = now or datetime.now(timezone.utc)
     active = []
@@ -179,6 +197,7 @@ def refresh(args):
         jobs = {row["agency_job_id"] for row in live}
         live.extend(row for row in scheduled if row["agency_job_id"] not in jobs)
         feed = build_feed(live, lambda job: query_agency(args.agency_url, job), sources, now)
+        feed["author_progress"] = scheduler_progress(args.scheduler_state, now)
     except Exception as error:
         feed = unavailable_feed(error, sources, now, previous)
     atomic_write(args.output, feed)
