@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import urllib.request
 from urllib.parse import urljoin
@@ -19,7 +20,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 EXPECTED_PAGES = 449
+EXPECTED_CENSUS_ROWS = 152
+EXPECTED_ZERO_MARKER_PAGES = 74
+EXPECTED_NONZERO_MARKER_PAGES = 78
 SETS = {"accepted", "active", "next", "cleanup", "blocked"}
+CENSUS_FIELDS = ["page", "census_id", "printer_commit", "environment_id",
+                 "marker_count", "record_path", "record_sha256"]
+STORAGE_ROOT = Path("/home/joe/storage")
+CENSUS_SUPPLIER = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/printer-census-metadata.tsv"
+CENSUS_RECEIPT = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json"
 STATE_FIELDS = [
     "set", "page", "printer_pin", "updated_at_utc", "note",
     "receipt_path", "receipt_sha256", "record_sha256", "html_sha256",
@@ -51,6 +60,120 @@ def sha256_prefix(path: Path, length: int) -> str:
             h.update(chunk)
             remaining -= len(chunk)
     return h.hexdigest()
+
+
+def require_committed(path: Path, repo: Path) -> None:
+    try:
+        relative = path.resolve().relative_to(repo.resolve())
+    except ValueError as error:
+        raise PublicationError(f"supplier path escapes storage repository: {path}") from error
+    result = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{relative.as_posix()}"],
+                            capture_output=True, check=False)
+    if result.returncode or hashlib.sha256(result.stdout).hexdigest() != sha256_path(path):
+        raise PublicationError(f"supplier is absent from or differs from committed HEAD: {relative}")
+
+
+def _safe_census_file(storage_root: Path, relative_text: str, records_root: Path) -> Path:
+    relative = Path(relative_text)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise PublicationError(f"unsafe printer-census path: {relative_text}")
+    path = storage_root / relative
+    if path.is_symlink() or not path.is_file():
+        raise PublicationError(f"printer-census file is missing or symlinked: {relative_text}")
+    if path.resolve().parent != records_root.resolve():
+        raise PublicationError(f"printer-census record escapes records root: {relative_text}")
+    return path
+
+
+def load_printer_census_metadata(
+        pages: list[str], supplier: Path = CENSUS_SUPPLIER,
+        receipt_path: Path = CENSUS_RECEIPT, storage_root: Path = STORAGE_ROOT,
+        require_git_commit: bool = True) -> tuple[dict[str, dict], dict]:
+    canonical_supplier = storage_root / "paperprinter-aligned/campaign/publication/printer-census-metadata.tsv"
+    canonical_receipt = storage_root / "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json"
+    if require_git_commit and supplier != canonical_supplier:
+        raise PublicationError("printer-census supplier is not the canonical path")
+    if require_git_commit and receipt_path != canonical_receipt:
+        raise PublicationError("printer-census receipt is not the canonical path")
+    for path in (supplier, receipt_path):
+        if path.is_symlink() or not path.is_file():
+            raise PublicationError(f"printer-census supplier artifact missing or symlinked: {path}")
+        if require_git_commit:
+            require_committed(path, storage_root)
+    receipt = json.loads(receipt_path.read_text())
+    receipt_fields = {
+        "schema", "supplier_path", "supplier_sha256", "rows", "zero_marker_pages",
+        "nonzero_marker_pages", "census_id", "printer_commit", "environment_id",
+        "environment_id_status", "census_page_set_sha256", "render_script_path",
+        "render_script_sha256", "run_log_path", "run_log_sha256", "records_root",
+    }
+    if set(receipt) != receipt_fields:
+        raise PublicationError("printer-census receipt fields differ or contain promotion fields")
+    if receipt["schema"] != "paperprinter-printer-census-metadata/v1":
+        raise PublicationError("printer-census receipt schema differs")
+    if receipt["supplier_path"] != supplier.relative_to(storage_root).as_posix():
+        raise PublicationError("printer-census supplier identity differs")
+    if receipt["supplier_sha256"] != sha256_path(supplier):
+        raise PublicationError("printer-census supplier hash mismatch")
+    records_relative = Path(receipt["records_root"])
+    if records_relative.is_absolute() or ".." in records_relative.parts:
+        raise PublicationError("unsafe printer-census records root")
+    records_root = storage_root / records_relative
+    if records_root.is_symlink() or not records_root.is_dir():
+        raise PublicationError("printer-census records root is missing or symlinked")
+    for name in ("render_script", "run_log"):
+        relative = Path(receipt[f"{name}_path"])
+        if relative.is_absolute() or ".." in relative.parts:
+            raise PublicationError(f"unsafe {name} path")
+        path = storage_root / relative
+        if path.is_symlink() or not path.is_file() or sha256_path(path) != receipt[f"{name}_sha256"]:
+            raise PublicationError(f"{name} hash mismatch")
+    with supplier.open(newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames != CENSUS_FIELDS:
+            raise PublicationError("printer-census fields differ or contain promotion fields")
+        rows = list(reader)
+    if len(rows) != EXPECTED_CENSUS_ROWS or receipt["rows"] != EXPECTED_CENSUS_ROWS:
+        raise PublicationError("printer-census row count differs from 152")
+    by_page = {}
+    for raw in rows:
+        page = raw["page"]
+        if page in by_page:
+            raise PublicationError(f"duplicate printer-census page: {page}")
+        if page not in pages:
+            raise PublicationError(f"unknown printer-census page: {page}")
+        if (raw["census_id"], raw["printer_commit"], raw["environment_id"]) != (
+                receipt["census_id"], receipt["printer_commit"], receipt["environment_id"]):
+            raise PublicationError(f"mixed census, commit, or environment at {page}")
+        try:
+            marker_count = int(raw["marker_count"])
+        except ValueError as error:
+            raise PublicationError(f"invalid marker count for {page}") from error
+        if marker_count < 0 or str(marker_count) != raw["marker_count"]:
+            raise PublicationError(f"noncanonical marker count for {page}")
+        record = _safe_census_file(storage_root, raw["record_path"], records_root)
+        if record.name != f"{page}.records.jsonl" or sha256_path(record) != raw["record_sha256"]:
+            raise PublicationError(f"record identity/hash mismatch for {page}")
+        try:
+            records = [json.loads(line) for line in record.read_text().splitlines() if line.strip()]
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise PublicationError(f"invalid record JSON for {page}") from error
+        actual = sum((entry.get("proof") or "").count("\\grammargap{") for entry in records)
+        if actual != marker_count:
+            raise PublicationError(f"record/count mismatch for {page}: {marker_count} != {actual}")
+        row = dict(raw)
+        row["marker_count"] = marker_count
+        by_page[page] = row
+    zero = sum(row["marker_count"] == 0 for row in by_page.values())
+    nonzero = len(by_page) - zero
+    if (zero, nonzero) != (EXPECTED_ZERO_MARKER_PAGES, EXPECTED_NONZERO_MARKER_PAGES):
+        raise PublicationError(f"printer-census totals differ: {zero}/{nonzero}")
+    if (receipt["zero_marker_pages"], receipt["nonzero_marker_pages"]) != (zero, nonzero):
+        raise PublicationError("printer-census receipt totals differ")
+    page_set = "".join(page + "\n" for page in sorted(by_page)).encode()
+    if hashlib.sha256(page_set).hexdigest() != receipt["census_page_set_sha256"]:
+        raise PublicationError("printer-census page-set hash mismatch")
+    return by_page, receipt
 
 
 def load_manifest(path: Path) -> list[str]:
@@ -182,13 +305,21 @@ def render_index(rows, release_id: str, counts: Counter) -> str:
     for row in rows:
         page = html.escape(row["page"])
         link = f'<a href="pages/{page}.html">{page}</a>' if row["html"] else page
+        census = row.get("printer_census")
+        if census is None:
+            census_text = "not in this printer census"
+        elif census["marker_count"] == 0:
+            census_text = "Printer census: zero markers at census 7 — not A1–A7 machine qualification"
+        else:
+            census_text = (f"Printer census: {census['marker_count']} markers at census 7 "
+                           "— not A1–A7 machine qualification")
         body.append(
             f'<tr data-status="{row["evidence"]}"><td>{row["ordinal"]}</td><td>{link}</td>'
             f'<td>{html.escape(labels[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
-            f'<td>{html.escape(row["note"])}</td></tr>'
+            f'<td>{html.escape(row["note"])}</td><td>{html.escape(census_text)}</td></tr>'
         )
     summary = "".join(f"<li>{html.escape(labels[k])}: <strong>{counts[k]}</strong></li>" for k in labels)
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th></tr></thead><tbody>{''.join(body)}</tbody></table></body></html>"""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Printer census:</strong> separate read-only printer metadata; it changes neither Evidence nor Workflow.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th>Printer census</th></tr></thead><tbody>{''.join(body)}</tbody></table></body></html>"""
 
 
 def build(args) -> tuple[Path, dict]:
@@ -196,6 +327,12 @@ def build(args) -> tuple[Path, dict]:
     states = load_state(args.state, pages, args.artifact_root)
     log_length, log_hash = validate_log(args.log, args.staging, args.public_root)
     rows = classify(pages, states, args.artifact_root)
+    census, census_receipt = load_printer_census_metadata(pages)
+    classes = {row["page"]: (row["evidence"], row["workflow"]) for row in rows}
+    for row in rows:
+        row["printer_census"] = census.get(row["page"])
+    if classes != {row["page"]: (row["evidence"], row["workflow"]) for row in rows}:
+        raise PublicationError("printer metadata changed publication classes")
     counts = Counter(row["evidence"] for row in rows)
     created = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     provisional = created + "-pending"
@@ -237,6 +374,15 @@ def build(args) -> tuple[Path, dict]:
         "accepted_pages": [row["page"] for row in rows if row["evidence"] == "accepted"],
         "next_pages": [row["page"] for row in rows if "next" in row["workflow"].split(",")],
         "claims": {row["page"]: [row["evidence"], row["workflow"]] for row in rows},
+        "printer_census": {
+            "supplier_path": census_receipt["supplier_path"],
+            "supplier_sha256": census_receipt["supplier_sha256"],
+            "receipt_path": CENSUS_RECEIPT.relative_to(STORAGE_ROOT).as_posix(),
+            "receipt_sha256": sha256_path(CENSUS_RECEIPT),
+            "rows": census_receipt["rows"],
+            "zero_marker_pages": census_receipt["zero_marker_pages"],
+            "nonzero_marker_pages": census_receipt["nonzero_marker_pages"],
+        },
     }
     (final_stage / "release-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     verify_release(final_stage, rows, receipt)
@@ -270,6 +416,24 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
     expected_claims = {row["page"]: [row["evidence"], row["workflow"]] for row in rows}
     if receipt["counts"] != expected_counts or receipt["claims"] != expected_claims:
         raise PublicationError("release receipt claims/counts differ from classified rows")
+    census_rows = [row for row in rows if row.get("printer_census") is not None]
+    expected_census = {
+        "rows": len(census_rows),
+        "zero_marker_pages": sum(row["printer_census"]["marker_count"] == 0 for row in census_rows),
+        "nonzero_marker_pages": sum(row["printer_census"]["marker_count"] != 0 for row in census_rows),
+    }
+    census_receipt = receipt.get("printer_census", {})
+    if {key: census_receipt.get(key) for key in expected_census} != expected_census:
+        raise PublicationError("release receipt printer-census counts differ from joined rows")
+    expected_paths = {
+        "supplier_path": "paperprinter-aligned/campaign/publication/printer-census-metadata.tsv",
+        "receipt_path": "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json",
+    }
+    if any(census_receipt.get(key) != value for key, value in expected_paths.items()):
+        raise PublicationError("release receipt printer-census paths differ")
+    if any(not re.fullmatch(r"[0-9a-f]{64}", census_receipt.get(key, ""))
+           for key in ("supplier_sha256", "receipt_sha256")):
+        raise PublicationError("release receipt printer-census hashes are invalid")
     verify_index_claims(index, receipt)
 
 
