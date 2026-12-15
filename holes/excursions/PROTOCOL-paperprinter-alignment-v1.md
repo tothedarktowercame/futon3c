@@ -324,7 +324,12 @@ marker/site deltas, zero movement, and every open row/owner.
   assembly, state change, or page acceptance before review.
 - Worker: codex-19
 - Job: `invoke-1797304164701-55524-2b7bf1df`
-- Bell-back: pending worker commit and independent verdict.
+- Bell-back: **BLOCKED before authoring**; the authority pinned an empty red
+  ledger although the fragment has five markers, so authoring the required
+  dispositions would invalidate its hash. No artifact changed. Revised Stage
+  S job `invoke-1797304361416-55531-f4ca2961` permits draft source/red-ledger
+  authoring but forbids A5 claims; independent semantic review and authority
+  repin must precede the final A2--A5 run.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
