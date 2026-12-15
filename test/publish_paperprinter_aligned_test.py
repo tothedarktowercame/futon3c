@@ -86,8 +86,7 @@ class PublisherTest(unittest.TestCase):
                                         "A7 FINAL CHECK OK page=b97A01 "))
         self.rewrite_accepted(receipt_sha256=publisher.sha256_path(receipt))
         states = publisher.load_state(self.state, self.pages(), self.artifacts)
-        row = next(row for row in states if row["page"] == "b97A01")
-        self.assertEqual("accepted", row["set"])
+        self.assertEqual("accepted", states["b97A01"][0]["set"])
 
     def test_missing_and_duplicate_manifest_pages_are_rejected(self):
         lines = self.manifest.read_text().splitlines()
