@@ -107,6 +107,14 @@ class LiveWorkTest(unittest.TestCase):
         result = feed.build_feed(loaded, lambda _: self.job("done"), {}, NOW)
         self.assertEqual((0, 0), (result["active_page_count"], result["global_activity_count"]))
 
+    def test_two_real_activities_on_one_page_are_visible_but_page_is_counted_once(self):
+        rows = [self.row("repair", job="invoke-1-2-a"),
+                self.row("review", job="invoke-1-2-b")]
+        result = feed.build_feed(rows, lambda _: self.job(), {}, NOW)
+        self.assertEqual(1, result["active_page_count"])
+        self.assertEqual(2, result["page_activity_count"])
+        self.assertEqual(4, result["bounded_cores"])
+
     def test_scope_duplicate_expiry_unknown_and_core_plants(self):
         plants = []
         bad = self.row(); bad["page"] = "unknown"; plants.append([bad])

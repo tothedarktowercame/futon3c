@@ -138,8 +138,8 @@ def build_feed(live_rows, agency_reader, sources, now=None):
             active.append(item)
     pages = [row for row in active if row["scope"] == "page"]
     globals_ = [row for row in active if row["scope"] == "global"]
-    if len({row["page"] for row in pages}) != len(pages):
-        raise FeedError("duplicate active page")
+    if len({row["agency_job_id"] for row in active}) != len(active):
+        raise FeedError("duplicate active Agency job")
     bounded = sum(row["core_limit"] or 0 for row in active)
     unknown = sum(row["core_limit"] is None for row in active)
     if bounded > publisher.CORE_CEILING:
@@ -147,7 +147,8 @@ def build_feed(live_rows, agency_reader, sources, now=None):
     return {
         "schema": SCHEMA, "generated_at": iso_now(now), "last_success_at": iso_now(now),
         "health": "ok", "error": None, "stale": False,
-        "active_page_count": len(pages), "global_activity_count": len(globals_),
+        "active_page_count": len({row["page"] for row in pages}),
+        "page_activity_count": len(pages), "global_activity_count": len(globals_),
         "bounded_cores": bounded, "unknown_core_activities": unknown,
         "core_ceiling": publisher.CORE_CEILING,
         "utilization": {"bounded_cores": bounded, "ceiling": publisher.CORE_CEILING,
