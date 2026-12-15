@@ -154,6 +154,11 @@ class LiveWorkTest(unittest.TestCase):
         with mock.patch.object(feed, "urlopen", return_value=Response()):
             self.assertEqual("running", feed.query_agency("http://agency", "invoke-1-2-abc")["state"])
 
+    def test_service_has_finite_two_core_quota_spelling(self):
+        unit = (ROOT / "scripts/systemd/paperprinter-live-status.service").read_text()
+        self.assertIn("\nCPUQuota=200%\n", unit)
+        self.assertNotIn("CPUQuota=200%%", unit)
+
 
 if __name__ == "__main__":
     unittest.main()
