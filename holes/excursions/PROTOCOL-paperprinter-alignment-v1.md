@@ -344,7 +344,22 @@ marker/site deltas, zero movement, and every open row/owner.
   `0dd7645dbd859fbd2a970454e9f5b73e523ac58d`. Authoritative A2--A5 run job
   `invoke-1797305169763-55572-8e5b3f9c` (codex-19) returned evidence commit
   `ca05f5370fc3e41195cbd4ccc96d95e526e5dfcb` with all six tokens; independent
-  evidence review job `invoke-1797305375091-55579-660f0c2b` (codex-30) pending.
+  evidence review job `invoke-1797305375091-55579-660f0c2b` (codex-30):
+  **SIGN** at review commit `f32106c5ffa3b0e2157f54eb65d81a339befd64e`.
+
+### Recorded handoff — b98A01 fragment 14--17 semantic authoring
+
+- Mission: `paperprinter-alignment-second-half`
+- Spec: author the authority-bound companion at source indices 14--17: four
+  declarations and 89 sites; record every marker with a specific Lean-based
+  disposition.
+- Acceptance: warning-strict draft compilation and exact 4/89 coverage/order;
+  marker/red accounting; fragment 0--13 and frozen record unchanged.
+- Gates: independent semantic review, authority repin/review, then A2--A5;
+  no HTML, assembly, state change, or page acceptance before those gates.
+- Worker: codex-19
+- Job: `invoke-1797305468436-55582-34173024`
+- Bell-back: pending Stage-S draft commit and independent verdict.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
