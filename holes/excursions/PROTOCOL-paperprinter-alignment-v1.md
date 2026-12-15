@@ -110,7 +110,12 @@ the subset. The checker validates and freezes both authority registries before
 executing page code, executes that code in an isolated child process containing
 no checker module or authority state, and retains only JSON page data. All
 checks in that run use the frozen pre-execution authority snapshot; authority
-files are not reopened after page execution.
+files are not reopened after page execution. Child extraction uses the named
+`paperprinter-page/a2-a5/v1` schema and one length-delimited frame; the parent
+rejects noncanonical framing, duplicate/nonfinite JSON, missing or extra keys,
+wrong recursive types, and configured size/count/depth limits before creating
+the inert page value. Page import stdout/stderr are discarded inside the child
+and never share the result channel.
 Before assembly, the checker verifies all companion intervals in authority
 order as a disjoint exact partition of indices `0..len(R)-1`, and derives every
 companion's declarations and site total from R. Gaps, overlaps, reordering,
