@@ -165,7 +165,12 @@ never reuses or edits the failed directory.
   REQUIRED** at review commit `37a59eb0cdc1fb7eef0c15448e2d2e49f5dccc25`:
   census-only text and totals treated `t01A05` as zero unconditionally.
   Reviewer-fix job `invoke-1797305646088-55594-6d42e91c` must derive both from
-  the validated marker count and add a swapped-distribution regression.
+  the validated marker count and add a swapped-distribution regression. The
+  reviewer fixed it at implementation commit
+  `98118883e82a271a0604fa090400512c09e5a75e` and returned **SIGN** at review
+  commit `94bf794dd2b69bb0585473fac9641f4b8a647f58`, review SHA-256
+  `d6ef3069095f6f31c2413d0ad8ecb76a05e554a8a37e113cf5c1c8c92ca21594`.
+  Consumer gate complete; deployment still waits for supplier SIGN.
 
 ## Failures (append-only)
 
