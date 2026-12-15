@@ -16,6 +16,10 @@ class SchedulerTest(unittest.TestCase):
         return {"task_id": f"author-page-{n}", "page": f"p{n}", "agent": agent or f"codex-{n}",
                 "core_limit": cores, "kind": "author"}
 
+    def test_cli_default_targets_six_four_core_pages(self):
+        source = (ROOT / "scripts/paperprinter_scheduler.py").read_text()
+        self.assertIn('parser.add_argument("--floor", type=int, default=24)', source)
+
     def test_replenishes_to_floor_without_exceeding_ceiling(self):
         jobs = {}
         def dispatch(_base, task):

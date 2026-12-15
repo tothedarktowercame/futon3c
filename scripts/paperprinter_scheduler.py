@@ -197,7 +197,7 @@ def main(argv=None):
                         help="cores held by work outside this scheduler during migration")
     parser.add_argument("--live-status", type=Path, default=Path(
         "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/live-status.json"))
-    parser.add_argument("--floor", type=int, default=20); parser.add_argument("--ceiling", type=int, default=26)
+    parser.add_argument("--floor", type=int, default=24); parser.add_argument("--ceiling", type=int, default=26)
     args = parser.parse_args(argv)
     args.lock.parent.mkdir(parents=True, exist_ok=True)
     try:
