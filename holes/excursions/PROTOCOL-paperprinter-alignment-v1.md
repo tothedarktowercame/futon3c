@@ -304,7 +304,9 @@ marker/site deltas, zero movement, and every open row/owner.
 - Bell-back: worker commit
   `a02dfa8ff08e7c953e946f36c0c58e809529e6e2`; 59 focused tests and b97
   regression reported passing; independent review job
-  `invoke-1797304049470-55522-c6fa66c0` (codex-30) pending.
+  `invoke-1797304049470-55522-c6fa66c0` (codex-30): **SIGN** at review commit
+  `e2b163887de2f22bc088a23ceb4cf76c6361a2f6`, review SHA-256
+  `6f896afa2cdb881b482dc12f30216c80be419467deb3d3c990d12b4b2f46b1f3`.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
