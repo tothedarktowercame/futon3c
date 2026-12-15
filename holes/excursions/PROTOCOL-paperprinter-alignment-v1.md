@@ -308,6 +308,20 @@ marker/site deltas, zero movement, and every open row/owner.
   `e2b163887de2f22bc088a23ceb4cf76c6361a2f6`, review SHA-256
   `6f896afa2cdb881b482dc12f30216c80be419467deb3d3c990d12b4b2f46b1f3`.
 
+### Recorded handoff — b98A01 fragment 0--13 semantic authoring
+
+- Mission: `paperprinter-alignment-second-half`
+- Spec: author the authority-bound fragment at source indices 0--13: 14
+  declarations and 290 sites; give each of its five markers an honest specific
+  disposition against Main.lean.
+- Acceptance: warning-strict A2--A5 tokens and compilation pass; exact bad
+  marker/range plant rejects; frozen record and authorities remain unchanged.
+- Gates: independent semantic/source review after author return; no HTML,
+  assembly, state change, or page acceptance before review.
+- Worker: codex-19
+- Job: `invoke-1797304164701-55524-2b7bf1df`
+- Bell-back: pending worker commit and independent verdict.
+
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
   reviewer-accepted `943082d`, nonblocking excluded-accounting repair
