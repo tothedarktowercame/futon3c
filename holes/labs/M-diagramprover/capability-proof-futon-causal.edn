@@ -1,0 +1,145 @@
+{:id "capability-proof-futon-causal"
+ :version 1
+ :purpose "Lexicon-first mechanism layer beneath capability-proof-futon.edn. Nodes say what changes; edges say by what mechanism; actualisation is never inferred from aspiration."
+ :actualisation-classes
+ {:actualised "Implemented and witnessed in the named evidence."
+  :partial "Some mechanism exists, but the stated downstream capability is not closed."
+  :unrealised "Proposed mechanism without an end-to-end witness."
+  :boundary "A human or external condition deliberately not reduced to stack machinery."}
+
+ :nodes
+ [{:id :operator-world :label "Operator world" :actualisation :boundary
+   :changes "Needs, observations, values and consent enter the model only through operator-authorised channels."
+   :lexicon []}
+  {:id :operator-turn :label "Operator turn" :actualisation :actualised
+   :changes "A transient utterance becomes a stored observation." :lexicon [[:storage "operator-turns-are-stored"]]}
+  {:id :lu :label "驴" :actualisation :actualised
+   :changes "The current turn gains retrieved prior evidence and patterns." :lexicon [[:futon3c "lu-donkey"]]}
+  {:id :xiang :label "象" :actualisation :actualised
+   :changes "Natural language becomes typed fragments, intent marks and targets." :lexicon [[:futon3c "xiang-elephant"]]}
+  {:id :patterns :label "Pattern library" :actualisation :partial
+   :changes "Prior mechanisms become candidate guidance for a present situation." :lexicon [[:patterns "pattern-catalog-search"] [:patterns "pattern-edge-graph"]]}
+  {:id :gou :label "狗" :actualisation :partial
+   :changes "Typed intent becomes a bounded tool-mediated action." :lexicon [[:futon3c "gou-dog"]]}
+  {:id :ma :label "馬" :actualisation :actualised
+   :changes "A proposed transition receives an explicit gate verdict." :lexicon [[:futon3c "ma-horse"]]}
+  {:id :agency :label "Agency" :actualisation :actualised
+   :changes "Work is routed between operator, seats and durable jobs." :lexicon [[:futon3c "agency"]]}
+  {:id :evidence :label "Evidence store" :actualisation :actualised
+   :changes "Actions and outcomes become durable, attributable observations." :lexicon [[:storage "evidence-store"]]}
+  {:id :proof-path :label "Proof path" :actualisation :partial
+   :changes "Intent, operation, verification and commit become one auditable event chain." :lexicon []
+   :lexicon-gap "The governing pattern exists, but Proof Path is not yet a lexicon entity."}
+  {:id :giraffe :label "Giraffe" :actualisation :partial
+   :changes "A work pool becomes a reachable, ready and consequence-aware frontier." :lexicon [[:futon3c "giraffe"]]}
+  {:id :cascade-live :label "Cascade Live" :actualisation :partial
+   :changes "Distributed project claims become a current causal/strategic model." :lexicon [[:futon3c "cascade-live"] [:outer "cascade-live"]]}
+  {:id :war-machine :label "War Machine" :actualisation :partial
+   :changes "Belief, wants and a ready frontier become a scored and selected policy." :lexicon [[:futon2 "war-machine"]]
+   :note "The controller exists and has run, but current stop-the-line findings prevent claiming reliable strategic autonomy."}
+  {:id :diagramprover :label "DiagramProver" :actualisation :partial
+   :changes "A proposed causal diagram receives a structural proof, counterexample or typed refusal." :lexicon []
+   :lexicon-gap "DiagramProver is present in the capability proof but absent from the lexicon."}
+  {:id :xiang-2000 :label "象-2000" :actualisation :unrealised
+   :changes "Pattern receipts and downstream outcomes become estimates of pattern effects." :lexicon []
+   :lexicon-gap "象-2000 is proposed work and is not yet a lexicon entity."}
+  {:id :capability-proof :label "Capability proof" :actualisation :partial
+   :changes "Verified event chains become bounded capability claims with warrants." :lexicon [[:storage "capability-star-map"]]}
+  {:id :math-formalisation :label "Mathematics formalisation pipeline" :actualisation :actualised
+   :changes "Informal mathematical problems become checked Lean declarations and aligned explanations."
+   :lexicon [[:outer "apm-ground-control"] [:outer "informal-lean-alignment"]]}
+  {:id :corpus-mining :label "Research-corpus mining" :actualisation :partial
+   :changes "Research literature becomes a queryable relation and evidence corpus."
+   :lexicon [[:outer "peradam"]]
+   :note "The arXiv harvest is actual, but its exact mining apparatus has no direct lexicon identity; Peradam is the nearest partial consumer/mechanism."}
+  {:id :compute-substrate :label "Compute substrate" :actualisation :actualised
+   :changes "CPU, RAM, services and health observations become available execution capacity."
+   :lexicon [[:storage "zone"] [:storage "zone-health"]]}
+  {:id :external-outcome :label "External outcome" :actualisation :boundary
+   :changes "Maintainers, clients, institutions and operator life supply verdicts the stack cannot self-certify." :lexicon []}]
+
+ :edges
+ [{:from :operator-world :to :operator-turn :mechanism :expresses :status :observed
+   :witness "operator-authored turns; consent boundary in F10"}
+  {:from :operator-turn :to :xiang :mechanism :is-read-by :status :implemented
+   :witness "xiang-elephant lexicon entry and stored turn analyses"}
+  {:from :evidence :to :lu :mechanism :is-retrieved-by :status :implemented
+   :witness "lu-donkey lexicon entry"}
+  {:from :lu :to :xiang :mechanism :supplies-context :status :implemented
+   :witness "REPL loop 驴 → 象"}
+  {:from :patterns :to :xiang :mechanism :suggests-reading :status :implemented
+   :witness "operator-turn pattern retrieval receipts"}
+  {:from :xiang :to :gou :mechanism :types-action-request :status :implemented
+   :witness "intent-marked replies and action turns"}
+  {:from :gou :to :ma :mechanism :proposes-transition :status :implemented
+   :witness "REPL loop 狗 → 馬"}
+  {:from :ma :to :agency :mechanism :licenses-continuation :status :implemented
+   :witness "gated handoff and review paths"}
+  {:from :agency :to :evidence :mechanism :records-event :status :implemented
+   :witness "I-evidence-per-turn and Agency evidence writes"}
+  {:from :agency :to :proof-path :mechanism :executes-phases :status :partial
+   :witness "proof-path pattern; per-commit receipts exist, but coverage is not universal"}
+  {:from :proof-path :to :evidence :mechanism :commits-witness :status :partial
+   :witness "PSR/PUR and mission receipts"}
+  {:from :evidence :to :giraffe :mechanism :updates-work-facts :status :partial
+   :witness "Giraffe reads missions/tickets; live outcome feedback remains incomplete"}
+  {:from :evidence :to :cascade-live :mechanism :updates-causal-belief :status :partial
+   :witness "Cascade Live packets exist; end-of-run update contract remains open"}
+  {:from :giraffe :to :war-machine :mechanism :supplies-ready-frontier :status :partial
+   :witness "priority reader exists; stop-the-line reachability findings remain"}
+  {:from :cascade-live :to :war-machine :mechanism :supplies-predicted-effects :status :hypothesised
+   :witness "M-cascade-live-causal specifies the contract; closed-loop witness absent"}
+  {:from :operator-world :to :war-machine :mechanism :supplies-wants :status :partial
+   :witness "focus relation slot exists; reviewed runs often record it absent"}
+  {:from :war-machine :to :gou :mechanism :selects-policy :status :partial
+   :witness "full-loop runs exist; reliable self-directed operation is not yet established"}
+  {:from :evidence :to :xiang-2000 :mechanism :supplies-treatment-outcome-data :status :hypothesised
+   :witness "pattern/code receipts proposed; no estimator run"}
+  {:from :xiang-2000 :to :cascade-live :mechanism :updates-pattern-effects :status :hypothesised
+   :witness "proposed in operator conversation; no implementation"}
+  {:from :cascade-live :to :diagramprover :mechanism :submits-causal-model :status :partial
+   :witness "DiagramProver D1 exists; FUTON-wide model has not been submitted"}
+  {:from :diagramprover :to :capability-proof :mechanism :bounds-claim :status :partial
+   :witness "F4 D1 receipts; D2/D3 remain registered"}
+  {:from :proof-path :to :capability-proof :mechanism :supplies-certificate :status :partial
+   :witness "current F1-F12 certificates; not every change follows a complete path"}
+  {:from :compute-substrate :to :math-formalisation :mechanism :carries-workload :status :implemented
+   :witness "zone services and APM ground-control runs"}
+  {:from :math-formalisation :to :capability-proof :mechanism :supplies-formal-closures :status :implemented
+   :witness "F1 APM certificates and checked Lean corpus"}
+  {:from :compute-substrate :to :corpus-mining :mechanism :carries-workload :status :implemented
+   :witness "F2 Zone corpus harvest and serving probe"}
+  {:from :corpus-mining :to :capability-proof :mechanism :supplies-queryable-corpus :status :partial
+   :witness "F2 harvest counts exist; continuous demand-shaped mining remains open"}
+  {:from :external-outcome :to :capability-proof :mechanism :supplies-independent-verdict :status :observed
+   :witness "maintainer/client/operator-granted certificates in F3, F9 and F10"}]
+
+ :capability-links
+ [{:node :agency :enables [:F6] :status :actualised}
+  {:node :evidence :enables [:F5 :F12] :status :partial}
+  {:node :war-machine :enables [:F3 :F8] :status :partial}
+  {:node :diagramprover :enables [:F4] :status :partial}
+  {:node :capability-proof :enables [:F7 :F12] :status :partial}
+  {:node :external-outcome :enables [:F3 :F9 :F10] :status :actualised}
+  {:node :giraffe :enables [:F8] :status :unrealised}
+  {:node :xiang-2000 :enables [:F5 :F7 :F8] :status :unrealised}
+  {:node :math-formalisation :enables [:F1] :status :actualised}
+  {:node :corpus-mining :enables [:F2] :status :partial}
+  {:node :compute-substrate :enables [:F11] :status :actualised}]
+
+ :lexicon-coverage
+ {:source "resources/arxana/lexicon/all.json"
+  :identity [:src :entity]
+  :rule "Explicit node references are causal-core. Every other entry is classified by its lexicon status: exists→actualised-support, partly→partial-support, hypothesised→unrealised-support, retired→retired-context. This is coverage, not a causal claim."
+  :status-map {"exists" :actualised-support "partly" :partial-support
+               "hypothesised" :unrealised-support "retired" :retired-context}}
+
+ :proof-path
+ {:clock-in "Joe requested continued lexicon-first development."
+  :observe ["canonical F1-F12 proof" "255-entry lexicon" "feature docs and code locators carried by lexicon entries"]
+  :propose-claim "An exhaustive identity check plus explicit core mechanisms distinguishes causal explanation from mere inventory."
+  :apply-change "Add this model, checker, generated coverage inventory and rendered projection."
+  :verify "Checker validates endpoints, witnesses, actuality consistency, F1-F12 coverage accounting and all 255 lexicon identities."
+  :invariant-check "Generated artifacts reproduce byte-for-byte; no lexicon term is silently omitted."
+  :proof-commit "Canonical model, exhaustive inventory, checker and renderer committed together; projection committed in futon3."
+  :clock-out "Completeness check passes and the operator-visible projection is ready."}}
