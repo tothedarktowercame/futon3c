@@ -149,7 +149,12 @@ never reuses or edits the failed directory.
   consumer receive SIGN.
 - Worker: codex-32
 - Job: `invoke-1797304989488-55563-10622b9d`
-- Bell-back: pending worker commit and independent verdict.
+- Bell-back: initial implementation commit `3d27312da706d2fa01be4c768d40a80e880d2791`
+  assumed all 152 census pages belonged to the 449-page publication manifest.
+  Superseded as WIP after `t01A05` was proved to be a distinct census-only page
+  listed in the canonical incomplete-19 supplier. Correction job
+  `invoke-1797305230467-55573-dc93059f` is running; no independent review or
+  deployment is authorised until it returns.
 
 ## Failures (append-only)
 
