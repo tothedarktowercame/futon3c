@@ -1,6 +1,11 @@
 {:rules
  [{:entity/slug "agency" :forms [{:form/text "Agency" :enabled? true}]}
   {:entity/slug "giraffe" :forms [{:form/text "Giraffe" :enabled? true}]}
+  ;; Joe, 2026-12-15: DiagramProver is well defined in the capability-proof
+  ;; session and should be present at the Lexicon/Sessionista level.
+  {:entity/slug "diagramprover" :rule/as-of "2026-12-15T08:15:00.000Z"
+   :forms [{:form/text "DiagramProver" :enabled? true}
+           {:form/text "Diagram prover" :enabled? true}]}
   {:entity/slug "kangaroo-pouch"
    :forms [{:form/text "kangaroo" :enabled? true}
            {:form/text "Kangaroo" :enabled? true}]}
