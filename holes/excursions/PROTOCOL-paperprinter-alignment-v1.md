@@ -144,6 +144,18 @@ requiring it.
 and `(H,L,E)`; only then may the manifest say `machine-accepted` and expose
 next.
 
+#### A7 candidate binding rule v1
+
+`paperprinter-a7-candidate-binding/v1` is acyclic.  The candidate binds the
+exact prior independently signed semantic-bound packet-authority SHA-256 and
+every final A1--A6 supplier/evidence SHA-256, including HTML.  It MUST NOT
+name or bind the later full html-bound packet-authority hash.  The subsequent
+html-bound packet authority binds the candidate's exact full-file SHA-256 and
+all completed artifact hashes.  Verification order is prior semantic
+authority → A1--A6 artifacts → candidate → final html-bound authority.  A
+candidate naming a final-authority hash, or an html-bound authority lacking
+the exact candidate binding, is invalid.
+
 ### A8 — corpus-level human qualification
 **CHECK:** after the automated aligned-proof and gap-filling campaigns are
 complete, non-authors read complete proofs, citations, witnesses, binders and
