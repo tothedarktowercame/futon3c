@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Refresh the PaperPrinter release's bounded, attributed Agency-work feed."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+from datetime import datetime, timezone
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+import publish_paperprinter_aligned as publisher
+
+SCHEMA = "paperprinter-live-status/v1"
+
+
+class FeedError(RuntimeError):
+    pass
+
+
+def iso_now(now):
+    return now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def query_agency(base_url, job_id):
+    url = base_url.rstrip("/") + "/api/alpha/invoke/jobs/" + quote(job_id, safe="")
+    request = Request(url, headers={"Accept": "application/json", "Cache-Control": "no-store"})
+    with urlopen(request, timeout=3) as response:
+        if response.status != 200:
+            raise FeedError(f"Agency HTTP {response.status} for {job_id}")
+        envelope = json.load(response)
+    value = envelope.get("job") if isinstance(envelope, dict) else None
+    if not isinstance(value, dict) or value.get("job-id") != job_id:
+        raise FeedError(f"Agency response identity differs for {job_id}")
+    return value
+
+
+def _agency_time(value):
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (TypeError, ValueError) as error:
+        raise FeedError("Agency timestamp is malformed") from error
+    return parsed.astimezone(timezone.utc)
+
+
+def _activity(row, job, now):
+    state = job.get("state") or job.get("status")
+    if state not in publisher.LIVE_STATES:
+        return None
+    started = _agency_time(job.get("started-at") or job.get("started_at") or job.get("created_at"))
+    if started is None or started > now:
+        raise FeedError(f"Agency start time is invalid for {row['agency_job_id']}")
+    events = job.get("events") or []
+    event_times = [_agency_time(event.get("at") or event.get("timestamp"))
+                   for event in events if isinstance(event, dict)]
+    quiet_from = max([value for value in event_times if value is not None] or [started])
+    return {
+        **{key: row[key] for key in ("work_id", "unit", "batch", "page", "scope",
+                                     "activity", "stage", "lifecycle", "agency_job_id",
+                                     "reach_status", "reach_count")},
+        "state": state,
+        "started_at": started.isoformat().replace("+00:00", "Z"),
+        "elapsed_seconds": max(0, int((now - started).total_seconds())),
+        "quiet_age_seconds": max(0, int((now - quiet_from).total_seconds())),
+        "core_limit": row["core_limit"],
+    }
+
+
+def source_hashes(supplier, log_path, manifest):
+    return {
+        "supplier_path": str(supplier), "supplier_sha256": publisher.sha256_path(supplier),
+        "log_path": str(log_path), "log_sha256": publisher.sha256_path(log_path),
+        "manifest_path": str(manifest), "manifest_sha256": publisher.sha256_path(manifest),
+    }
+
+
+def build_feed(live_rows, agency_reader, sources, now=None):
+    now = now or datetime.now(timezone.utc)
+    active = []
+    for row in live_rows:
+        try:
+            job = agency_reader(row["agency_job_id"])
+        except Exception as error:
+            raise FeedError(f"Agency unavailable for {row['agency_job_id']}: {error}") from error
+        item = _activity(row, job, now)
+        if item is not None:
+            active.append(item)
+    pages = [row for row in active if row["scope"] == "page"]
+    globals_ = [row for row in active if row["scope"] == "global"]
+    if len({row["page"] for row in pages}) != len(pages):
+        raise FeedError("duplicate active page")
+    bounded = sum(row["core_limit"] or 0 for row in active)
+    unknown = sum(row["core_limit"] is None for row in active)
+    if bounded > publisher.CORE_CEILING:
+        raise FeedError("bounded live cores exceed 26")
+    return {
+        "schema": SCHEMA, "generated_at": iso_now(now), "last_success_at": iso_now(now),
+        "health": "ok", "error": None, "stale": False,
+        "active_page_count": len(pages), "global_activity_count": len(globals_),
+        "bounded_cores": bounded, "unknown_core_activities": unknown,
+        "core_ceiling": publisher.CORE_CEILING,
+        "utilization": {"bounded_cores": bounded, "ceiling": publisher.CORE_CEILING,
+                        "fraction": bounded / publisher.CORE_CEILING},
+        "page_rows": pages, "global_rows": globals_, "source": sources,
+    }
+
+
+def unavailable_feed(error, sources, now, previous=None):
+    previous_ok = previous if isinstance(previous, dict) and previous.get("health") == "ok" else None
+    return {
+        "schema": SCHEMA, "generated_at": iso_now(now),
+        "last_success_at": previous_ok.get("last_success_at") if previous_ok else None,
+        "health": "unavailable", "error": str(error), "stale": True,
+        "active_page_count": None, "global_activity_count": None,
+        "bounded_cores": None, "unknown_core_activities": None,
+        "core_ceiling": publisher.CORE_CEILING, "utilization": None,
+        "page_rows": None, "global_rows": None, "source": sources,
+    }
+
+
+def atomic_write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".live-status.", delete=False) as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+        temporary = Path(stream.name)
+    os.replace(temporary, path)
+
+
+def refresh(args):
+    now = datetime.now(timezone.utc)
+    pages = publisher.load_manifest(args.manifest)
+    sources = source_hashes(args.supplier, args.log, args.manifest)
+    previous = None
+    if args.output.is_file():
+        try:
+            previous = json.loads(args.output.read_text())
+        except (OSError, ValueError):
+            previous = None
+    try:
+        live, _ = publisher.load_live_work_attribution(
+            pages, args.supplier, args.log, args.storage_root, args.commit_repo,
+            require_git_commit=not args.allow_uncommitted, now=now)
+        feed = build_feed(live, lambda job: query_agency(args.agency_url, job), sources, now)
+    except Exception as error:
+        feed = unavailable_feed(error, sources, now, previous)
+    atomic_write(args.output, feed)
+    return 0 if feed["health"] == "ok" else 1
+
+
+def options(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--agency-url", default="http://127.0.0.1:7070")
+    parser.add_argument("--output", type=Path, default=Path(
+        "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/live-status.json"))
+    parser.add_argument("--storage-root", type=Path, default=publisher.STORAGE_ROOT)
+    parser.add_argument("--supplier", type=Path, default=publisher.LIVE_WORK_SUPPLIER)
+    parser.add_argument("--log", type=Path, default=publisher.LIVE_WORK_LOG)
+    parser.add_argument("--manifest", type=Path, default=publisher.PUBLICATION_MANIFEST)
+    parser.add_argument("--commit-repo", type=Path, default=publisher.LIVE_WORK_COMMIT_REPO)
+    parser.add_argument("--lock", type=Path, default=Path(
+        "/home/joe/storage/paperprinter-aligned/campaign/publication/live-status.lock"))
+    parser.add_argument("--allow-uncommitted", action="store_true", help=argparse.SUPPRESS)
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = options(argv)
+    args.lock.parent.mkdir(parents=True, exist_ok=True)
+    with args.lock.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        return refresh(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

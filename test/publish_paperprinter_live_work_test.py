@@ -1,0 +1,159 @@
+import csv
+from collections import Counter
+from datetime import datetime, timezone
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).parents[1]
+PUB_SPEC = importlib.util.spec_from_file_location("publish_paperprinter_aligned", ROOT / "scripts/publish_paperprinter_aligned.py")
+publisher = importlib.util.module_from_spec(PUB_SPEC)
+sys.modules[PUB_SPEC.name] = publisher
+PUB_SPEC.loader.exec_module(publisher)
+FEED_SPEC = importlib.util.spec_from_file_location("live_feed", ROOT / "scripts/update_paperprinter_live_status.py")
+feed = importlib.util.module_from_spec(FEED_SPEC)
+FEED_SPEC.loader.exec_module(feed)
+REAL_MANIFEST = Path("/home/joe/storage/paperprinter-aligned/full-run-ea428664a/completed-449.txt")
+NOW = datetime(2026, 12, 15, 17, 25, tzinfo=timezone.utc)
+
+
+class LiveWorkTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.storage = self.root / "storage"
+        publication = self.storage / "paperprinter-aligned/campaign/publication"
+        publication.mkdir(parents=True)
+        self.manifest = self.root / "manifest.txt"
+        shutil.copy2(REAL_MANIFEST, self.manifest)
+        self.pages = publisher.load_manifest(self.manifest)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=self.repo, check=True)
+        subprocess.run(["git", "config", "user.name", "test"], cwd=self.repo, check=True)
+        (self.repo / "dispatch").write_text("bound\n")
+        subprocess.run(["git", "add", "dispatch"], cwd=self.repo, check=True)
+        subprocess.run(["git", "commit", "-qm", "fixture"], cwd=self.repo, check=True)
+        self.commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip()
+        self.supplier = publication / "paperprinter-live-work.tsv"
+        self.log = publication / "paperprinter-live-work-log.tsv"
+        self.write([], [])
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def row(self, work="page-one", page=None, scope="page", job="invoke-1-2-abc", cores=2):
+        page = page or self.pages[0]
+        return {
+            "schema": "paperprinter-live-work/v1", "work_id": work, "unit": "fixture", "batch": "5",
+            "page": page if scope == "page" else "-", "scope": scope, "activity": "integration",
+            "stage": "G6 integration", "lifecycle": "running",
+            "started_at_utc": "2026-12-15T17:20:00Z", "updated_at_utc": "2026-12-15T17:24:00Z",
+            "lease_expires_at_utc": "2026-12-15T18:24:00Z", "agency_job_id": job,
+            "artifact_pointer": f"commit:{self.commit}",
+            "reach_status": "measured" if scope == "page" else "unknown",
+            "reach_count": "1" if scope == "page" else "-", "note": f"Core ceiling: {cores}. Work only.",
+        }
+
+    def write(self, rows, history):
+        with self.supplier.open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=publisher.LIVE_WORK_FIELDS, delimiter="\t", lineterminator="\n")
+            writer.writeheader(); writer.writerows(rows)
+        with self.log.open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=publisher.LIVE_WORK_LOG_FIELDS, delimiter="\t", lineterminator="\n")
+            writer.writeheader(); writer.writerows(history)
+
+    def load(self):
+        return publisher.load_live_work_attribution(
+            self.pages, self.supplier, self.log, self.storage, self.repo,
+            require_git_commit=False, now=NOW)[0]
+
+    def job(self, state="running"):
+        return {"state": state, "started_at": "2026-12-15T17:20:00Z",
+                "events": [{"at": "2026-12-15T17:24:30Z"}]}
+
+    def test_three_activity_demonstration_and_class_isolation(self):
+        rows = [self.row("p1", self.pages[0], job="invoke-1-2-a"),
+                self.row("p2", self.pages[1], job="invoke-1-2-b"),
+                self.row("global", scope="global", job="invoke-1-2-c")]
+        self.write(rows, [])
+        loaded = self.load()
+        result = feed.build_feed(loaded, lambda _: self.job(), {"supplier_sha256": publisher.sha256_path(self.supplier)}, NOW)
+        self.assertEqual((2, 1, 6), (result["active_page_count"], result["global_activity_count"], result["bounded_cores"]))
+        self.assertEqual(2, len(result["page_rows"]))
+        html = publisher.render_index(
+            [{"page": p, "ordinal": n + 1, "evidence": "pending", "workflow": "-", "note": "", "html": None}
+            for n, p in enumerate(self.pages)], "fixture", Counter({"pending": 449}))
+        self.assertEqual(449, html.count("data-manifest-ordinal="))
+        for token in ('id="working-now"', 'cache:"no-store"', "setInterval(refresh,7000)", 'aria-live="polite"'):
+            self.assertIn(token, html)
+        self.assertNotIn("522 active pages", html)
+
+    def test_agency_failure_is_unavailable_not_zero_and_terminal_disappears(self):
+        self.write([self.row()], [])
+        loaded = self.load()
+        with self.assertRaises(feed.FeedError):
+            feed.build_feed(loaded, lambda _: (_ for _ in ()).throw(OSError("down")), {}, NOW)
+        unavailable = feed.unavailable_feed("down", {}, NOW)
+        self.assertEqual("unavailable", unavailable["health"])
+        self.assertIsNone(unavailable["active_page_count"])
+        result = feed.build_feed(loaded, lambda _: self.job("done"), {}, NOW)
+        self.assertEqual((0, 0), (result["active_page_count"], result["global_activity_count"]))
+
+    def test_scope_duplicate_expiry_unknown_and_core_plants(self):
+        plants = []
+        bad = self.row(); bad["page"] = "unknown"; plants.append([bad])
+        plants.append([self.row("one"), self.row("two")])
+        bad = self.row(); bad["lease_expires_at_utc"] = "2026-12-15T17:24:59Z"; plants.append([bad])
+        bad = self.row(); bad["note"] = "522 active pages. Core ceiling: 2."; plants.append([bad])
+        bad = self.row(); bad["stage"] = "G6 PASS"; plants.append([bad])
+        bad = self.row(); bad["artifact_pointer"] = "commit:" + "0" * 40; plants.append([bad])
+        bad = self.row(); bad["reach_count"] = "2"; plants.append([bad])
+        for rows in plants:
+            self.write(rows, [])
+            with self.assertRaises(publisher.PublicationError):
+                self.load()
+        rows = [self.row(f"g{n}", scope="global", job=f"invoke-1-2-{n:x}", cores=14) for n in range(2)]
+        self.write(rows, [])
+        with self.assertRaises(publisher.PublicationError):
+            self.load()
+
+    def test_schema_timestamp_artifact_and_terminal_key_plants(self):
+        bad = self.row(); bad["started_at_utc"] = "not utc"
+        with self.assertRaises(publisher.PublicationError):
+            self.write([bad], []); self.load()
+        bad = self.row(); bad["updated_at_utc"] = "2026-12-15T17:25:00Z"; bad["lease_expires_at_utc"] = "2026-12-16T00:00:01Z"
+        with self.assertRaises(publisher.PublicationError):
+            self.write([bad], []); self.load()
+        row = self.row(); terminal = row | {"finished_at_utc": "2026-12-15T17:24:30Z", "outcome": "completed"}
+        self.write([row], [terminal])
+        with self.assertRaises(publisher.PublicationError): self.load()
+
+    def test_unknown_cores_are_separate_and_global_never_adds_pages(self):
+        row = self.row(scope="global"); row["note"] = "No bounded core count is known."
+        self.write([row], [])
+        result = feed.build_feed(self.load(), lambda _: self.job(), {}, NOW)
+        self.assertEqual((0, 1, 0, 1), (result["active_page_count"], result["global_activity_count"],
+                                        result["bounded_cores"], result["unknown_core_activities"]))
+
+    def test_direct_agency_envelope_identity_is_required(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def read(self): return json.dumps({"ok": True, "job": {
+                "job-id": "invoke-1-2-abc", "state": "running",
+                "started-at": "2026-12-15T17:20:00Z", "events": []}}).encode()
+        with mock.patch.object(feed, "urlopen", return_value=Response()):
+            self.assertEqual("running", feed.query_agency("http://agency", "invoke-1-2-abc")["state"])
+
+
+if __name__ == "__main__":
+    unittest.main()

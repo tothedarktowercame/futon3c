@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh PaperPrinter work feed every seven seconds
+
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=7s
+AccuracySec=1s
+Persistent=false
+Unit=paperprinter-live-status.service
+
+[Install]
+WantedBy=timers.target

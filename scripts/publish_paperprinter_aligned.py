@@ -35,6 +35,17 @@ CENSUS_RECEIPT = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/print
 INCOMPLETE_LIST = STORAGE_ROOT / "paperprinter-aligned/full-run-ea428664a/incomplete-19-from-apm-lean-README.txt"
 INCOMPLETE_LIST_SHA256 = "c24b7184daecbffd68f7dbc2139339da034cee71a32249c26d527a3dac56c9fd"
 PUBLICATION_MANIFEST = STORAGE_ROOT / "paperprinter-aligned/full-run-ea428664a/completed-449.txt"
+LIVE_WORK_SUPPLIER = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/paperprinter-live-work.tsv"
+LIVE_WORK_LOG = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/paperprinter-live-work-log.tsv"
+LIVE_WORK_COMMIT_REPO = Path("/home/joe/code/mfuton-share")
+LIVE_WORK_FIELDS = [
+    "schema", "work_id", "unit", "batch", "page", "scope", "activity", "stage",
+    "lifecycle", "started_at_utc", "updated_at_utc", "lease_expires_at_utc",
+    "agency_job_id", "artifact_pointer", "reach_status", "reach_count", "note",
+]
+LIVE_WORK_LOG_FIELDS = LIVE_WORK_FIELDS + ["finished_at_utc", "outcome"]
+LIVE_STATES = {"announced", "queued", "running", "invoking", "parked"}
+CORE_CEILING = 26
 STATE_FIELDS = [
     "set", "page", "printer_pin", "updated_at_utc", "note",
     "receipt_path", "receipt_sha256", "record_sha256", "html_sha256",
@@ -77,6 +88,152 @@ def require_committed(path: Path, repo: Path) -> None:
                             capture_output=True, check=False)
     if result.returncode or hashlib.sha256(result.stdout).hexdigest() != sha256_path(path):
         raise PublicationError(f"supplier is absent from or differs from committed HEAD: {relative}")
+
+
+def parse_live_utc(value: str, field: str) -> datetime:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", value):
+        raise PublicationError(f"live-work {field} is not canonical UTC")
+    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def _live_artifact(row: dict[str, str], pages: set[str], storage_root: Path,
+                   commit_repo: Path) -> Path | None:
+    pointer = row["artifact_pointer"]
+    commit = re.fullmatch(r"commit:([0-9a-f]{40})", pointer)
+    if commit:
+        repositories = [commit_repo]
+        if (storage_root / ".git").exists() and storage_root not in repositories:
+            repositories.append(storage_root)
+        if not any(subprocess.run(
+                ["git", "-C", str(repo), "cat-file", "-e", commit.group(1) + "^{commit}"],
+                capture_output=True, check=False).returncode == 0 for repo in repositories):
+            raise PublicationError("live-work commit artifact is missing or placeholder")
+        return None
+    bound_path = re.fullmatch(r"path:([^@]+)@([0-9a-f]{64})", pointer)
+    if not bound_path:
+        raise PublicationError("live-work artifact pointer is malformed")
+    relative = Path(bound_path.group(1))
+    if relative.is_absolute() or ".." in relative.parts:
+        raise PublicationError("live-work artifact path escapes storage")
+    path = storage_root / relative
+    if path.is_symlink() or not path.is_file():
+        raise PublicationError("live-work artifact is missing or symlinked")
+    try:
+        path.resolve().relative_to(storage_root.resolve())
+    except ValueError as error:
+        raise PublicationError("live-work artifact path escapes storage") from error
+    if sha256_path(path) != bound_path.group(2):
+        raise PublicationError("live-work artifact hash differs")
+    if row["scope"] == "global" and row["reach_status"] == "measured":
+        measured = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+        if len(measured) != len(set(measured)) or any(page not in pages for page in measured):
+            raise PublicationError("measured live-work artifact has duplicate/unknown pages")
+        if str(len(measured)) != row["reach_count"]:
+            raise PublicationError("measured live-work reach count differs from artifact")
+    return path
+
+
+def _validate_live_row(row: dict[str, str], pages: set[str], storage_root: Path,
+                       commit_repo: Path, now: datetime, terminal: bool = False) -> dict:
+    if row["schema"] != "paperprinter-live-work/v1":
+        raise PublicationError("live-work schema differs")
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", row["work_id"]):
+        raise PublicationError("live-work id is not stable lowercase")
+    if row["scope"] not in {"page", "global"}:
+        raise PublicationError("live-work scope differs")
+    if row["activity"] not in {"author", "review", "integration", "census", "rework"}:
+        raise PublicationError("live-work activity differs")
+    if row["lifecycle"] not in {"running", "blocked"}:
+        raise PublicationError("live-work lifecycle differs")
+    if not re.fullmatch(r"invoke-[0-9]+-[0-9]+-[0-9a-f]+", row["agency_job_id"]):
+        raise PublicationError("live-work Agency job id differs")
+    if re.search(r"(?i)\baccepted\b|\bcomplete(?:d)?\b|\bpass\b|\bA[1-8](?:\s*[–-]\s*A?[1-8])?\b", row["stage"]):
+        raise PublicationError("live-work stage forges qualification")
+    if (len(row["note"]) > 300 or any(char in row["note"] for char in "\t\r\n")
+            or re.search(r"(?i)\baccepted\b|\bA1\s*[–-]\s*A7\b|\bA8\b|receipt(?: hash)?|"
+                         r"\bevidence\b|\bworkflow\b|printer pin|\b\d+\s+active pages\b", row["note"])):
+        raise PublicationError("live-work note contains promotion wording or invalid text")
+    started = parse_live_utc(row["started_at_utc"], "started_at_utc")
+    updated = parse_live_utc(row["updated_at_utc"], "updated_at_utc")
+    expires = parse_live_utc(row["lease_expires_at_utc"], "lease_expires_at_utc")
+    if not (started <= updated < expires):
+        raise PublicationError("live-work timestamps are reversed")
+    if (expires - updated).total_seconds() > 6 * 3600:
+        raise PublicationError("live-work lease exceeds six hours")
+    if not terminal and now >= expires:
+        raise PublicationError("live-work lease is expired")
+    if row["scope"] == "page":
+        if row["page"] not in pages or row["reach_status"] != "measured" or row["reach_count"] != "1":
+            raise PublicationError("page live-work scope/reach is invalid")
+    else:
+        if row["page"] != "-":
+            raise PublicationError("global live-work row names a page")
+        if row["reach_status"] not in {"measured", "inferred", "unknown"}:
+            raise PublicationError("global live-work reach status differs")
+        if row["reach_status"] == "measured":
+            if not re.fullmatch(r"0|[1-9][0-9]*", row["reach_count"]):
+                raise PublicationError("measured live-work reach is not canonical")
+        elif row["reach_count"] != "-":
+            raise PublicationError("unknown/inferred live-work reach has numeric count")
+    artifact = _live_artifact(row, pages, storage_root, commit_repo)
+    if row["scope"] == "global" and row["reach_status"] == "measured" and artifact is None:
+        raise PublicationError("measured global live-work lacks exact page artifact")
+    core_match = re.search(r"(?:^|\s)Core ceiling: ([0-9]+)\.", row["note"])
+    core_limit = int(core_match.group(1)) if core_match else None
+    if core_limit is not None and core_limit <= 0:
+        raise PublicationError("live-work core ceiling is invalid")
+    result = dict(row)
+    result["core_limit"] = core_limit
+    return result
+
+
+def load_live_work_attribution(
+        pages: list[str], supplier: Path = LIVE_WORK_SUPPLIER, log_path: Path = LIVE_WORK_LOG,
+        storage_root: Path = STORAGE_ROOT, commit_repo: Path = LIVE_WORK_COMMIT_REPO,
+        require_git_commit: bool = True, now: datetime | None = None) -> tuple[list[dict], list[dict]]:
+    now = now or datetime.now(timezone.utc)
+    canonical = storage_root / "paperprinter-aligned/campaign/publication/paperprinter-live-work.tsv"
+    canonical_log = storage_root / "paperprinter-aligned/campaign/publication/paperprinter-live-work-log.tsv"
+    if require_git_commit and (supplier != canonical or log_path != canonical_log):
+        raise PublicationError("live-work supplier/log path is not canonical")
+    for path in (supplier, log_path):
+        if path.is_symlink() or not path.is_file():
+            raise PublicationError("live-work supplier/log is missing or symlinked")
+        if require_git_commit:
+            require_committed(path, storage_root)
+    with supplier.open(newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames != LIVE_WORK_FIELDS:
+            raise PublicationError("live-work fields differ or contain promotion fields")
+        raw_live = list(reader)
+    with log_path.open(newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames != LIVE_WORK_LOG_FIELDS:
+            raise PublicationError("live-work log fields differ")
+        raw_log = list(reader)
+    page_set = set(pages)
+    live = [_validate_live_row(row, page_set, storage_root, commit_repo, now) for row in raw_live]
+    history = []
+    for row in raw_log:
+        checked = _validate_live_row(row, page_set, storage_root, commit_repo, now, terminal=True)
+        finished = parse_live_utc(row["finished_at_utc"], "finished_at_utc")
+        if row["outcome"] not in {"completed", "failed", "expired"} or finished < parse_live_utc(row["updated_at_utc"], "updated_at_utc"):
+            raise PublicationError("live-work terminal transition differs")
+        history.append(checked | {"finished_at_utc": row["finished_at_utc"], "outcome": row["outcome"]})
+    if len({row["work_id"] for row in live}) != len(live):
+        raise PublicationError("duplicate live-work id")
+    if len({(row["agency_job_id"], row["page"]) for row in live}) != len(live):
+        raise PublicationError("reused live-work idempotency key")
+    page_rows = [row["page"] for row in live if row["scope"] == "page"]
+    if len(page_rows) != len(set(page_rows)):
+        raise PublicationError("duplicate live-work page")
+    terminal_keys = {(row["agency_job_id"], row["page"]) for row in history}
+    if any((row["agency_job_id"], row["page"]) in terminal_keys for row in live):
+        raise PublicationError("terminal live-work idempotency key remains live")
+    bounded = sum(row["core_limit"] or 0 for row in live)
+    if bounded > CORE_CEILING:
+        raise PublicationError("live-work bounded cores exceed 26")
+    return live, history
 
 
 def _safe_census_file(storage_root: Path, relative_text: str, records_root: Path) -> Path:
@@ -391,11 +548,12 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             f'<p><strong>{html.escape(census_only["page"])}</strong>: {marker_text} at census 7; '
             'outside the 449-page publication manifest (listed incomplete); '
             'no Alignment evidence class.</p></section>')
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}tr.printer-census-zero{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Printer census:</strong> separate read-only printer metadata; it changes neither Evidence nor Workflow.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Printer census</button></th></tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});}})();</script></body></html>"""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}#working-now{{background:#e7f2ff;border-left:.4rem solid #2368a2;border-radius:.35rem;padding:1rem;margin:1.25rem 0}}#working-now h2{{margin-top:0}}#working-pages{{display:block;font-size:clamp(1.7rem,5vw,3rem);color:#164d7a}}.working-metrics,.working-cards{{display:flex;gap:.8rem;flex-wrap:wrap}}.working-card{{background:#fff;border:1px solid #9bbbd5;border-radius:.3rem;padding:.65rem;min-width:15rem;flex:1}}.working-now-badge{{display:inline-block;margin-left:.4rem;padding:.1rem .35rem;border-radius:.3rem;background:#2368a2;color:#fff;font-size:.75rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}tr.printer-census-zero{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><section id="working-now" aria-labelledby="working-now-title"><h2 id="working-now-title">Working now</h2><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></section><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Printer census:</strong> separate read-only printer metadata; it changes neither Evidence nor Workflow.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Printer census</button></th></tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}function render(feed){{document.querySelectorAll(".working-now-badge").forEach(n=>n.remove());if(feed.health!=="ok"){{text("working-pages","Working now unavailable");text("working-health",feed.error||"The live feed is stale or unavailable; counts are not reported as zero.");text("working-age",feed.generated_at?"Last feed: "+feed.generated_at:"");return}}text("working-pages",feed.active_page_count+" pages processing now");text("working-health","Live attributed Agency work only; no publication or A1–A7 claim.");text("working-global",feed.global_activity_count+" global activities");text("working-cores",feed.bounded_cores+"/26 bounded cores"+(feed.unknown_core_activities?"; "+feed.unknown_core_activities+" unknown":""));text("working-age","Feed: "+feed.generated_at);cards.replaceChildren(...feed.page_rows.concat(feed.global_rows).map(card));feed.page_rows.forEach(item=>{{const row=document.querySelector('tr[data-page="'+CSS.escape(item.page)+'"] td:nth-child(2)');if(row){{const badge=document.createElement("span");badge.className="working-now-badge";badge.textContent="Working now";row.appendChild(badge)}}}})}}async function refresh(){{try{{const response=await fetch("live-status.json",{{cache:"no-store"}});if(!response.ok)throw new Error("HTTP "+response.status);render(await response.json())}}catch(error){{render({{health:"unavailable",error:"Live feed unavailable: "+error.message}})}}}}refresh();setInterval(refresh,7000);}})();</script></body></html>"""
 
 
 def build(args) -> tuple[Path, dict]:
     pages = load_manifest(args.manifest)
+    live_rows, live_history = load_live_work_attribution(pages)
     states = load_state(args.state, pages, args.artifact_root)
     log_length, log_hash = validate_log(args.log, args.staging, args.public_root)
     rows = classify(pages, states, args.artifact_root)
@@ -433,6 +591,18 @@ def build(args) -> tuple[Path, dict]:
     os.replace(temp, final_stage)
     index = render_index(rows, release_id, counts, census_only)
     (final_stage / "index.html").write_text(index)
+    initial_live = {
+        "schema": "paperprinter-live-status/v1", "generated_at": None,
+        "last_success_at": None, "health": "unavailable",
+        "error": "Live feed has not yet been refreshed for this release.", "stale": True,
+        "active_page_count": None, "global_activity_count": None,
+        "bounded_cores": None, "unknown_core_activities": None, "core_ceiling": CORE_CEILING,
+        "utilization": None, "page_rows": None, "global_rows": None,
+        "source": {"supplier_path": str(LIVE_WORK_SUPPLIER),
+                   "supplier_sha256": sha256_path(LIVE_WORK_SUPPLIER),
+                   "log_path": str(LIVE_WORK_LOG), "log_sha256": sha256_path(LIVE_WORK_LOG)},
+    }
+    (final_stage / "live-status.json").write_text(json.dumps(initial_live, indent=2, sort_keys=True) + "\n")
     receipt = {
         "release_id": release_id,
         "manifest_sha256": manifest_hash,
@@ -462,6 +632,16 @@ def build(args) -> tuple[Path, dict]:
             "incomplete_list_path": INCOMPLETE_LIST.relative_to(STORAGE_ROOT).as_posix(),
             "incomplete_list_sha256": INCOMPLETE_LIST_SHA256,
         },
+        "paperprinter_live_work": {
+            "supplier_path": LIVE_WORK_SUPPLIER.relative_to(STORAGE_ROOT).as_posix(),
+            "supplier_sha256": sha256_path(LIVE_WORK_SUPPLIER),
+            "log_path": LIVE_WORK_LOG.relative_to(STORAGE_ROOT).as_posix(),
+            "log_sha256": sha256_path(LIVE_WORK_LOG),
+            "attributed_rows": len(live_rows),
+            "exact_page_rows": sum(row["scope"] == "page" for row in live_rows),
+            "global_rows": sum(row["scope"] == "global" for row in live_rows),
+            "history_rows": len(live_history),
+        },
     }
     (final_stage / "release-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     verify_release(final_stage, rows, receipt)
@@ -482,6 +662,17 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
             if not page.is_file() or sha256_path(page) != record["sha256"]:
                 raise PublicationError(f"copied page mismatch: {record['page']}")
     index = (release / "index.html").read_text()
+    if "paperprinter_live_work" in receipt:
+        live_status = release / "live-status.json"
+        if not live_status.is_file():
+            raise PublicationError("release omits live-status.json")
+        initial_live = json.loads(live_status.read_text())
+        if initial_live.get("health") != "unavailable" or initial_live.get("active_page_count") is not None:
+            raise PublicationError("initial live feed fabricates a zero/live count")
+        required_live_html = ["id=\"working-now\"", "live-status.json", "cache:\"no-store\"",
+                              "setInterval(refresh,7000)", "aria-live=\"polite\""]
+        if any(token not in index for token in required_live_html):
+            raise PublicationError("index omits live dashboard polling/accessibility contract")
     for href in re.findall(r'href="([^"]+)"', index):
         if href.startswith(("/", "http:", "https:")) or ".." in Path(href).parts:
             raise PublicationError(f"index link escapes release: {href}")
