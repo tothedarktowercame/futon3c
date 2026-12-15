@@ -26,15 +26,20 @@ class PublisherTest(unittest.TestCase):
         self.artifacts = self.root / "artifacts"
         (self.artifacts / "source").mkdir(parents=True)
         (self.artifacts / "html").mkdir()
-        shutil.copy2(REAL / "source/b97A01-run-v2.md", self.artifacts / "source")
         shutil.copy2(REAL / "source/b97A01-run.md", self.artifacts / "source")
-        shutil.copy2(REAL / "html/b97A01.html", self.artifacts / "html")
-        shutil.copy2(REAL / "source/b98A01-run-v2.md", self.artifacts / "source")
-        shutil.copy2(REAL / "html/b98A01.html", self.artifacts / "html")
         self.manifest = self.root / "manifest.txt"
         shutil.copy2(REAL / "completed-449.txt", self.manifest)
         self.state = self.root / "state.tsv"
         shutil.copy2(STATE, self.state)
+        with self.state.open(newline="") as stream:
+            state_rows = list(csv.DictReader(stream, delimiter="\t"))
+        self.accepted_rows = [row for row in state_rows if row["set"] == "accepted"]
+        for row in self.accepted_rows:
+            receipt = self.artifacts / row["receipt_path"]
+            receipt.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REAL / row["receipt_path"], receipt)
+            shutil.copy2(REAL / "html" / f"{row['page']}.html",
+                         self.artifacts / "html" / f"{row['page']}.html")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -76,9 +81,26 @@ class PublisherTest(unittest.TestCase):
         pages = publisher.load_manifest(REAL / "completed-449.txt")
         states = publisher.load_state(STATE, pages, REAL)
         rows = publisher.classify(pages, states, REAL)
-        self.assertEqual({"accepted": 2, "legacy-completed": 220, "preview": 1, "pending": 226},
+        self.assertEqual({"accepted": 3, "legacy-completed": 220, "preview": 0, "pending": 226},
                          {key: sum(row["evidence"] == key for row in rows)
                           for key in ("accepted", "legacy-completed", "preview", "pending")})
+        self.assertEqual({"b97A01", "b98A01", "a93J03"},
+                         {row["page"] for row in rows if row["evidence"] == "accepted"})
+
+    def test_all_three_accepted_receipts_are_required(self):
+        self.assertEqual({"b97A01", "b98A01", "a93J03"},
+                         {row["page"] for row in self.accepted_rows})
+        for row in self.accepted_rows:
+            with self.subTest(page=row["page"]):
+                receipt = self.artifacts / row["receipt_path"]
+                saved = receipt.read_bytes()
+                receipt.unlink()
+                try:
+                    with self.assertRaisesRegex(publisher.PublicationError,
+                                                f"receipt is not a regular in-source file for {row['page']}"):
+                        publisher.load_state(self.state, self.pages(), self.artifacts)
+                finally:
+                    receipt.write_bytes(saved)
 
     def test_current_a7_receipt_token_is_accepted(self):
         receipt = self.artifacts / "source/b97A01-run-v2.md"
@@ -151,16 +173,16 @@ class PublisherTest(unittest.TestCase):
             publisher.load_state(self.state, self.pages(), self.artifacts)
 
     def test_batch_html_does_not_promote_pending_page(self):
-        (self.artifacts / "html/t97J03-batch-00.html").write_text("batch")
+        (self.artifacts / "html/b98J01-batch-00.html").write_text("batch")
         states = publisher.load_state(self.state, self.pages(), self.artifacts)
         row = next(row for row in publisher.classify(self.pages(), states, self.artifacts)
-                   if row["page"] == "t97J03")
+                   if row["page"] == "b98J01")
         self.assertEqual("pending", row["evidence"])
 
     def test_symlink_standard_html_is_rejected(self):
         target = self.artifacts / "html/b97A01-batch-00.html"
         target.write_text("batch")
-        (self.artifacts / "html/t97J03.html").symlink_to(target.name)
+        (self.artifacts / "html/b98J01.html").symlink_to(target.name)
         states = publisher.load_state(self.state, self.pages(), self.artifacts)
         with self.assertRaisesRegex(publisher.PublicationError, "symlink"):
             publisher.classify(self.pages(), states, self.artifacts)
@@ -230,22 +252,25 @@ class PublisherTest(unittest.TestCase):
         with self.assertRaisesRegex(publisher.PublicationError, "partition differs"):
             publisher.verify_index_claims(text, receipt)
 
-    def test_next_workflow_is_independent_of_evidence_class(self):
+    def test_workflow_is_independent_of_evidence_class(self):
         text, receipt = self.real_index_fixture()
-        receipt["counts"]["preview"] -= 1
-        receipt["counts"]["legacy-completed"] += 1
-        receipt["claims"]["a93J03"][0] = "legacy-completed"
+        page = "a00J01"
+        self.assertEqual(["legacy-completed", "cleanup"], receipt["claims"][page])
+        receipt["counts"]["legacy-completed"] -= 1
+        receipt["counts"]["pending"] += 1
+        receipt["claims"][page][0] = "pending"
         text = text.replace('Legacy completed packet — awaiting A1–A7 qualification: <strong>220</strong>',
-                            'Legacy completed packet — awaiting A1–A7 qualification: <strong>221</strong>')
-        text = text.replace('Generated preview — awaiting packet/requalification: <strong>1</strong>',
-                            'Generated preview — awaiting packet/requalification: <strong>0</strong>')
+                            'Legacy completed packet — awaiting A1–A7 qualification: <strong>219</strong>')
+        text = text.replace('Pending: <strong>226</strong>', 'Pending: <strong>227</strong>')
         row_match = re.search(
-            r'<tr data-status="preview"[^>]*><td>228</td><td><a [^>]+>a93J03</a></td>.*?</tr>', text)
+            rf'<tr data-status="legacy-completed"[^>]*><td>\d+</td><td>'
+            rf'(?:<a [^>]+>)?{page}(?:</a>)?</td>.*?</tr>', text)
         self.assertIsNotNone(row_match)
         changed_row = row_match.group(0).replace(
-            'data-status="preview"', 'data-status="legacy-completed"', 1).replace(
-                '<td>Generated preview — awaiting packet/requalification</td>',
-                '<td>Legacy completed packet — awaiting A1–A7 qualification</td>', 1)
+            'data-status="legacy-completed"', 'data-status="pending"', 1).replace(
+                '<td>Legacy completed packet — awaiting A1–A7 qualification</td>',
+                '<td>Pending</td>', 1)
+        self.assertIn('<td>cleanup</td>', changed_row)
         text = text[:row_match.start()] + changed_row + text[row_match.end():]
         publisher.verify_index_claims(text, receipt)
 
