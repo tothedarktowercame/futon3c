@@ -63,8 +63,11 @@ P2. Parse `S`; accept only the set names `accepted`, `active`, `next`,
 rows. An accepted row must supply `receipt_path`, `receipt_sha256`,
 `record_sha256`, and `html_sha256`. Require the receipt file hash and these
 exact receipt tokens: `- Page: manifest <n>, \`<page>\`.`, `- Fresh record:
-\`<record_sha256>\`.`, `- HTML SHA-256: \`<html_sha256>\`.`, and `A8 FINAL
-CHECK OK page=<page> ` ending with `A6=PASS HTML=0/0`. The manifest number in
+\`<record_sha256>\`.`, `- HTML SHA-256: \`<html_sha256>\`.`, and `A7 FINAL
+CHECK OK page=<page> ` ending with `A6=PASS HTML=0/0`. A receipt frozen before
+the 2026-12-15 renumbering may retain its historical `A8 FINAL CHECK OK` token;
+its exact receipt hash must already be pinned by S and the receipt is never
+rewritten. The manifest number in
 the receipt must equal the page's 1-based line in M. `receipt_path` must be a
 normalised relative path strictly inside `A/source/`, resolving to a regular
 file that is not a symlink. Other sets use `-` for the four typed fields.
@@ -104,8 +107,9 @@ zero for empty classes), `b97A01` shown as current accepted, and `b98A01`
 shown as pending/next. If any fetch or post-promotion check fails, atomically
 repoint `current` to the previous release before recording failure in L.
 
-P7. After each future A8 transition, run P1–P6 and append its result to `L`;
-never edit the A8 receipt. Acceptance stands if publication fails, but the
+P7. After each future A7 transition, run P1–P6 and append its result to `L`;
+never edit the A7 receipt (or a frozen pre-renumbering receipt carrying the
+historical A8 token). Machine acceptance stands if publication fails, but the
 previous public release remains current and no further page may enter `active`
 until publication succeeds. This keeps running the publisher separate from
 proving A1–A7 while making stale public state visible and blocking advancement.

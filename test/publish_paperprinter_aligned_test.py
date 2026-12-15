@@ -78,6 +78,17 @@ class PublisherTest(unittest.TestCase):
                          {key: sum(row["evidence"] == key for row in rows)
                           for key in ("accepted", "legacy-completed", "preview", "pending")})
 
+    def test_current_a7_receipt_token_is_accepted(self):
+        receipt = self.artifacts / "source/b97A01-run-v2.md"
+        text = receipt.read_text()
+        self.assertIn("A8 FINAL CHECK OK page=b97A01 ", text)
+        receipt.write_text(text.replace("A8 FINAL CHECK OK page=b97A01 ",
+                                        "A7 FINAL CHECK OK page=b97A01 "))
+        self.rewrite_accepted(receipt_sha256=publisher.sha256_path(receipt))
+        states = publisher.load_state(self.state, self.pages(), self.artifacts)
+        row = next(row for row in states if row["page"] == "b97A01")
+        self.assertEqual("accepted", row["set"])
+
     def test_missing_and_duplicate_manifest_pages_are_rejected(self):
         lines = self.manifest.read_text().splitlines()
         self.manifest.write_text("\n".join(lines[:-1]) + "\n")
@@ -99,7 +110,7 @@ class PublisherTest(unittest.TestCase):
             "- Page: manifest 224, `b98A01`.",
             "- Fresh record: `" + "1" * 64 + "`.",
             "- HTML SHA-256: `" + "2" * 64 + "`.",
-            "A8 FINAL CHECK OK page=b98A01 declarations=1 sites=1 A6=PASS HTML=0/0",
+            "A7 FINAL CHECK OK page=b98A01 declarations=1 sites=1 A6=PASS HTML=0/0",
         ]))
         self.rewrite_accepted(receipt_path="source/wrong-v2.md", receipt_sha256=publisher.sha256_path(wrong))
         with self.assertRaises(publisher.PublicationError):

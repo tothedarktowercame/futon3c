@@ -104,9 +104,13 @@ def validate_accepted(row: dict[str, str], pages: list[str], artifact_root: Path
     ]
     if any(token not in text for token in tokens):
         raise PublicationError(f"receipt tokens mismatch for {row['page']}")
-    gates = [line for line in text.splitlines() if line.startswith(f"A8 FINAL CHECK OK page={row['page']} ")]
+    gate_prefixes = (
+        f"A7 FINAL CHECK OK page={row['page']} ",
+        f"A8 FINAL CHECK OK page={row['page']} ",  # frozen pre-renumbering receipts
+    )
+    gates = [line for line in text.splitlines() if line.startswith(gate_prefixes)]
     if len(gates) != 1 or not gates[0].endswith("A6=PASS HTML=0/0"):
-        raise PublicationError(f"A8 token mismatch for {row['page']}")
+        raise PublicationError(f"final-check token mismatch for {row['page']}")
     page_html = artifact_root / "html" / f"{row['page']}.html"
     if not page_html.is_file() or page_html.is_symlink():
         raise PublicationError(f"accepted HTML missing for {row['page']}")
