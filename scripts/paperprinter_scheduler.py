@@ -131,7 +131,8 @@ This task was admitted by Codex-33's durable QC queue and dispatched programmati
 
 
 def initial_state():
-    return {"schema": SCHEMA, "updated_at": None, "tasks": {}, "failures": [], "qc_pending": []}
+    return {"schema": SCHEMA, "updated_at": None, "tasks": {}, "failures": [],
+            "qc_pending": [], "qc_inflight": None, "qc_history": []}
 
 
 def load_state(path):
@@ -143,6 +144,9 @@ def load_state(path):
         raise SchedulerError("integrity", "load-state", error) from error
     if value.get("schema") != SCHEMA or not isinstance(value.get("tasks"), dict):
         raise SchedulerError("integrity", "load-state", "schema/tasks differ")
+    value.setdefault("qc_pending", [])
+    value.setdefault("qc_inflight", None)
+    value.setdefault("qc_history", [])
     return value
 
 
@@ -177,6 +181,49 @@ def dispatch(base, task):
         raise SchedulerError("invocation", "dispatch", f"missing job-id: {response}",
                              task["task_id"], task["agent"])
     return job_id
+
+
+def dispatch_qc(base, item):
+    prompt = f"""HANDOFF_ID: paperprinter-qc-{item['task_id']}
+QC exactly one completed PaperPrinter scheduler handoff:
+- task: {item['task_id']}
+- page: {item['page']}
+- author job: {item['job_id']}
+- terminal state: {item['terminal_state']}
+Inspect the author job result, artifact/commit, and recorded acceptance contract. Record a PASS, CHANGES REQUIRED, failure disposition, or exact blocker. If a distinct review/repair/gate task is warranted, append exactly one fully specified successor to /home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl; do not dispatch it manually. Preserve author/reviewer separation and Mission: paperprinter-alignment-second-half trailers. Consume no other qc_pending item in this turn. Return the disposition and any admitted successor task id."""
+    task = {"task_id": f"qc-{item['task_id']}", "agent": "codex-33"}
+    body = {"agent-id": "codex-33", "caller": "paperprinter-qc-conveyor",
+            "mode": "work", "timeout-ms": 14_400_000, "prompt": prompt}
+    response = request_json(base, "/api/alpha/bell", body, "dispatch-qc", task)
+    job_id = response.get("job-id") or response.get("job_id")
+    if not job_id:
+        raise SchedulerError("invocation", "dispatch-qc", f"missing job-id: {response}",
+                             item["task_id"], "codex-33")
+    return job_id
+
+
+def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state):
+    """Keep exactly one scheduler-generated QC handoff in flight."""
+    now = now or utc_now()
+    inflight = state.get("qc_inflight")
+    if inflight:
+        job = job_fn(base, inflight["qc_job_id"])
+        status = job.get("state") or job.get("status")
+        if status in LIVE_STATES:
+            return state
+        if status not in TERMINAL_STATES:
+            raise SchedulerError("invocation", "reconcile-qc", f"unknown job state {status!r}",
+                                 inflight["task_id"], "codex-33")
+        state.setdefault("qc_history", []).append({**inflight, "terminal_state": status,
+                                                    "finished_at": now})
+        state["qc_pending"] = [item for item in state["qc_pending"]
+                               if item["task_id"] != inflight["task_id"]]
+        state["qc_inflight"] = None
+    if state["qc_pending"] and state.get("qc_inflight") is None:
+        item = state["qc_pending"][0]
+        qc_job_id = dispatch_fn(base, item)
+        state["qc_inflight"] = {**item, "qc_job_id": qc_job_id, "dispatched_at": now}
+    return state
 
 
 def tick(queue, state, base, floor, ceiling, now=None, dispatch_fn=dispatch, job_fn=job_state,
@@ -249,10 +296,12 @@ def main(argv=None):
             queue.extend(discover_pending_tasks(args.pending_manifest, state, queue))
             state = tick(queue, state, args.base, args.floor,
                          args.ceiling, reserved_cores=reserved)
+            state = qc_tick(state, args.base)
             atomic_json(args.state, state)
             print(json.dumps({"ok": True, "active_cores": state["active_cores"],
                               "dispatched": sum(r["status"] == "dispatched" for r in state["tasks"].values()),
-                              "qc_pending": len(state["qc_pending"])}))
+                              "qc_pending": len(state["qc_pending"]),
+                              "qc_inflight": bool(state.get("qc_inflight"))}))
             return 0
     except BlockingIOError:
         print(json.dumps({"ok": True, "recovery": "single-flight-already-running"}))

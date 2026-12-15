@@ -113,6 +113,23 @@ class SchedulerTest(unittest.TestCase):
             path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
             with self.assertRaises(scheduler.SchedulerError): scheduler.load_queue(path)
 
+    def test_qc_conveyor_is_single_flight_and_advances_only_after_terminal(self):
+        state = scheduler.initial_state()
+        state["qc_pending"] = [
+            {"task_id": "one", "page": "p1", "job_id": "author-1", "terminal_state": "done"},
+            {"task_id": "two", "page": "p2", "job_id": "author-2", "terminal_state": "done"}]
+        calls = []
+        scheduler.qc_tick(state, "x", "t1", lambda _, item: calls.append(item["task_id"]) or "qc-1")
+        self.assertEqual(["one"], calls)
+        scheduler.qc_tick(state, "x", "t2", lambda *_: "never",
+                          lambda *_: {"job-id": "qc-1", "state": "running"})
+        self.assertEqual("one", state["qc_inflight"]["task_id"])
+        scheduler.qc_tick(state, "x", "t3", lambda _, item: calls.append(item["task_id"]) or "qc-2",
+                          lambda *_: {"job-id": "qc-1", "state": "done"})
+        self.assertEqual(["one", "two"], calls)
+        self.assertEqual(["two"], [item["task_id"] for item in state["qc_pending"]])
+        self.assertEqual(1, len(state["qc_history"]))
+
 
 if __name__ == "__main__":
     unittest.main()
