@@ -45,6 +45,15 @@ class SchedulerTest(unittest.TestCase):
         self.assertEqual(["author-page-1"], calls)
         self.assertEqual(4, state["active_cores"])
 
+    def test_page_is_single_flight_across_agents(self):
+        calls = []
+        first = self.task(1, agent="codex-1")
+        second = {**self.task(2, agent="codex-2"), "page": first["page"]}
+        state = scheduler.tick([first, second], scheduler.initial_state(), "x", 24, 26, "now",
+                               lambda _, task: calls.append(task["task_id"]) or "job-1",
+                               lambda *_: {"job-id": "job-1", "state": "running"})
+        self.assertEqual([first["task_id"]], calls)
+
     def test_missing_job_id_and_unknown_state_are_loud(self):
         with mock.patch.object(scheduler, "request_json", return_value={"ok": True}):
             with self.assertRaises(scheduler.SchedulerError) as caught:

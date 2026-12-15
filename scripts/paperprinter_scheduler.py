@@ -154,13 +154,18 @@ def tick(queue, state, base, floor, ceiling, now=None, dispatch_fn=dispatch, job
     now = now or utc_now()
     active_cores = reserved_cores
     busy_agents = set()
+    busy_pages = set()
     for task_id, record in list(state["tasks"].items()):
         if record["status"] != "dispatched":
             continue
         job = job_fn(base, record["job_id"])
         status = job.get("state") or job.get("status")
         if status in LIVE_STATES:
-            active_cores += record["core_limit"]; busy_agents.add(record["agent"])
+            if record["page"] in busy_pages:
+                raise SchedulerError("integrity", "reconcile-job",
+                                     f"duplicate live page {record['page']}", task_id, record["agent"])
+            active_cores += record["core_limit"]
+            busy_agents.add(record["agent"]); busy_pages.add(record["page"])
         elif status in TERMINAL_STATES:
             record.update(status="terminal", terminal_state=status, finished_at=now)
             state["qc_pending"].append({"task_id": task_id, "page": record["page"],
@@ -171,14 +176,16 @@ def tick(queue, state, base, floor, ceiling, now=None, dispatch_fn=dispatch, job
     for task in queue:
         if active_cores >= floor:
             break
-        if task["task_id"] in state["tasks"] or task["agent"] in busy_agents:
+        if (task["task_id"] in state["tasks"] or task["agent"] in busy_agents or
+                task["page"] in busy_pages):
             continue
         if active_cores + task["core_limit"] > ceiling:
             continue
         job_id = dispatch_fn(base, task)
         state["tasks"][task["task_id"]] = {**task, "prompt": prompt_for(task), "status": "dispatched",
                                                  "job_id": job_id, "dispatched_at": now}
-        active_cores += task["core_limit"]; busy_agents.add(task["agent"])
+        active_cores += task["core_limit"]
+        busy_agents.add(task["agent"]); busy_pages.add(task["page"])
     state["updated_at"] = now
     state["active_cores"] = active_cores
     state["reserved_cores"] = reserved_cores
