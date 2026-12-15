@@ -202,7 +202,7 @@ class PublisherTest(unittest.TestCase):
             "counts": {"accepted": 1, "legacy-completed": 0, "preview": 2, "pending": 1},
             "accepted_pages": ["b97A01"], "next_pages": ["b98A01"],
         }
-        text = """<ul><li>Accepted (current A1–A8): <strong>2</strong></li><li>Legacy completed packet — awaiting A1–A8 requalification: <strong>0</strong></li><li>Generated preview — awaiting packet/requalification: <strong>1</strong></li><li>Pending: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>Pending</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>Pending</td><td>next</td></tr></table>"""
+        text = """<ul><li>A1–A7 completed (machine-qualified): <strong>2</strong></li><li>Legacy completed packet — awaiting A1–A7 qualification: <strong>0</strong></li><li>Generated preview — awaiting packet/requalification: <strong>1</strong></li><li>Pending: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>Pending</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>Pending</td><td>next</td></tr></table>"""
         with self.assertRaises(publisher.PublicationError):
             publisher.verify_index_claims(text, receipt)
 
@@ -223,11 +223,11 @@ class PublisherTest(unittest.TestCase):
         receipt["counts"]["pending"] -= 1
         receipt["counts"]["legacy-completed"] += 1
         receipt["claims"]["b98A01"][0] = "legacy-completed"
-        text = text.replace('Legacy completed packet — awaiting A1–A8 requalification: <strong>220</strong>',
-                            'Legacy completed packet — awaiting A1–A8 requalification: <strong>221</strong>')
+        text = text.replace('Legacy completed packet — awaiting A1–A7 qualification: <strong>220</strong>',
+                            'Legacy completed packet — awaiting A1–A7 qualification: <strong>221</strong>')
         text = text.replace('Pending: <strong>228</strong>', 'Pending: <strong>227</strong>')
         text = text.replace('<tr data-status="pending"><td>224</td><td>b98A01</td><td>Pending</td><td>next</td>',
-                            '<tr data-status="legacy-completed"><td>224</td><td>b98A01</td><td>Legacy completed packet — awaiting A1–A8 requalification</td><td>next</td>')
+                            '<tr data-status="legacy-completed"><td>224</td><td>b98A01</td><td>Legacy completed packet — awaiting A1–A7 qualification</td><td>next</td>')
         publisher.verify_index_claims(text, receipt)
 
     def test_failed_public_probe_rolls_back_current(self):

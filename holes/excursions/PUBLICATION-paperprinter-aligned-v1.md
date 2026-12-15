@@ -16,12 +16,12 @@ For every page in
 `full-run-ea428664a/completed-449.txt`, the published index shows exactly one
 of these evidence classes:
 
-1. **Accepted (current A1–A8):** the page has an `accepted` row in
+1. **A1–A7 completed (machine-qualified):** the page has an `accepted` row in
    `paperprinter-alignment-state.tsv`; the typed receipt, record, and HTML
    hashes in that row pass P2; and `sha256(html/<page>.html)` equals the row's
    accepted HTML hash. A mismatch is a hard publication failure, never a
    demotion to a legacy class.
-2. **Legacy completed packet — awaiting A1–A8 requalification:** standard
+2. **Legacy completed packet — awaiting A1–A7 qualification:** standard
    `html/<page>.html` and `source/<page>-run.md` both exist, but class 1 does
    not hold.
 3. **Generated preview — awaiting packet/requalification:** standard HTML
@@ -108,7 +108,7 @@ P7. After each future A8 transition, run P1–P6 and append its result to `L`;
 never edit the A8 receipt. Acceptance stands if publication fails, but the
 previous public release remains current and no further page may enter `active`
 until publication succeeds. This keeps running the publisher separate from
-proving A1–A8 while making stale public state visible and blocking advancement.
+proving A1–A7 while making stale public state visible and blocking advancement.
 Before each append, record L's byte length and SHA-256 in the release receipt.
 The next run requires the first recorded length bytes of L to equal that
 recorded SHA-256; a mismatch stops before publication. A failed staged release
@@ -119,7 +119,7 @@ never reuses or edits the failed directory.
 
 - 2026-12-14: the live site is a stale three-page demonstration and does not
   expose the 449-page manifest.
-- 2026-12-14: existence of legacy HTML does not supply current A1–A8
+- 2026-12-14: existence of legacy HTML does not supply current A1–A7
   acceptance; publication must not conflate those facts.
 - 2026-12-14: adversarial review R1–R8 rejected the first statement; the
   typed state fields, accepted-HTML binding, root-URL replacement, separate

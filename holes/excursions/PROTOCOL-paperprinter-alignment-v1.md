@@ -289,7 +289,9 @@ marker/site deltas, zero movement, and every open row/owner.
   superseded by the operator's numbering clarification; new independent review
   is required for the A1--A7/A8 formulation. Renumbering author commit:
   `7940e42aa`; review job: `invoke-1797304316599-55528-65caaa48`
-  (codex-30), pending.
+  (codex-30): **SIGN** at review commit
+  `9ae66611326256a3d85c39d6a0f11820778740d5`, review SHA-256
+  `cbecadbebc363c60cdb38b250ba75fd0f8abc04507a3e8bb9c77240f68080e23`.
 
 ## Implementation evidence — append only
 

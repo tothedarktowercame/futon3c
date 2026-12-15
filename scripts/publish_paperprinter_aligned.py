@@ -169,8 +169,8 @@ def classify(pages: list[str], states: dict[str, list[dict[str, str]]], artifact
 
 def render_index(rows, release_id: str, counts: Counter) -> str:
     labels = {
-        "accepted": "Accepted (current A1–A8)",
-        "legacy-completed": "Legacy completed packet — awaiting A1–A8 requalification",
+        "accepted": "A1–A7 completed (machine-qualified)",
+        "legacy-completed": "Legacy completed packet — awaiting A1–A7 qualification",
         "preview": "Generated preview — awaiting packet/requalification",
         "pending": "Pending",
     }
@@ -184,7 +184,7 @@ def render_index(rows, release_id: str, counts: Counter) -> str:
             f'<td>{html.escape(row["note"])}</td></tr>'
         )
     summary = "".join(f"<li>{html.escape(labels[k])}: <strong>{counts[k]}</strong></li>" for k in labels)
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by the current A1–A8 state and exact receipt/record/HTML hashes. Legacy packets and previews remain available for inspection but are awaiting requalification.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th></tr></thead><tbody>{''.join(body)}</tbody></table></body></html>"""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th></tr></thead><tbody>{''.join(body)}</tbody></table></body></html>"""
 
 
 def build(args) -> tuple[Path, dict]:
@@ -271,8 +271,8 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
 
 def parse_index_claims(text: str) -> tuple[dict[str, int], dict[str, tuple[str, str]]]:
     labels = {
-        "Accepted (current A1–A8)": "accepted",
-        "Legacy completed packet — awaiting A1–A8 requalification": "legacy-completed",
+        "A1–A7 completed (machine-qualified)": "accepted",
+        "Legacy completed packet — awaiting A1–A7 qualification": "legacy-completed",
         "Generated preview — awaiting packet/requalification": "preview",
         "Pending": "pending",
     }
