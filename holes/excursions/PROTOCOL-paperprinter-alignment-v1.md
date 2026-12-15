@@ -114,8 +114,10 @@ files are not reopened after page execution. Child extraction uses the named
 `paperprinter-page/a2-a5/v1` schema and one length-delimited frame; the parent
 rejects noncanonical framing, duplicate/nonfinite JSON, missing or extra keys,
 wrong recursive types, and configured size/count/depth limits before creating
-the inert page value. Page import stdout/stderr are discarded inside the child
-and never share the result channel.
+the inert page value. The counted JSON payload must begin with `{` and end with
+`}`; leading or trailing space, tab, CR, or LF is noncanonical and rejected
+without stripping or normalization. Page import stdout/stderr are discarded
+inside the child and never share the result channel.
 Before assembly, the checker verifies all companion intervals in authority
 order as a disjoint exact partition of indices `0..len(R)-1`, and derives every
 companion's declarations and site total from R. Gaps, overlaps, reordering,
