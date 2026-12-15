@@ -87,6 +87,22 @@ class PublisherTest(unittest.TestCase):
         self.assertEqual({"b97A01", "b98A01", "a93J03"},
                          {row["page"] for row in rows if row["evidence"] == "accepted"})
 
+    def test_index_separates_current_page_defects_from_historical_census(self):
+        pages = publisher.load_manifest(REAL / "completed-449.txt")
+        states = publisher.load_state(STATE, pages, REAL)
+        rows = publisher.classify(pages, states, REAL)
+        census, _ = publisher.load_printer_census_metadata(pages)
+        for item in rows:
+            item["printer_census"] = census.get(item["page"])
+        counts = {key: sum(item["evidence"] == key for item in rows)
+                  for key in ("accepted", "legacy-completed", "preview", "pending")}
+        index = publisher.render_index(rows, "fixture", counts)
+        self.assertIn("Published page defects", index)
+        self.assertIn("zero there is not a claim of zero current defects", index)
+        page = index.index('<a href="pages/t94A03.html"')
+        row = index[index.rfind("<tr", 0, page):index.index("</tr>", page)]
+        self.assertIn("<td>1</td><td>Printer census: zero markers", row)
+
     def test_all_three_accepted_receipts_are_required(self):
         self.assertEqual({"b97A01", "b98A01", "a93J03"},
                          {row["page"] for row in self.accepted_rows})
