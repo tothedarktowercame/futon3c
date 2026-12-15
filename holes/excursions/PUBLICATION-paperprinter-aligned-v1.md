@@ -153,8 +153,11 @@ never reuses or edits the failed directory.
   assumed all 152 census pages belonged to the 449-page publication manifest.
   Superseded as WIP after `t01A05` was proved to be a distinct census-only page
   listed in the canonical incomplete-19 supplier. Correction job
-  `invoke-1797305230467-55573-dc93059f` is running; no independent review or
-  deployment is authorised until it returns.
+  `invoke-1797305230467-55573-dc93059f` returned correction commit
+  `6fd8513493f9d6dd3d2309833e52898bcffd7017`. Independent consumer review job
+  `invoke-1797305520166-55585-ee1ff333` (codex-30) pending. External supplier
+  completion job `invoke-1797305527179-55586-4c1fbb76` (codex-33) pending; no
+  deployment is authorised until both receive SIGN.
 
 ## Failures (append-only)
 
