@@ -359,7 +359,11 @@ marker/site deltas, zero movement, and every open row/owner.
   no HTML, assembly, state change, or page acceptance before those gates.
 - Worker: codex-19
 - Job: `invoke-1797305468436-55582-34173024`
-- Bell-back: pending Stage-S draft commit and independent verdict.
+- Bell-back: **BLOCKED before authoring**; fragment registry defines indices,
+  declarations and sites but page authority defines no companion source or
+  ledger destinations. No artifact changed. Structural authority job
+  `invoke-1797305557411-55588-fc3bc50a` (codex-22) pending before Stage S may
+  be redispatched.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
