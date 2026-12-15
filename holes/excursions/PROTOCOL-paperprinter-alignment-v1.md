@@ -267,6 +267,8 @@ marker/site deltas, zero movement, and every open row/owner.
 - Operator (Joe): **SIGNED 2026-12-14** (affirmed plan and greenlit next steps)
 - Operator amendment (Joe): **APPROVED 2026-12-15** (cancel per-problem A6;
   perform human reading after automated new-page production)
+- Independent amendment reviewer (codex-30): **SIGNED 2026-12-15** (review
+  SHA-256 `4bda661fb06bf867667fecbf1d12643e4a89458acb0e61da16ca16548331ee1d`)
 
 ## Recorded handoff — A6 deferral amendment
 
@@ -280,7 +282,10 @@ marker/site deltas, zero movement, and every open row/owner.
 - Worker: codex-17 (statement author)
 - Job: author commit `28c7e8901`; independent review job
   `invoke-1797303687819-55513-fcc74c7e` (codex-30).
-- Bell-back: pending independent review verdict and review commit SHA.
+- Bell-back: **SIGN**; review commit
+  `58ae2e6e12d026aeb8dd16dcb50f53a4c5c3ea92`, review SHA-256
+  `4bda661fb06bf867667fecbf1d12643e4a89458acb0e61da16ca16548331ee1d`;
+  A1--A5, A7, and A8 remain mandatory and A8 does not require Q.
 
 ## Implementation evidence — append only
 
