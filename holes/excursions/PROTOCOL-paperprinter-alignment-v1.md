@@ -334,7 +334,9 @@ marker/site deltas, zero movement, and every open row/owner.
   repin must precede the final A2--A5 run. Stage S returned at storage commit
   `4c03116`: 14 rows, 290 sites, five red notes, no acceptance claim.
   Independent semantic review job `invoke-1797304607407-55543-1448e33c`
-  (codex-18) pending.
+  (codex-18) failed before starting because its request was misclassified;
+  no artifact changed. Replacement mathematical review job
+  `invoke-1797304685718-55550-bbc5ae61` (codex-31) pending.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
