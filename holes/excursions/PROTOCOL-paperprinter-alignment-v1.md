@@ -289,6 +289,20 @@ marker/site deltas, zero movement, and every open row/owner.
 
 ## Implementation evidence — append only
 
+### Recorded handoff — b98A01 authority completion
+
+- Mission: `paperprinter-alignment-second-half`
+- Spec: add canonical `lean`, `ledgers`, and `previous_red_notes` suppliers for
+  b98A01; update the checker-owned authority hash and exact rejection tests.
+- Acceptance: real b98 authority reaches A2--A5 with its admitted `14/290 +
+  4/89 = 18/379` partition; missing, wrong, or redirected suppliers reject;
+  legacy b97 regression remains green.
+- Gates: warning-strict focused tests; exact bad cases; independent review;
+  no semantic authoring or page-state change before review.
+- Worker: codex-22
+- Job: `invoke-1797303761502-55519-e7837184`
+- Bell-back: pending worker commit and independent verdict.
+
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
   reviewer-accepted `943082d`, nonblocking excluded-accounting repair
