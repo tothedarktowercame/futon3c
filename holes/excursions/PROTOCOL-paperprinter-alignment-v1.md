@@ -364,8 +364,9 @@ marker/site deltas, zero movement, and every open row/owner.
   ledger destinations. No artifact changed. Structural authority job
   `invoke-1797305557411-55588-fc3bc50a` (codex-22) returned commit
   `56182a459873b113cdf75955d8a1804d7a23e922`; independent authority review job
-  `invoke-1797305760576-55599-691e2ce9` (codex-30) pending before Stage S may
-  be redispatched.
+  `invoke-1797305760576-55599-691e2ce9` (codex-30): **SIGN** at review commit
+  `9672cfb690038f4ef4469ce548242667d0ac286a`. Resumed Stage-S author job
+  `invoke-1797305851682-55602-47c76997` (codex-19) pending.
 
 - 2026-12-14 — Implementation step 1 accepted after five independent review
   rounds. Storage commits: initial `1039526`, authority/range repairs through
