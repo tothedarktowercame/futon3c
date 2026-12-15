@@ -7,13 +7,14 @@
             [futon3c.agents.openai-api :as openai-api]
             [futon3c.agents.zai-api :as zai-api]))
 
-;; Zai backends (Joe 2026-10-19: "use zai runners in wm roles rather than
-;; codex"). The role names stay, so clicks never queue behind a general zai-N
-;; seat that another job holds (Joe 2026-10-27).
+;; Codex backends (Joe 2026-12-15: the Z.ai subscription has ended and Codex
+;; agents may fill the War Machine roles). The stable role names and their
+;; separate session files remain, so author/reviewer independence does not
+;; depend on whichever general Codex seats happen to be idle.
 (def default-specs
-  [{:id "wm-author" :role "war-machine-author" :backend :zai}
-   {:id "wm-reviewer" :role "war-machine-reviewer" :backend :zai}
-   {:id "wm-repair-reviewer" :role "war-machine-repair-reviewer" :backend :zai}])
+  [{:id "wm-author" :role "war-machine-author" :backend :codex}
+   {:id "wm-reviewer" :role "war-machine-reviewer" :backend :codex}
+   {:id "wm-repair-reviewer" :role "war-machine-repair-reviewer" :backend :codex}])
 
 (def supported-backends #{:codex :claude :zai :kimi :openai})
 (def role-identities #{"wm-author" "wm-reviewer" "wm-repair-reviewer"})

@@ -2,6 +2,12 @@
   (:require [clojure.test :refer [deftest is testing]]
             [futon3c.wm.cast-registry :as cast]))
 
+(deftest default-cast-uses-independent-codex-role-seats
+  (is (= #{{:id "wm-author" :role "war-machine-author" :backend :codex}
+           {:id "wm-reviewer" :role "war-machine-reviewer" :backend :codex}
+           {:id "wm-repair-reviewer" :role "war-machine-repair-reviewer" :backend :codex}}
+         (set cast/default-specs))))
+
 (deftest cast-roles-may-mix-supported-backends
   (let [specs [{:id "wm-author" :role "author" :backend :zai}
                {:id "wm-reviewer" :role "reviewer" :backend :claude}

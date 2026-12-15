@@ -2,8 +2,8 @@
 ;; Stable role identity is independent of backend; the click runner resets all
 ;; three sessions through Agency before every click.
 [{:id "wm-author" :role "war-machine-author"
-  :backend :zai :model "glm-4.7"}
+  :backend :codex}
  {:id "wm-reviewer" :role "war-machine-reviewer"
-  :backend :claude :model "claude-sonnet-4-5-20250929"}
+  :backend :codex}
  {:id "wm-repair-reviewer" :role "war-machine-repair-reviewer"
-  :backend :kimi}]
+  :backend :codex}]
