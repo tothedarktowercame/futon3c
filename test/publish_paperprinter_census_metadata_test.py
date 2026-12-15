@@ -30,6 +30,8 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         self.incomplete = self.storage / "incomplete-19.txt"
         self.incomplete.write_text("t01A05\n" + "".join(f"a{i:02d}A01\n" for i in range(18)))
         self.pages = ["a00A01", "b00A01", "t00A01"]
+        self.manifest = self.storage / "completed-3.txt"
+        self.manifest.write_text("".join(page + "\n" for page in self.pages))
         self.rows = [self.row("a00A01", 0), self.row("b00A01", 1)]
         self.write()
 
@@ -53,7 +55,7 @@ class PrinterCensusMetadataTest(unittest.TestCase):
             writer.writerows(self.rows)
         pages = sorted(row["page"] for row in self.rows)
         receipt = {
-            "schema": "paperprinter-printer-census-metadata/v1",
+            "schema": "paperprinter-printer-census-metadata/v2",
             "supplier_path": self.supplier.relative_to(self.storage).as_posix(),
             "supplier_sha256": publisher.sha256_path(self.supplier), "rows": len(self.rows),
             "zero_marker_pages": sum(row["marker_count"] == "0" for row in self.rows),
@@ -67,6 +69,13 @@ class PrinterCensusMetadataTest(unittest.TestCase):
             "run_log_path": self.run_log.relative_to(self.storage).as_posix(),
             "run_log_sha256": publisher.sha256_path(self.run_log),
             "records_root": self.records.relative_to(self.storage).as_posix(),
+            "publication_manifest_path": self.manifest.relative_to(self.storage).as_posix(),
+            "publication_manifest_sha256": publisher.sha256_path(self.manifest),
+            "publication_intersection_rows": len(set(pages) & set(self.pages)),
+            "publication_not_in_census_rows": len(set(self.pages) - set(pages)),
+            "census_only_pages": sorted(set(pages) - set(self.pages)),
+            "incomplete_19_path": self.incomplete.relative_to(self.storage).as_posix(),
+            "incomplete_19_sha256": publisher.sha256_path(self.incomplete),
         }
         receipt.update(receipt_extra or {})
         self.sidecar.write_text(json.dumps(receipt) + "\n")
@@ -80,7 +89,8 @@ class PrinterCensusMetadataTest(unittest.TestCase):
              mock.patch.object(publisher, "EXPECTED_CENSUS_ONLY", None), \
              mock.patch.object(publisher, "INCOMPLETE_LIST_SHA256", publisher.sha256_path(self.incomplete)):
             return publisher.load_printer_census_metadata(
-                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete)
+                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete,
+                self.manifest)
 
     def test_valid_supplier_sidecar_hashes_counts_and_set(self):
         rows, receipt = self.load()
@@ -98,7 +108,8 @@ class PrinterCensusMetadataTest(unittest.TestCase):
              mock.patch.object(publisher, "EXPECTED_PUBLICATION_ONLY", 2), \
              mock.patch.object(publisher, "INCOMPLETE_LIST_SHA256", publisher.sha256_path(self.incomplete)):
             rows, _ = publisher.load_printer_census_metadata(
-                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete)
+                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete,
+                self.manifest)
         self.assertEqual({"a00A01", "t01A05"}, set(rows))
         publication_rows = [{"page": page, "ordinal": n, "evidence": "pending", "workflow": "-",
                              "note": "", "html": None, "printer_census": rows.get(page)}
@@ -119,7 +130,8 @@ class PrinterCensusMetadataTest(unittest.TestCase):
              mock.patch.object(publisher, "EXPECTED_PUBLICATION_ONLY", 2), \
              mock.patch.object(publisher, "INCOMPLETE_LIST_SHA256", publisher.sha256_path(self.incomplete)):
             rows, _ = publisher.load_printer_census_metadata(
-                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete)
+                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete,
+                self.manifest)
         publication_rows = [{"page": page, "ordinal": n, "evidence": "pending", "workflow": "-",
                              "note": "", "html": None, "printer_census": rows.get(page)}
                             for n, page in enumerate(self.pages, 1)]

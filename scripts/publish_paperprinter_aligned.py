@@ -34,6 +34,7 @@ CENSUS_SUPPLIER = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/prin
 CENSUS_RECEIPT = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json"
 INCOMPLETE_LIST = STORAGE_ROOT / "paperprinter-aligned/full-run-ea428664a/incomplete-19-from-apm-lean-README.txt"
 INCOMPLETE_LIST_SHA256 = "c24b7184daecbffd68f7dbc2139339da034cee71a32249c26d527a3dac56c9fd"
+PUBLICATION_MANIFEST = STORAGE_ROOT / "paperprinter-aligned/full-run-ea428664a/completed-449.txt"
 STATE_FIELDS = [
     "set", "page", "printer_pin", "updated_at_utc", "note",
     "receipt_path", "receipt_sha256", "record_sha256", "html_sha256",
@@ -94,7 +95,8 @@ def load_printer_census_metadata(
         pages: list[str], supplier: Path = CENSUS_SUPPLIER,
         receipt_path: Path = CENSUS_RECEIPT, storage_root: Path = STORAGE_ROOT,
         require_git_commit: bool = True,
-        incomplete_list: Path = INCOMPLETE_LIST) -> tuple[dict[str, dict], dict]:
+        incomplete_list: Path = INCOMPLETE_LIST,
+        publication_manifest: Path = PUBLICATION_MANIFEST) -> tuple[dict[str, dict], dict]:
     canonical_supplier = storage_root / "paperprinter-aligned/campaign/publication/printer-census-metadata.tsv"
     canonical_receipt = storage_root / "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json"
     if require_git_commit and supplier != canonical_supplier:
@@ -121,15 +123,30 @@ def load_printer_census_metadata(
         "nonzero_marker_pages", "census_id", "printer_commit", "environment_id",
         "environment_id_status", "census_page_set_sha256", "render_script_path",
         "render_script_sha256", "run_log_path", "run_log_sha256", "records_root",
+        "publication_manifest_path", "publication_manifest_sha256",
+        "publication_intersection_rows", "publication_not_in_census_rows",
+        "census_only_pages", "incomplete_19_path", "incomplete_19_sha256",
     }
     if set(receipt) != receipt_fields:
         raise PublicationError("printer-census receipt fields differ or contain promotion fields")
-    if receipt["schema"] != "paperprinter-printer-census-metadata/v1":
+    if receipt["schema"] != "paperprinter-printer-census-metadata/v2":
         raise PublicationError("printer-census receipt schema differs")
     if receipt["supplier_path"] != supplier.relative_to(storage_root).as_posix():
         raise PublicationError("printer-census supplier identity differs")
     if receipt["supplier_sha256"] != sha256_path(supplier):
         raise PublicationError("printer-census supplier hash mismatch")
+    bound_files = {
+        "publication_manifest": publication_manifest,
+        "incomplete_19": incomplete_list,
+    }
+    for name, path in bound_files.items():
+        relative = Path(receipt[f"{name}_path"])
+        if relative.is_absolute() or ".." in relative.parts:
+            raise PublicationError(f"unsafe {name} path")
+        if path.resolve() != (storage_root / relative).resolve():
+            raise PublicationError(f"{name} identity differs")
+        if path.is_symlink() or not path.is_file() or sha256_path(path) != receipt[f"{name}_sha256"]:
+            raise PublicationError(f"{name} hash mismatch")
     records_relative = Path(receipt["records_root"])
     if records_relative.is_absolute() or ".." in records_relative.parts:
         raise PublicationError("unsafe printer-census records root")
@@ -200,6 +217,10 @@ def load_printer_census_metadata(
             f"printer-census/publication set arithmetic differs: "
             f"intersection={len(intersection)} publication-only={len(publication_only)} "
             f"census-only={sorted(census_only)}")
+    if (receipt["publication_intersection_rows"], receipt["publication_not_in_census_rows"],
+            receipt["census_only_pages"]) != (
+            len(intersection), len(publication_only), sorted(census_only)):
+        raise PublicationError("printer-census receipt set arithmetic differs")
     if EXPECTED_CENSUS_ONLY is not None and EXPECTED_CENSUS_ONLY not in incomplete_pages:
         raise PublicationError("sole census-only page is absent from committed incomplete-page supplier")
     return by_page, receipt
