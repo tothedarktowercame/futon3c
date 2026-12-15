@@ -71,12 +71,37 @@ def _activity(row, job, now):
     }
 
 
-def source_hashes(supplier, log_path, manifest):
-    return {
+def source_hashes(supplier, log_path, manifest, scheduler_state=None):
+    values = {
         "supplier_path": str(supplier), "supplier_sha256": publisher.sha256_path(supplier),
         "log_path": str(log_path), "log_sha256": publisher.sha256_path(log_path),
         "manifest_path": str(manifest), "manifest_sha256": publisher.sha256_path(manifest),
     }
+    if scheduler_state and scheduler_state.is_file():
+        values.update(scheduler_state_path=str(scheduler_state),
+                      scheduler_state_sha256=publisher.sha256_path(scheduler_state))
+    return values
+
+
+def scheduler_rows(path):
+    if not path.is_file():
+        return []
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise FeedError(f"scheduler state unreadable: {error}") from error
+    if value.get("schema") != "paperprinter-scheduler/v1" or not isinstance(value.get("tasks"), dict):
+        raise FeedError("scheduler state schema/tasks differ")
+    rows = []
+    for task_id, record in value["tasks"].items():
+        if record.get("status") != "dispatched":
+            continue
+        rows.append({"work_id": task_id, "unit": record["page"].lower(), "batch": "scheduler",
+                     "page": record["page"], "scope": "page", "activity": record["kind"],
+                     "stage": f"page {record['kind']}", "lifecycle": "running",
+                     "agency_job_id": record["job_id"], "reach_status": "measured",
+                     "reach_count": 1, "core_limit": record["core_limit"]})
+    return rows
 
 
 def build_feed(live_rows, agency_reader, sources, now=None):
@@ -138,7 +163,7 @@ def atomic_write(path, value):
 def refresh(args):
     now = datetime.now(timezone.utc)
     pages = publisher.load_manifest(args.manifest)
-    sources = source_hashes(args.supplier, args.log, args.manifest)
+    sources = source_hashes(args.supplier, args.log, args.manifest, args.scheduler_state)
     previous = None
     if args.output.is_file():
         try:
@@ -149,6 +174,9 @@ def refresh(args):
         live, _ = publisher.load_live_work_attribution(
             pages, args.supplier, args.log, args.storage_root, args.commit_repo,
             require_git_commit=not args.allow_uncommitted, now=now)
+        scheduled = scheduler_rows(args.scheduler_state)
+        jobs = {row["agency_job_id"] for row in live}
+        live.extend(row for row in scheduled if row["agency_job_id"] not in jobs)
         feed = build_feed(live, lambda job: query_agency(args.agency_url, job), sources, now)
     except Exception as error:
         feed = unavailable_feed(error, sources, now, previous)
@@ -166,6 +194,8 @@ def options(argv=None):
     parser.add_argument("--log", type=Path, default=publisher.LIVE_WORK_LOG)
     parser.add_argument("--manifest", type=Path, default=publisher.PUBLICATION_MANIFEST)
     parser.add_argument("--commit-repo", type=Path, default=publisher.LIVE_WORK_COMMIT_REPO)
+    parser.add_argument("--scheduler-state", type=Path, default=Path(
+        "/home/joe/storage/paperprinter-aligned/campaign/scheduler/state.json"))
     parser.add_argument("--lock", type=Path, default=Path(
         "/home/joe/storage/paperprinter-aligned/campaign/publication/live-status.lock"))
     parser.add_argument("--allow-uncommitted", action="store_true", help=argparse.SUPPRESS)
