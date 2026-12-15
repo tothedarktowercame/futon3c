@@ -132,8 +132,9 @@ never reuses or edits the failed directory.
 - Bell-back: **CHANGES REQUIRED** at review commit
   `8b9ba77b5cf1ffe055be67c41f626462281cd0cd`: P7 still named the old A8
   machine trigger. Corrected by `9f6ccd39d` and test fix `9efb95bb5`;
-  follow-up review job `invoke-1797304578541-55537-b62d412d` pending. No
-  deployment before SIGN.
+  follow-up review job `invoke-1797304578541-55537-b62d412d`: **SIGN** at
+  review commit `0c04c1d85f084f647671640d7da66253982a5262`, review SHA-256
+  `3099a3b1e4a0a3b83d5922416d137ca2a8ce74011da56e7bf7959a2f40dfad47`.
 
 ## Failures (append-only)
 
