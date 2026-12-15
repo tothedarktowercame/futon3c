@@ -156,8 +156,11 @@ never reuses or edits the failed directory.
   `invoke-1797305230467-55573-dc93059f` returned correction commit
   `6fd8513493f9d6dd3d2309833e52898bcffd7017`. Independent consumer review job
   `invoke-1797305520166-55585-ee1ff333` (codex-30) pending. External supplier
-  completion job `invoke-1797305527179-55586-4c1fbb76` (codex-33) pending; no
-  deployment is authorised until both receive SIGN.
+  completion job `invoke-1797305527179-55586-4c1fbb76` (codex-33) dispatched
+  supplier author job `invoke-1797305571783-55589-3ec74af7`, capped at two
+  cores; review park `park-f7a3ae71-c5bc-42b4-82ee-b8cbeb49abaf` resumes with
+  a distinct one-core reviewer. No deployment is authorised until both
+  consumer and supplier receive SIGN.
 
 ## Failures (append-only)
 
