@@ -236,8 +236,8 @@ class PublisherTest(unittest.TestCase):
         text = text.replace('Legacy completed packet — awaiting A1–A7 qualification: <strong>220</strong>',
                             'Legacy completed packet — awaiting A1–A7 qualification: <strong>221</strong>')
         text = text.replace('Pending: <strong>228</strong>', 'Pending: <strong>227</strong>')
-        text = text.replace('<tr data-status="pending"><td>224</td><td>b98A01</td><td>Pending</td><td>next</td>',
-                            '<tr data-status="legacy-completed"><td>224</td><td>b98A01</td><td>Legacy completed packet — awaiting A1–A7 qualification</td><td>next</td>')
+        text = text.replace('<tr data-status="pending"><td>224</td><td>b98A01</td><td>Pending</td><td>active</td>',
+                            '<tr data-status="legacy-completed"><td>224</td><td>b98A01</td><td>Legacy completed packet — awaiting A1–A7 qualification</td><td>active</td>')
         publisher.verify_index_claims(text, receipt)
 
     def test_failed_public_probe_rolls_back_current(self):
