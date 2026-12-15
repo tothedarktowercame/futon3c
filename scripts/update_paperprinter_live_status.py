@@ -129,6 +129,7 @@ def atomic_write(path, value):
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".live-status.", delete=False) as stream:
         stream.write(data)
         stream.flush()
+        os.fchmod(stream.fileno(), 0o644)
         os.fsync(stream.fileno())
         temporary = Path(stream.name)
     os.replace(temporary, path)

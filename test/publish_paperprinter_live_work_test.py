@@ -159,6 +159,12 @@ class LiveWorkTest(unittest.TestCase):
         self.assertIn("\nCPUQuota=200%\n", unit)
         self.assertNotIn("CPUQuota=200%%", unit)
 
+    def test_atomic_feed_is_world_readable_for_http_server(self):
+        output = self.root / "live-status.json"
+        feed.atomic_write(output, {"health": "ok"})
+        self.assertEqual(0o644, output.stat().st_mode & 0o777)
+        self.assertEqual({"health": "ok"}, json.loads(output.read_text()))
+
 
 if __name__ == "__main__":
     unittest.main()
