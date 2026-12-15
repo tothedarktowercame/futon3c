@@ -27,6 +27,8 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         self.run_log = self.records.parent / "run.log"
         self.render.write_text("#!/bin/sh\n")
         self.run_log.write_text("done\n")
+        self.incomplete = self.storage / "incomplete-19.txt"
+        self.incomplete.write_text("t01A05\n" + "".join(f"a{i:02d}A01\n" for i in range(18)))
         self.pages = ["a00A01", "b00A01", "t00A01"]
         self.rows = [self.row("a00A01", 0), self.row("b00A01", 1)]
         self.write()
@@ -72,15 +74,40 @@ class PrinterCensusMetadataTest(unittest.TestCase):
     def load(self):
         with mock.patch.object(publisher, "EXPECTED_CENSUS_ROWS", 2), \
              mock.patch.object(publisher, "EXPECTED_ZERO_MARKER_PAGES", 1), \
-             mock.patch.object(publisher, "EXPECTED_NONZERO_MARKER_PAGES", 1):
+             mock.patch.object(publisher, "EXPECTED_NONZERO_MARKER_PAGES", 1), \
+             mock.patch.object(publisher, "EXPECTED_CENSUS_INTERSECTION", 2), \
+             mock.patch.object(publisher, "EXPECTED_PUBLICATION_ONLY", 1), \
+             mock.patch.object(publisher, "EXPECTED_CENSUS_ONLY", None), \
+             mock.patch.object(publisher, "INCOMPLETE_LIST_SHA256", publisher.sha256_path(self.incomplete)):
             return publisher.load_printer_census_metadata(
-                self.pages, self.supplier, self.sidecar, self.storage, False)
+                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete)
 
     def test_valid_supplier_sidecar_hashes_counts_and_set(self):
         rows, receipt = self.load()
         self.assertEqual({"a00A01", "b00A01"}, set(rows))
         self.assertEqual((2, 1, 1), (receipt["rows"], receipt["zero_marker_pages"],
                                     receipt["nonzero_marker_pages"]))
+
+    def test_exact_correction_set_arithmetic_and_census_only_authority(self):
+        self.rows = [self.row("a00A01", 1), self.row("t01A05", 0)]
+        self.write()
+        with mock.patch.object(publisher, "EXPECTED_CENSUS_ROWS", 2), \
+             mock.patch.object(publisher, "EXPECTED_ZERO_MARKER_PAGES", 1), \
+             mock.patch.object(publisher, "EXPECTED_NONZERO_MARKER_PAGES", 1), \
+             mock.patch.object(publisher, "EXPECTED_CENSUS_INTERSECTION", 1), \
+             mock.patch.object(publisher, "EXPECTED_PUBLICATION_ONLY", 2), \
+             mock.patch.object(publisher, "INCOMPLETE_LIST_SHA256", publisher.sha256_path(self.incomplete)):
+            rows, _ = publisher.load_printer_census_metadata(
+                self.pages, self.supplier, self.sidecar, self.storage, False, self.incomplete)
+        self.assertEqual({"a00A01", "t01A05"}, set(rows))
+        publication_rows = [{"page": page, "ordinal": n, "evidence": "pending", "workflow": "-",
+                             "note": "", "html": None, "printer_census": rows.get(page)}
+                            for n, page in enumerate(self.pages, 1)]
+        text = publisher.render_index(publication_rows, "fixture",
+                                      {"accepted": 0, "legacy-completed": 0, "preview": 0, "pending": 3},
+                                      rows["t01A05"])
+        self.assertEqual(3, text.count('<tr data-status="pending">'))
+        self.assertIn("t01A05</strong>: zero markers at census 7; outside the 449-page publication manifest (listed incomplete); no Alignment evidence class.", text)
 
     def test_duplicate_unknown_missing_and_extra_pages(self):
         cases = [
@@ -185,7 +212,8 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         manifest.write_text("page\tordinal\tevidence\tworkflow\tsource\tbytes\tsha256\n"
                             "a00A01\t1\tpending\t-\t-\t0\t-\n")
         counts = {"accepted": 0, "legacy-completed": 0, "preview": 0, "pending": 1}
-        (release / "index.html").write_text(publisher.render_index([row], "fixture", counts))
+        census_only = self.row("t01A05", 0) | {"marker_count": 0}
+        (release / "index.html").write_text(publisher.render_index([row], "fixture", counts, census_only))
         receipt = {
             "manifest_sha256": publisher.sha256_path(manifest), "counts": counts,
             "claims": {"a00A01": ["pending", "-"]},
@@ -193,13 +221,17 @@ class PrinterCensusMetadataTest(unittest.TestCase):
                 "supplier_path": "paperprinter-aligned/campaign/publication/printer-census-metadata.tsv",
                 "supplier_sha256": "1" * 64,
                 "receipt_path": "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json",
-                "receipt_sha256": "2" * 64, "rows": 1,
-                "zero_marker_pages": 1, "nonzero_marker_pages": 0,
+                "receipt_sha256": "2" * 64, "rows": 2,
+                "zero_marker_pages": 2, "nonzero_marker_pages": 0,
+                "intersection_pages": 1, "publication_only_pages": 0,
+                "census_only_pages": ["t01A05"],
+                "incomplete_list_path": "paperprinter-aligned/full-run-ea428664a/incomplete-19-from-apm-lean-README.txt",
+                "incomplete_list_sha256": publisher.INCOMPLETE_LIST_SHA256,
             },
         }
         with mock.patch.object(publisher, "EXPECTED_PAGES", 1):
             publisher.verify_release(release, [row], receipt)
-            receipt["printer_census"]["rows"] = 2
+            receipt["printer_census"]["rows"] = 3
             with self.assertRaisesRegex(publisher.PublicationError, "counts differ"):
                 publisher.verify_release(release, [row], receipt)
 

@@ -23,12 +23,17 @@ EXPECTED_PAGES = 449
 EXPECTED_CENSUS_ROWS = 152
 EXPECTED_ZERO_MARKER_PAGES = 74
 EXPECTED_NONZERO_MARKER_PAGES = 78
+EXPECTED_CENSUS_INTERSECTION = 151
+EXPECTED_PUBLICATION_ONLY = 298
+EXPECTED_CENSUS_ONLY = "t01A05"
 SETS = {"accepted", "active", "next", "cleanup", "blocked"}
 CENSUS_FIELDS = ["page", "census_id", "printer_commit", "environment_id",
                  "marker_count", "record_path", "record_sha256"]
 STORAGE_ROOT = Path("/home/joe/storage")
 CENSUS_SUPPLIER = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/printer-census-metadata.tsv"
 CENSUS_RECEIPT = STORAGE_ROOT / "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json"
+INCOMPLETE_LIST = STORAGE_ROOT / "paperprinter-aligned/full-run-ea428664a/incomplete-19-from-apm-lean-README.txt"
+INCOMPLETE_LIST_SHA256 = "c24b7184daecbffd68f7dbc2139339da034cee71a32249c26d527a3dac56c9fd"
 STATE_FIELDS = [
     "set", "page", "printer_pin", "updated_at_utc", "note",
     "receipt_path", "receipt_sha256", "record_sha256", "html_sha256",
@@ -88,7 +93,8 @@ def _safe_census_file(storage_root: Path, relative_text: str, records_root: Path
 def load_printer_census_metadata(
         pages: list[str], supplier: Path = CENSUS_SUPPLIER,
         receipt_path: Path = CENSUS_RECEIPT, storage_root: Path = STORAGE_ROOT,
-        require_git_commit: bool = True) -> tuple[dict[str, dict], dict]:
+        require_git_commit: bool = True,
+        incomplete_list: Path = INCOMPLETE_LIST) -> tuple[dict[str, dict], dict]:
     canonical_supplier = storage_root / "paperprinter-aligned/campaign/publication/printer-census-metadata.tsv"
     canonical_receipt = storage_root / "paperprinter-aligned/campaign/publication/printer-census-metadata-receipt.json"
     if require_git_commit and supplier != canonical_supplier:
@@ -100,6 +106,15 @@ def load_printer_census_metadata(
             raise PublicationError(f"printer-census supplier artifact missing or symlinked: {path}")
         if require_git_commit:
             require_committed(path, storage_root)
+    if incomplete_list.is_symlink() or not incomplete_list.is_file():
+        raise PublicationError("incomplete-page supplier is missing or symlinked")
+    if sha256_path(incomplete_list) != INCOMPLETE_LIST_SHA256:
+        raise PublicationError("incomplete-page supplier hash mismatch")
+    if require_git_commit:
+        require_committed(incomplete_list, storage_root)
+    incomplete_pages = [line.strip() for line in incomplete_list.read_text().splitlines() if line.strip()]
+    if len(incomplete_pages) != 19 or len(set(incomplete_pages)) != 19:
+        raise PublicationError("incomplete-page supplier does not contain 19 unique pages")
     receipt = json.loads(receipt_path.read_text())
     receipt_fields = {
         "schema", "supplier_path", "supplier_sha256", "rows", "zero_marker_pages",
@@ -140,7 +155,7 @@ def load_printer_census_metadata(
         page = raw["page"]
         if page in by_page:
             raise PublicationError(f"duplicate printer-census page: {page}")
-        if page not in pages:
+        if page not in pages and page != EXPECTED_CENSUS_ONLY:
             raise PublicationError(f"unknown printer-census page: {page}")
         if (raw["census_id"], raw["printer_commit"], raw["environment_id"]) != (
                 receipt["census_id"], receipt["printer_commit"], receipt["environment_id"]):
@@ -173,6 +188,20 @@ def load_printer_census_metadata(
     page_set = "".join(page + "\n" for page in sorted(by_page)).encode()
     if hashlib.sha256(page_set).hexdigest() != receipt["census_page_set_sha256"]:
         raise PublicationError("printer-census page-set hash mismatch")
+    publication_set = set(pages)
+    census_set = set(by_page)
+    intersection = census_set & publication_set
+    publication_only = publication_set - census_set
+    census_only = census_set - publication_set
+    expected_census_only = set() if EXPECTED_CENSUS_ONLY is None else {EXPECTED_CENSUS_ONLY}
+    if (len(intersection), len(publication_only), census_only) != (
+            EXPECTED_CENSUS_INTERSECTION, EXPECTED_PUBLICATION_ONLY, expected_census_only):
+        raise PublicationError(
+            f"printer-census/publication set arithmetic differs: "
+            f"intersection={len(intersection)} publication-only={len(publication_only)} "
+            f"census-only={sorted(census_only)}")
+    if EXPECTED_CENSUS_ONLY is not None and EXPECTED_CENSUS_ONLY not in incomplete_pages:
+        raise PublicationError("sole census-only page is absent from committed incomplete-page supplier")
     return by_page, receipt
 
 
@@ -294,7 +323,7 @@ def classify(pages: list[str], states: dict[str, list[dict[str, str]]], artifact
     return result
 
 
-def render_index(rows, release_id: str, counts: Counter) -> str:
+def render_index(rows, release_id: str, counts: Counter, census_only: dict | None = None) -> str:
     labels = {
         "accepted": "A1–A7 completed (machine-qualified)",
         "legacy-completed": "Legacy completed packet — awaiting A1–A7 qualification",
@@ -319,7 +348,16 @@ def render_index(rows, release_id: str, counts: Counter) -> str:
             f'<td>{html.escape(row["note"])}</td><td>{html.escape(census_text)}</td></tr>'
         )
     summary = "".join(f"<li>{html.escape(labels[k])}: <strong>{counts[k]}</strong></li>" for k in labels)
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Printer census:</strong> separate read-only printer metadata; it changes neither Evidence nor Workflow.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th>Printer census</th></tr></thead><tbody>{''.join(body)}</tbody></table></body></html>"""
+    census_only_html = ""
+    if census_only is not None:
+        if set(census_only) != set(CENSUS_FIELDS) or census_only["page"] != EXPECTED_CENSUS_ONLY:
+            raise PublicationError("invalid census-only entry")
+        census_only_html = (
+            '<section id="printer-census-only"><h2>Printer census only</h2>'
+            f'<p><strong>{html.escape(census_only["page"])}</strong>: zero markers at census 7; '
+            'outside the 449-page publication manifest (listed incomplete); '
+            'no Alignment evidence class.</p></section>')
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr[data-status=accepted]{{background:#e8f7e8}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><ul>{summary}</ul><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Printer census:</strong> separate read-only printer metadata; it changes neither Evidence nor Workflow.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th>Printer census</th></tr></thead><tbody>{''.join(body)}</tbody></table>{census_only_html}</body></html>"""
 
 
 def build(args) -> tuple[Path, dict]:
@@ -328,6 +366,7 @@ def build(args) -> tuple[Path, dict]:
     log_length, log_hash = validate_log(args.log, args.staging, args.public_root)
     rows = classify(pages, states, args.artifact_root)
     census, census_receipt = load_printer_census_metadata(pages)
+    census_only = census[EXPECTED_CENSUS_ONLY]
     classes = {row["page"]: (row["evidence"], row["workflow"]) for row in rows}
     for row in rows:
         row["printer_census"] = census.get(row["page"])
@@ -358,7 +397,7 @@ def build(args) -> tuple[Path, dict]:
     release_id = f"{created}-{manifest_hash[:16]}"
     final_stage = args.staging / release_id
     os.replace(temp, final_stage)
-    index = render_index(rows, release_id, counts)
+    index = render_index(rows, release_id, counts, census_only)
     (final_stage / "index.html").write_text(index)
     receipt = {
         "release_id": release_id,
@@ -382,6 +421,11 @@ def build(args) -> tuple[Path, dict]:
             "rows": census_receipt["rows"],
             "zero_marker_pages": census_receipt["zero_marker_pages"],
             "nonzero_marker_pages": census_receipt["nonzero_marker_pages"],
+            "intersection_pages": EXPECTED_CENSUS_INTERSECTION,
+            "publication_only_pages": EXPECTED_PUBLICATION_ONLY,
+            "census_only_pages": [EXPECTED_CENSUS_ONLY],
+            "incomplete_list_path": INCOMPLETE_LIST.relative_to(STORAGE_ROOT).as_posix(),
+            "incomplete_list_sha256": INCOMPLETE_LIST_SHA256,
         },
     }
     (final_stage / "release-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
@@ -418,9 +462,11 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
         raise PublicationError("release receipt claims/counts differ from classified rows")
     census_rows = [row for row in rows if row.get("printer_census") is not None]
     expected_census = {
-        "rows": len(census_rows),
-        "zero_marker_pages": sum(row["printer_census"]["marker_count"] == 0 for row in census_rows),
+        "rows": len(census_rows) + 1,
+        "zero_marker_pages": sum(row["printer_census"]["marker_count"] == 0 for row in census_rows) + 1,
         "nonzero_marker_pages": sum(row["printer_census"]["marker_count"] != 0 for row in census_rows),
+        "intersection_pages": len(census_rows),
+        "publication_only_pages": len(rows) - len(census_rows),
     }
     census_receipt = receipt.get("printer_census", {})
     if {key: census_receipt.get(key) for key in expected_census} != expected_census:
@@ -434,6 +480,16 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
     if any(not re.fullmatch(r"[0-9a-f]{64}", census_receipt.get(key, ""))
            for key in ("supplier_sha256", "receipt_sha256")):
         raise PublicationError("release receipt printer-census hashes are invalid")
+    if (census_receipt.get("census_only_pages") != [EXPECTED_CENSUS_ONLY]
+            or census_receipt.get("incomplete_list_path")
+            != "paperprinter-aligned/full-run-ea428664a/incomplete-19-from-apm-lean-README.txt"
+            or census_receipt.get("incomplete_list_sha256") != INCOMPLETE_LIST_SHA256):
+        raise PublicationError("release receipt census-only authority differs")
+    census_only_text = (f"<strong>{EXPECTED_CENSUS_ONLY}</strong>: zero markers at census 7; "
+                        "outside the 449-page publication manifest (listed incomplete); "
+                        "no Alignment evidence class.")
+    if census_only_text not in index:
+        raise PublicationError("index omits or changes census-only entry")
     verify_index_claims(index, receipt)
 
 
