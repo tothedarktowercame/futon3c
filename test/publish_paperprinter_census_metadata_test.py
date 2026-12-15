@@ -218,6 +218,47 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         with self.assertRaisesRegex(publisher.PublicationError, "promotion fields"):
             self.load()
 
+    def test_v2_fields_are_exact_and_required(self):
+        new_fields = (
+            "incomplete_19_path", "incomplete_19_sha256",
+            "publication_manifest_path", "publication_manifest_sha256",
+            "publication_intersection_rows", "publication_not_in_census_rows",
+            "census_only_pages",
+        )
+        for field in new_fields:
+            with self.subTest(field=field):
+                self.write()
+                receipt = json.loads(self.sidecar.read_text())
+                receipt.pop(field)
+                self.sidecar.write_text(json.dumps(receipt) + "\n")
+                with self.assertRaisesRegex(publisher.PublicationError, "receipt fields differ"):
+                    self.load()
+
+    def test_v2_bound_paths_and_hashes(self):
+        cases = (
+            ("incomplete_19_path", "elsewhere/incomplete-19.txt", "incomplete_19 identity differs"),
+            ("publication_manifest_path", "elsewhere/completed.txt", "publication_manifest identity differs"),
+            ("incomplete_19_sha256", "0" * 64, "incomplete_19 hash mismatch"),
+            ("publication_manifest_sha256", "0" * 64, "publication_manifest hash mismatch"),
+        )
+        for field, value, reason in cases:
+            with self.subTest(field=field):
+                self.write({field: value})
+                with self.assertRaisesRegex(publisher.PublicationError, reason):
+                    self.load()
+
+    def test_v2_receipt_arithmetic_and_singleton_are_exact(self):
+        cases = (
+            ("publication_intersection_rows", 1),
+            ("publication_not_in_census_rows", 2),
+            ("census_only_pages", ["t01A05"]),
+        )
+        for field, value in cases:
+            with self.subTest(field=field):
+                self.write({field: value})
+                with self.assertRaisesRegex(publisher.PublicationError, "receipt set arithmetic differs"):
+                    self.load()
+
     def test_join_preserves_classes_and_absent_wording(self):
         rows = [
             {"page": "a00A01", "ordinal": 1, "evidence": "pending", "workflow": "next", "note": "", "html": None},
