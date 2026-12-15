@@ -156,6 +156,14 @@ authority → A1--A6 artifacts → candidate → final html-bound authority.  A
 candidate naming a final-authority hash, or an html-bound authority lacking
 the exact candidate binding, is invalid.
 
+Destination validation is lifecycle-exact: allocated and semantic-bound
+packets carry the complete base destination set with later outputs reserved;
+html-bound packets bind the semantic and A6 checker/evidence, HTML, and
+candidate outputs; accepted packets add only canonical
+`<page>-a7-receipt.json` and `<page>-state-binding.json` bindings. Missing,
+extra, premature, regressed, cross-stage, redirected, or wrong-hash
+destinations invalidate the packet.
+
 ### A8 — corpus-level human qualification
 **CHECK:** after the automated aligned-proof and gap-filling campaigns are
 complete, non-authors read complete proofs, citations, witnesses, binders and
