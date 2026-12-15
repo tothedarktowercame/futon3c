@@ -106,7 +106,11 @@ authority therefore requires an explicit checker/hash update. The bound page
 entry supplies the fragment registry's exact path and SHA-256, and the checker
 applies the same file-kind checks there. The page names only the fragment id
 and cannot supply or override an authority path or hash; the checker derives
-the subset.
+the subset. The checker validates and freezes both authority registries before
+executing page code, executes that code in an isolated child process containing
+no checker module or authority state, and retains only JSON page data. All
+checks in that run use the frozen pre-execution authority snapshot; authority
+files are not reopened after page execution.
 Before assembly, the checker verifies all companion intervals in authority
 order as a disjoint exact partition of indices `0..len(R)-1`, and derives every
 companion's declarations and site total from R. Gaps, overlaps, reordering,
