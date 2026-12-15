@@ -99,10 +99,14 @@ rewritten record cannot supply A2. A3--A5 may operate on a fragment only when
 an Alignment-owned authority binds the page and fragment id to the complete
 record path/hash, one contiguous source-index interval, the exact ordered
 declaration identities derived from that interval, and its record-derived site
-total. The canonical `page_packet_authority.json` entry supplies the fragment
-registry's exact path and SHA-256; the checker rejects a symlink or non-regular
-registry before parsing it. The page names only the fragment id and cannot
-supply or override an authority path or hash; the checker derives the subset.
+total. The checker binds the exact adjacent canonical
+`page_packet_authority.json` bytes with its own immutable SHA-256 constant and
+rejects a symlink or non-regular trust root before parsing it; changing that
+authority therefore requires an explicit checker/hash update. The bound page
+entry supplies the fragment registry's exact path and SHA-256, and the checker
+applies the same file-kind checks there. The page names only the fragment id
+and cannot supply or override an authority path or hash; the checker derives
+the subset.
 Before assembly, the checker verifies all companion intervals in authority
 order as a disjoint exact partition of indices `0..len(R)-1`, and derives every
 companion's declarations and site total from R. Gaps, overlaps, reordering,
