@@ -11,6 +11,7 @@
             [futon2.data-paths :as data-paths]
             [futon2.aif.meta-injury-store :as injury-store]
             [futon2.aif.load-identity :as load-identity]
+            [futon2.aif.wm.aligned-carrier :as aligned-carrier]
             [futon3c.agency.bg-process :as bg-process]
             [futon3c.agency.registry :as reg]
             [futon3c.test-registry.local-port]
@@ -806,6 +807,25 @@
         bound-opts)
       (catch Throwable _
         bound-opts))))
+
+(defn prepare-aligned-runner-opts!
+  "Construct the source-pinned pre-selection carrier for one worker.
+
+  Authority revisions and source pins must come from the qualified-click
+  admission path. The service supplies only the identities it allocated; it
+  never guesses specification revisions or substitutes fixture evidence."
+  [click-id opts]
+  (let [carrier (aligned-carrier/produce!
+                 {:run-id (:run-id opts)
+                  :click-id click-id
+                  :authority (:wm/aligned-authority opts)
+                  :layer-types [:task-selection :cascade-construction
+                                :action-selection]
+                  :sources (:wm/aligned-source-pins opts)})]
+    (when-not (aligned-carrier/bound-to-click? carrier (:run-id opts) click-id)
+      (throw (ex-info "WM aligned carrier is not bound to worker identities"
+                      {:status 409 :error :wm-aligned-carrier-binding-mismatch})))
+    (assoc opts :aligned-preselection-carrier carrier)))
 
 (defn meta-self-heal-preflight!
   "Observe self-heal readiness before ordinary click identity allocation.
@@ -1643,7 +1663,8 @@
                                              :running-at (str (Instant/now))))
       (watch-pre-admission-stop! click-id admission)
       (let [opts (acquire-medic-authority opts (:meta-medic-authority-identity opts))
-            configured (configured-runner-opts opts)
+            configured (prepare-aligned-runner-opts!
+                        click-id (configured-runner-opts opts))
             run! (*resolve-var*
                   'futon2.aif.full-loop-runtime/run-opportunity!)
             runner-opts
