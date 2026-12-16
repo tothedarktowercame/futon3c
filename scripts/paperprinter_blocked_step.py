@@ -81,10 +81,17 @@ def prepare(state_path):
     page_list = state_path.parent / "blocked-render-page.txt"
     page_list.write_text("\n".join(batch_pages if is_batch else [page]) + "\n")
     concurrency = continuation.get("assessment_concurrency", 4) if is_batch else 1
-    cores = list(range(16, 16 + concurrency * continuation.get("cores_per_page", 2))) if is_batch else [24, 25]
+    # The first concurrent assessment established that two cores per heavyweight page caused
+    # CPU contention, a renderer segfault, and phase totals longer than the old outer envelope.
+    # The final bounded retry remains concurrent but gives each affected page its declared
+    # four-core task envelope and sizes the outer timeout from those retained measurements.
+    cores_per_page = (4 if is_batch and retry >= 2 else
+                      continuation.get("cores_per_page", 2) if is_batch else 2)
+    outer_timeout = 3000 if is_batch and retry >= 2 else 1700
+    cores = list(range(12, 12 + concurrency * cores_per_page)) if is_batch else [24, 25]
     command = (
         f"exec taskset -c {','.join(map(str, cores))} env PAPERPRINTER_TRACE=1 PROOF_TIMEOUT=1200 "
-        "TIMEOUT=1700 HEAVY_TOKENS=2 HEAVY_PRIO=10 "
+        f"TIMEOUT={outer_timeout} HEAVY_TOKENS=2 HEAVY_PRIO=10 "
         f"bash corpus-run5.sh {WORKTREE} {run} {concurrency} "
         f"{page_list}"
     )
@@ -95,7 +102,8 @@ def prepare(state_path):
             "page": page, "pages": batch_pages if is_batch else [page],
             "run": run, "cores": cores, "concurrency": concurrency,
             "trace": True, "rule_timing": True, "proof_timeout_seconds": 1200,
-            "outer_timeout_seconds": 1700, "worktree_tip": git_tip(WORKTREE),
+            "outer_timeout_seconds": outer_timeout, "cores_per_page": cores_per_page,
+            "worktree_tip": git_tip(WORKTREE),
             "command": command,
         },
         "pre-state/version": state["version"],
