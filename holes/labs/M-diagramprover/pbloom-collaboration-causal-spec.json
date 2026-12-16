@@ -1,0 +1,184 @@
+{
+  "meta": {
+    "name": "p-bloom-collaboration-contribution-v1",
+    "version": 1,
+    "date": "2026-12-16",
+    "purpose": "Identify the causal quantity by which a collaborative contribution could change a named population's lasting capability, without treating activity, an artifact, or a proposed benefit as realised benefit.",
+    "lean_semantics": {
+      "strict_gain": "DarkTower.BusinessModels.BenefitShape.Benefits",
+      "lasting_gain": "DarkTower.BusinessModels.Horizon.LastingBenefit",
+      "population_capability": "DarkTower.BusinessModels.Population.Capability",
+      "mutual_certificate": "DarkTower.BusinessModels.CooperativeCascade.MutualBenefitCertificate"
+    },
+    "pbloom_estimand": {
+      "treatment": "C1",
+      "outcome": "C7",
+      "contrast": "P(C7=1 | do(C1=1)) - P(C7=1 | do(C1=0))",
+      "meaning": "Change in the probability that a named beneficiary population has a lasting capability gain under the collaborative episode, relative to its explicit no-episode counterfactual.",
+      "aggregation_rule": "Keep one contrast per beneficiary, capability, horizon, and possible harm. Do not sum unlike outcomes or call the vector a single global p(bloom).",
+      "numeric_status": "not-estimable-day-0",
+      "reason": "The graph can identify an estimand, but the current evidence has one selected episode and no matched or randomized counterfactual population outcome."
+    },
+    "day0_case": {
+      "trace": "/home/joe/code/futon4/holes/missions/M-formal-cascade-live/benefit-causal-trace-v1.json",
+      "audit": "/home/joe/code/futon4/holes/missions/M-formal-cascade-live/dallas-benefits-realised-audit-v1.json",
+      "known": "Joe's IR learning and contribution into mfuton have operator testimony plus repository receipts.",
+      "unknown": "Whether downstream readers gained a lasting capability, the counterfactual without the episode, and any displaced or harmful effects."
+    }
+  },
+  "variables": [
+    {
+      "id": "C0",
+      "name": "selection_and_project_context",
+      "kind": "observed",
+      "description": "Pre-episode project state, participant selection, prior ability, task difficulty, and resources that can affect both collaboration and later capability. Day-zero records are incomplete; the variable is required by the estimand even when some values are missing."
+    },
+    {
+      "id": "C1",
+      "name": "collaborative_episode",
+      "kind": "decision_intervention",
+      "description": "A bounded co-working episode, with a corresponding no-episode or alternative-work counterfactual."
+    },
+    {
+      "id": "C2",
+      "name": "participant_capability_gain",
+      "kind": "mechanism",
+      "description": "A participant gains a durable ability, not merely an opportunity to exercise an existing one. Bound to BenefitShape.Horizon rather than inferred from attendance."
+    },
+    {
+      "id": "C3",
+      "name": "shared_artifact_contribution",
+      "kind": "mechanism",
+      "description": "The gained ability is returned to the collaboration as a versioned artifact or changed practice with a receipt."
+    },
+    {
+      "id": "C4",
+      "name": "project_capability_gain",
+      "kind": "outcome_witness",
+      "description": "The shared project can do something it could not do before. An artifact alone is a witness candidate, not this outcome."
+    },
+    {
+      "id": "C5",
+      "name": "downstream_use",
+      "kind": "mechanism",
+      "description": "The new project capability is exercised in a later setting by or for named beneficiaries."
+    },
+    {
+      "id": "C6",
+      "name": "beneficiary_observation",
+      "kind": "outcome_witness",
+      "description": "Before/after and attribution observations for each named beneficiary, including a time horizon and evidence source."
+    },
+    {
+      "id": "C7",
+      "name": "population_lasting_capability_gain",
+      "kind": "outcome",
+      "description": "The Boolean outcome whose probability contributes to p(bloom): a non-empty named population satisfies the Lean population-capability and lasting-gain predicates for the named outcome and horizon."
+    },
+    {
+      "id": "C8",
+      "name": "harm_observation",
+      "kind": "outcome",
+      "description": "A separate beneficiary/harm outcome. It is never subtracted silently from C7 and cannot be hidden by a positive capability witness."
+    }
+  ],
+  "arrows": [
+    {
+      "from": "C0",
+      "to": "C1",
+      "status": "required-confounder",
+      "mechanism": "People and projects enter collaboration non-randomly.",
+      "evidence": "Dallas was a selected collaboration, not a randomized treatment."
+    },
+    {
+      "from": "C0",
+      "to": "C2",
+      "status": "required-confounder",
+      "mechanism": "Prior ability and task context affect later learning.",
+      "evidence": "The current audit lacks a complete pre-episode capability snapshot."
+    },
+    {
+      "from": "C0",
+      "to": "C4",
+      "status": "required-confounder",
+      "mechanism": "Project readiness and parallel work affect whether a new capability appears.",
+      "evidence": "Repository receipts establish contribution timing but not the no-episode project trajectory."
+    },
+    {
+      "from": "C0",
+      "to": "C7",
+      "status": "required-confounder",
+      "mechanism": "Beneficiary context affects whether downstream use becomes a lasting capability.",
+      "evidence": "No reader cohort or baseline has yet been recorded."
+    },
+    {
+      "from": "C1",
+      "to": "C2",
+      "status": "operator-attributed",
+      "mechanism": "The episode occasions learning that the participant attributes to the collaboration.",
+      "evidence": "Dallas audit: Joe reports learning the M-FUTON IR during the episode."
+    },
+    {
+      "from": "C2",
+      "to": "C3",
+      "status": "artifact-backed",
+      "mechanism": "The learned capability enables a contribution to the shared project.",
+      "evidence": "mfuton commits 0c41bdce and 5724b63f, with subsequent execution-path commits."
+    },
+    {
+      "from": "C3",
+      "to": "C4",
+      "status": "artifact-backed",
+      "mechanism": "The contributed interpreter and emitter give mfuton a previously missing execution path.",
+      "evidence": "Dallas audit repository receipts and 4/4 mfuton regression."
+    },
+    {
+      "from": "C4",
+      "to": "C5",
+      "status": "operator-claimed-lineage",
+      "mechanism": "The project capability is reused in a later proof-explanation setting.",
+      "evidence": "PaperPrinter runs mfuton proof-rendering modules; dependence on the October IR files remains unresolved."
+    },
+    {
+      "from": "C5",
+      "to": "C6",
+      "status": "unobserved",
+      "mechanism": "Use exposes named beneficiaries to the new capability and permits before/after observation.",
+      "evidence": "No reader capability observation yet."
+    },
+    {
+      "from": "C6",
+      "to": "C7",
+      "status": "formal-rule",
+      "mechanism": "Certificate fields inhabit the Lean lasting and population capability predicates.",
+      "evidence": "BenefitShape.lean and CooperativeCascade.lean."
+    },
+    {
+      "from": "C5",
+      "to": "C8",
+      "status": "unobserved",
+      "mechanism": "The same downstream use can create costs, exclusions, displacement, or other harms.",
+      "evidence": "The day-zero case has no downstream harm observations."
+    }
+  ],
+  "leak_edges": {"edges": []},
+  "interventions": [
+    {
+      "id": "I1",
+      "target": "C1",
+      "values": ["episode", "no_episode_or_alternative"],
+      "purpose": "Define the p(bloom) contribution as a causal contrast rather than an after-only success story."
+    }
+  ],
+  "measurement_layer": {
+    "sensors": [
+      {"id": "S0", "observes": "C0", "status": "incomplete", "source": "episode baseline and project history"},
+      {"id": "S1", "observes": "C2", "status": "partial", "source": "Joe retrospective plus task/artifact performance"},
+      {"id": "S2", "observes": "C3", "status": "observed", "source": "mfuton git commits"},
+      {"id": "S3", "observes": "C4", "status": "supported", "source": "repository execution path and regression"},
+      {"id": "S4", "observes": "C5", "status": "partial", "source": "PaperPrinter module use; exact IR lineage open"},
+      {"id": "S5", "observes": "C6", "status": "absent", "source": "requires named reader before/after observation"},
+      {"id": "S6", "observes": "C8", "status": "absent", "source": "requires downstream harm observation"}
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{:schema :futon.diagramprover/pbloom-collaboration-receipt-v1
+ :generated-by "bb -cp src holes/labs/M-diagramprover/check_pbloom_collaboration.clj"
+ :spec "holes/labs/M-diagramprover/pbloom-collaboration-causal-spec.json"
+ :query
+ {:treatment :C1
+  :outcome :C7
+  :contrast "P(C7=1 | do(C1=1)) - P(C7=1 | do(C1=0))"}
+ :diagram
+ {:variables 9
+  :arrows 11
+  :canonical true}
+ :identification
+ {:method :backdoor
+  :minimal-adjustment-sets [#{:C0}]
+  :meaning "The causal contrast is structurally identified if C0 is measured."}
+ :lean-bindings
+ ["DarkTower.BusinessModels.BenefitShape.Benefits"
+  "DarkTower.BusinessModels.CooperativeCascade.MutualBenefitCertificate"
+  "DarkTower.BusinessModels.Horizon.LastingBenefit"
+  "DarkTower.BusinessModels.Population.Capability"]
+ :day0
+ {:numeric-status :not-estimable-day-0
+  :known "Joe's IR learning and contribution into mfuton have operator testimony plus repository receipts."
+  :unknown "Whether downstream readers gained a lasting capability, the counterfactual without the episode, and any displaced or harmful effects."
+  :refusal "No probability or p(bloom) delta is emitted without a counterfactual cohort and beneficiary capability observations."}
+ :aggregation
+ {:unit [:beneficiary :capability :horizon :harm]
+  :rule "Keep one contrast per beneficiary, capability, horizon, and possible harm. Do not sum unlike outcomes or call the vector a single global p(bloom)."}}
