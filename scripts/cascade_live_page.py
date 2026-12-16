@@ -158,6 +158,9 @@ PBLOOM_DIR = os.path.join(HOME, "code/futon3c/holes/labs/M-diagramprover")
 PBLOOM_CONTRACT = os.path.join(PBLOOM_DIR, "PBLOOM-COLLABORATION-CONTRACT.md")
 PBLOOM_SPEC = os.path.join(PBLOOM_DIR, "pbloom-collaboration-causal-spec.json")
 PBLOOM_RECEIPT = os.path.join(PBLOOM_DIR, "pbloom-collaboration-receipt-v1.edn")
+PBLOOM_MARKOV_DOC = os.path.join(PBLOOM_DIR, "PBLOOM-MARKOV-SCENARIOS.md")
+PBLOOM_MARKOV_SPEC = os.path.join(PBLOOM_DIR, "pbloom-markov-scenarios-v1.edn")
+PBLOOM_MARKOV_RECEIPT = os.path.join(PBLOOM_DIR, "pbloom-markov-scenario-receipt-v1.edn")
 
 
 def read_wm_authority():
@@ -317,6 +320,63 @@ def build_pbloom(cards, add, index):
              "the variables, arrows, intervention, sensors and missing observations"),
             ("p(bloom) DiagramProver receipt", PBLOOM_RECEIPT, "pinned checker result",
              "canonicality, identification, Lean bindings and refusal to estimate")):
+        EXTRA_SOURCES.append((label, path, authority, says))
+
+    # A separate layer: calculated consequences of illustrative kernels, never an empirical update.
+    try:
+        with open(PBLOOM_MARKOV_DOC, encoding="utf-8") as f:
+            markov_doc = f.read()
+        with open(PBLOOM_MARKOV_SPEC, encoding="utf-8") as f:
+            markov_spec = f.read()
+        with open(PBLOOM_MARKOV_RECEIPT, encoding="utf-8") as f:
+            markov_receipt = f.read()
+        scenario_rows = {}
+        for scenario in ("conservative", "central", "optimistic"):
+            result = re.search(
+                r":%s\s+\{\s*:benefit\s+\{.*?:delta-p-bloom\s+([0-9.E-]+)\}\s*"
+                r":harm\s+\{.*?:delta\s+([0-9.E-]+)\}\}" % scenario,
+                markov_receipt, flags=re.S)
+            if not result:
+                raise ValueError("missing scenario result")
+            scenario_rows[scenario] = (result.group(1), result.group(2))
+        span = re.search(r":range\s+\{:delta-p-bloom\s+\[([0-9.E-]+)\s+([0-9.E-]+)\]", markov_receipt)
+        if not span or ":standing :scenario-calculated-not-empirically-estimated" not in markov_receipt:
+            raise ValueError("missing scenario standing or range")
+        markov_readable = True
+    except (OSError, ValueError):
+        markov_doc, markov_spec, markov_receipt, scenario_rows, span, markov_readable = "", "", "", {}, None, False
+    scenario_card = add(Card(
+        "pbloom-markov-scenarios", "benefit", "p(bloom) finite-kernel scenarios", card.id,
+        "p-bloom-scenarios", "Conditional calculations from three published illustrative assumption sets.",
+        G.State("scenario-calculated; not empirically estimated" if markov_readable else G.NOT_MEASURED,
+                PBLOOM_MARKOV_RECEIPT if markov_readable else None)))
+    card.contains.append(scenario_card.id)
+    scenario_card.ins = [("three finite stochastic-kernel assumption sets", None)]
+    scenario_card.outs = [("the empirical estimand remains identified; not estimated", card.id)]
+    if not markov_readable:
+        words = "the finite-kernel scenario receipt could not be read"
+        scenario_card.notes.append(Gap(words))
+        index["named"].append((scenario_card.id, words, PBLOOM_MARKOV_RECEIPT.replace(HOME, "~")))
+        return
+    scenario_card.sections.append(("Benefit contrasts (illustrative)", [
+        ("%s: %s" % (name, scenario_rows[name][0]), None)
+        for name in ("conservative", "central", "optimistic")]))
+    scenario_card.sections.append(("Benefit range", [
+        ("%s to %s" % (span.group(1), span.group(2)), None)]))
+    scenario_card.sections.append(("Harm contrasts (kept separate)", [
+        ("%s: %s" % (name, scenario_rows[name][1]), None)
+        for name in ("conservative", "central", "optimistic")]))
+    scenario_card.notes.append("These are consequences of illustrative assumptions, neither observations nor forecasts.")
+    scenario_card.folds.append(("Finite-kernel scenario explanation", markov_doc))
+    scenario_card.folds.append(("Scenario assumptions", markov_spec))
+    scenario_card.folds.append(("Pinned scenario receipt", markov_receipt))
+    for label, path, authority, says in (
+            ("p(bloom) Markov scenario explanation", PBLOOM_MARKOV_DOC, "scenario contract",
+             "why the calculation is illustrative rather than empirical"),
+            ("p(bloom) Markov scenario assumptions", PBLOOM_MARKOV_SPEC, "finite-kernel inputs",
+             "the three explicit illustrative kernel sets"),
+            ("p(bloom) Markov scenario receipt", PBLOOM_MARKOV_RECEIPT, "pinned calculation receipt",
+             "the benefit range, separate harm contrasts and calculation standing")):
         EXTRA_SOURCES.append((label, path, authority, says))
 
 

@@ -265,6 +265,8 @@ def pbloom_recount(page):
     words = text_of(body)
     if not body:
         fails.append("p(bloom) drill-down is absent")
+    if "identified; not estimated" not in [label for label, _title in states_of(body)]:
+        fails.append("p(bloom) empirical card lost its identified-not-estimated standing")
     for value, label in ((estimand.get("contrast"), "causal contrast"),
                          (case.get("known"), "known evidence"),
                          (case.get("unknown"), "unknown evidence")):
@@ -276,6 +278,39 @@ def pbloom_recount(page):
         fails.append("p(bloom) receipt lacks its numerical refusal")
     if "no numerical p(bloom) contribution" not in words:
         fails.append("p(bloom) drill-down hides the missing numerical estimate")
+    scenario_path = _source(page, "pbloom-markov-scenarios-v1.edn")
+    scenario_receipt_path = _source(page, "pbloom-markov-scenario-receipt-v1.edn")
+    scenario_doc_path = _source(page, "PBLOOM-MARKOV-SCENARIOS.md")
+    if not all((scenario_path, scenario_receipt_path, scenario_doc_path)):
+        return fails + ["p(bloom) finite-kernel source bundle is incomplete"]
+    try:
+        with open(scenario_receipt_path, encoding="utf-8") as f:
+            scenario_receipt = f.read()
+    except OSError as e:
+        return fails + ["p(bloom) finite-kernel receipt unreadable: %s" % e]
+    scenario_body = card_body(page, "pbloom-markov-scenarios")
+    scenario_words = text_of(scenario_body)
+    scenario_visible = text_of(re.sub(r"<details\b.*?</details>", "", scenario_body, flags=re.S))
+    states = [label for label, _title in states_of(scenario_body)]
+    if "scenario-calculated; not empirically estimated" not in states:
+        fails.append("p(bloom) scenario card lacks its non-empirical standing")
+    expected_benefits = ["0.00387828", "0.04582435", "0.2175264"]
+    expected_harms = ["8.505E-4", "0.0046475", "0.01344"]
+    for value in expected_benefits:
+        if value not in scenario_visible:
+            fails.append("p(bloom) scenario card omits benefit contrast %s" % value)
+    for value in expected_harms:
+        if value not in scenario_visible:
+            fails.append("p(bloom) scenario card omits separate harm contrast %s" % value)
+    if "0.00387828 to 0.2175264" not in scenario_visible:
+        fails.append("p(bloom) scenario card omits its benefit range")
+    if "neither observations nor forecasts" not in scenario_words:
+        fails.append("p(bloom) scenario card hides the illustrative interpretation")
+    for token in expected_benefits + expected_harms:
+        if token not in scenario_receipt:
+            fails.append("p(bloom) scenario receipt omits %s" % token)
+    if ":standing :scenario-calculated-not-empirically-estimated" not in scenario_receipt:
+        fails.append("p(bloom) scenario receipt lacks its non-empirical standing")
     return fails
 
 
