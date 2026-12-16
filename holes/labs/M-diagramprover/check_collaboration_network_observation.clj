@@ -10,7 +10,8 @@
 (defn validate! [x]
   (let [call (get-in x [:observations :apollo-networking-call])
         branch (:reflexive-demo-branch x)
-        apollo (:apollo-source x)]
+        apollo (:apollo-source x)
+        santa (:santa-fe-reported-effect x)]
     (assert (= :joe-reported-completed-call (:standing call)) "Apollo call must remain Joe-reported")
     (assert (= [:joe :murch :judy-zhou] (:participants call)) "Apollo call participant set changed")
     (assert (= :joe-report-of-judy-interest (get-in call [:interest :standing])) "Judy interest must remain attributed to Joe")
@@ -23,6 +24,11 @@
     (assert (= #{:no-judy-or-apollo-endorsement-claimed :no-adoption-claimed :no-consent-claimed
                  :no-quantified-benefit-claimed :no-fee-arrangement-implemented}
                (set (:boundary branch))) "Apollo boundary changed")
+    (assert (= :murch-self-assessment-reported-by-joe (:standing santa)) "Murch self-assessment was promoted")
+    (assert (= :working-together-pushed-self-assessed-ability-up-by-5-percent (:effect santa)) "Murch effect changed")
+    (assert (= :prospective-not-accomplished (:paid-joint-work santa)) "paid joint work was promoted")
+    (assert (= #{:not-independently-measured :not-a-population-estimate :not-a-mutual-benefit-certificate}
+               (set (:boundary santa))) "Murch measurement boundary changed")
     true))
 
 (defn rejects? [x]
@@ -36,6 +42,12 @@
           "implemented-fee plant passed")
   (assert (rejects? (assoc-in x [:reflexive-demo-branch :prospective] []))
           "prospective-collapse plant passed")
+  (assert (rejects? (assoc-in x [:santa-fe-reported-effect :paid-joint-work] :realised))
+          "paid-work-promotion plant passed")
+  (assert (rejects? (-> x
+                        (assoc-in [:santa-fe-reported-effect :standing] :objectively-measured)
+                        (assoc-in [:santa-fe-reported-effect :boundary] [])))
+          "objective-measurement promotion plant passed")
   {:schema :futon.diagramprover/collaboration-network-observation-receipt-v1
    :generated-by "bb holes/labs/M-diagramprover/check_collaboration_network_observation.clj --write"
    :source-standing (:standing x)
@@ -53,7 +65,10 @@
    :judy-interest-remains-attributed true
    :apollo-demo-branch-reflexive true
    :apollo-adoption-and-results-remain-prospective true
-   :endorsement-adoption-and-fee-promotion-plants-rejected true})
+   :endorsement-adoption-and-fee-promotion-plants-rejected true
+   :paid-joint-work-remains-prospective true
+   :murch-five-percent-remains-self-assessment true
+   :paid-work-and-objective-measurement-promotion-plants-rejected true})
 
 (defn -main [& args]
   (let [x (edn/read-string (slurp source-path))

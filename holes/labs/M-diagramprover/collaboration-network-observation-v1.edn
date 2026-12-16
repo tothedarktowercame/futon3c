@@ -48,6 +48,15 @@
                              :source :joe-live-transcription-report
                              :at "2026-12-16"
                              :boundary :no-separate-written-confirmation-claimed}}
+ :santa-fe-reported-effect
+ {:source :joe-operator-report
+  :attested-by :murch
+  :effect :working-together-pushed-self-assessed-ability-up-by-5-percent
+  :standing :murch-self-assessment-reported-by-joe
+  :paid-joint-work :prospective-not-accomplished
+  :boundary [:not-independently-measured
+             :not-a-population-estimate
+             :not-a-mutual-benefit-certificate]}
  :interpretation "A tiny observed slice of an emergent value-creation network: earlier capacities, artifacts and ideas can enter later pairings and propagate further."
  :prospective-boundary "A larger cascade may produce larger or more varied aggregate effects; magnitude and probability are not estimated."
  :certificate-boundary "This operator report does not independently verify mutual benefit or consensus."}

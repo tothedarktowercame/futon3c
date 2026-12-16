@@ -6,6 +6,7 @@ async function main(file) {
   try {
     const inspect=async js=>{const p=await browser.newPage({javaScriptEnabled:js});await p.goto(url);return p.evaluate(()=>{
       const shown=e=>e.getClientRects().length>0, edges=[...document.querySelectorAll('.causal')];
+      const paid=[...document.querySelectorAll('.causal')].find(e=>e.querySelector('title')&&e.querySelector('title').textContent.includes('paid joint work'));
       return {svg:shown(document.querySelector('.capacity-figure')),edges:edges.filter(shown).length,
         realised:document.querySelectorAll('.causal.realised').length,prospective:document.querySelectorAll('.causal.prospective').length,
         panels:document.querySelectorAll('.panel').length,continuity:shown(document.querySelector('.continuity')),triad:shown(document.querySelector('.remote-triad')),pairings:document.querySelectorAll('.pairing').length,convergence:shown(document.querySelector('.convergence')),
@@ -14,22 +15,27 @@ async function main(file) {
         question:document.body.textContent.includes('How can we decide which available task is most likely to create benefit — and for whom?'),
         steps:document.querySelectorAll('.narrative-step[tabindex="0"]').length,apolloBranch:shown(document.querySelector('.apollo-branch')),
         apolloBoundary:document.body.textContent.includes('Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished'),
+        paidProspective:!!paid&&paid.classList.contains('prospective')&&paid.querySelector('title').textContent.includes('prospective — not accomplished'),
+        murchBoundary:document.body.textContent.includes('not independently measured, not a population estimate, and not a mutual-benefit certificate'),
         nextBoundary:document.body.textContent.includes('benefit ranking are not operational here')};});};
     const plain=await inspect(false), enhanced=await inspect(true);
-    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true,question:true,steps:4,apolloBranch:true,apolloBoundary:true,nextBoundary:true};
+    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true,question:true,steps:4,apolloBranch:true,apolloBoundary:true,paidProspective:true,murchBoundary:true,nextBoundary:true};
     if(JSON.stringify(plain)!==JSON.stringify(expected))throw new Error('incomplete no-JS figure: '+JSON.stringify(plain));
     if(JSON.stringify(enhanced)!==JSON.stringify(expected))throw new Error('JS changed primary interpretation: '+JSON.stringify(enhanced));
     const p=await browser.newPage({viewport:{width:1440,height:1000}});await p.goto(url);
     const geometry=await p.evaluate(()=>{
       const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}},layout=document.querySelector('.essay-layout'),narrative=document.querySelector('.narrative'),figure=document.querySelector('.figure-column'),steps=[...document.querySelectorAll('.narrative-step')];
       const sr=steps.map(rect),nr=rect(narrative),fr=rect(figure),lr=rect(layout),sum=sr.reduce((n,r)=>n+r.height,0),gaps=sr.slice(1).map((r,i)=>r.y-sr[i].bottom);
-      return{layout:lr,narrative:nr,figure:fr,steps:sr,figureColumns:document.querySelectorAll('.figure-column').length,sticky:getComputedStyle(figure).position,maxGap:Math.max(...gaps),blankRatio:(nr.height-sum)/nr.height,sharedGrid:steps.every(s=>s.parentElement===narrative)&&figure.parentElement===layout&&narrative.parentElement===layout};
+      const selectors=['.lane-label','.panel-note','.event-label','.effect-label','.murch-label','.continuity text','.convergence text','.apollo-label'];
+      const fonts=Object.fromEntries(selectors.map(s=>[s,parseFloat(getComputedStyle(document.querySelector(s)).fontSize)]));
+      const scroller=document.querySelector('.figure-scroll');
+      return{layout:lr,narrative:nr,figure:fr,steps:sr,figureColumns:document.querySelectorAll('.figure-column').length,sticky:getComputedStyle(figure).position,maxGap:Math.max(...gaps),blankRatio:(nr.height-sum)/nr.height,sharedGrid:steps.every(s=>s.parentElement===narrative)&&figure.parentElement===layout&&narrative.parentElement===layout,fonts,figureScrollWidth:scroller.scrollWidth,figureClientWidth:scroller.clientWidth};
     });
-    if(!(geometry.figureColumns===1&&geometry.sticky==='sticky'&&geometry.sharedGrid&&geometry.maxGap<=40&&geometry.blankRatio<0.2&&geometry.figure.x>geometry.narrative.x))throw new Error('shared sticky geometry regressed: '+JSON.stringify(geometry));
+    if(!(geometry.figureColumns===1&&geometry.sticky==='sticky'&&geometry.sharedGrid&&geometry.maxGap<=40&&geometry.blankRatio<0.2&&geometry.figure.x>geometry.narrative.x&&Object.values(geometry.fonts).every(n=>n===16)&&geometry.figureScrollWidth>geometry.figureClientWidth))throw new Error('shared sticky geometry or nominal 16px typography regressed: '+JSON.stringify(geometry));
     await p.screenshot({path:'/tmp/capacity-herd-review-1440.png',fullPage:true});
     const narrow=await browser.newPage({viewport:{width:700,height:768}});await narrow.goto(url);
     const legibility=await narrow.evaluate(()=>{const body=parseFloat(getComputedStyle(document.body).fontSize),label=parseFloat(getComputedStyle(document.querySelector('.event-label')).fontSize),note=parseFloat(getComputedStyle(document.querySelector('.panel-note')).fontSize),box=document.querySelector('.figure-scroll'),aff=document.querySelector('.scroll-affordance');return{body,label,note,ratio:label/body,scrollWidth:box.scrollWidth,clientWidth:box.clientWidth,overflows:box.scrollWidth>box.clientWidth,affordance:aff.getClientRects().length>0};});
-    if(!(legibility.label>=12&&legibility.note>=12&&legibility.ratio>=0.75&&legibility.overflows&&legibility.affordance))throw new Error('narrow figure is complete but illegible: '+JSON.stringify(legibility));
+    if(!(legibility.label===16&&legibility.note===16&&legibility.ratio===1&&legibility.overflows&&legibility.affordance))throw new Error('narrow figure is complete but illegible: '+JSON.stringify(legibility));
     await narrow.screenshot({path:'/tmp/capacity-herd-review-narrow.png',fullPage:true});
     const states=[];
     for(const [kind,n] of [['focus',1],['click',2]]){
@@ -54,6 +60,8 @@ async function main(file) {
     await p.locator('.narrative-step[data-essay-step="4"]').focus();await p.waitForTimeout(350);
     const apolloState=await p.evaluate(()=>({active:document.body.dataset.essayStep,apollo:getComputedStyle(document.querySelector('.apollo-branch')).opacity,realised:getComputedStyle(document.querySelector('.causal.realised')).opacity,status:document.getElementById('trace-status').textContent}));
     if(apolloState.active!=='4'||apolloState.apollo!=='1'||Number(apolloState.realised)>=1||!apolloState.status.includes('Step 4 of 4'))throw new Error('Apollo step did not select its checked branch: '+JSON.stringify(apolloState));
+    const causalStanding=await p.evaluate(()=>{const paid=[...document.querySelectorAll('.causal')].find(e=>e.querySelector('title').textContent.includes('paid joint work')),old=paid.cloneNode(true);old.classList.remove('prospective');old.classList.add('realised');old.querySelector('title').textContent=old.querySelector('title').textContent.replace('prospective — not accomplished','realised/reported');const accepts=e=>e.classList.contains('prospective')&&e.querySelector('title').textContent.includes('prospective — not accomplished');return{correctedAccepted:accepts(paid),oldRealisedCounterfactualRejected:!accepts(old),attestation:getComputedStyle(document.querySelector('.murch-attestation')).display!=='none'};});
+    if(!causalStanding.correctedAccepted||!causalStanding.oldRealisedCounterfactualRejected||!causalStanding.attestation)throw new Error('paid-work causal standing regressed: '+JSON.stringify(causalStanding));
     await p.click('#trace-reset');
     const trace=[];
     await p.click('#trace-paths');
@@ -71,7 +79,7 @@ async function main(file) {
     const reducedState=await reduced.evaluate(()=>({active:document.body.dataset.essayStep,status:document.getElementById('trace-status').textContent,transition:getComputedStyle(document.querySelector('.causal.realised')).transitionDuration,visible:document.querySelectorAll('.causal').length}));
     if(reducedState.active!=='1'||!reducedState.status.includes('Step 1 of 4')||reducedState.transition!=='0s'||reducedState.visible!==12)throw new Error('reduced-motion trace failed: '+JSON.stringify(reducedState));
     await reduced.close();
-    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,geometry,narrowLegibility:legibility,states,apolloState,trace,reducedMotion:reducedState,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
+    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,geometry,narrowLegibility:legibility,states,apolloState,causalStanding,trace,reducedMotion:reducedState,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
   } finally {await browser.close();}
 }
 main(process.argv[2]).catch(e=>{console.error(e.message);process.exit(1)});
