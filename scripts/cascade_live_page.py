@@ -226,6 +226,112 @@ def read_wm_authority():
     }
 
 
+def read_cascade_registry():
+    """Read the complete append-only registry used by the FUTON landing projection."""
+    rows, bad = [], 0
+    try:
+        with open(AUTHORITY_LEDGER, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    bad += 1
+    except OSError:
+        return {"status": "unreadable", "rows": [], "bad": 0, "nodes": {}, "standings": {}, "relations": []}
+    nodes = {r["node_id"]: r for r in rows if r.get("kind") == "node-registered" and r.get("node_id")}
+    standings = {}
+    for row in rows:
+        if row.get("kind") == "standing-recorded" and row.get("node_id"):
+            standings[row["node_id"]] = row
+    relations = [r for r in rows if r.get("kind") == "relation-recorded"]
+    transitions = [r for r in rows if r.get("kind") == "holder-transition"]
+    return {"status": "ok" if not bad else "malformed", "rows": rows, "bad": bad,
+            "nodes": nodes, "standings": standings, "relations": relations,
+            "transitions": transitions}
+
+
+def build_registry_landing(cards, add, index):
+    """Make the authoritative registry visible from the exact #futon landing card."""
+    registry = read_cascade_registry()
+    entry = cards[ENTRY]
+    nodes, standings = registry["nodes"], registry["standings"]
+    halls = [n for n in nodes.values() if n.get("node_kind") == "hall"]
+    rooms = [n for n in nodes.values() if n.get("node_kind") == "room"]
+    dirty = sum(1 for s in standings.values() if s.get("hygiene") == "dirty")
+    open_work = sum(1 for s in standings.values() if s.get("work") == "open")
+    label = "%d events · %d halls · %d rooms" % (len(registry["rows"]), len(halls), len(rooms))
+    card = add(Card("cascade-registry", "group", "Authoritative specification registry", ENTRY,
+                    "registry", "The current halls and rooms recorded by Cascade Live's append-only registry. "
+                    "A registered room is not thereby complete or clean.",
+                    G.State(label if registry["status"] == "ok" else G.NOT_MEASURED,
+                            AUTHORITY_LEDGER if registry["status"] == "ok" else None)))
+    entry.contains.insert(0, card.id)
+    entry.sections.insert(0, ("Authoritative Cascade Live registry", [
+        (label + "; %d open; %d dirty" % (open_work, dirty), card.id),
+        ("Every status below comes from the append-only registry; missing standing remains missing.", None)]))
+    card.ins = [("registry-ledger-v1.jsonl", None)]
+    card.outs = [("the registered halls and rooms below", None)]
+    card.sections.append(("Versioned holder observations", [
+        ("%s: %s at %s%s" % (
+            row.get("revision", "revision missing"), row.get("standing", "standing missing"),
+            row.get("observed_at", "time missing"),
+            "; supersedes %s" % row["predecessor_revision"]
+            if row.get("predecessor_revision") else ""), None)
+        for row in registry.get("transitions") or []
+    ] or [("No holder transition has been recorded.", None)]))
+    EXTRA_SOURCES.append(("registry-ledger-v1.jsonl", AUTHORITY_LEDGER, "append-only authority registry",
+                          "the current Cascade Live halls, rooms, relations and recorded standings"))
+    if registry["status"] != "ok":
+        words = "the authoritative registry is unreadable or has %d malformed rows" % registry["bad"]
+        card.notes.append(Gap(words))
+        index["named"].append((card.id, words, AUTHORITY_LEDGER.replace(HOME, "~")))
+        return
+    ids = {}
+    for node_id, node in sorted(nodes.items()):
+        cid = "registry-" + re.sub(r"[^a-z0-9]+", "-", node_id.lower()).strip("-")
+        ids[node_id] = cid
+        standing = standings.get(node_id)
+        state = ("%s · %s · %s" % (standing.get("work"), standing.get("hygiene"), standing.get("forward"))
+                 if standing else "registered; standing not recorded")
+        node_card = add(Card(cid, "thing", str(node.get("title") or node_id), card.id,
+                             str(node.get("node_kind") or "node"), str(node.get("retention_basis") or ""),
+                             G.State(state, AUTHORITY_LEDGER)))
+        card.contains.append(cid)
+        node_card.ins = [("registered as %s" % node_id, None)]
+        node_card.outs = []
+        if standing:
+            node_card.sections.append(("Recorded standing", [
+                ("work %s; hygiene %s; forward %s; observed %s" % (
+                    standing.get("work"), standing.get("hygiene"), standing.get("forward"),
+                    standing.get("observed_at")), None)]))
+            nonclear = []
+            if standing.get("work") != "done":
+                nonclear.append("work is %s" % standing.get("work", "unknown"))
+            if standing.get("hygiene") != "clean":
+                nonclear.append("hygiene is %s" % standing.get("hygiene", "unknown"))
+            if standing.get("forward") not in ("current", "complete"):
+                nonclear.append("forward standing is %s" % standing.get("forward", "unknown"))
+            if nonclear:
+                words = "recorded registry standing is not clear: " + "; ".join(nonclear)
+                node_card.notes.append(Gap(words))
+                index["named"].append((node_card.id, words, "a later versioned standing event"))
+        else:
+            words = "the registered node has no standing observation"
+            node_card.notes.append(Gap(words))
+            index["named"].append((node_card.id, words, "a versioned standing event"))
+    for relation in registry["relations"]:
+        for source in relation.get("sources") or []:
+            if source not in ids:
+                continue
+            for target in relation.get("targets") or []:
+                if target in ids:
+                    cards[ids[source]].outs.append(("%s: %s" % (
+                        relation.get("relation_type", "relates to"), cards[ids[target]].title), ids[target]))
+    for node_id, cid in ids.items():
+        if not cards[cid].outs:
+            cards[cid].outs = [("no outgoing registry relation recorded", card.id)]
+
+
 def read_wm_hazel_workspace():
     """Inventory the tracked WM Hazel rooms without treating the worktree as authority."""
     import subprocess
@@ -1492,6 +1598,7 @@ def build():
         if card.kind == "benefit" and card.id.startswith("ben-") and not (caps.get(card.tag) or {}).get("witnesses"):
             index["named"].append((card.id, "%s: claimed, no instance recorded" % card.title,
                                    "a witness: a record of a member of the population doing it"))
+    build_registry_landing(cards, add, index)
     build_backlog(cards, add, index, redges)
     build_things(cards, add, index)
     for cid_, slug, _kind in OF_PENDING:

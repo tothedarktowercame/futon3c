@@ -314,6 +314,69 @@ def pbloom_recount(page):
     return fails
 
 
+def registry_landing_recount(page):
+    """Independently derive the #futon registry summary and node cards from the ledger."""
+    fails = []
+    ledger = _source(page, "registry-ledger-v1.jsonl")
+    if not ledger:
+        return ["#futon names no authoritative registry ledger"]
+    rows, bad = [], 0
+    try:
+        with open(ledger, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    bad += 1
+    except OSError as e:
+        return ["authoritative registry ledger unreadable: %s" % e]
+    if bad:
+        fails.append("authoritative registry has %d malformed rows" % bad)
+    nodes = {r["node_id"]: r for r in rows if r.get("kind") == "node-registered" and r.get("node_id")}
+    standings = {}
+    for row in rows:
+        if row.get("kind") == "standing-recorded" and row.get("node_id"):
+            standings[row["node_id"]] = row
+    halls = sum(n.get("node_kind") == "hall" for n in nodes.values())
+    rooms = sum(n.get("node_kind") == "room" for n in nodes.values())
+    dirty = sum(s.get("hygiene") == "dirty" for s in standings.values())
+    open_work = sum(s.get("work") == "open" for s in standings.values())
+    summary = "%d events · %d halls · %d rooms; %d open; %d dirty" % (
+        len(rows), halls, rooms, open_work, dirty)
+    landing = card_body(page, "futon")
+    registry = card_body(page, "cascade-registry")
+    if summary not in text_of(landing):
+        fails.append("#futon omits or changes registry summary %s" % summary)
+    if 'href="#cascade-registry"' not in landing:
+        fails.append("#futon does not link directly to the authoritative registry")
+    for node_id, node in nodes.items():
+        cid = "registry-" + re.sub(r"[^a-z0-9]+", "-", node_id.lower()).strip("-")
+        body = card_body(page, cid)
+        words = text_of(body)
+        if not body or str(node.get("title") or node_id) not in words or node_id not in words:
+            fails.append("registry node card missing or changed: %s" % node_id)
+            continue
+        standing = standings.get(node_id)
+        expected = ("%s · %s · %s" % (standing.get("work"), standing.get("hygiene"), standing.get("forward"))
+                    if standing else "registered; standing not recorded")
+        if expected not in [label for label, _title in states_of(body)]:
+            fails.append("registry node standing differs for %s" % node_id)
+        should_be_red = (not standing or standing.get("work") != "done" or
+                         standing.get("hygiene") != "clean" or
+                         standing.get("forward") not in ("current", "complete"))
+        if should_be_red and 'class="gapmark"' not in body:
+            fails.append("registry node incorrectly renders clear: %s" % node_id)
+        if ('href="#%s"' % cid) not in registry:
+            fails.append("authoritative registry does not expose %s" % node_id)
+    transitions = [r for r in rows if r.get("kind") == "holder-transition"]
+    registry_words = text_of(registry)
+    for row in transitions:
+        for value in (row.get("revision"), row.get("standing"), row.get("predecessor_revision")):
+            if value and str(value) not in registry_words:
+                fails.append("registry omits holder-transition history value %s" % value)
+    return fails
+
+
 def states_of(fragment):
     """[(label, title)] for every element whose class list has 'state', in any attribute order."""
     out = []
@@ -1080,6 +1143,10 @@ def verdict(page_path, reviews_path=None):
     pbloom_fails = pbloom_recount(page)
     res.append(("sources", "the p(bloom) drill-down states the checked causal contrast and refuses an unobserved number",
                 not pbloom_fails, "; ".join(pbloom_fails)))
+    registry_fails = registry_landing_recount(page)
+    res.append(("sources", "the #futon landing card exposes every authoritative registry hall, room and standing",
+                not registry_fails, "; ".join(registry_fails[:4]) +
+                (" (+%d more)" % (len(registry_fails) - 4) if len(registry_fails) > 4 else "")))
     build = re.search(r'data-build="([^"]+)"', page)
     promises = {}
     for key in ("sources", "checkable", "outside"):
