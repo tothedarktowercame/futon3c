@@ -29,7 +29,18 @@ if "$NODE" js/cascade-live-guarantees/walk.js "$PAGE" > "$FACTS"; then
   mv "$NAVTMP" "${PAGE%.html}.nav.json"
 fi
 HERD=${CAPACITY_HERD_OUT:-/var/www/zone.hyperreal.enterprises/wip/capacity-herd.html}
+ASSET_SRC=assets/cascade-live/kindness-cascade-joe.png
+ASSET_OUT=${CAPACITY_HERD_ASSET_OUT:-"$(dirname "$HERD")/kindness-cascade-joe.png"}
+asset=1
+if [ "$gen" -eq 0 ]; then
+  ASSET_TMP="${ASSET_OUT}.$$.tmp"
+  if cp "$ASSET_SRC" "$ASSET_TMP" && chmod 0644 "$ASSET_TMP" && mv "$ASSET_TMP" "$ASSET_OUT" && cmp -s "$ASSET_SRC" "$ASSET_OUT"; then
+    asset=0
+  else
+    rm -f "$ASSET_TMP"
+  fi
+fi
 "$NODE" js/cascade-live-guarantees/herd-check.js "$HERD"; herd=$?
 rm -f "$FACTS"
 python3 scripts/cascade_live_verify.py "$PAGE"; ver=$?
-[ "$gen" -eq 0 ] && [ "$nav" -eq 0 ] && [ "$herd" -eq 0 ] && [ "$ver" -eq 0 ]
+[ "$gen" -eq 0 ] && [ "$nav" -eq 0 ] && [ "$asset" -eq 0 ] && [ "$herd" -eq 0 ] && [ "$ver" -eq 0 ]
