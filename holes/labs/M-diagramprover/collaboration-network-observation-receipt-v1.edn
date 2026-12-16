@@ -1,12 +1,21 @@
-{:schema :futon.diagramprover/collaboration-network-observation-receipt-v1
- :source-standing :operator-reported-not-independent-mutual-certification
- :orientation-not-empirical-conclusion true
- :temporal-order-preserved true
- :three-person-remote-bridge-present true
- :dallas-shared-ir-effect-preserved true
- :rob-effect-remains-operator-reported true
- :rob-confirmation-source :joe-live-transcription-report
- :rob-written-confirmation-not-claimed true
- :consensus-not-claimed true
- :mutual-benefit-not-promoted true
- :prospective-boundary-present true}
+{:three-person-remote-bridge-present true,
+ :schema
+ :futon.diagramprover/collaboration-network-observation-receipt-v1,
+ :endorsement-adoption-and-fee-promotion-plants-rejected true,
+ :apollo-demo-branch-reflexive true,
+ :rob-effect-remains-operator-reported true,
+ :mutual-benefit-not-promoted true,
+ :apollo-adoption-and-results-remain-prospective true,
+ :judy-interest-remains-attributed true,
+ :rob-written-confirmation-not-claimed true,
+ :temporal-order-preserved true,
+ :dallas-shared-ir-effect-preserved true,
+ :apollo-call-remains-joe-reported true,
+ :consensus-not-claimed true,
+ :rob-confirmation-source :joe-live-transcription-report,
+ :prospective-boundary-present true,
+ :generated-by
+ "bb holes/labs/M-diagramprover/check_collaboration_network_observation.clj --write",
+ :orientation-not-empirical-conclusion true,
+ :source-standing
+ :operator-reported-not-independent-mutual-certification}

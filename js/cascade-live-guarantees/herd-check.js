@@ -12,10 +12,11 @@ async function main(file) {
         labels:[...document.querySelectorAll('.event-label')].filter(shown).length,reportedEffect:shown(document.querySelector('.reported-effect')),effectBoundary:document.querySelector('.effect-label').textContent.includes('confirmed in live call with Joe'),
         boundary:document.body.textContent.includes('no width or colour represents benefit magnitude or probability'),
         question:document.body.textContent.includes('How can we decide which available task is most likely to create benefit — and for whom?'),
-        steps:document.querySelectorAll('.narrative-step[tabindex="0"]').length,
+        steps:document.querySelectorAll('.narrative-step[tabindex="0"]').length,apolloBranch:shown(document.querySelector('.apollo-branch')),
+        apolloBoundary:document.body.textContent.includes('Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished'),
         nextBoundary:document.body.textContent.includes('benefit ranking are not operational here')};});};
     const plain=await inspect(false), enhanced=await inspect(true);
-    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true,question:true,steps:3,nextBoundary:true};
+    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true,question:true,steps:4,apolloBranch:true,apolloBoundary:true,nextBoundary:true};
     if(JSON.stringify(plain)!==JSON.stringify(expected))throw new Error('incomplete no-JS figure: '+JSON.stringify(plain));
     if(JSON.stringify(enhanced)!==JSON.stringify(expected))throw new Error('JS changed primary interpretation: '+JSON.stringify(enhanced));
     const p=await browser.newPage({viewport:{width:1440,height:1000}});await p.goto(url);
@@ -50,23 +51,27 @@ async function main(file) {
     await scrollPage.close();
     if(states[0].active!=='1'||states[1].active!=='2'||states[2].active!=='3')throw new Error('essay focus/click/scroll states failed: '+JSON.stringify(states));
     if(!(Number(states[0].realised)>Number(states[0].prospective)&&Number(states[1].continuity)>Number(states[1].realised)&&Number(states[2].prospective)>Number(states[2].realised)))throw new Error('essay states do not visibly distinguish the existing SVG: '+JSON.stringify(states));
+    await p.locator('.narrative-step[data-essay-step="4"]').focus();await p.waitForTimeout(350);
+    const apolloState=await p.evaluate(()=>({active:document.body.dataset.essayStep,apollo:getComputedStyle(document.querySelector('.apollo-branch')).opacity,realised:getComputedStyle(document.querySelector('.causal.realised')).opacity,status:document.getElementById('trace-status').textContent}));
+    if(apolloState.active!=='4'||apolloState.apollo!=='1'||Number(apolloState.realised)>=1||!apolloState.status.includes('Step 4 of 4'))throw new Error('Apollo step did not select its checked branch: '+JSON.stringify(apolloState));
     await p.click('#trace-reset');
     const trace=[];
     await p.click('#trace-paths');
-    const sample=async label=>trace.push(await p.evaluate(label=>({label,active:document.body.dataset.essayStep||null,pressed:document.getElementById('trace-paths').getAttribute('aria-pressed'),button:document.getElementById('trace-paths').textContent,status:document.getElementById('trace-status').textContent,realised:getComputedStyle(document.querySelector('.causal.realised')).opacity,prospective:getComputedStyle(document.querySelector('.causal.prospective')).opacity,continuity:getComputedStyle(document.querySelector('.continuity')).opacity,tracing:document.querySelector('.capacity-figure').classList.contains('tracing')}),label));
+    const sample=async label=>trace.push(await p.evaluate(label=>({label,active:document.body.dataset.essayStep||null,pressed:document.getElementById('trace-paths').getAttribute('aria-pressed'),button:document.getElementById('trace-paths').textContent,status:document.getElementById('trace-status').textContent,realised:getComputedStyle(document.querySelector('.causal.realised')).opacity,prospective:getComputedStyle(document.querySelector('.causal.prospective')).opacity,continuity:getComputedStyle(document.querySelector('.continuity')).opacity,apollo:getComputedStyle(document.querySelector('.apollo-branch')).opacity,tracing:document.querySelector('.capacity-figure').classList.contains('tracing')}),label));
     await p.waitForTimeout(350);await sample('step-1');
     await p.waitForTimeout(1200);await sample('step-2');
     await p.waitForTimeout(1400);await sample('step-3');
+    await p.waitForTimeout(1400);await sample('step-4');
     await p.waitForTimeout(1400);await sample('complete');
     await p.click('#trace-reset');await sample('reset');
     await p.click('#trace-paths');await p.waitForTimeout(100);await sample('replay-step-1');
-    if(trace.map(x=>x.active).join(',')!=='1,2,3,3,,1'||trace.some(x=>x.tracing)||trace[3].button!=='Replay guided trace'||trace[4].button!=='Play guided trace'||!trace[3].status.includes('complete'))throw new Error('guided trace sequence failed: '+JSON.stringify(trace));
-    if(!(Number(trace[0].realised)>Number(trace[0].prospective)&&Number(trace[1].continuity)>Number(trace[1].realised)&&Number(trace[2].prospective)>Number(trace[2].realised)&&trace[4].realised==='1'&&trace[4].prospective==='1'))throw new Error('guided trace did not produce visible staged states and full reset: '+JSON.stringify(trace));
+    if(trace.map(x=>x.active).join(',')!=='1,2,3,4,4,,1'||trace.some(x=>x.tracing)||trace[4].button!=='Replay guided trace'||trace[5].button!=='Play guided trace'||!trace[4].status.includes('complete'))throw new Error('guided trace sequence failed: '+JSON.stringify(trace));
+    if(!(Number(trace[0].realised)>Number(trace[0].prospective)&&Number(trace[1].continuity)>Number(trace[1].realised)&&Number(trace[2].prospective)>Number(trace[2].realised)&&Number(trace[3].apollo)>.8&&trace[5].realised==='1'&&trace[5].prospective==='1'&&trace[5].apollo==='1'))throw new Error('guided trace did not produce visible staged states and full reset: '+JSON.stringify(trace));
     const reduced=await browser.newPage({viewport:{width:1000,height:800}});await reduced.emulateMedia({reducedMotion:'reduce'});await reduced.goto(url);await reduced.click('#trace-paths');await reduced.waitForTimeout(100);
     const reducedState=await reduced.evaluate(()=>({active:document.body.dataset.essayStep,status:document.getElementById('trace-status').textContent,transition:getComputedStyle(document.querySelector('.causal.realised')).transitionDuration,visible:document.querySelectorAll('.causal').length}));
-    if(reducedState.active!=='1'||!reducedState.status.includes('Step 1 of 3')||reducedState.transition!=='0s'||reducedState.visible!==12)throw new Error('reduced-motion trace failed: '+JSON.stringify(reducedState));
+    if(reducedState.active!=='1'||!reducedState.status.includes('Step 1 of 4')||reducedState.transition!=='0s'||reducedState.visible!==12)throw new Error('reduced-motion trace failed: '+JSON.stringify(reducedState));
     await reduced.close();
-    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,geometry,narrowLegibility:legibility,states,trace,reducedMotion:reducedState,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
+    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,geometry,narrowLegibility:legibility,states,apolloState,trace,reducedMotion:reducedState,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
   } finally {await browser.close();}
 }
 main(process.argv[2]).catch(e=>{console.error(e.message);process.exit(1)});

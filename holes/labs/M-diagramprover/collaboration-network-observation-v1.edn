@@ -3,6 +3,12 @@
           :edge "invoke-1797404320217-59241-b90a3d63"
           :at "2026-12-16"
           :speaker :joe}
+ :apollo-source {:kind :operator-report
+                 :at "2026-12-16"
+                 :speaker :joe
+                 :claim "The call with Judy Zhou was the first networking call during the Santa Fe week; Judy expressed interest in a demo for examining useful team-ups inside Apollo Commons, including newcomer tours in exchange for reduced membership fees as an example."
+                 :proposal-corroboration {:path "/home/joe/mozilla-fellowship-draft-v3.md"
+                                          :lines [42 48]}}
  :standing :operator-reported-not-independent-mutual-certification
  :orientation {:kind :operator-framing-not-empirical-conclusion
                :text "This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions."}
@@ -14,7 +20,25 @@
   :cross-event-remote-conversations {:participants [:joe :rob :murch]
                                      :topic :ai
                                      :consensus? false}
+  :apollo-networking-call {:sequence :first-networking-call-during-santa-fe-week
+                           :participants [:joe :murch :judy-zhou]
+                           :standing :joe-reported-completed-call
+                           :interest {:standing :joe-report-of-judy-interest
+                                      :object :demo-for-examining-useful-apollo-team-ups}
+                           :example {:pairing :newcomer-tours
+                                     :exchange :reduced-membership-fees
+                                     :standing :prospective-not-implemented}}
   :reported-effect :everyone-left-enriched}
+ :reflexive-demo-branch
+ {:realised-or-reported [:completed-judy-call
+                         :scrollytelling-demo-enters-benefit-story]
+  :prospective [:apollo-pairing :apollo-adoption :newcomer-tours
+                :reduced-membership-fee-exchange :results]
+  :boundary [:no-judy-or-apollo-endorsement-claimed
+             :no-adoption-claimed
+             :no-consent-claimed
+             :no-quantified-benefit-claimed
+             :no-fee-arrangement-implemented]}
  :dallas-reported-effect
  {:source :joe-operator-report
   :shared-resource :mfuton-ir

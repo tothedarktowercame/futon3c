@@ -607,7 +607,13 @@ def build_pbloom(cards, add, index):
                   ":kind :operator-framing-not-empirical-conclusion",
                   ":rob-benefit :more-effective-python-refactoring-of-complex-proof",
                   ":source :joe-live-transcription-report",
-                  ":boundary :no-separate-written-confirmation-claimed"):
+                  ":boundary :no-separate-written-confirmation-claimed",
+                  ":sequence :first-networking-call-during-santa-fe-week",
+                  ":standing :joe-reported-completed-call",
+                  ":standing :joe-report-of-judy-interest",
+                  ":standing :prospective-not-implemented",
+                  ":no-judy-or-apollo-endorsement-claimed",
+                  '"/home/joe/mozilla-fellowship-draft-v3.md"'):
         if token not in network_observation:
             raise ValueError("collaboration network observation lost boundary: " + token)
     if not all(token in network_receipt for token in (":temporal-order-preserved true",
@@ -615,7 +621,12 @@ def build_pbloom(cards, add, index):
                                                        ":mutual-benefit-not-promoted true",
                                                        ":orientation-not-empirical-conclusion true",
                                                        ":dallas-shared-ir-effect-preserved true",
-                                                       ":rob-effect-remains-operator-reported true")):
+                                                       ":rob-effect-remains-operator-reported true",
+                                                       ":apollo-call-remains-joe-reported true",
+                                                       ":judy-interest-remains-attributed true",
+                                                       ":apollo-demo-branch-reflexive true",
+                                                       ":apollo-adoption-and-results-remain-prospective true",
+                                                       ":endorsement-adoption-and-fee-promotion-plants-rejected true")):
         raise ValueError("collaboration network receipt stale")
     exhibit.network_observation = network_observation
     exhibit.network_receipt = network_receipt
@@ -3177,7 +3188,7 @@ def render_capacity_herd(cards):
                        (lane_y["Rob"], lane_y["Rob"]-18))
         out.append('</g>')
         return "".join(out)
-    svg = ('<svg class="capacity-figure" viewBox="0 0 900 570" role="img" '
+    svg = ('<svg class="capacity-figure" viewBox="0 0 900 680" role="img" '
            'aria-labelledby="figure-title figure-desc"><title id="figure-title">Two reciprocal capacity cascades</title>'
            '<desc id="figure-desc">Dallas and Santa Fe small multiples. Horizontal position is causal order. '
            'Solid paths are realised or reported; dotted paths are prospective and not accomplished.</desc>%s%s'
@@ -3190,7 +3201,15 @@ def render_capacity_herd(cards):
            '<text class="boundary" x="450" y="296">discussion and reported enrichment; no consensus or mutual certificate claimed</text>'
            '<path d="M 480 245 C 545 285,500 345,320 375"/></g>'
            '<g class="convergence"><path d="M 720 370 C 790 390,810 475,855 490"/>'
-           '<circle cx="855" cy="490" r="4"/><text x="855" y="515">present fellowship method / demo</text></g></svg>' %
+           '<circle cx="855" cy="490" r="4"/><text x="855" y="515">present fellowship method / demo</text></g>'
+           '<g class="apollo-branch" aria-label="Joe-reported Apollo networking call and prospective team-ups">'
+           '<path class="apollo-call" d="M 855 490 C 850 535,790 545,735 560"/>'
+           '<circle cx="735" cy="560" r="4"/><text class="apollo-label" x="725" y="550">Joe + Murch + Judy · completed call (Joe report)</text>'
+           '<path class="apollo-prospective" d="M 735 560 C 690 585,625 600,565 620"/>'
+           '<text class="apollo-label" x="555" y="640">prospective Apollo team-up demo / adoption / results</text>'
+           '<path class="apollo-prospective" d="M 735 560 C 775 585,810 610,850 630"/>'
+           '<text class="apollo-label" x="850" y="650">example: newcomer tours ↔ reduced fees · not implemented</text>'
+           '</g></svg>' %
            (panel("dallas", "Dallas · Joe + Rob", "technical machinery continues into later proof work", 45),
             panel("santa", "Santa Fe · Joe + Murch", "organisational case continues into fellowship method", 285)))
     svg = ('<div class="figure-scroll" role="region" aria-label="Value-creation network; scroll horizontally on narrow screens" tabindex="0">'
@@ -3201,10 +3220,10 @@ var play=document.getElementById('trace-paths'),reset=document.getElementById('t
 var timer=null,nextStep=1,manualUntil=0,delay=window.matchMedia('(prefers-reduced-motion: reduce)').matches?500:1400;
 root.classList.add('essay-enhanced');
 function activate(step){body.dataset.essayStep=step;steps.forEach(function(s){s.setAttribute('aria-current',String(s.dataset.essayStep===step));});}
-function describe(step){return step==='1'?'Step 1 of 3: interactions create capacities and artifacts.':step==='2'?'Step 2 of 3: earlier effects enter later interactions and recombine.':'Step 3 of 3: prospective and evidence-blocked downstream benefits.';}
+function describe(step){return step==='1'?'Step 1 of 4: interactions create capacities and artifacts.':step==='2'?'Step 2 of 4: earlier effects enter later interactions and recombine.':step==='3'?'Step 3 of 4: prospective and evidence-blocked downstream benefits.':'Step 4 of 4: a completed Apollo conversation opens a prospective branch.';}
 function stopGuided(label){if(timer){clearTimeout(timer);timer=null;}play.setAttribute('aria-pressed','false');play.textContent=label||'Resume guided trace';}
 function advanceGuided(){
-  if(nextStep>3){timer=null;play.setAttribute('aria-pressed','false');play.textContent='Replay guided trace';status.textContent='Guided trace complete. Step 3 remains selected; reset shows the full network.';nextStep=1;return;}
+  if(nextStep>4){timer=null;play.setAttribute('aria-pressed','false');play.textContent='Replay guided trace';status.textContent='Guided trace complete. Step 4 remains selected; reset shows the full network.';nextStep=1;return;}
   var current=String(nextStep++);activate(current);status.textContent=describe(current);timer=setTimeout(advanceGuided,delay);
 }
 function startGuided(){if(timer){stopGuided();status.textContent='Guided trace paused at '+describe(body.dataset.essayStep||'1');return;}play.setAttribute('aria-pressed','true');play.textContent='Stop guided trace';advanceGuided();}
@@ -3223,7 +3242,7 @@ reset.addEventListener('click',function(){stopGuided('Play guided trace');delete
     style = """
 .orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:visible}.scroll-affordance{display:none;color:#596273;font-size:.85rem;margin:.2rem 0}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
 body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top:2px solid #111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.trace-status{min-height:1.5em;margin:.35rem 0;color:#4e555e;font-size:.9rem}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:11px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:12px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke:#444;stroke-width:1.2}.effect-label{font:11px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:12px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 12px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 12px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}
-.essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}
+.apollo-branch path{fill:none;stroke:#444;stroke-width:1.4}.apollo-branch .apollo-prospective{stroke:#777;stroke-dasharray:3 5}.apollo-label{font:11px system-ui;text-anchor:end}.essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence,.essay-enhanced body[data-essay-step] .capacity-figure .apollo-branch{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="4"] .capacity-figure .apollo-branch,.essay-enhanced body[data-essay-step="4"] .capacity-figure .convergence{opacity:1}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 @media(max-width:800px){.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.capacity-figure{width:900px;max-width:none}.scroll-affordance{display:block;position:sticky;left:0;width:max-content}}
 """
@@ -3242,10 +3261,11 @@ body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,s
             '<p class="dek">A small operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
             '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>'
             '<p class="orientation"><small>Orientation, not an empirical conclusion.</small> This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions.</p>'
-            '<div class="essay-layout"><div class="narrative" aria-label="Three readings of the network">'
+            '<div class="essay-layout"><div class="narrative" aria-label="Four readings of the network">'
             '<section class="narrative-step" tabindex="0" data-essay-step="1"><span class="step-no">Step 1</span><h2>Interactions create capacities and artifacts</h2><p>In Dallas, joint work on the Lean-to-Python problem produced understanding and reusable IR machinery. Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</p></section>'
             '<section class="narrative-step" tabindex="0" data-essay-step="2"><span class="step-no">Step 2</span><h2>Earlier effects can recombine</h2><p>Technical machinery from Dallas, later three-person conversations, and the organisational case developed around Santa Fe feed the present fellowship method. The paths show continuity, not consensus.</p></section>'
             '<section class="narrative-step" tabindex="0" data-essay-step="3"><span class="step-no">Step 3</span><h2>Possible benefit is not accomplished benefit</h2><p>Solid paths are realised or reported. Dotted paths remain prospective. Evidence gaps and harm checks still block both mutual-benefit certificates.</p></section>'
+            '<section class="narrative-step" tabindex="0" data-essay-step="4"><span class="step-no">Step 4</span><h2>The demo enters its own benefit story</h2><p>During the Santa Fe week, Joe and Murch’s first networking call was with Judy Zhou. Joe reports that Judy was interested in a demo for examining useful team-ups inside Apollo Commons—including newcomer tours in exchange for reduced membership fees as an example. The completed call is reported evidence; Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished.</p></section>'
             '</div><div class="figure-column">%s'
             '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
             '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
@@ -3266,14 +3286,17 @@ def check_capacity_herd_chapter(page):
         '<section class="narrative-step" tabindex="0" data-essay-step="1">',
         '<section class="narrative-step" tabindex="0" data-essay-step="2">',
         '<section class="narrative-step" tabindex="0" data-essay-step="3">',
+        '<section class="narrative-step" tabindex="0" data-essay-step="4">',
         'class="narrative-step" tabindex="0"',
         "@media(prefers-reduced-motion:reduce)", "IntersectionObserver",
         '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-reset"', 'id="trace-status" class="trace-status" role="status" aria-live="polite"', "function advanceGuided(){",
         "Not yet in this chapter:", "benefit ranking are not operational here",
+        "The completed call is reported evidence; Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished.",
+        'class="apollo-branch"', "completed call (Joe report)", "prospective Apollo team-up demo / adoption / results",
         "Both mutual certificates remain false", 'class="capacity-figure"']
     fails = [token for token in required if token not in page]
-    if page.count('class="narrative-step" tabindex="0"') != 3:
-        fails.append("three keyboard-focusable narrative steps")
+    if page.count('class="narrative-step" tabindex="0"') != 4:
+        fails.append("four keyboard-focusable narrative steps")
     if " hidden" in page:
         fails.append("hidden initial figure")
     return fails
@@ -3587,6 +3610,7 @@ def main(argv):
                   '<section class="narrative-step" tabindex="0" data-essay-step="1">',
                   '<section class="narrative-step" tabindex="0" data-essay-step="2">',
                   '<section class="narrative-step" tabindex="0" data-essay-step="3">',
+                  '<section class="narrative-step" tabindex="0" data-essay-step="4">',
                   'class="narrative-step" tabindex="0"',
                   "@media(prefers-reduced-motion:reduce)", "Not yet in this chapter:",
                   '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-status" class="trace-status" role="status" aria-live="polite"',

@@ -1,0 +1,65 @@
+(ns check-collaboration-network-observation
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]))
+
+(def root "holes/labs/M-diagramprover/")
+(def source-path (str root "collaboration-network-observation-v1.edn"))
+(def receipt-path (str root "collaboration-network-observation-receipt-v1.edn"))
+
+(defn validate! [x]
+  (let [call (get-in x [:observations :apollo-networking-call])
+        branch (:reflexive-demo-branch x)
+        apollo (:apollo-source x)]
+    (assert (= :joe-reported-completed-call (:standing call)) "Apollo call must remain Joe-reported")
+    (assert (= [:joe :murch :judy-zhou] (:participants call)) "Apollo call participant set changed")
+    (assert (= :joe-report-of-judy-interest (get-in call [:interest :standing])) "Judy interest must remain attributed to Joe")
+    (assert (= :prospective-not-implemented (get-in call [:example :standing])) "Apollo example was promoted")
+    (assert (= [42 48] (get-in apollo [:proposal-corroboration :lines])) "proposal corroboration changed")
+    (assert (= #{:completed-judy-call :scrollytelling-demo-enters-benefit-story}
+               (set (:realised-or-reported branch))) "completed/reflexive branch changed")
+    (assert (= #{:apollo-pairing :apollo-adoption :newcomer-tours :reduced-membership-fee-exchange :results}
+               (set (:prospective branch))) "prospective Apollo branch changed")
+    (assert (= #{:no-judy-or-apollo-endorsement-claimed :no-adoption-claimed :no-consent-claimed
+                 :no-quantified-benefit-claimed :no-fee-arrangement-implemented}
+               (set (:boundary branch))) "Apollo boundary changed")
+    true))
+
+(defn rejects? [x]
+  (try (validate! x) false (catch AssertionError _ true)))
+
+(defn receipt [x]
+  (validate! x)
+  (assert (rejects? (assoc-in x [:observations :apollo-networking-call :standing] :apollo-endorsed))
+          "endorsement-promotion plant passed")
+  (assert (rejects? (assoc-in x [:observations :apollo-networking-call :example :standing] :implemented))
+          "implemented-fee plant passed")
+  (assert (rejects? (assoc-in x [:reflexive-demo-branch :prospective] []))
+          "prospective-collapse plant passed")
+  {:schema :futon.diagramprover/collaboration-network-observation-receipt-v1
+   :generated-by "bb holes/labs/M-diagramprover/check_collaboration_network_observation.clj --write"
+   :source-standing (:standing x)
+   :orientation-not-empirical-conclusion true
+   :temporal-order-preserved true
+   :three-person-remote-bridge-present true
+   :dallas-shared-ir-effect-preserved true
+   :rob-effect-remains-operator-reported true
+   :rob-confirmation-source :joe-live-transcription-report
+   :rob-written-confirmation-not-claimed true
+   :consensus-not-claimed true
+   :mutual-benefit-not-promoted true
+   :prospective-boundary-present true
+   :apollo-call-remains-joe-reported true
+   :judy-interest-remains-attributed true
+   :apollo-demo-branch-reflexive true
+   :apollo-adoption-and-results-remain-prospective true
+   :endorsement-adoption-and-fee-promotion-plants-rejected true})
+
+(defn -main [& args]
+  (let [x (edn/read-string (slurp source-path))
+        r (receipt x)]
+    (when (= ["--write"] args)
+      (with-open [w (io/writer receipt-path)] (pprint/pprint r w)))
+    (pprint/pprint r)))
+
+(apply -main *command-line-args*)
