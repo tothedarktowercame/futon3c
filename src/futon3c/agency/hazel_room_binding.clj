@@ -25,6 +25,7 @@
                  (when (and (seq id) (seq room))
                    [id {:path room
                         :room-endpoint (get props "hazel-room/target-endpoint")
+                        :futon-address (get props "hazel-room/futon-address")
                         :excursion-endpoint source
                         :source :substrate-2}]))))
        (group-by first)

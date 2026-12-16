@@ -145,12 +145,16 @@
          {:path "/home/joe/code/futon3c/holes/excursions/E-pattern-monkey.md"
           :label "futon3c-d"
           :excursion {:excursion/id "pattern-monkey"
-                      :excursion/hazel-room "/home/joe/storage/cascade-live/hazel-harness/pattern-monkey/room.hz"}})
+                      :excursion/hazel-room "/home/joe/storage/cascade-live/hazel-harness/pattern-monkey/room.hz"
+                      :excursion/futon-room "F 3.20"}})
         by-type (group-by :hx-type edge-docs)]
     (is (= "/home/joe/storage/cascade-live/hazel-harness/pattern-monkey/room.hz"
            (get-in vertex-doc [:props "excursion/hazel-room"])))
     (is (= ["hazel/room/pattern-monkey"]
            (:endpoints (first (get by-type "code/v05/hazel-room")))))
+    (is (= "F 3.20"
+           (get-in (first (get by-type "code/v05/hazel-room"))
+                   [:props "hazel-room/futon-address"])))
     (is (= ["futon3c-d/excursion/pattern-monkey" "hazel/room/pattern-monkey"]
            (:endpoints (first (get by-type "code/v05/excursion→hazel-room")))))))
 

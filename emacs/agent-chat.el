@@ -290,6 +290,9 @@ the campaign › mission › excursion path.")
 (defvar-local agent-chat--hazel-room-id nil
   "Canonical `.hz` path clocked by witnessed Hazel-room edit activity.")
 
+(defvar-local agent-chat--futon-room-address nil
+  "Reader-facing FUTON spatial address of the associated Hazel room.")
+
 (defvar-local agent-chat--clock-manual-pending nil
   "Non-nil after an operator clock-in the Agency has not yet seen.
 Set by `agent-chat-set-clock!' unless SUPPRESS-CALLBACK; cleared when the next
@@ -595,7 +598,8 @@ TARGET may be a string, symbol, nil, or plist with :campaign-id/:mission-id/
                             (plist-member target :mission-id)
                             (plist-member target :excursion-id)
                             (plist-member target :ticket-id)
-                            (plist-member target :hazel-room-id)))
+                            (plist-member target :hazel-room-id)
+                            (plist-member target :futon-room-address)))
     (list :campaign-id (agent-chat-normalize-campaign-id
                         (plist-get target :campaign-id))
           :mission-id (agent-chat-normalize-mission-id
@@ -604,7 +608,8 @@ TARGET may be a string, symbol, nil, or plist with :campaign-id/:mission-id/
                          (plist-get target :excursion-id))
           :ticket-id (agent-chat-normalize-ticket-id
                       (plist-get target :ticket-id))
-          :hazel-room-id (plist-get target :hazel-room-id)))
+          :hazel-room-id (plist-get target :hazel-room-id)
+          :futon-room-address (plist-get target :futon-room-address)))
    (t
     (agent-chat--parse-clock-target-string target inherit-current))))
 
@@ -613,16 +618,17 @@ TARGET may be a string, symbol, nil, or plist with :campaign-id/:mission-id/
   (let ((parts (delq nil (list agent-chat--campaign-id
                                agent-chat--mission-id
                                agent-chat--excursion-id
-                               agent-chat--ticket-id
-                               (and agent-chat--hazel-room-id
-                                    (format "Hazel %s"
-                                            (file-name-nondirectory
-                                             (directory-file-name
-                                              (file-name-directory
-                                               agent-chat--hazel-room-id)))))))))
+                               agent-chat--ticket-id))))
     (if parts
-        (string-join parts " › ")
-      "no mission")))
+        (concat (and agent-chat--futon-room-address
+                     (concat agent-chat--futon-room-address " "))
+                (string-join parts " › "))
+      (if agent-chat--hazel-room-id
+          (format "Hazel %s"
+                  (file-name-nondirectory
+                   (directory-file-name
+                    (file-name-directory agent-chat--hazel-room-id))))
+        "no mission"))))
 
 (defun agent-chat-mission-segment ()
   "Return a compact prompt/header segment for the clock-in path."
@@ -1470,24 +1476,28 @@ real freeze was the poller, now async."
                  (exc  (alist-get 'excursion-id data))
                  (tkt  (alist-get 'ticket-id data))
                  (room (alist-get 'hazel-room-id data))
+                 (address (alist-get 'futon-room-address data))
                  (camp (and (stringp camp) camp))
                  (mis  (and (stringp mis) mis))
                  (exc  (and (stringp exc) exc))
                  (tkt  (and (stringp tkt) tkt))
-                 (room (and (stringp room) room)))
+                 (room (and (stringp room) room))
+                 (address (and (stringp address) address)))
             ;; Only apply a non-empty server clock that differs from the buffer's,
             ;; so an unclocked session (or a server with no record) never clobbers.
             (when (and (eq t (alist-get 'ok data))
                        (not agent-chat--clock-manual-pending)
-                       (or camp mis exc tkt room)
+                       (or camp mis exc tkt room address)
                        (not (and (equal camp agent-chat--campaign-id)
                                  (equal mis agent-chat--mission-id)
                                  (equal exc agent-chat--excursion-id)
                                  (equal tkt agent-chat--ticket-id)
-                                 (equal room agent-chat--hazel-room-id))))
+                                 (equal room agent-chat--hazel-room-id)
+                                 (equal address agent-chat--futon-room-address))))
               (agent-chat-set-clock!
                (list :campaign-id camp :mission-id mis :excursion-id exc
-                     :ticket-id tkt :hazel-room-id room)
+                     :ticket-id tkt :hazel-room-id room
+                     :futon-room-address address)
                nil t))))))))
 
 (defun agent-chat-finish-turn! (&optional elapsed continued)
@@ -1541,7 +1551,8 @@ current parent path.  When SUPPRESS-CALLBACK is non-nil, do not call
     (setq agent-chat--mission-id (plist-get parsed :mission-id))
     (setq agent-chat--excursion-id (plist-get parsed :excursion-id))
     (setq agent-chat--ticket-id (plist-get parsed :ticket-id))
-    (setq agent-chat--hazel-room-id (plist-get parsed :hazel-room-id)))
+    (setq agent-chat--hazel-room-id (plist-get parsed :hazel-room-id))
+    (setq agent-chat--futon-room-address (plist-get parsed :futon-room-address)))
   (agent-chat--update-session-header-line)
   (unless suppress-callback
     (setq agent-chat--clock-manual-pending t))

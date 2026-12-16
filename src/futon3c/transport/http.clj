@@ -8556,6 +8556,7 @@
                             :excursion-id (:excursion-id clock)
                             :ticket-id (:ticket-id clock)
                             :hazel-room-id (:path room-binding)
+                            :futon-room-address (:futon-address room-binding)
                             :hazel-room-binding room-binding
                             :witness (:last-auto-clock-witness state)})))))
 

@@ -785,7 +785,7 @@
            "relation/source-field" "excursion/parent-mission"}})
 
 (defn- excursion-hazel-room-docs
-  [path label source-endpoint room-path]
+  [path label source-endpoint room-path futon-room]
   (when (seq room-path)
     (let [room-id (.getName (.getParentFile (io/file room-path)))
           room-endpoint (str "hazel/room/" room-id)]
@@ -794,7 +794,8 @@
         :endpoints [room-endpoint]
         :labels ["v05" "phase-4.5" label "hazel-room"]
         :props {"repo" label "phase" 4.5 "source-file" room-path
-                "hazel-room/id" room-id "hazel-room/endpoint" room-endpoint}}
+                "hazel-room/id" room-id "hazel-room/endpoint" room-endpoint
+                "hazel-room/futon-address" futon-room}}
        {:id (str "hx:code/v05/excursion→hazel-room:" source-endpoint ":" room-endpoint)
         :hx-type "code/v05/excursion→hazel-room"
         :endpoints [source-endpoint room-endpoint]
@@ -803,6 +804,7 @@
                 "excursion/source-endpoint" source-endpoint
                 "hazel-room/target-endpoint" room-endpoint
                 "hazel-room/path" room-path
+                "hazel-room/futon-address" futon-room
                 "relation/source-field" "excursion/hazel-room"}}])))
 
 (defn build-excursion-docs
@@ -813,6 +815,7 @@
         endpoint (normalize-excursion-endpoint label excursion-id)
         parent-endpoint (:excursion/parent-mission excursion)
         hazel-room (:excursion/hazel-room excursion)
+        futon-room (:excursion/futon-room excursion)
         vertex-doc {:hx-type "code/v05/excursion-doc"
                     :endpoints [endpoint]
                     :labels ["v05" "phase-4.5" label "excursion-doc"]
@@ -828,6 +831,7 @@
                             "excursion/date" (:excursion/date excursion)
                             "excursion/owner" (:excursion/owner excursion)
                             "excursion/hazel-room" hazel-room
+                            "excursion/futon-room" futon-room
                             "excursion/parent-mission" parent-endpoint
                             "excursion/parent-mission-raw" (:excursion/parent-mission-raw excursion)
                             "excursion/summary" (:excursion/summary excursion)
@@ -836,7 +840,7 @@
                             "excursion/mtime" (:excursion/mtime excursion)}}]
     {:vertex-doc vertex-doc
      :edge-docs (cond-> (vec (or (excursion-hazel-room-docs
-                                   path label endpoint hazel-room) []))
+                                   path label endpoint hazel-room futon-room) []))
                   parent-endpoint
                   (conj (excursion-parent-edge-doc path label endpoint parent-endpoint)))
      :skipped-parent-edge? (nil? parent-endpoint)}))

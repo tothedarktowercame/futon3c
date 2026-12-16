@@ -6,12 +6,14 @@
   {"hx/props"
    {"excursion/source-endpoint" "futon3c-d/excursion/pattern-monkey"
     "hazel-room/target-endpoint" "hazel/room/pattern-monkey"
+    "hazel-room/futon-address" "F 3.20"
     "hazel-room/path" "/rooms/pattern-monkey/room.hz"}})
 
 (deftest explicit-substrate-relation-becomes-a-clock-binding
   (is (= {"pattern-monkey"
           {:path "/rooms/pattern-monkey/room.hz"
            :room-endpoint "hazel/room/pattern-monkey"
+           :futon-address "F 3.20"
            :excursion-endpoint "futon3c-d/excursion/pattern-monkey"
            :source :substrate-2}}
          (binding/binding-index [pattern-monkey-edge]))))
