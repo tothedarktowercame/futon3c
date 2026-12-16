@@ -4,7 +4,8 @@
    Revision 2 records carry the selected pattern id, rank, and score directly.
    Revision 1 remains readable by resolving its :pattern external reference;
    absent historical scores stay nil rather than being reconstructed."
-  (:require [futon3c.arxana.queries :as queries]))
+  (:require [futon3c.arxana.queries :as queries]
+            [futon3c.xiang.turn-store :as turn-store]))
 
 (def feedback-revisions [[:pattern/feedback 1] [:pattern/feedback 2]])
 
@@ -75,6 +76,58 @@
                     (sort-by (juxt (comp - :mismatch) (comp - :ruled) :id))
                     vec)}))
 
+(defn none-slate
+  "Project a settled turn whose agent chose `none`.  This is a verdict about
+   the offered slate in this query/focus, not an individual-pattern ruling."
+  [{:keys [id record]}]
+  (let [choice (:pattern_choice record)]
+    (when (and (= "line" (:source choice)) (= "none" (:choice choice)))
+      (let [render (last (filter #(seq (:shown_candidates %))
+                                 (:proposed_patterns record)))
+            shown (into {} (map (juxt :pattern identity))
+                        (:shown_candidates render))]
+        {:turn-id id
+         :at (:at choice)
+         :query (:source_text record)
+         :reason (:text choice)
+         :shown-source (or (:pick_source choice) (:shown_source render))
+         :candidates (mapv (fn [pattern]
+                             (merge {:pattern-id pattern}
+                                    (select-keys (get shown pattern)
+                                                 [:path :sha256])))
+                           (:candidate_ids choice))}))))
+
+(defn add-none-slates
+  "Add slate-level `none` verdicts to a feedback aggregate.  Candidate rows
+   receive exposure counts and backlinks, but their per-pattern rejection and
+   mismatch counts are deliberately unchanged."
+  [performance slates]
+  (let [slates (vec slates)
+        by-pattern (reduce (fn [m slate]
+                             (reduce (fn [m {:keys [pattern-id]}]
+                                       (update m pattern-id (fnil conj []) slate))
+                                     m (:candidates slate)))
+                           {} slates)
+        existing (into {} (map (juxt :id identity)) (:patterns performance))
+        ids (sort (into (set (keys existing)) (keys by-pattern)))
+        patterns (mapv (fn [id]
+                         (let [base (or (get existing id) (summarize id []))
+                               pattern-slates (vec (get by-pattern id []))]
+                           (assoc base :slate-none (count pattern-slates)
+                                  :none-slates pattern-slates)))
+                       ids)]
+    (assoc performance :none-count (count slates) :none-slates slates
+           :patterns (vec (sort-by (juxt (comp - :mismatch)
+                                         (comp - :slate-none)
+                                         (comp - :ruled) :id)
+                                   patterns)))))
+
+(defn read-none-slates [store]
+  (->> (turn-store/list-records store :limit Long/MAX_VALUE)
+       (keep none-slate)
+       (sort-by (juxt #(or (:at %) "") :turn-id) #(compare %2 %1))
+       vec))
+
 (defn- all-records-by-type [store type-revision valid-time]
   (loop [after nil records []]
     (let [page (queries/records-by-type
@@ -111,9 +164,14 @@
                       (:results response)))
                   (partition-all 200 ids)))))
 
-(defn read-performance [store]
+(defn read-performance
+  ([store] (read-performance store nil))
+  ([store choice-store]
   (let [valid-time (.format valid-time-format (java.time.Instant/now))
         records (mapcat #(all-records-by-type store % valid-time)
                         feedback-revisions)
-        references (reference-records store records valid-time)]
-    (assoc (aggregate records references) :valid-time valid-time)))
+        references (reference-records store records valid-time)
+        performance (assoc (aggregate records references) :valid-time valid-time)]
+    (if choice-store
+      (add-none-slates performance (read-none-slates choice-store))
+      performance))))

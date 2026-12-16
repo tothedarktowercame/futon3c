@@ -9837,7 +9837,8 @@
   (try
     (json-response
      200 (assoc (pattern-performance/read-performance
-                 (:graph-store (pattern-feedback/default-config)))
+                 (:graph-store (pattern-feedback/default-config))
+                 (xiang-store/store))
                 :ok true))
     (catch Throwable t
       (json-response 503 {:ok false :reason :pattern-performance-unavailable
