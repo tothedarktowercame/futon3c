@@ -3510,8 +3510,26 @@ def render_mashup_examples():
          [("Leila + Oren + Amina", "recorded-input"), ("public encounter prototype", "reviewable-output"),
           ("independent review missing", "blocked-input"), ("tested public learning", "prospective-benefit")]),
     ]
+    decision_specs = {
+        "common-light": (
+            "community learners retain the ability to design and deliver accessible immersive learning",
+            "fund a maintenance owner and independent evaluator",
+            "run the pilot without funded care or independent evaluation",
+            "reusable accessibility practice, evaluation instruments, and maintained studio infrastructure"),
+        "civic-future-room": (
+            "participating communities retain a legitimate, reusable foresight practice",
+            "require a domain steward and community mandate before admission",
+            "admit the installation without those authorities—or refuse and wait",
+            "a tested admission rule and stewardship capacity reusable by later civic projects"),
+        "evidence-to-experience": (
+            "public participants retain a tested understanding of the source research",
+            "fund source-authority review, rights clearance, and a learning test",
+            "prototype the encounter without certification or outcome measurement",
+            "shared translation, rights, and measurement capacity for the other compositions"),
+    }
     case_html = []
     for case_id, title, purpose, team, addition, gaps, standing, consequence, stewardship, cascade in cases:
+        population_outcome, decision_lever, alternative, spillover = decision_specs[case_id]
         gap_html = "".join("<li>%s</li>" % html.escape(gap) for gap in gaps)
         cascade_html = "".join(
             '<li class="cascade-node %s"><span>%s</span><small>%s</small></li>' %
@@ -3523,12 +3541,17 @@ def render_mashup_examples():
             '<dl><div><dt>Starting capabilities</dt><dd>%s</dd></div>'
             '<div><dt>Candidate addition</dt><dd>%s</dd></div>'
             '<div><dt>Output standing</dt><dd><span class="standing">%s</span></dd></div>'
-            '<div class="stewardship"><dt>Care loop</dt><dd>%s</dd></div></dl>'
+            '<div class="stewardship"><dt>Care loop</dt><dd>%s</dd></div>'
+            '<div class="population-outcome"><dt>Population outcome</dt><dd>%s</dd></div>'
+            '<div class="decision-lever"><dt>Decision lever</dt><dd>%s</dd></div>'
+            '<div class="explicit-alternative"><dt>Explicit alternative</dt><dd>%s</dd></div>'
+            '<div class="possible-spillover"><dt>Possible spillover</dt><dd>%s</dd></div></dl>'
             '<div class="mini-cascade" aria-label="%s benefit cascade"><h4>Benefit cascade</h4><ol>%s</ol></div>'
             '<div class="open-ports"><h4>Initial open capability ports</h4><ul>%s</ul></div>'
             '<p class="case-consequence">%s</p></article>' %
-            tuple(html.escape(x) if i not in (9, 10) else x for i, x in enumerate(
+            tuple(html.escape(x) if i not in (13, 14) else x for i, x in enumerate(
                 [case_id, standing, title, purpose, team, addition, standing, stewardship,
+                 population_outcome, decision_lever, alternative, spillover,
                  title, cascade_html, gap_html, consequence])))
     return (
         '<section id="speculative-mashups" aria-labelledby="mashup-title" data-example-standing="fictional-demo">'
@@ -3621,6 +3644,17 @@ def render_gap_closing():
         '<li><strong>Repeated</strong><span>replication across contexts</span></li>'
         '<li><strong>Scale-supported</strong><span>transport and harm evidence</span></li></ol></div>'
         '<p class="claim-boundary"><strong>Standing now: formalised, not estimated.</strong> The Common Light record names the causal question and missing observations; it supplies no measured probabilities and does not demonstrate improved chances of success at scale.</p></section>'
+        '<section class="ecosystem-decisions" aria-labelledby="ecosystem-title"><header><p class="section-number">Population and ecosystem view</p>'
+        '<h3 id="ecosystem-title">Which decisions could change several p(bloom) components?</h3>'
+        '<p>Each column remains a distinct population–capability–horizon claim. The rows are intervention hypotheses: they show where one decision might affect a focal composition and spill into others. They are neither effect estimates nor a licence to add unlike outcomes together.</p></header>'
+        '<div class="ecosystem-scroll"><table><thead><tr><th scope="col">Decision intervention</th><th scope="col">Common Light</th><th scope="col">Civic Future Room</th><th scope="col">Evidence to Experience</th><th scope="col">Ecosystem observation</th></tr></thead><tbody>'
+        '<tr data-decision="shared-evaluation"><th scope="row">Fund shared independent evaluation</th><td data-effect="direct">direct · makes learning gain estimable</td><td data-effect="spillover">spillover · reusable legitimacy evidence</td><td data-effect="direct">direct · tests public understanding</td><td>instrument reuse, evaluator independence, and forecast error across projects</td></tr>'
+        '<tr data-decision="keeper-capacity"><th scope="row">Fund stewardship and maintenance capacity</th><td data-effect="direct">direct · tests persistence at T</td><td data-effect="direct">direct · names post-installation care</td><td data-effect="spillover">spillover · preserves the encounter and its sources</td><td>capability persistence, maintenance burden, and survival after project funding</td></tr>'
+        '<tr data-decision="admission-rule"><th scope="row">Require authority and mandate before admission</th><td data-effect="limited">limited · consent authority already in scope</td><td data-effect="direct">direct · refuses unsupported civic legitimacy</td><td data-effect="direct">direct · requires source authority</td><td>refusals, later admissions, contested decisions, and harm observations</td></tr>'
+        '<tr data-decision="pooled-substrate"><th scope="row">Build shared accessible venue and measurement substrate</th><td data-effect="direct">direct · lowers repeated delivery cost</td><td data-effect="spillover">spillover · reusable installation capacity</td><td data-effect="direct">direct · reusable public-learning infrastructure</td><td>reuse by a second population, concentration risk, reach, and displaced alternatives</td></tr>'
+        '</tbody></table></div>'
+        '<div class="ecosystem-boundary"><p><strong>Portfolio state is a vector, not a score:</strong> three population outcomes + shared evaluator, stewardship, venue, and measurement capacity + separate harms and unmet needs.</p>'
+        '<p><strong>Learning criterion:</strong> record each prediction before the decision, observe local and spillover outcomes afterward, and ask whether prediction error falls across successive compositions despite turnover.</p></div></section>'
         '<h3 class="two-gaps-title">Two institutional gaps, at two different evidence standings</h3>'
         '<div class="gap-columns"><article data-gap="coordination"><h3>Coordination gap</h3>'
         '<p><strong>Demonstrated here as a software affordance.</strong> The page joins capabilities, work, people, evidence, missing roles, and prospective benefits in one inspectable route. A group can see why a team-up was proposed, which input is absent, who would need to care for the result, and what observation could move the claim.</p>'
@@ -3850,8 +3884,9 @@ body{max-width:90rem}.capacity-figure{width:1400px}
 #gap-closing{margin:4rem auto;max-width:74rem;padding:2.5rem;border:1px solid #b9c9cc;background:#fff}#gap-closing>header{max-width:62rem}#gap-closing h2{font-size:2.2rem;color:#173f49}.decision-dek{font:1.08rem/1.55 Georgia,serif;color:#384b50}.two-gaps-title{font:400 1.8rem/1.2 Georgia,serif;color:#173f49;margin:3rem 0 1rem}.gap-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#b9c9cc;border:1px solid #b9c9cc;margin:0 0 2rem}.gap-columns article{background:#f8fbfb;padding:1.5rem}.gap-columns article[data-gap="capital"]{background:#fffaf0}.gap-columns h3{font:400 1.65rem/1.15 Georgia,serif;color:#173f49;margin:.1rem 0 .7rem}.gap-columns ul{padding-left:1.2rem}.gap-next{border-left:3px solid #b36b16;padding:.4rem 0 .4rem 1rem;max-width:58rem}.stewardship dd{color:#8a3d32}
 .formal-model{margin:3rem 0;padding:2rem;border:1px solid #b9c9cc;background:#f8fbfb}.formal-model>header{max-width:62rem}.formal-model h3{font:400 2rem/1.15 Georgia,serif;color:#173f49;margin:.4rem 0}.estimand{font:1rem/1.55 ui-monospace,monospace;color:#795400;overflow-wrap:anywhere;background:#fffaf0;padding:.8rem;border-left:3px solid #b36b16}.estimand-key{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:#cbd9da;border:1px solid #cbd9da;margin:1.5rem 0}.estimand-key div{background:#fff;padding:.8rem}.estimand-key dt,.worked-estimand dt{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#76551c}.estimand-key dd,.worked-estimand dd{margin:.25rem 0;color:#384b50;font-size:.88rem}.worked-estimand{background:#fff;padding:1.4rem;border:1px solid #cbd9da}.worked-estimand h4,.causal-route h4,.evidence-ladder h4{font:400 1.35rem/1.2 Georgia,serif;color:#173f49;margin:.25rem 0 1rem}.worked-estimand>dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.8rem}.counterfactual{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#b9c9cc;border:1px solid #b9c9cc;margin:1.2rem 0}.counterfactual section{background:#edf7f7;padding:1rem}.counterfactual section[data-arm="alternative"]{background:#fffaf0}.counterfactual h5{font-size:.82rem;margin:0 0 .4rem;text-transform:uppercase;letter-spacing:.05em;color:#173f49}.contrast-output{border-top:1px solid #cbd9da;padding-top:.8rem}.contrast-output span{color:#a33;font-weight:600}.causal-route{margin:2rem 0}.causal-route ol{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));list-style:none;padding:0;gap:.7rem}.causal-route li{position:relative;padding:.8rem;border-top:3px solid #247486;background:#fff}.causal-route li:not(:last-child):after{content:"→";position:absolute;right:-.65rem;top:1.3rem;color:#247486;z-index:1}.causal-route li:last-child{border-top-color:#a33}.causal-route strong,.causal-route span{display:block}.causal-route span{font-size:.82rem;color:#596273;margin-top:.3rem}.vector-boundary{border-left:3px solid #a33;padding:.5rem 0 .5rem 1rem}.evidence-ladder{margin-top:2rem}.evidence-ladder ol{list-style:none;padding:0;margin:0}.evidence-ladder li{display:grid;grid-template-columns:12rem 1fr;border-top:1px solid #d4dddd;padding:.55rem 0;color:#7a8385}.evidence-ladder li.current{color:#20242a;border-top-color:#b36b16}.evidence-ladder li span{font-size:.85rem}.claim-boundary{margin:1rem 0 0;padding-top:1rem;border-top:1px solid #b9c9cc;color:#4e555e}
 .estimation-readiness{margin:1.5rem 0;background:#fff;padding:1.4rem;border:1px solid #cbd9da}.estimation-readiness h4{font:400 1.35rem/1.2 Georgia,serif;color:#173f49;margin:.25rem 0}.estimation-readiness header>p:last-child{color:#596273}.readiness-scroll{overflow-x:auto}.estimation-readiness table{width:100%;border-collapse:collapse;font-size:.85rem}.estimation-readiness th,.estimation-readiness td{text-align:left;vertical-align:top;padding:.65rem;border-top:1px solid #d4dddd}.estimation-readiness thead th{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:#596273}.estimation-readiness tbody th{min-width:10rem}.estimation-readiness td:nth-child(3),.estimation-readiness td:nth-child(4){min-width:15rem}.estimation-readiness [data-readiness]{display:inline-block;padding:.18rem .45rem;border-radius:1rem;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}.estimation-readiness [data-readiness="specified"]{background:#dceeee;color:#175364}.estimation-readiness [data-readiness="provisional"]{background:#fff0cd;color:#76551c}.estimation-readiness [data-readiness="missing"]{background:#fde1dc;color:#8a3027}.readiness-boundary{border-left:3px solid #b36b16;padding:.4rem 0 .4rem 1rem}
+.ecosystem-decisions{margin:3rem 0;padding:2rem;border:1px solid #b9c9cc;background:#fffaf0}.ecosystem-decisions>header{max-width:62rem}.ecosystem-decisions h3{font:400 2rem/1.15 Georgia,serif;color:#173f49;margin:.4rem 0}.ecosystem-scroll{overflow-x:auto;margin-top:1.5rem}.ecosystem-decisions table{width:100%;border-collapse:collapse;background:#fff;font-size:.82rem}.ecosystem-decisions th,.ecosystem-decisions td{text-align:left;vertical-align:top;padding:.75rem;border:1px solid #d4dddd;min-width:10rem}.ecosystem-decisions thead th{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:#596273}.ecosystem-decisions tbody th{color:#173f49}.ecosystem-decisions [data-effect="direct"]{background:#edf7f7}.ecosystem-decisions [data-effect="spillover"]{background:#fff7e6}.ecosystem-decisions [data-effect="limited"]{background:#f2f2f2;color:#596273}.ecosystem-boundary{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1.5rem}.ecosystem-boundary p{margin:0;padding:1rem;border-left:3px solid #247486;background:#fff}.ecosystem-boundary p:last-child{border-left-color:#b36b16}
 @media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
-@media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid,.gap-columns,.estimand-key,.worked-estimand>dl,.counterfactual,.causal-route ol{grid-template-columns:1fr}.mashup-card{min-height:0}.mashup-header h2{font-size:2.7rem}.flyaway{transform:none!important;margin:3rem 0;padding:2rem 1.25rem}#gap-closing,.formal-model{padding:1.5rem}.causal-route li:not(:last-child):after{content:"↓";right:auto;left:1rem;top:auto;bottom:-.7rem}.evidence-ladder li{grid-template-columns:1fr}}
+@media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid,.gap-columns,.estimand-key,.worked-estimand>dl,.counterfactual,.causal-route ol,.ecosystem-boundary{grid-template-columns:1fr}.mashup-card{min-height:0}.mashup-header h2{font-size:2.7rem}.flyaway{transform:none!important;margin:3rem 0;padding:2rem 1.25rem}#gap-closing,.formal-model,.ecosystem-decisions{padding:1.5rem}.causal-route li:not(:last-child):after{content:"↓";right:auto;left:1rem;top:auto;bottom:-.7rem}.evidence-ladder li{grid-template-columns:1fr}}
 """
     catalogue_html = render_capacity_catalogue(catalogue)
     catalogue_bridge = render_catalogue_bridge()
@@ -3933,6 +3968,10 @@ def check_capacity_herd_chapter(page):
         'class="estimation-readiness"', 'data-readiness="specified"',
         'data-readiness="provisional"', 'data-readiness="missing"',
         "2 specified · 3 provisional · 3 missing · 0 collecting · 0 observed · 0 independently verified.",
+        'class="ecosystem-decisions"', 'data-decision="shared-evaluation"',
+        'data-decision="keeper-capacity"', 'data-decision="admission-rule"',
+        'data-decision="pooled-substrate"', "Portfolio state is a vector, not a score:",
+        "prediction error falls across successive compositions despite turnover.",
         "No single global p(bloom).", "positive capability evidence never silently cancels a harm",
         "supplies no measured probabilities and does not demonstrate improved chances of success at scale.",
         "They are not Apollo Commons members, endorsements, forecasts, or measured outcomes.",
@@ -3949,6 +3988,8 @@ def check_capacity_herd_chapter(page):
         'class="mini-cascade" aria-label="Common Light benefit cascade"',
         'class="mini-cascade" aria-label="Civic Future Room benefit cascade"',
         'class="mini-cascade" aria-label="Evidence to Experience benefit cascade"',
+        'class="population-outcome"', 'class="decision-lever"',
+        'class="explicit-alternative"', 'class="possible-spillover"',
         'id="gap-closing"', "How can a community decide which possibilities merit investment",
         "FUTON sits between explaining how value emerged and deliberately creating conditions for value to emerge",
         "Two institutional gaps, at two different evidence standings",
