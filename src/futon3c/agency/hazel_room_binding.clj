@@ -25,7 +25,13 @@
                  (when (and (seq id) (seq room))
                    [id {:path room
                         :room-endpoint (get props "hazel-room/target-endpoint")
-                        :futon-address (get props "hazel-room/futon-address")
+                        ;; A spatial address is authoritative only after the room
+                        ;; has flowed through Cascade Live's registry model.  The
+                        ;; excursion assignment alone may not mint one.
+                        :futon-address (when (= "cascade-live-registry"
+                                                (get props "hazel-room/address-source"))
+                                         (get props "hazel-room/futon-address"))
+                        :address-source (get props "hazel-room/address-source")
                         :excursion-endpoint source
                         :source :substrate-2}]))))
        (group-by first)

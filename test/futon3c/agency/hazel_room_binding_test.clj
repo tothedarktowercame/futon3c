@@ -13,6 +13,7 @@
           {:path "/rooms/pattern-monkey/room.hz"
            :room-endpoint "hazel/room/pattern-monkey"
            :futon-address nil
+           :address-source nil
            :excursion-endpoint "futon3c-d/excursion/pattern-monkey"
            :source :substrate-2}}
          (binding/binding-index [pattern-monkey-edge]))))
@@ -22,6 +23,12 @@
     (let [other (assoc-in pattern-monkey-edge ["hx/props" "hazel-room/path"]
                           "/other/pattern-monkey/room.hz")]
       (is (empty? (binding/binding-index [pattern-monkey-edge other]))))))
+
+(deftest excursion-metadata-cannot-mint-a-futon-address
+  (let [invented (assoc-in pattern-monkey-edge
+                           ["hx/props" "hazel-room/futon-address"] "F 3.20")]
+    (is (nil? (get-in (binding/binding-index [invented])
+                      ["pattern-monkey" :futon-address])))))
 
 (deftest direct-hazel-clock-remains-authoritative
   (is (= {:path "/rooms/direct/room.hz" :source :direct-hazel-clock}
