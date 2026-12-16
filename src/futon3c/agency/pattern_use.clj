@@ -44,6 +44,12 @@
 (defn- plain-id [v]
   (some-> v str (str/replace #"^~" "") (str/replace #"\?$" "")))
 
+(defn- observation-at [record]
+  ;; Settlement may be replayed during a bounded catch-up.  The reply timestamp
+  ;; is when the agent made the choice/ruling; parser wall-clock time is only a
+  ;; fallback for legacy records that lack it.
+  (or (:reply_at record) (str (Instant/now))))
+
 (defn parse-choice-line [reply]
   (some (fn [line]
           (when-let [[_ raw text] (re-matches choice-line-re (str/trim line))]
@@ -82,7 +88,7 @@
     (let [line (parse-choice-line (:reply_text record))
           candidate-ids (vec (keep #(some-> % :pattern plain-id)
                                    (:shown_candidates render)))
-          base {:at (str (Instant/now)) :candidate_ids candidate-ids
+          base {:at (observation-at record) :candidate_ids candidate-ids
                 :pick_source (:shown_source render)}]
       (cond
         (nil? line) (assoc base :source "no-line")
@@ -108,7 +114,7 @@
                                       (:shown_candidates render))))
               reply (str (:reply_text record))
           line (parse-line reply)
-          base (cond-> {:pattern pattern :at (str (Instant/now))}
+          base (cond-> {:pattern pattern :at (observation-at record)}
                  (:source pick) (assoc :pick_source (:source pick)))]
       (cond
         (str/blank? reply)

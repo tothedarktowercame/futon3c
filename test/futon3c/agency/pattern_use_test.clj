@@ -14,6 +14,7 @@
   [pattern reply]
   {:origin "operator" :agent_id "claude-17" :session_id "s" :turn_id "t"
    :created_at "2026-12-07T00:00:00Z" :source_text "operator text"
+   :reply_at "2026-12-07T00:01:00Z"
    :reply_text reply
    :proposed_patterns [{:patterns [(str "~" pattern)] :job_id "j-1"
                         :shown_source "驴/previous-round"
@@ -126,6 +127,7 @@
                      (str "Pattern choice: x/two — title fits the operator turn\n"
                           "Pattern x/two: adapted — used with a narrower scope"))]
         (is (= "x/two" (:pattern (pattern-use/choice-for r))))
+        (is (= "2026-12-07T00:01:00Z" (:at (pattern-use/choice-for r))))
         (is (= "line" (:source (pattern-use/choice-for r))))
         (is (= "x/two" (:pattern (pattern-use/use-for r))))
         (is (= "adapted" (:outcome (pattern-use/use-for r))))))
