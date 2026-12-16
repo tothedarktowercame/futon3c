@@ -452,6 +452,18 @@ def collaboration_exhibit_recount(page):
         fails.append("collaboration exhibit confuses evidence completeness with benefit size")
     if "85/100" in visible or "90/100" in visible or "not quoted as Murch's words" not in visible:
         fails.append("collaboration exhibit publishes the recalled numeric wording as Murch's quote")
+    for boundary in ("participant-confirmed-causal-account",
+                     "action-enabling-benefit-not-yet-capability-gain",
+                     "Joe proceeded with the Mozilla Incubator proposal",
+                     "would not have put in the proposal otherwise",
+                     "Murch's exact wording remains Joe's report until Murch confirms it",
+                     "does not alter the 6 / 8 Santa Fe Joe capability-certificate evidence count",
+                     "not a strict capability gain"):
+        if boundary not in visible:
+            fails.append("collaboration exhibit loses action-benefit boundary %s" % boundary)
+    if ":formal-fit :action-enabling-benefit-not-yet-capability-gain" not in receipt or \
+            ":known-action-benefit-preserved true" not in receipt:
+        fails.append("collaboration receipt collapses action benefit into strict capability gain")
     return fails
 
 

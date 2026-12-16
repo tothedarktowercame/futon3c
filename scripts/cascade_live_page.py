@@ -490,7 +490,10 @@ def build_pbloom(cards, add, index):
             ":strong 3 :bounded 3 :not-public-evidence 2 :total 8",
             ":strong 0 :bounded 2 :not-public-evidence 6 :total 8",
             "Rob has not confirmed this benefit statement in the cited record",
-            "exact wording is not in the current record"]
+            "exact wording is not in the current record",
+            ":standing :participant-confirmed-causal-account",
+            ":formal-fit :action-enabling-benefit-not-yet-capability-gain",
+            ":known-action-benefit-preserved true"]
         if any(token not in exhibit_receipt for token in required) or exhibit_receipt.count(
                 ":mutual-benefit-certified? false") != 2:
             raise ValueError("collaboration receipt lacks required boundary")
@@ -519,6 +522,14 @@ def build_pbloom(cards, add, index):
         (Pre("Murch's Triangle Cubed practice\n  → Santa Fe collaboration\n  → needs plus feasibility / viability / desirability\n"
              "  → TC causal and compositional prototypes\n  → candidate later-work improvements"), None),
         ("Blocked: Murch-side wording is approximate and consent-gated; persistence and harm review are missing.", None)]))
+    exhibit.sections.append(("Proposal-enabling action benefit", [
+        ("Standing: participant-confirmed-causal-account.", None),
+        ("Formal fit: action-enabling-benefit-not-yet-capability-gain.", None),
+        ("Outcome: Joe proceeded with the Mozilla Incubator proposal.", None),
+        ("Counterfactual: Joe states that he would not have put in the proposal otherwise.", None),
+        ("Trigger: Murch reportedly said “let's go for it!”", None),
+        ("Attribution boundary: Joe can state the effect on himself; Murch's exact wording remains Joe's report until Murch confirms it.", None),
+        ("This action benefit does not alter the 6 / 8 Santa Fe Joe capability-certificate evidence count and is not a strict capability gain.", None)]))
     exhibit.sections.append(("Eight-obligation evidence matrix", [
         (Pre("obligation              Dallas Joe  Dallas Rob  Santa Fe Joe  Santa Fe Murch\n"
              "beneficiary             backed      backed      backed        backed\n"
