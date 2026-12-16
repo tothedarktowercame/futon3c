@@ -72,20 +72,28 @@ def prepare(state_path):
     pre_state = {key: value for key, value in state.items() if key != "intent"}
     page = state["current"]
     retry = state.get("retry", {}).get("count", 0)
-    run = f"R5-2c375a1-blocked-{page}-v{retry + 1}"
+    continuation = state.get("continuation") or {}
+    batch_pages = (continuation.get("assessment_pages")
+                   if continuation.get("after_current") == "batch-assessment-wave" else None)
+    is_batch = bool(batch_pages and page == batch_pages[0])
+    run = (f"R5-2c375a1-blocked-batch-v1" if is_batch
+           else f"R5-2c375a1-blocked-{page}-v{retry + 1}")
     page_list = state_path.parent / "blocked-render-page.txt"
-    page_list.write_text(page + "\n")
+    page_list.write_text("\n".join(batch_pages if is_batch else [page]) + "\n")
+    concurrency = continuation.get("assessment_concurrency", 4) if is_batch else 1
+    cores = list(range(16, 16 + concurrency * continuation.get("cores_per_page", 2))) if is_batch else [24, 25]
     command = (
-        "exec taskset -c 24,25 env PAPERPRINTER_TRACE=1 PROOF_TIMEOUT=1200 "
+        f"exec taskset -c {','.join(map(str, cores))} env PAPERPRINTER_TRACE=1 PROOF_TIMEOUT=1200 "
         "TIMEOUT=1700 HEAVY_TOKENS=2 HEAVY_PRIO=10 "
-        f"bash corpus-run5.sh {WORKTREE} {run} 1 "
+        f"bash corpus-run5.sh {WORKTREE} {run} {concurrency} "
         f"{page_list}"
     )
     state["intent"] = {
         "dispatch/id": f"blocked-render-{page}-r{retry}",
-        "dispatch/action": "render-page",
+        "dispatch/action": "render-page-batch" if is_batch else "render-page",
         "dispatch/parameters": {
-            "page": page, "run": run, "cores": [24, 25],
+            "page": page, "pages": batch_pages if is_batch else [page],
+            "run": run, "cores": cores, "concurrency": concurrency,
             "trace": True, "rule_timing": True, "proof_timeout_seconds": 1200,
             "outer_timeout_seconds": 1700, "worktree_tip": git_tip(WORKTREE),
             "command": command,
@@ -93,7 +101,9 @@ def prepare(state_path):
         "pre-state/version": state["version"],
         "pre-state/digest": digest(pre_state),
         "expected/postcondition": {
-            "success": f"{CORPUS}/runs/{run}/rows/{page}.records.jsonl exists and is nonempty",
+            "success": ("all page records exist and are nonempty: " + ",".join(batch_pages)
+                        if is_batch else
+                        f"{CORPUS}/runs/{run}/rows/{page}.records.jsonl exists and is nonempty"),
             "failure": "failure bundle retains renderer stack trace and rule-check-timing JSONL",
         },
         "status": "prepared", "prepared_at": now(),
@@ -164,7 +174,17 @@ def park(state_path):
     if not agent or not agent.get("session-id"):
         raise SystemExit("refusing: codex-33 has no registered session")
     page = intent["dispatch/parameters"]["page"]
-    payload = (
+    pages = intent["dispatch/parameters"].get("pages", [page])
+    if len(pages) > 1:
+        payload = (
+            f"BLOCKED RENDER BATCH resumed for {','.join(pages)}. Reconcile durable state at {state_path}; "
+            "inspect every page's records, stack trace, render timing and incremental rule timing. "
+            "Aggregate recurring inefficiencies, implement and test shared improvements once, and rerun only "
+            "affected pages. Preserve isolated artifacts and record a typed blocker for any page that exhausts "
+            "its assessment. Do not silently fall back to serial dispatch. Stop only for a typed blocker "
+            "requiring Joe, or after the ordered corpus is complete.")
+    else:
+        payload = (
         f"BLOCKED RENDER STEP resumed for {page}. Reconcile durable state at {state_path}; "
         "inspect the completed render records, stack trace, render timing and incremental rule timing. "
         "If the postcondition holds, record measurements and advance exactly one page in the persisted "
@@ -172,8 +192,7 @@ def park(state_path):
         "improvement, increment retry state, rerun the same page, and park on that retry; permit at most "
         "two focused retries per page before recording a typed blocker. Never run two "
         "diagnostic renders concurrently. On every new dispatch register the next Agency park. Stop only "
-        "for a typed blocker requiring Joe, or after the ordered corpus is complete."
-    )
+        "for a typed blocker requiring Joe, or after the ordered corpus is complete.")
     response = request_json("http://127.0.0.1:7070/api/alpha/park", {
         "agent": "codex-33", "session": agent["session-id"], "surface": "emacs-repl",
         "mode": "between-turn", "awaiting": [intent["agency_job_id"]],
