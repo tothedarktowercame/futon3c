@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Focused tests for mission-specific Cascade Live projection semantics."""
+
+import importlib.util
+import pathlib
+import unittest
+
+
+HERE = pathlib.Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("cascade_live_page", HERE / "cascade_live_page.py")
+PAGE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PAGE)
+
+
+class TransformationClaimsTest(unittest.TestCase):
+    def test_holder_transition_keeps_passes_and_exposes_failed_residual(self):
+        row = {
+            "kind": "holder-transition", "predecessor_revision": "r1", "revision": "r2",
+            "checker_results": [
+                {"checker_id": "crosswalk", "status": "pass"},
+                {"checker_id": "denominator", "status": "fail",
+                 "residual_ids": ["residual/missing-denominator"]},
+            ],
+        }
+        preserved, changed, invalidated = PAGE.transformation_claims(row)
+        self.assertEqual(["checker remains passing: crosswalk"], preserved)
+        self.assertEqual(["holder revision: r1 → r2"], changed)
+        self.assertEqual(["residual/missing-denominator"], invalidated)
+
+    def test_relation_does_not_invent_unrecorded_claims(self):
+        self.assertEqual(([], [], []), PAGE.transformation_claims({
+            "kind": "relation-recorded", "relation_type": "archives"}))
+
+    def test_relation_preserves_explicit_claims_only(self):
+        row = {"kind": "relation-recorded", "preserved_claims": ["p"],
+               "changed_claims": ["q"], "invalidated_claims": ["r"]}
+        self.assertEqual((["p"], ["q"], ["r"]), PAGE.transformation_claims(row))
+
+
+if __name__ == "__main__":
+    unittest.main()

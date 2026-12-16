@@ -155,6 +155,8 @@ def _all_wires_read(wires, dag_path):
 WM_LIMITS = os.path.join(HOME, "storage/cascade-live/wm-joins/open-limits.json")
 AUTHORITY_LEDGER = os.path.join(
     HOME, "code/futon4/holes/missions/M-formal-cascade-live/registry-ledger-v1.jsonl")
+WORKING_MODEL = os.path.join(
+    HOME, "code/futon4/holes/missions/M-formal-cascade-live/instantiate-working-model-v1.json")
 PBLOOM_DIR = os.path.join(HOME, "code/futon3c/holes/labs/M-diagramprover")
 PBLOOM_CONTRACT = os.path.join(PBLOOM_DIR, "PBLOOM-COLLABORATION-CONTRACT.md")
 PBLOOM_SPEC = os.path.join(PBLOOM_DIR, "pbloom-collaboration-causal-spec.json")
@@ -251,14 +253,41 @@ def read_cascade_registry():
             standings[row["node_id"]] = row
     relations = [r for r in rows if r.get("kind") == "relation-recorded"]
     transitions = [r for r in rows if r.get("kind") == "holder-transition"]
+    evolution = {"supersedes", "refactors-to", "merges-into", "archives", "abandons"}
+    transformations = [r for r in relations if r.get("relation_type") in evolution]
+    transformations.extend(transitions)
     return {"status": "ok" if not bad else "malformed", "rows": rows, "bad": bad,
             "nodes": nodes, "standings": standings, "relations": relations,
-            "transitions": transitions}
+            "transitions": transitions, "transformations": transformations}
+
+
+def read_cascade_working_model():
+    try:
+        with open(WORKING_MODEL, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def transformation_claims(row):
+    """Return recorded preservation/change/invalidation claims without inventing any."""
+    if row.get("kind") != "holder-transition":
+        return (row.get("preserved_claims") or [], row.get("changed_claims") or [],
+                row.get("invalidated_claims") or [])
+    checks = row.get("checker_results") or []
+    preserved = ["checker remains passing: %s" % c.get("checker_id")
+                 for c in checks if c.get("status") == "pass"]
+    changed = ["holder revision: %s → %s" % (
+        row.get("predecessor_revision", "unknown"), row.get("revision", "unknown"))]
+    invalidated = [residual for c in checks if c.get("status") != "pass"
+                   for residual in c.get("residual_ids") or []]
+    return preserved, changed, invalidated
 
 
 def build_registry_landing(cards, add, index):
     """Make the authoritative registry visible from the exact #futon landing card."""
     registry = read_cascade_registry()
+    model = read_cascade_working_model()
     entry = cards[ENTRY]
     nodes, standings = registry["nodes"], registry["standings"]
     halls = [n for n in nodes.values() if n.get("node_kind") == "hall"]
@@ -287,6 +316,8 @@ def build_registry_landing(cards, add, index):
     ] or [("No holder transition has been recorded.", None)]))
     EXTRA_SOURCES.append(("registry-ledger-v1.jsonl", AUTHORITY_LEDGER, "append-only authority registry",
                           "the current Cascade Live halls, rooms, relations and recorded standings"))
+    EXTRA_SOURCES.append(("instantiate-working-model-v1.json", WORKING_MODEL, "verified working model",
+                          "the proposal refusal, dispatch examples, and bounded counterfactual"))
     if registry["status"] != "ok":
         words = "the authoritative registry is unreadable or has %d malformed rows" % registry["bad"]
         card.notes.append(Gap(words))
@@ -337,6 +368,47 @@ def build_registry_landing(cards, add, index):
         if not cards[cid].outs:
             cards[cid].outs = [("no outgoing registry relation recorded", card.id)]
 
+    # Evolution is navigated by semantic transformation, separately from transaction order.
+    transforms = add(Card("cascade-specification-transformations", "group",
+                          "How specifications transform", card.id, "transformations",
+                          "Typed predecessor/successor changes. Missing preservation, change, or "
+                          "invalidation evidence stays visible as unrecorded.",
+                          G.State("%d typed transformations" % len(registry["transformations"]),
+                                  AUTHORITY_LEDGER)))
+    card.contains.insert(0, transforms.id)
+    transforms.ins = [("typed evolution relations and holder transitions", card.id)]
+    transforms.outs = [("the current registry projection", card.id)]
+    for number, row in enumerate(registry["transformations"], 1):
+        is_transition = row.get("kind") == "holder-transition"
+        kind = "supersedes" if is_transition else row.get("relation_type", "unknown")
+        sources = ([row.get("predecessor_node")] if is_transition else row.get("sources") or [])
+        targets = ([row.get("successor_node")] if is_transition else row.get("targets") or [])
+        identity = str(row.get("relation_id") or row.get("event_id") or "transformation-%d" % number)
+        tid = "registry-transformation-" + re.sub(r"[^a-z0-9]+", "-", identity.lower()).strip("-")
+        preserved, changed, invalidated = transformation_claims(row)
+        title = "%s: %s → %s" % (kind, ", ".join(filter(None, sources)),
+                                  ", ".join(filter(None, targets)))
+        tcard = add(Card(tid, "thing", title, transforms.id, kind,
+                         str(row.get("rationale") or "No rationale recorded."),
+                         G.State(str(row.get("standing") or "typed"), AUTHORITY_LEDGER)))
+        transforms.contains.append(tid)
+        tcard.ins = [("predecessor: %s" % (", ".join(filter(None, sources)) or "not recorded"),
+                     ids.get(sources[0]) if len(sources) == 1 and sources[0] in ids else transforms.id)]
+        tcard.outs = [("successor: %s" % (", ".join(filter(None, targets)) or "not recorded"),
+                      ids.get(targets[0]) if len(targets) == 1 and targets[0] in ids else card.id)]
+        tcard.sections.append(("Transformation identity", [
+            ("relation %s; kind %s" % (identity, kind), None),
+            ("evidence boundary %s" % (row.get("observed_at") or row.get("event_id") or "not recorded"), None)]))
+        tcard.sections.append(("Preserved claims", [(claim, None) for claim in preserved]
+                               or [("No preserved claims are recorded.", None)]))
+        tcard.sections.append(("Changed claims", [(claim, None) for claim in changed]
+                               or [("No changed claims are recorded.", None)]))
+        tcard.sections.append(("Invalidated claims", [(claim, None) for claim in invalidated]
+                               or [("No invalidated claims are recorded.", None)]))
+        if is_transition:
+            tcard.sections.append(("Revision boundary", [
+                ("%s → %s" % (row.get("predecessor_revision"), row.get("revision")), None)]))
+
     # Browse the append-only transaction history as reproducible evidence cuts.
     history = add(Card("cascade-registry-history", "group", "Registry history and earlier states",
                        card.id, "history", "One card per immutable ledger event, in transaction order. "
@@ -380,6 +452,49 @@ def build_registry_landing(cards, add, index):
     for offset, cid in enumerate(event_cards):
         cards[cid].ins = [("previous event", event_cards[offset - 1] if offset else history.id)]
         cards[cid].outs = [("next event", event_cards[offset + 1] if offset + 1 < len(event_cards) else card.id)]
+
+    walkthrough = add(Card("cascade-working-model-walkthrough", "group", "Working-model walkthrough",
+                           card.id, "demo", "The bounded proposal, admission, and counterfactual cases "
+                           "used by the public demonstration.",
+                           G.State("available" if model else G.NOT_MEASURED,
+                                   WORKING_MODEL if model else None)))
+    card.contains.insert(0, walkthrough.id)
+    walkthrough.ins = [("verified working-model fixture", card.id)]
+    walkthrough.outs = [("the authoritative registry", card.id)]
+    if not model:
+        words = "the verified working-model fixture is unreadable"
+        walkthrough.notes.append(Gap(words))
+        index["named"].append((walkthrough.id, words, WORKING_MODEL.replace(HOME, "~")))
+    else:
+        proposal = model.get("room_proposal") or {}
+        benefit = next((f for f in model.get("admission_fixtures") or []
+                        if f.get("id") == "admission/unassessed-benefit"), {})
+        proposal_card = add(Card("cascade-demo-proposal", "thing", "Propose a room without completing it",
+                                 walkthrough.id, "proposal", str(proposal.get("purpose") or ""),
+                                 G.State(str(proposal.get("derived_state") or "unknown"), WORKING_MODEL)))
+        walkthrough.contains.append(proposal_card.id)
+        proposal_card.ins = [("proposal %s" % proposal.get("id", "not recorded"), walkthrough.id)]
+        proposal_card.outs = [("admission decision", "cascade-demo-admission")]
+        proposal_card.sections.append(("Completion boundary", [
+            ("requested %s; derived %s" % (proposal.get("requested_state"), proposal.get("derived_state")), None),
+            ("refusal %s" % proposal.get("refusal", "not recorded"), None)]))
+        admission = add(Card("cascade-demo-admission", "thing", "Unassessed benefit is refused",
+                             walkthrough.id, "admission", "A current specification does not supply a "
+                             "beneficiary or causal mechanism.",
+                             G.State(str(benefit.get("decision") or "unknown"), WORKING_MODEL)))
+        walkthrough.contains.append(admission.id)
+        admission.ins = [("proposal admission", proposal_card.id)]
+        admission.outs = [("bounded counterfactual", "cascade-demo-counterfactual")]
+        admission.sections.append(("Reasons", [(str(reason), None) for reason in benefit.get("reasons") or []]
+                                   or [("No reasons recorded.", None)]))
+        channel = model.get("operator_turn_channel") or {}
+        counterfactual = add(Card("cascade-demo-counterfactual", "thing",
+                                  "Operator-turn counterfactual", walkthrough.id, "counterfactual",
+                                  str(channel.get("scope") or ""), G.State("bounded", WORKING_MODEL)))
+        walkthrough.contains.append(counterfactual.id)
+        counterfactual.ins = [("with operator-turn observation: %s" % channel.get("with_channel", "unknown"),
+                               admission.id)]
+        counterfactual.outs = [("without observation: %s" % channel.get("without_channel", "unknown"), card.id)]
 
 
 def read_wm_hazel_workspace():

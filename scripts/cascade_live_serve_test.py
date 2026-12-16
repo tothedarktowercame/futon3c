@@ -95,4 +95,29 @@ status, body, _h, took = get()
 assert len(runs) == n + 1 and body == "writing %d" % len(runs), (body, runs)
 assert SLOW <= took < S.WAIT, took
 
-print("ok: 7 cases")
+# 8. The real source-key path notices a supported source-table change. This is the
+# production seam used for the authority ledger and working-model fixture.
+wait_idle()
+dependency = os.path.join(tmp, "authority.jsonl")
+open(dependency, "w").write("one\n")
+open(S.PAGE, "w").write('<table><tr data-path="%s"></tr></table>' % dependency)
+S.cascade_store.census = lambda: ({t: 0 for t in S.cascade_store.TYPES}, None)
+# The test replaced source_key above; restore the implementation from the module source.
+import importlib
+S = importlib.reload(S)
+S.KEY_FILE = os.path.join(tmp, "key.json")
+S.PAGE = os.environ["CASCADE_LIVE_OUT"]
+S.cascade_store.census = lambda: ({t: 0 for t in S.cascade_store.TYPES}, None)
+before = S.source_key()
+S.keep_key(before)
+S._state["looked"] = 0.0
+S.check_in_background = lambda: None
+S.subprocess = types.SimpleNamespace(run=slow_generator)
+open(dependency, "a").write("two\n")
+after = S.source_key()
+assert before != after, "a supported source change did not invalidate the cache key"
+run_count = len(runs)
+S.write_if_due()
+assert len(runs) == run_count + 1, "supported source change did not run the projection producer"
+
+print("ok: 8 cases; supported-source-change invalidates cache and runs producer")
