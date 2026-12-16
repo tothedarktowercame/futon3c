@@ -1,0 +1,50 @@
+{:schema :futon.diagramprover/pbloom-markov-scenarios-v1
+ :standing :scenario-assumptions-not-observations
+ :question "What numerical p(bloom) contrasts follow from explicit finite stochastic kernels?"
+ :states [0 1]
+ :chain [:C1 :C2 :C3 :C4 :C5 :C6 :C7]
+ :meaning
+ {:C1 "collaborative episode"
+  :C2 "participant durable capability gain"
+  :C3 "shared contribution"
+  :C4 "project capability gain"
+  :C5 "downstream use"
+  :C6 "beneficiary capability observation"
+  :C7 "lasting population capability gain"
+  :H1 "possible harm following downstream use"}
+ :scenarios
+ {:conservative
+  {:provenance :illustrative-assumption
+   :kernels
+   [{:from :C1 :to :C2 :p1-given [1/10 2/5]}
+    {:from :C2 :to :C3 :p1-given [1/20 1/2]}
+    {:from :C3 :to :C4 :p1-given [1/20 1/2]}
+    {:from :C4 :to :C5 :p1-given [1/20 2/5]}
+    {:from :C5 :to :C6 :p1-given [1/50 2/5]}
+    {:from :C6 :to :C7 :p1-given [1/50 1/2]}]
+   :harm-kernel {:from :C5 :to :H1 :p1-given [1/100 1/20]}}
+  :central
+  {:provenance :illustrative-assumption
+   :kernels
+   [{:from :C1 :to :C2 :p1-given [1/10 3/5]}
+    {:from :C2 :to :C3 :p1-given [1/20 7/10]}
+    {:from :C3 :to :C4 :p1-given [1/20 7/10]}
+    {:from :C4 :to :C5 :p1-given [1/20 3/5]}
+    {:from :C5 :to :C6 :p1-given [1/50 3/5]}
+    {:from :C6 :to :C7 :p1-given [1/50 7/10]}]
+   :harm-kernel {:from :C5 :to :H1 :p1-given [1/100 1/20]}}
+  :optimistic
+  {:provenance :illustrative-assumption
+   :kernels
+   [{:from :C1 :to :C2 :p1-given [1/10 4/5]}
+    {:from :C2 :to :C3 :p1-given [1/20 17/20]}
+    {:from :C3 :to :C4 :p1-given [1/20 17/20]}
+    {:from :C4 :to :C5 :p1-given [1/20 4/5]}
+    {:from :C5 :to :C6 :p1-given [1/50 4/5]}
+    {:from :C6 :to :C7 :p1-given [1/50 17/20]}]
+   :harm-kernel {:from :C5 :to :H1 :p1-given [1/100 1/20]}}}
+ :interpretation
+ {:benefit-contrast "P(C7=1 | do(C1=1)) - P(C7=1 | do(C1=0))"
+  :harm-contrast "P(H1=1 | do(C1=1)) - P(H1=1 | do(C1=0))"
+  :aggregation "Report benefit and harm separately; no net score without an explicit value rule."
+  :epistemic-rule "Scenario outputs are conditional consequences of these assumptions, not empirical estimates or forecasts."}}

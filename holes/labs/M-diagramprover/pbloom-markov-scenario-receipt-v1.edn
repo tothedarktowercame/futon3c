@@ -1,0 +1,47 @@
+{:schema :futon.diagramprover/pbloom-markov-scenario-receipt-v1
+ :generated-by "bb holes/labs/M-diagramprover/check_pbloom_markov_scenarios.clj"
+ :inputs "holes/labs/M-diagramprover/pbloom-markov-scenarios-v1.edn"
+ :standing :scenario-calculated-not-empirically-estimated
+ :semantics
+ {:category "finite stochastic kernels (FinStoch instance)"
+  :composition "matrix multiplication, specialised to binary states"
+  :copy "C5 is copied into separate benefit and harm continuations"
+  :discard "unreported intermediate states are marginalised"
+  :intervention "C1 is deterministically fixed to 0 or 1"}
+ :results
+ {:central
+  {:benefit
+   {:do-collaboration-0 0.08038077
+    :do-collaboration-1 0.12620512
+    :delta-p-bloom 0.04582435}
+   :harm
+   {:do-collaboration-0 0.0147445
+    :do-collaboration-1 0.019392
+    :delta 0.0046475}}
+  :conservative
+  {:benefit
+   {:do-collaboration-0 0.04464116
+    :do-collaboration-1 0.04851944
+    :delta-p-bloom 0.00387828}
+   :harm
+   {:do-collaboration-0 0.0132985
+    :do-collaboration-1 0.014149
+    :delta 8.505E-4}}
+  :optimistic
+  {:benefit
+   {:do-collaboration-0 0.1437447
+    :do-collaboration-1 0.3612711
+    :delta-p-bloom 0.2175264}
+   :harm
+   {:do-collaboration-0 0.01662
+    :do-collaboration-1 0.03006
+    :delta 0.01344}}}
+ :range {:delta-p-bloom [0.00387828 0.2175264]}
+ :checks
+ {:all-kernels-normalised true
+  :planted-invalid-probability-rejected true
+  :binary-composition-control true
+  :benefit-deltas-ordered true
+  :benefit-and-harm-not-collapsed true}
+ :interpretation
+ "The numbers are consequences of published illustrative assumptions. They are neither observations nor forecasts."}
