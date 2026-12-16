@@ -3399,29 +3399,45 @@ def catalogue_adjacent(catalogue, selected_id):
 
 
 def render_capacity_catalogue(catalogue):
-    rows = catalogue["items"]
-    ids = [r.get("item/id") for r in rows if r.get("item/id")]
-    default = "E-daily-loop-burn-in" if "E-daily-loop-burn-in" in ids else (ids[0] if ids else "")
-    by_id = {r.get("item/id"): r for r in rows}
-    selected = by_id.get(default, {})
-    options = "".join('<option value="%s"%s>%s</option>' %
-                      (html.escape(i), ' selected' if i == default else '', html.escape(i)) for i in ids)
-    def card(entry):
-        candidate, shared = entry["row"], entry["shared"]
-        benefit = shared[0]
-        metadata = catalogue["benefits"].get(benefit)
-        title = metadata.get("title") if metadata else "[missing benefit metadata]"
-        return ('<article class="alignment-card" data-item-id="%s"><h3>%s</h3>'
-                '<p><strong>Reason:</strong> serves the same recorded benefit.</p>'
-                '<p><strong>%s — %s</strong></p><p>Selected path: %s</p><p>Candidate path: %s</p>'
-                '<p>Candidate standing: %s · combined relation hops: %s</p></article>' %
-                tuple(map(html.escape, [candidate.get("item/id", "missing item"), candidate.get("item/id", "missing item"),
-                                        benefit, title, catalogue_path(selected, benefit),
-                                        catalogue_path(candidate, benefit), candidate.get("result", "missing"),
-                                        str(entry["combined_hops"])])))
-    adjacent = catalogue_adjacent(catalogue, default)
-    cards = "".join(card(x) for x in adjacent) or '<p class="catalogue-empty">No adjacent item shares a recorded benefit.</p>'
-    selected_benefits = ", ".join(selected.get("benefits") or []) or "No recorded benefit path"
+    paths = [r for r in catalogue["items"] if r.get("result") in ("direct", "through-one-hop")]
+    gaps = [r for r in catalogue["items"] if r.get("result") == "unreached"]
+    benefit_ids = sorted({b for row in paths for b in row.get("benefits", [])})
+    default_benefit = "B08" if "B08" in benefit_ids else (benefit_ids[0] if benefit_ids else "")
+    aligned = [r for r in paths if default_benefit in r.get("benefits", [])]
+    direct = sorted((r for r in aligned if r.get("result") == "direct"), key=lambda r: r["item/id"])
+    one_hop = sorted((r for r in aligned if r.get("result") == "through-one-hop"), key=lambda r: r["item/id"])
+    default_item = "E-daily-loop-burn-in" if any(r["item/id"] == "E-daily-loop-burn-in" for r in aligned) else (aligned[0]["item/id"] if aligned else "")
+    by_id = {r.get("item/id"): r for r in paths}
+    selected = by_id.get(default_item, {})
+    benefit_options = "".join('<option value="%s"%s>%s — %s</option>' %
+                              (html.escape(b), ' selected' if b == default_benefit else '', html.escape(b),
+                               html.escape((catalogue["benefits"].get(b) or {}).get("title", "[missing benefit metadata]")))
+                              for b in benefit_ids)
+    item_options = "".join('<option value="%s"%s>%s</option>' %
+                           (html.escape(r["item/id"]), ' selected' if r["item/id"] == default_item else '', html.escape(r["item/id"]))
+                           for r in sorted(aligned, key=lambda r: r["item/id"]))
+    def aligned_row(row):
+        return ('<li data-item-id="%s"><strong>%s</strong><br><span class="relation-path">%s</span></li>' %
+                tuple(html.escape(x) for x in [row["item/id"], row["item/id"], catalogue_path(row, default_benefit)]))
+    direct_html = "".join(aligned_row(r) for r in direct) or "<li>No direct work item is recorded.</li>"
+    one_hop_html = "".join(aligned_row(r) for r in one_hop) or "<li>No one-hop work item is recorded.</li>"
+    metadata = catalogue["benefits"].get(default_benefit) or {}
+    related = catalogue_adjacent(catalogue, default_item)
+    def related_card(entry):
+        candidate = entry["row"]
+        return ('<article class="alignment-card" data-item-id="%s"><h3>%s</h3><p><strong>Reason:</strong> serves the same recorded benefit.</p>'
+                '<p>Selected path: %s</p><p>Candidate path: %s</p><p>Candidate standing: %s · combined relation hops: %s</p></article>' %
+                tuple(html.escape(x) for x in [candidate["item/id"], candidate["item/id"], catalogue_path(selected, default_benefit),
+                                               catalogue_path(candidate, default_benefit), candidate.get("result", "missing"),
+                                               str(entry["combined_hops"])]))
+    related_html = "".join(related_card(x) for x in related if default_benefit in x["shared"])
+    if not related_html:
+        related_html = '<p class="catalogue-empty">No adjacent item shares this recorded benefit.</p>'
+    gap_rows = "".join('<li><strong>%s</strong> — %s%s</li>' %
+                       (html.escape(g.get("item/id", "missing item")),
+                        html.escape((g.get("absence") or {}).get("reason", "missing absence reason")),
+                        html.escape("; capabilities: " + ", ".join(g.get("capabilities", []))) if g.get("capabilities") else "")
+                       for g in gaps)
     source = ('<dl class="catalogue-pin"><dt>Snapshot status</dt><dd>%s</dd><dt>As-of ms</dt><dd>%s</dd>'
               '<dt>Evaluated at</dt><dd>%s</dd><dt>Certificate</dt><dd>%s</dd>'
               '<dt>Relation authority</dt><dd>%s</dd><dt>Relation SHA-256</dt><dd>%s</dd></dl>' %
@@ -3429,14 +3445,22 @@ def render_capacity_catalogue(catalogue):
                     catalogue["evaluated_at"], catalogue["certificate_id"], catalogue["relation_path"],
                     catalogue["relation_sha256"]]))
     data = json.dumps(catalogue, sort_keys=True, separators=(",", ":")).replace("<", "\\u003c")
-    return ('<section id="benefit-catalogue" aria-labelledby="catalogue-title"><h2 id="catalogue-title">Closest recorded alignment — not a benefit ranking</h2>'
-            '<p>This working catalogue compares live work items only when their projected benefit vectors share an identical benefit ID. Ordering is more shared IDs, then fewer combined relation hops (direct=1; one-hop=2), then item ID.</p>'
-            '<label for="catalogue-select">Choose a live work item or request</label> <select id="catalogue-select">%s</select>'
-            '<p id="catalogue-selection" role="status" aria-live="polite"><strong>%s</strong> serves: %s.</p>%s'
-            '<div id="catalogue-cards">%s</div>'
-            '<p class="source-boundary"><strong>No recorded requester cohort.</strong> v1 has no requester/co-request relation. It does not report benefit magnitude, priority, harm review, or realised benefit. Partial, refused, stale, and missing metadata remain visible rather than being inferred.</p>'
+    return ('<section id="benefit-catalogue" aria-labelledby="catalogue-title"><h2 id="catalogue-title">A custom-shop catalogue of possible benefit capabilities</h2>'
+            '<p>Choose a recorded benefit to inspect the capabilities or features the shop could build. This is comparison, not ranking: it does not imply sale, completion, realised benefit, or requester demand.</p>'
+            '<label for="benefit-select">Choose a recorded benefit</label> <select id="benefit-select">%s</select>'
+            '<div id="benefit-metadata" role="status" aria-live="polite"><h3>%s — %s</h3><p><strong>Beneficiary:</strong> %s</p><p><strong>Gain:</strong> %s</p></div>%s'
+            '<div class="aligned-groups"><section><h3>Direct <span id="direct-count">(%d)</span></h3><ul id="direct-items">%s</ul></section>'
+            '<section><h3>One-hop <span id="one-hop-count">(%d)</span></h3><ul id="one-hop-items">%s</ul></section></div>'
+            '<section aria-labelledby="related-title"><h3 id="related-title">Related recorded work</h3><p>Choose an aligned work item to compare concrete paths. Closest recorded alignment is structural comparison, not a benefit ranking.</p>'
+            '<label for="catalogue-select">Aligned work item</label> <select id="catalogue-select">%s</select><div id="catalogue-cards">%s</div></section>'
+            '<details id="typed-gaps"><summary>Typed gaps: <span id="gap-count">%d</span> unreached work items</summary><p>These are missing relation paths, not low-benefit items.</p><ul>%s</ul></details>'
+            '<p class="source-boundary"><strong>No recorded requester cohort.</strong> v1 has no requester/co-request relation. Unavailable here: benefit magnitude, harm review, effort or urgency, and realised benefit. Partial, refused, stale, and missing metadata remain visible rather than being inferred.</p>'
             '<script type="application/json" id="catalogue-data">%s</script></section>' %
-            (options, html.escape(default), html.escape(selected_benefits), source, cards, data))
+            (benefit_options, html.escape(default_benefit), html.escape(metadata.get("title", "[missing benefit metadata]")),
+             html.escape(metadata.get("beneficiary", "[missing beneficiary metadata]")),
+             html.escape(metadata.get("gain", "[missing gain metadata]")), source,
+             len(direct), direct_html, len(one_hop), one_hop_html, item_options, related_html,
+             len(gaps), gap_rows, data))
 
 
 def render_capacity_herd(cards):
@@ -3616,13 +3640,16 @@ reset.addEventListener('click',function(){stopGuided('Play guided trace');delete
 })();
 (function(){
 var el=document.getElementById('catalogue-data');if(!el)return;
-var data=JSON.parse(el.textContent),select=document.getElementById('catalogue-select'),cards=document.getElementById('catalogue-cards'),status=document.getElementById('catalogue-selection');
+var data=JSON.parse(el.textContent),benefitSelect=document.getElementById('benefit-select'),itemSelect=document.getElementById('catalogue-select'),cards=document.getElementById('catalogue-cards'),directItems=document.getElementById('direct-items'),oneHopItems=document.getElementById('one-hop-items'),metadata=document.getElementById('benefit-metadata');
 function esc(x){return String(x).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function hops(row){return row.result==='direct'?1:2;}
 function pathText(row,b){if(row.result==='direct')return row['item/id']+' directly builds '+b;if(row.result==='through-one-hop'){var e=(row['path/edges']||[]).find(function(x){return String(x.to||'').split(':').pop()===b;});if(e){var k=String(e.target||'missing capability').split(':').pop();return row['item/id']+' builds '+k+'; '+k+' enlarges '+b;}}return row['item/id']+' has missing path metadata for '+b;}
 function adjacent(snapshot,id){var selected=snapshot.items.find(function(x){return x['item/id']===id;});if(!selected)return[];return snapshot.items.filter(function(x){return x['item/id']!==id;}).map(function(row){var shared=(selected.benefits||[]).filter(function(b){return(row.benefits||[]).indexOf(b)>=0;}).sort();return{row:row,shared:shared,combined_hops:hops(selected)+hops(row)};}).filter(function(x){return x.shared.length;}).sort(function(a,b){return b.shared.length-a.shared.length||a.combined_hops-b.combined_hops||a.row['item/id'].localeCompare(b.row['item/id']);}).slice(0,5);}
-function render(){var selected=data.items.find(function(x){return x['item/id']===select.value;}),near=adjacent(data,select.value);status.innerHTML='<strong>'+esc(select.value)+'</strong> serves: '+esc((selected&&selected.benefits||[]).join(', ')||'No recorded benefit path')+'.';if(!near.length){cards.innerHTML='<p class="catalogue-empty">No adjacent item shares a recorded benefit.</p>';return;}cards.innerHTML=near.map(function(x){var b=x.shared[0],m=data.benefits[b],title=m&&m.title||'[missing benefit metadata]';return'<article class="alignment-card" data-item-id="'+esc(x.row['item/id'])+'"><h3>'+esc(x.row['item/id'])+'</h3><p><strong>Reason:</strong> serves the same recorded benefit.</p><p><strong>'+esc(b)+' — '+esc(title)+'</strong></p><p>Selected path: '+esc(pathText(selected,b))+'</p><p>Candidate path: '+esc(pathText(x.row,b))+'</p><p>Candidate standing: '+esc(x.row.result||'missing')+' · combined relation hops: '+x.combined_hops+'</p></article>';}).join('');}
-window.capacityCatalogueModel={adjacent:adjacent,pathText:pathText};select.addEventListener('change',render);render();
+function groups(snapshot,b){var rows=snapshot.items.filter(function(x){return(x.result==='direct'||x.result==='through-one-hop')&&(x.benefits||[]).indexOf(b)>=0;});return{direct:rows.filter(function(x){return x.result==='direct';}).sort(function(a,c){return a['item/id'].localeCompare(c['item/id']);}),oneHop:rows.filter(function(x){return x.result==='through-one-hop';}).sort(function(a,c){return a['item/id'].localeCompare(c['item/id']);})};}
+function rowHTML(row,b){return'<li data-item-id="'+esc(row['item/id'])+'"><strong>'+esc(row['item/id'])+'</strong><br><span class="relation-path">'+esc(pathText(row,b))+'</span></li>';}
+function renderRelated(){var b=benefitSelect.value,selected=data.items.find(function(x){return x['item/id']===itemSelect.value;}),near=adjacent(data,itemSelect.value).filter(function(x){return x.shared.indexOf(b)>=0;});if(!near.length){cards.innerHTML='<p class="catalogue-empty">No adjacent item shares this recorded benefit.</p>';return;}cards.innerHTML=near.map(function(x){var sharedCapability='';if(selected.result==='through-one-hop'&&x.row.result==='through-one-hop'){var a=(selected['path/edges']||[]).find(function(e){return String(e.to||'').split(':').pop()===b;}),c=(x.row['path/edges']||[]).find(function(e){return String(e.to||'').split(':').pop()===b;});if(a&&c&&a.target===c.target)sharedCapability=' They also share intermediate capability '+String(a.target).split(':').pop()+'.';}return'<article class="alignment-card" data-item-id="'+esc(x.row['item/id'])+'"><h3>'+esc(x.row['item/id'])+'</h3><p><strong>Reason:</strong> serves the same recorded benefit.'+esc(sharedCapability)+'</p><p>Selected path: '+esc(pathText(selected,b))+'</p><p>Candidate path: '+esc(pathText(x.row,b))+'</p><p>Candidate standing: '+esc(x.row.result||'missing')+' · combined relation hops: '+x.combined_hops+'</p></article>';}).join('');}
+function renderBenefit(){var b=benefitSelect.value,g=groups(data,b),m=data.benefits[b]||{};metadata.innerHTML='<h3>'+esc(b)+' — '+esc(m.title||'[missing benefit metadata]')+'</h3><p><strong>Beneficiary:</strong> '+esc(m.beneficiary||'[missing beneficiary metadata]')+'</p><p><strong>Gain:</strong> '+esc(m.gain||'[missing gain metadata]')+'</p>';directItems.innerHTML=g.direct.map(function(x){return rowHTML(x,b);}).join('')||'<li>No direct work item is recorded.</li>';oneHopItems.innerHTML=g.oneHop.map(function(x){return rowHTML(x,b);}).join('')||'<li>No one-hop work item is recorded.</li>';document.getElementById('direct-count').textContent='('+g.direct.length+')';document.getElementById('one-hop-count').textContent='('+g.oneHop.length+')';var prior=itemSelect.value,all=g.direct.concat(g.oneHop);itemSelect.innerHTML=all.map(function(x){return'<option value="'+esc(x['item/id'])+'">'+esc(x['item/id'])+'</option>';}).join('');itemSelect.value=all.some(function(x){return x['item/id']===prior;})?prior:(all.some(function(x){return x['item/id']==='E-daily-loop-burn-in';})?'E-daily-loop-burn-in':(all[0]&&all[0]['item/id']||''));renderRelated();}
+window.capacityCatalogueModel={adjacent:adjacent,pathText:pathText,groups:groups};benefitSelect.addEventListener('change',renderBenefit);itemSelect.addEventListener('change',renderRelated);renderBenefit();
 })();"""
     style = """
 .orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.scroll-affordance{display:block;color:#596273;font-size:.85rem;margin:.2rem 0;position:sticky;left:0;width:max-content}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
@@ -3630,7 +3657,7 @@ body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,s
 .apollo-branch path{fill:none;stroke:#444;stroke-width:1.4}.apollo-branch .apollo-prospective{stroke:#777;stroke-dasharray:3 5}.apollo-label{font:16px system-ui;text-anchor:end}.essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .murch-attestation,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence,.essay-enhanced body[data-essay-step] .capacity-figure .apollo-branch{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence,.essay-enhanced body[data-essay-step="2"] .capacity-figure .murch-attestation{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="4"] .capacity-figure .apollo-branch,.essay-enhanced body[data-essay-step="4"] .capacity-figure .convergence{opacity:1}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 body{max-width:90rem}.capacity-figure{width:1400px}
-.catalogue-pin{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .8rem;font-size:.85rem}.catalogue-pin dt{font-weight:600}.catalogue-pin dd{margin:0;overflow-wrap:anywhere}.alignment-card{border-top:1px solid #bbb;padding:.6rem 0;max-width:60rem}.alignment-card h3{margin:.1rem 0;font-size:1rem}.alignment-card p{margin:.25rem 0}#benefit-catalogue select{font:inherit;max-width:100%}
+.catalogue-pin{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .8rem;font-size:.85rem}.catalogue-pin dt{font-weight:600}.catalogue-pin dd{margin:0;overflow-wrap:anywhere}.aligned-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem}.aligned-groups ul,#typed-gaps ul{padding-left:1.2rem}.aligned-groups li,#typed-gaps li{margin:.35rem 0}.relation-path{color:#4e555e}.alignment-card{border-top:1px solid #bbb;padding:.6rem 0;max-width:60rem}.alignment-card h3{margin:.1rem 0;font-size:1rem}.alignment-card p{margin:.25rem 0}#benefit-catalogue select{font:inherit;max-width:100%}@media(max-width:800px){.aligned-groups{grid-template-columns:1fr}}
 @media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
 @media(max-width:800px){.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}}
 """
@@ -3678,9 +3705,10 @@ def check_capacity_herd_chapter(page):
         'class="narrative-step" tabindex="0"',
         "@media(prefers-reduced-motion:reduce)", "IntersectionObserver",
         '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-reset"', 'id="trace-status" class="trace-status" role="status" aria-live="polite"', "function advanceGuided(){",
-        'id="benefit-catalogue"', "Closest recorded alignment — not a benefit ranking",
-        'id="catalogue-select"', "serves the same recorded benefit",
-        "No recorded requester cohort", "Relation SHA-256", "combined relation hops",
+        'id="benefit-catalogue"', "A custom-shop catalogue of possible benefit capabilities",
+        'id="benefit-select"', 'id="catalogue-select"', "serves the same recorded benefit",
+        'id="direct-items"', 'id="one-hop-items"', 'id="typed-gaps"',
+        "comparison, not ranking", "No recorded requester cohort", "Relation SHA-256", "combined relation hops",
         "Joe reports that Judy described newcomer tours in exchange for reduced membership fees as an existing Apollo Commons practice",
         "That practice is not independently verified here.",
         "Murch’s self-assessment is that working together pushed his ability up by 5 percent.",
@@ -4009,7 +4037,8 @@ def main(argv):
                   '<section class="narrative-step" tabindex="0" data-essay-step="4">',
                   'class="narrative-step" tabindex="0"',
                   "@media(prefers-reduced-motion:reduce)", 'id="benefit-catalogue"',
-                  "Closest recorded alignment — not a benefit ranking", "No recorded requester cohort",
+                  "A custom-shop catalogue of possible benefit capabilities", 'id="benefit-select"',
+                  'id="typed-gaps"', "No recorded requester cohort",
                   "The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange.",
                   "Actual paid joint work is a separate possible later benefit and has not been accomplished.",
                   "Murch’s self-assessment is that working together pushed his ability up by 5 percent.",
