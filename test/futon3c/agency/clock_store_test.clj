@@ -32,6 +32,20 @@
                (get-in state [:last-auto-clock-witness :rule])))
         (is (= 3 (get-in state [:last-auto-clock-witness :edit-count])))))))
 
+(deftest repeated-hazel-edits-clock-the-exact-room
+  (testing "the executable .hz path, not a prose guess, identifies the room"
+    (let [root (doto (java.io.File/createTempFile "futon3c-hazel-clock-" "")
+                 (.delete))
+          path (temp-doc! root "cascade-scoring/room.hz")]
+      (dotimes [idx 3]
+        (clock-store/record-edit! "codex-23" "sid" path
+                                  {:now-ms (* 1000 (inc idx))}))
+      (is (= {:campaign-id nil :mission-id nil :excursion-id nil
+              :hazel-room-id path}
+             (clock-store/current-clock "codex-23" "sid")))
+      (is (= path (get (clock-store/evidence-clock-fields "codex-23" "sid")
+                       "clocked-hazel-room"))))))
+
 (deftest one-agent-edit-does-not-switch
   (testing "a single stray edit is not enough evidence"
     (let [root (doto (java.io.File/createTempFile "futon3c-clock-" "")

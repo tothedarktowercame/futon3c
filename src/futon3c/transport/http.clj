@@ -8554,6 +8554,7 @@
                             :mission-id (:mission-id clock)
                             :excursion-id (:excursion-id clock)
                             :ticket-id (:ticket-id clock)
+                            :hazel-room-id (:hazel-room-id clock)
                             :witness (:last-auto-clock-witness state)})))))
 
 (declare handle-agent-get*)

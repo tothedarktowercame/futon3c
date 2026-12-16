@@ -61,40 +61,46 @@
       :else (recur (.getParentFile f)))))
 
 (defn resolve-clock-target-file
-  "Resolve FILE-PATH to an existing C-/M-/E-/T-.md doc target by exact basename.
-   Returns a single-active clock target map, or nil when the path is not a
-   witnessed mission/campaign/excursion doc."
+  "Resolve FILE-PATH to an existing C-/M-/E-/T-.md doc or Hazel room.
+   A Hazel room is identified by its canonical `.hz` path: that path names the
+   executable room being edited rather than an inferred prose label."
   [file-path]
   (when-let [raw (some-> file-path str str/trim not-empty)]
     (let [file (io/file raw)]
-      (when (and (.exists file)
-                 (.isFile file)
-                 (parent-segment? file "holes"))
-        (when-let [[_ id] (re-matches #"^([CMET]-[^/]+)\.md$" (.getName file))]
-          (let [canonical (.getCanonicalPath file)]
-            (case (first id)
-              \C {:id id
-                  :kind :campaign
-                  :file canonical
-                  :clock {:campaign-id id :mission-id nil :excursion-id nil}}
-              \M {:id id
-                  :kind :mission
-                  :file canonical
-                  :clock {:campaign-id nil :mission-id id :excursion-id nil}}
-              \E {:id id
-                  :kind :excursion
-                  :file canonical
-                  :clock {:campaign-id nil :mission-id nil :excursion-id id}}
-              \T {:id id
-                  :kind :ticket
-                  :file canonical
-                  :clock {:campaign-id nil :mission-id nil :excursion-id nil
-                          :ticket-id id}}
-              nil)))))))
+      (when (and (.exists file) (.isFile file))
+        (let [canonical (.getCanonicalPath file)]
+          (if (str/ends-with? (.getName file) ".hz")
+            {:id canonical
+             :kind :hazel-room
+             :file canonical
+             :clock {:campaign-id nil :mission-id nil :excursion-id nil
+                     :hazel-room-id canonical}}
+            (when (parent-segment? file "holes")
+              (when-let [[_ id] (re-matches #"^([CMET]-[^/]+)\.md$" (.getName file))]
+                (case (first id)
+                  \C {:id id
+                      :kind :campaign
+                      :file canonical
+                      :clock {:campaign-id id :mission-id nil :excursion-id nil}}
+                  \M {:id id
+                      :kind :mission
+                      :file canonical
+                      :clock {:campaign-id nil :mission-id id :excursion-id nil}}
+                  \E {:id id
+                      :kind :excursion
+                      :file canonical
+                      :clock {:campaign-id nil :mission-id nil :excursion-id id}}
+                  \T {:id id
+                      :kind :ticket
+                      :file canonical
+                      :clock {:campaign-id nil :mission-id nil :excursion-id nil
+                              :ticket-id id}}
+                  nil)))))))))
 
 (defn- clock-label
   [clock]
-  (or (:ticket-id clock)
+  (or (:hazel-room-id clock)
+      (:ticket-id clock)
       (:excursion-id clock)
       (:mission-id clock)
       (:campaign-id clock)
@@ -271,4 +277,5 @@
                                  "clocked-mission" (:mission-id clock))
       (:excursion-id clock) (assoc "clocked-excursion" (:excursion-id clock))
       (:ticket-id clock) (assoc "clocked-ticket" (:ticket-id clock))
+      (:hazel-room-id clock) (assoc "clocked-hazel-room" (:hazel-room-id clock))
       last-auto-clock-witness (assoc "auto-clock-witness" last-auto-clock-witness))))

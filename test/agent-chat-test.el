@@ -1301,6 +1301,15 @@ already recorded the park-id, so refusing here would destroy the resume."
     (should-not agent-chat--ticket-id)
     (should (equal (agent-chat-dispatch-clock-id) "M-autoclock-in"))))
 
+(ert-deftest agent-chat-clock-label-shows-the-hazel-room ()
+  (with-temp-buffer
+    (agent-chat-set-clock!
+     '(:mission-id "M-formal-cascade-live"
+       :hazel-room-id "/home/joe/storage/cascade-live/wm/cascade-scoring/room.hz")
+     nil t)
+    (should (equal (agent-chat-mission-label)
+                   "M-formal-cascade-live › Hazel cascade-scoring"))))
+
 (ert-deftest agent-chat-auto-clock-resolves-tickets ()
   (agent-chat-test--with-ticket-candidates
    (should (equal (agent-chat--auto-clock-target-from-text
