@@ -3557,9 +3557,10 @@ def render_capacity_herd(cards):
             if dst not in nodes: nodes.append(dst)
         dx = (1320 - x0) / (len(nodes) - 1)
         node_x = {node: int(x0 + i*dx) for i, node in enumerate(nodes)}
+        title_y, note_y = ((20, 40) if story == "dallas" else (y0, y0 + 20))
         out = ['<g class="panel %s" aria-label="%s"><text class="panel-title" x="25" y="%d">%s</text>' %
-               (story, html.escape(title), y0, html.escape(title)),
-               '<text class="panel-note" x="25" y="%d">%s</text>' % (y0 + 20, html.escape(subtitle))]
+               (story, html.escape(title), title_y, html.escape(title)),
+               '<text class="panel-note" x="25" y="%d">%s</text>' % (note_y, html.escape(subtitle))]
         y = y0 + 100
         # A common four-lane geometry lets the reader recover the network topology across events.
         lanes = [("Rob", y-45), ("Joe", y-15), ("Murch", y+15), ("readers / communities", y+45)]
@@ -3599,11 +3600,13 @@ def render_capacity_herd(cards):
             label_x = x
             if story == "dallas":
                 dallas_label_y = {
-                    "rob-transcription-problem": 60,
+                    "rob-transcription-problem": 68,
                     "mfuton-ir-contribution": 190,
-                    "paperprinter-possible": 75,
+                    "paperprinter-possible": 240,
                 }
                 label_y = dallas_label_y.get(node, label_y)
+                dallas_label_x = {"paperprinter-possible": 1160}
+                label_x = dallas_label_x.get(node, x)
             if story == "santa":
                 santa_label_y = {
                     "murch-encouragement": 477,
@@ -3643,9 +3646,9 @@ def render_capacity_herd(cards):
             out.append('<circle class="semantic-node event" data-node-id="%s" cx="%d" cy="%d" r="3"/><text class="event-label" data-label-for="%s" x="%d" y="%d">%s</text>' %
                        (node_id, x, ny, node_id, tx, label_y, tspans))
         if story == "dallas":
-            sx, sy, tx, ty = node_x["mfuton-ir-contribution"], node_y("mfuton-ir-contribution"), 1250, 200
-            out.append('<path class="semantic-edge reported-effect realised" data-axis="time" data-edge-role="reported-outcome" data-source="dallas-mfuton-ir-contribution" data-target="dallas-rob-refactoring" marker-end="url(#arrow)" d="M %d %d Q 1050 155 %d %d"><title>Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' % (sx, sy, tx, ty))
-            out.append('<circle class="semantic-node event" data-node-id="dallas-rob-refactoring" cx="%d" cy="%d" r="3"/><text class="effect-label" data-label-for="dallas-rob-refactoring" x="%d" y="260"><tspan x="%d">Rob: more effective complex-proof </tspan><tspan x="%d" dy="18">refactoring with Python</tspan></text>' % (tx, ty, tx, tx, tx))
+            sx, sy, tx, ty = node_x["mfuton-ir-contribution"], node_y("mfuton-ir-contribution"), 1250, lane_y["Rob"]
+            out.append('<path class="semantic-edge reported-effect realised" data-axis="time" data-edge-role="reported-outcome" data-source="dallas-mfuton-ir-contribution" data-target="dallas-rob-refactoring" marker-end="url(#arrow)" d="M %d %d Q 1050 105 %d %d"><title>Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' % (sx, sy, tx, ty))
+            out.append('<circle class="semantic-node event" data-node-id="dallas-rob-refactoring" cx="%d" cy="%d" r="3"/><text class="effect-label" data-label-for="dallas-rob-refactoring" x="%d" y="70"><tspan x="%d">Rob: more effective complex-proof </tspan><tspan x="%d" dy="18">refactoring with Python</tspan></text>' % (tx, ty, tx, tx, tx))
         if story == "santa":
             out.append('<text class="motivation-label" x="560" y="650">paid-work possibility helped motivate the visit</text>')
         out.append('</g>')
