@@ -75,8 +75,28 @@ async function walk(url) {
     const start = model.cards[0].id;
     const tabs = page.locator('nav a');
     for (let k = 0; k < await tabs.count(); k++) { await go(start); await press(start, 'tab', tabs.nth(k)); }
+    // Exercise the reciprocal-capacity demo as a reader: filters start empty, Step preserves
+    // source order, Both eventually exposes the checked join, and labels retain edge standing.
+    await go('pbloom-collaboration-exhibit');
+    const collaborationDemo = await page.evaluate(async () => {
+      const root = document.getElementById('capacity-herd'); if (!root) return { present:false };
+      const snap = () => ({
+        visible:[...root.querySelectorAll('.herd-edge')].filter(e => !e.hidden).map(e => `${e.dataset.story}:${e.dataset.step}:${e.dataset.status}`),
+        join:!document.getElementById('herd-join').hidden,
+        summary:root.querySelector('.herd-summary').textContent,
+        sourceCounts:[root.dataset.dallasRealised,root.dataset.dallasProspective,root.dataset.santaRealised,root.dataset.santaProspective],
+        prospective:[...root.querySelectorAll('.herd-edge.prospective')].map(e => e.textContent)
+      });
+      const out={present:true, stories:{}};
+      for (const story of ['dallas','santa','both']) {
+        root.querySelector(`[data-herd-story="${story}"]`).click(); out.stories[story]={initial:snap(),steps:[]};
+        const n=story==='dallas'?5:story==='santa'?7:12;
+        for(let i=0;i<n;i++){ document.getElementById('herd-step').click(); out.stories[story].steps.push(snap()); }
+      }
+      return out;
+    });
     return { url: path.basename(url), walked_epoch: Math.floor(Date.now() / 1000), viewport: [1366, 768],
-             model, views, clicks, errors };
+             model, views, clicks, errors, collaborationDemo };
   } finally { await browser.close(); }
 }
 

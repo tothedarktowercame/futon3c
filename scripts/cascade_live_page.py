@@ -567,6 +567,57 @@ def build_pbloom(cards, add, index):
     exhibit.notes.append("The recalled numeric coding comparison is not quoted as Murch's words.")
     exhibit.notes.append("Evidence counts measure completeness only—not magnitude, probability, or a score for either person.")
     exhibit.notes.append("Solid edges are realised/reported evidence relations; dotted edges are prospective possibilities, never accomplished benefits.")
+    # Interactive projection derived from the typed EDN edges above.  Labels are mechanical
+    # renderings of ids; no second, unchecked story representation is maintained here.
+    def cascade_edges(case_id, next_case=None):
+        start = exhibit_spec.index(":" + case_id)
+        end = exhibit_spec.index(":" + next_case, start) if next_case else len(exhibit_spec)
+        block = exhibit_spec[start:end]
+        cstart = block.index(":capacity-cascade")
+        cend = block.index(":path", cstart) if ":path" in block[cstart:] else len(block)
+        return re.findall(
+            r"\{:from :([\w-]+) :to :([\w-]+)\s+:status :([\w-]+) :beneficiaries \[([^]]+)\]\}",
+            block[cstart:cend])
+    def label(ident):
+        return ident.replace("-possible", " enablement").replace("-", " ")
+    dallas_edges = cascade_edges("rob-dallas", "murch-santa-fe")
+    santa_edges = cascade_edges("murch-santa-fe")
+    if len(dallas_edges) != 5 or len(santa_edges) != 7:
+        raise ValueError("checked capacity-cascade edge counts changed")
+    def edge_html(story, edges):
+        rows = []
+        for step, (src, dst, status, beneficiaries) in enumerate(edges, 1):
+            prospective = status == "prospective"
+            people = " ".join(x.lstrip(":").replace("-", " ") for x in beneficiaries.split())
+            rows.append('<li class="herd-edge %s" data-story="%s" data-step="%d" data-status="%s" hidden>'
+                        '<span class="edge-mark" aria-hidden="true">%s</span>'
+                        '<span class="edge-text"><b>%s</b> → <b>%s</b>'
+                        '<small>%s · lanes: %s%s</small></span></li>' % (
+                            "prospective" if prospective else "realised", story, step, status,
+                            "┈┈" if prospective else "━━", html.escape(label(src)), html.escape(label(dst)),
+                            html.escape("prospective — not accomplished" if prospective else "realised/reported: " + status),
+                            html.escape(people), " · downstream possibility" if prospective else ""))
+        return "".join(rows)
+    exhibit.extra_html = (
+        '<div class="capacity-herd" id="capacity-herd" data-dallas-realised="4" data-dallas-prospective="1" '
+        'data-santa-realised="5" data-santa-prospective="2">'
+        '<h4>Interactive reciprocal-capacity herd</h4>'
+        '<div class="herd-controls" role="group" aria-label="Capacity cascade story">'
+        '<button type="button" data-herd-story="dallas">Dallas</button>'
+        '<button type="button" data-herd-story="santa">Santa Fe</button>'
+        '<button type="button" data-herd-story="both" aria-pressed="true">Both</button>'
+        '<button type="button" id="herd-step">Next step</button><button type="button" id="herd-play">Play</button></div>'
+        '<p id="herd-status" aria-live="polite"></p>'
+        '<div class="herd-lanes" aria-label="Person and population lanes">'
+        '<span>Joe</span><span>Rob</span><span>Murch</span><span>downstream communities / readers</span></div>'
+        '<ol class="herd-story" aria-label="Dallas typed edges">%s</ol>'
+        '<ol class="herd-story" aria-label="Santa Fe typed edges">%s</ol>'
+        '<p class="herd-join" id="herd-join" hidden><b>Both-story join:</b> Rob/Joe technical machinery + '
+        'Murch/Joe organisational case → present fellowship method/demo.</p>'
+        '<p class="herd-summary"><b>Structural edge counts:</b> Dallas 4 realised/reported + 1 prospective; '
+        'Santa Fe 5 realised/reported + 2 prospective. These are not benefit magnitude or probability.</p>'
+        '<p class="noteline">Next question: later compare pairing policies over p(bloom) vectors subject to consent, fairness and harm constraints; this demo does not optimise matching or aggregate benefit.</p>'
+        '</div>' % (edge_html("dallas", dallas_edges), edge_html("santa", santa_edges)))
     exhibit.folds.append(("Checked exhibit explanation", exhibit_doc))
     exhibit.folds.append(("Typed collaboration cases", exhibit_spec))
     exhibit.folds.append(("Pinned collaboration-case receipt", exhibit_receipt))
@@ -1216,6 +1267,7 @@ class Card:
         self.map_gaps = 0  # things to fill in that this card lists as ordinary rows (the map counts them)
         self.map_clear = False  # a card that lists one kind of gap and now has none (Joe, 2026-12-01: "a green flag")
         self.improvements = []  # bounded additions underway; amber on the map, never a baseline gap
+        self.extra_html = ""  # checked, source-derived interactive material owned by this card
 
     def links(self):
         """Every card id this card links to."""
@@ -2671,6 +2723,8 @@ def render_card(card, cards):
                 '<pre class="lean">%s</pre>' % html.escape(r, quote=False) for r in rows)))
             continue
         parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), _rows(rows, cards, card.row_ids)))
+    if card.extra_html:
+        parts.append(card.extra_html)
     for summary, text in card.folds:
         parts.append('<details class="fold"><summary>%s</summary><p>%s</p></details>' % (
             html.escape(summary), html.escape(text, quote=False) if text
@@ -2704,6 +2758,14 @@ main { max-width:52rem; }
 .io ul { margin:.1rem 0 .2rem; padding-left:1.05rem; } .io li { margin:.1rem 0; }
 .contains { font-size:.92rem; margin:.35rem 0 0; }
 .gapmark { color:#a33; font-style:italic; }
+.capacity-herd { border:1px solid var(--line); border-radius:8px; padding:.5rem .7rem; margin:.6rem 0; background:#fbfcff; }
+.capacity-herd h4 { margin:.1rem 0 .4rem; }.herd-controls { display:flex; flex-wrap:wrap; gap:.3rem; }
+.herd-controls button { border:1px solid #778; border-radius:1rem; background:white; padding:.2rem .65rem; cursor:pointer; }
+.herd-controls button[aria-pressed="true"] { background:#243b64; color:white; }.herd-lanes { display:grid; grid-template-columns:repeat(4,1fr); gap:.25rem; font-size:.78rem; text-align:center; margin:.45rem 0; }
+.herd-lanes span { border:1px solid #bbc3d2; border-radius:4px; padding:.2rem; }.herd-story { list-style:none; padding:0; margin:.2rem 0; }
+.herd-edge { display:flex; gap:.55rem; margin:.3rem 0; align-items:flex-start; }.herd-edge .edge-mark { font-weight:700; min-width:2rem; }
+.herd-edge.prospective { border-left:2px dotted #555; padding-left:.4rem; }.herd-edge small { display:block; color:var(--dim); }
+.herd-join { border:2px double #526b94; padding:.35rem; }.herd-summary { font-size:.88rem; }
 .pagepromises { margin-top:2rem; border:1px solid var(--line); border-radius:8px; background:#f6f8fb; padding:.3rem .9rem .5rem; font-size:.92rem; }
 .pagepromises ol { margin:.2rem 0 .3rem; padding-left:1.3rem; } .pagepromises li { margin:.1rem 0; }
 .pagepromises table { border-collapse:collapse; font-size:.85rem; width:100%; } .pagepromises td, .pagepromises th { border-top:1px solid var(--line); padding:.15rem .4rem; text-align:left; vertical-align:top; }
@@ -3064,6 +3126,22 @@ PROMISE_SHORT = {"sources": "sources named", "checkable": "checkable without us"
                  "outside": "checked from outside", "navigable": "navigable"}
 
 SCRIPT = """
+(function () {
+  var herd = document.getElementById('capacity-herd'); if (!herd) return;
+  var story = 'both', step = 0, timer = null;
+  function chosen() { return [].slice.call(herd.querySelectorAll('.herd-edge')).filter(function (e) { return story === 'both' || e.dataset.story === story; }); }
+  function render() {
+    var edges = chosen(), max = edges.length;
+    [].forEach.call(herd.querySelectorAll('.herd-edge'), function (e) { e.hidden = !(edges.indexOf(e) >= 0 && edges.indexOf(e) < step); });
+    [].forEach.call(herd.querySelectorAll('[data-herd-story]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.herdStory === story)); });
+    document.getElementById('herd-join').hidden = !(story === 'both' && step >= max);
+    document.getElementById('herd-status').textContent = (story === 'both' ? 'Both stories' : story === 'dallas' ? 'Dallas' : 'Santa Fe') + ': showing ' + Math.min(step,max) + ' of ' + max + ' typed edges in causal order.';
+  }
+  [].forEach.call(herd.querySelectorAll('[data-herd-story]'), function (b) { b.addEventListener('click', function () { story=b.dataset.herdStory; step=0; if(timer) clearInterval(timer); render(); }); });
+  document.getElementById('herd-step').addEventListener('click', function () { step=Math.min(step+1, chosen().length); render(); });
+  document.getElementById('herd-play').addEventListener('click', function () { if(timer) clearInterval(timer); step=0; render(); timer=setInterval(function () { if(step>=chosen().length){clearInterval(timer);timer=null;return;} step++; render(); },350); });
+  render();
+})();
 (function () {
   function show() {
     var el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));

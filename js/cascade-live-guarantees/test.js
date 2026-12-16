@@ -11,6 +11,10 @@ function good() {
     targetShown: v === '' ? null : true, targetOpen: null, pageHeight: 500, links, height: cards.length ? 300 : null });
   return {
     walked_epoch: 1, errors: [],
+    collaborationDemo: {present:true, stories:{
+      dallas:{initial:{visible:[]},steps:Array.from({length:5},(_,i)=>({visible:Array(i+1).fill('d'),join:false,sourceCounts:['4','1','5','2'],prospective:[]}))},
+      santa:{initial:{visible:[]},steps:Array.from({length:7},(_,i)=>({visible:Array(i+1).fill('s'),join:false,sourceCounts:['4','1','5','2'],prospective:[]}))},
+      both:{initial:{visible:[]},steps:Array.from({length:12},(_,i)=>({visible:Array(i+1).fill('b'),join:i===11,sourceCounts:['4','1','5','2'],prospective:i===11?['prospective — not accomplished','prospective — not accomplished','prospective — not accomplished']:[]}))}}},
     model: { build: '1', sections: ['p-a', 'p-b'], targets: ['root', 'leaf', 'other', 'p-a', 'p-b'], tabOf: { root: 'p-a', leaf: 'p-a', other: 'p-b' },
       cards: [{ id: 'root', tab: 'p-a', up: 'p-a', down: ['leaf'] }, { id: 'leaf', tab: 'p-a', up: 'root', down: [] },
               { id: 'other', tab: 'p-b', up: 'p-b', down: [] }] },
@@ -53,6 +57,11 @@ const BAD = [
   ['a link down the walk never clicked', f => { f.clicks = f.clicks.filter(k => k.kind !== 'down'); }, 'the walk saw the page'],
   ['a tab link the walk never clicked', f => { f.clicks = f.clicks.filter(k => k.href !== 'p-b' || k.kind !== 'tab'); }, 'the walk saw the page'],
   ['a fold-out that stays shut when linked to', f => { view(f, 'leaf').targetOpen = false; }, 'what a link points at is what is shown'],
+  ['a collaboration story filter that leaks an edge', f => { f.collaborationDemo.stories.dallas.initial.visible=['santa:1']; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
+  ['collaboration steps revealed out of order', f => { f.collaborationDemo.stories.dallas.steps[2].visible=[]; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
+  ['the Both join stays hidden', f => { f.collaborationDemo.stories.both.steps[11].join=false; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
+  ['collaboration source counts drift', f => { f.collaborationDemo.stories.both.steps[11].sourceCounts=['9','0','9','0']; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
+  ['prospective edges look accomplished', f => { f.collaborationDemo.stories.both.steps[11].prospective[0]='accomplished'; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
 ];
 for (const [what, damage, guarantee] of BAD) {
   test(`refused: ${what}`, () => assert.ok(failing(edit(damage)).includes(guarantee), `${guarantee} passed a page with ${what}`));

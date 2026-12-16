@@ -110,6 +110,21 @@ const GUARANTEES = {
 
   'back: the browser\'s back button returns to where you came from': Rel((q, f) => conde(...f.clicks.map(c =>
     [groundNot(eq(c.backTo, c.from), same(c.backCards, f.model.cards.some(x => x.id === c.from) ? [c.from] : [])), eq(q, { from: c.from, href: c.href, back: c.backTo })]))),
+
+  'the collaboration demo preserves filters, causal order, join, counts and standing': Rel((q, f) => {
+    const d=f.collaborationDemo||{}, s=d.stories||{}, bad=[];
+    if(!d.present) bad.push('demo missing');
+    for(const [name,n] of [['dallas',5],['santa',7],['both',12]]) {
+      const x=s[name]; if(!x){bad.push(name+' filter missing');continue;}
+      if(x.initial.visible.length) bad.push(name+' does not start empty');
+      if(x.steps.length!==n || x.steps.some((v,i)=>v.visible.length!==i+1)) bad.push(name+' step order/count broken');
+    }
+    if(s.both && !s.both.steps[s.both.steps.length-1].join) bad.push('both join hidden');
+    const last=s.both&&s.both.steps[s.both.steps.length-1];
+    if(!last || JSON.stringify(last.sourceCounts)!==JSON.stringify(['4','1','5','2'])) bad.push('source counts changed');
+    if(!last || last.prospective.length!==3 || last.prospective.some(x=>!x.includes('prospective — not accomplished'))) bad.push('prospective standing lost');
+    return conde(...(bad.length?bad:['']).map(x=>[when(Boolean(x)),eq(q,{reason:x})]));
+  }),
 };
 
 // Measured and reported, not yet a guarantee: cards taller than one laptop screen.
