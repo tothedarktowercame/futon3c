@@ -67,6 +67,9 @@ class SchedulerTest(unittest.TestCase):
             with self.assertRaises(scheduler.SchedulerError) as caught:
                 scheduler.dispatch("http://agency", self.task(1))
         self.assertEqual("invocation", caught.exception.detail["error/layer"])
+
+    def test_delivery_is_live_during_result_handoff(self):
+        self.assertIn("delivering", scheduler.LIVE_STATES)
         state = scheduler.initial_state()
         state["tasks"]["x"] = {**self.task(1), "status": "dispatched", "job_id": "j"}
         with self.assertRaises(scheduler.SchedulerError) as caught:
@@ -113,22 +116,36 @@ class SchedulerTest(unittest.TestCase):
             path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
             with self.assertRaises(scheduler.SchedulerError): scheduler.load_queue(path)
 
-    def test_qc_conveyor_is_single_flight_and_advances_only_after_terminal(self):
+    def test_qc_conveyor_fans_out_and_advances_only_after_terminal(self):
         state = scheduler.initial_state()
         state["qc_pending"] = [
             {"task_id": "one", "page": "p1", "job_id": "author-1", "terminal_state": "done"},
             {"task_id": "two", "page": "p2", "job_id": "author-2", "terminal_state": "done"}]
         calls = []
-        scheduler.qc_tick(state, "x", "t1", lambda _, item: calls.append(item["task_id"]) or "qc-1")
-        self.assertEqual(["one"], calls)
-        scheduler.qc_tick(state, "x", "t2", lambda *_: "never",
-                          lambda *_: {"job-id": "qc-1", "state": "running"})
+        def send(_, item, reviewer):
+            calls.append((item["task_id"], reviewer)); return "qc-" + item["task_id"]
+        scheduler.qc_tick(state, "x", "t1", send, reviewers=("codex-18", "codex-19"))
+        self.assertEqual([("one", "codex-18"), ("two", "codex-19")], calls)
+        self.assertEqual(2, len(state["qc_inflights"]))
+        scheduler.qc_tick(state, "x", "t2", send,
+                          lambda _, job: {"job-id": job, "state": "running"},
+                          reviewers=("codex-18", "codex-19"))
         self.assertEqual("one", state["qc_inflight"]["task_id"])
-        scheduler.qc_tick(state, "x", "t3", lambda _, item: calls.append(item["task_id"]) or "qc-2",
-                          lambda *_: {"job-id": "qc-1", "state": "done"})
-        self.assertEqual(["one", "two"], calls)
-        self.assertEqual(["two"], [item["task_id"] for item in state["qc_pending"]])
-        self.assertEqual(1, len(state["qc_history"]))
+        scheduler.qc_tick(state, "x", "t3", send,
+                          lambda _, job: {"job-id": job, "state": "done"},
+                          reviewers=("codex-18", "codex-19"))
+        self.assertEqual([], state["qc_pending"])
+        self.assertEqual(2, len(state["qc_history"]))
+
+    def test_qc_never_reviews_own_authorship_or_uses_excluded_agent(self):
+        state = scheduler.initial_state()
+        state["tasks"]["one"] = {"agent": "codex-18"}
+        state["qc_pending"] = [{"task_id": "one", "page": "p1", "job_id": "j", "terminal_state": "done"}]
+        calls = []
+        scheduler.qc_tick(state, "x", "now",
+                          lambda _, item, reviewer: calls.append(reviewer) or "qc",
+                          reviewers=("codex-18", "codex-25", "codex-19"))
+        self.assertEqual(["codex-19"], calls)
 
 
 if __name__ == "__main__":

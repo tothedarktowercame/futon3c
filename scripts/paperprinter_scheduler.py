@@ -19,9 +19,10 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 SCHEMA = "paperprinter-scheduler/v1"
-EXCLUDED_AGENTS = {"codex-23", "codex-24"}
+EXCLUDED_AGENTS = {"codex-17", "codex-23", "codex-24", "codex-25"}
 AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
-LIVE_STATES = {"queued", "running", "in-progress", "pending"}
+QC_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22", "codex-26")
+LIVE_STATES = {"queued", "running", "in-progress", "pending", "delivering"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
 
 
@@ -183,7 +184,7 @@ def dispatch(base, task):
     return job_id
 
 
-def dispatch_qc(base, item):
+def dispatch_qc(base, item, reviewer="codex-33"):
     prompt = f"""HANDOFF_ID: paperprinter-qc-{item['task_id']}
 QC exactly one completed PaperPrinter scheduler handoff:
 - task: {item['task_id']}
@@ -191,8 +192,8 @@ QC exactly one completed PaperPrinter scheduler handoff:
 - author job: {item['job_id']}
 - terminal state: {item['terminal_state']}
 Inspect the author job result, artifact/commit, and recorded acceptance contract. Record a PASS, CHANGES REQUIRED, failure disposition, or exact blocker. If a distinct review/repair/gate task is warranted, append exactly one fully specified successor to /home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl; do not dispatch it manually. Preserve author/reviewer separation and Mission: paperprinter-alignment-second-half trailers. Consume no other qc_pending item in this turn. Return the disposition and any admitted successor task id."""
-    task = {"task_id": f"qc-{item['task_id']}", "agent": "codex-33"}
-    body = {"agent-id": "codex-33", "caller": "paperprinter-qc-conveyor",
+    task = {"task_id": f"qc-{item['task_id']}", "agent": reviewer}
+    body = {"agent-id": reviewer, "caller": "paperprinter-qc-conveyor",
             "mode": "work", "timeout-ms": 14_400_000, "prompt": prompt}
     response = request_json(base, "/api/alpha/bell", body, "dispatch-qc", task)
     job_id = response.get("job-id") or response.get("job_id")
@@ -202,27 +203,48 @@ Inspect the author job result, artifact/commit, and recorded acceptance contract
     return job_id
 
 
-def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state):
-    """Keep exactly one scheduler-generated QC handoff in flight."""
+def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
+            reviewers=QC_AGENTS, max_inflight=6):
+    """Fan independent QC items across bounded reviewer lanes."""
     now = now or utc_now()
-    inflight = state.get("qc_inflight")
-    if inflight:
+    inflights = state.get("qc_inflights")
+    if inflights is None:
+        inflights = [state["qc_inflight"]] if state.get("qc_inflight") else []
+    for inflight in inflights:
+        inflight.setdefault("reviewer", "codex-33")
+    survivors = []
+    for inflight in inflights:
         job = job_fn(base, inflight["qc_job_id"])
         status = job.get("state") or job.get("status")
         if status in LIVE_STATES:
-            return state
+            survivors.append(inflight)
+            continue
         if status not in TERMINAL_STATES:
             raise SchedulerError("invocation", "reconcile-qc", f"unknown job state {status!r}",
-                                 inflight["task_id"], "codex-33")
+                                 inflight["task_id"], inflight["reviewer"])
         state.setdefault("qc_history", []).append({**inflight, "terminal_state": status,
                                                     "finished_at": now})
         state["qc_pending"] = [item for item in state["qc_pending"]
                                if item["task_id"] != inflight["task_id"]]
-        state["qc_inflight"] = None
-    if state["qc_pending"] and state.get("qc_inflight") is None:
-        item = state["qc_pending"][0]
-        qc_job_id = dispatch_fn(base, item)
-        state["qc_inflight"] = {**item, "qc_job_id": qc_job_id, "dispatched_at": now}
+    inflights = survivors
+    busy = {item["reviewer"] for item in inflights}
+    active_ids = {item["task_id"] for item in inflights}
+    for item in state["qc_pending"]:
+        if len(inflights) >= max_inflight:
+            break
+        if item["task_id"] in active_ids:
+            continue
+        author = state["tasks"].get(item["task_id"], {}).get("agent")
+        reviewer = next((agent for agent in reviewers
+                         if agent not in busy and agent != author and agent not in EXCLUDED_AGENTS), None)
+        if reviewer is None:
+            break
+        qc_job_id = dispatch_fn(base, item, reviewer)
+        inflights.append({**item, "reviewer": reviewer, "qc_job_id": qc_job_id,
+                          "dispatched_at": now})
+        busy.add(reviewer); active_ids.add(item["task_id"])
+    state["qc_inflights"] = inflights
+    state["qc_inflight"] = inflights[0] if inflights else None
     return state
 
 
