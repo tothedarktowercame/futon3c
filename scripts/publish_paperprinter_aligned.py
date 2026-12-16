@@ -536,8 +536,11 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             f'<td>{row["page_defect_count"] if row["page_defect_count"] is not None else "-"}</td>'
             f'<td>{html.escape(census_text)}</td></tr>'
         )
-    summary = "".join(f"<li>{html.escape(labels[k])}: <strong>{counts[k]}</strong></li>" for k in labels)
-    summary += '<li id="author-pace">Authoring pace: waiting for the live scheduler feed.</li>'
+    summary = ('<li><strong>Publication evidence snapshot (449 pages; mutually exclusive)</strong></li>' +
+               "".join(f"<li>{html.escape(labels[k])}: <strong>{counts[k]}</strong></li>" for k in labels))
+    summary += ('<li>The legacy count is the historical HTML + run-receipt cohort without a current '
+                'A1–A7 acceptance record; it is not a live workflow queue.</li>')
+    summary += '<li id="author-pace">Current 226-page workflow: waiting for the live scheduler feed.</li>'
     census_only_html = ""
     if census_only is not None:
         if set(census_only) != set(CENSUS_FIELDS) or census_only["page"] != EXPECTED_CENSUS_ONLY:

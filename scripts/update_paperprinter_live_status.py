@@ -125,6 +125,27 @@ def scheduler_progress(path, now, pending_pages=226):
             "projected_pending_hours": pending_pages / rate if rate else None}
 
 
+def pipeline_status(scheduler_path, release_manifest):
+    """Join immutable publication evidence to live scheduler workflow."""
+    import csv
+    with release_manifest.open(newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    evidence = {name: sum(row.get("evidence") == name for row in rows)
+                for name in ("accepted", "legacy-completed", "preview", "pending")}
+    state = json.loads(scheduler_path.read_text())
+    tasks = list(state.get("tasks", {}).values())
+    pending = {row["page"] for row in rows if row.get("evidence") == "pending"}
+    produced = {task["page"] for task in tasks if task.get("status") == "terminal"
+                and task.get("terminal_state") in {"done", "completed"}}
+    qc_waiting = {item["page"] for item in state.get("qc_pending", [])}
+    qc_active = {item["page"] for item in state.get("qc_inflights", [])}
+    return {"total_pages": len(rows), "publication_evidence": evidence,
+            "pending_packet_pages": len(pending), "produced_pages": len(pending & produced),
+            "input_blocked_pages": len(pending - produced),
+            "qc_waiting_pages": len(pending & qc_waiting),
+            "qc_active_pages": len(pending & qc_active)}
+
+
 def build_feed(live_rows, agency_reader, sources, now=None):
     now = now or datetime.now(timezone.utc)
     active = []
@@ -214,6 +235,7 @@ def refresh(args):
         live.extend(row for row in scheduled if row["agency_job_id"] not in jobs)
         feed = build_feed(live, lambda job: query_agency(args.agency_url, job), sources, now)
         feed["author_progress"] = scheduler_progress(args.scheduler_state, now)
+        feed["pipeline"] = pipeline_status(args.scheduler_state, args.release_manifest)
     except Exception as error:
         feed = unavailable_feed(error, sources, now, previous)
     atomic_write(args.output, feed)
@@ -232,6 +254,8 @@ def options(argv=None):
     parser.add_argument("--commit-repo", type=Path, default=publisher.LIVE_WORK_COMMIT_REPO)
     parser.add_argument("--scheduler-state", type=Path, default=Path(
         "/home/joe/storage/paperprinter-aligned/campaign/scheduler/state.json"))
+    parser.add_argument("--release-manifest", type=Path, default=Path(
+        "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/release-manifest.tsv"))
     parser.add_argument("--lock", type=Path, default=Path(
         "/home/joe/storage/paperprinter-aligned/campaign/publication/live-status.lock"))
     parser.add_argument("--allow-uncommitted", action="store_true", help=argparse.SUPPRESS)

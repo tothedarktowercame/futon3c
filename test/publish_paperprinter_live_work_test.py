@@ -90,7 +90,8 @@ class LiveWorkTest(unittest.TestCase):
         self.assertEqual((2, 1, 6), (result["active_page_count"], result["global_activity_count"], result["bounded_cores"]))
         self.assertEqual(2, len(result["page_rows"]))
         html = publisher.render_index(
-            [{"page": p, "ordinal": n + 1, "evidence": "pending", "workflow": "-", "note": "", "html": None}
+            [{"page": p, "ordinal": n + 1, "evidence": "pending", "workflow": "-", "note": "", "html": None,
+              "page_defect_count": None}
             for n, p in enumerate(self.pages)], "fixture", Counter({"pending": 449}))
         self.assertEqual(449, html.count("data-manifest-ordinal="))
         for token in ('id="working-now"', 'cache:"no-store"', "setInterval(refresh,7000)", 'aria-live="polite"'):
@@ -189,12 +190,30 @@ class LiveWorkTest(unittest.TestCase):
         self.assertAlmostEqual(113.0, progress["projected_pending_hours"])
         self.assertAlmostEqual(226 / 12, progress["target_pending_hours"])
         html = publisher.render_index(
-            [{"page": p, "ordinal": n + 1, "evidence": "pending", "workflow": "-", "note": "", "html": None}
+            [{"page": p, "ordinal": n + 1, "evidence": "pending", "workflow": "-", "note": "", "html": None,
+              "page_defect_count": None}
              for n, p in enumerate(self.pages)], "fixture", Counter({"pending": 449}))
         self.assertIn('id="author-pace"', html)
         self.assertIn("pages/hour observed", html)
         self.assertIn('text("working-cores","")', html)
         self.assertIn("cards.replaceChildren();return", html)
+
+    def test_pipeline_separates_publication_evidence_from_workflow(self):
+        release = self.root / "release.tsv"
+        release.write_text("page\tordinal\tevidence\n"
+                           "p1\t1\taccepted\n"
+                           "p2\t2\tlegacy-completed\n"
+                           "p3\t3\tpending\n"
+                           "p4\t4\tpending\n")
+        state = self.root / "scheduler.json"
+        state.write_text(json.dumps({
+            "tasks": {"one": {"page": "p3", "status": "terminal", "terminal_state": "done"}},
+            "qc_pending": [{"page": "p3"}], "qc_inflights": []}))
+        value = feed.pipeline_status(state, release)
+        self.assertEqual(4, value["total_pages"])
+        self.assertEqual(1, value["publication_evidence"]["legacy-completed"])
+        self.assertEqual((1, 1, 1), (value["produced_pages"], value["input_blocked_pages"],
+                                     value["qc_waiting_pages"]))
 
     def test_expired_legacy_lease_defers_to_valid_empty_scheduler_state(self):
         expired = self.row()
@@ -208,7 +227,9 @@ class LiveWorkTest(unittest.TestCase):
             manifest=self.manifest, supplier=self.supplier, log=self.log,
             storage_root=self.storage, commit_repo=self.repo,
             scheduler_state=scheduler, output=output, allow_uncommitted=True,
-            agency_url="http://agency")
+            agency_url="http://agency", release_manifest=self.root / "release.tsv")
+        args.release_manifest.write_text("page\tordinal\tevidence\n" +
+            "\n".join(f"{page}\t{number}\tpending" for number, page in enumerate(self.pages, 1)) + "\n")
 
         self.assertEqual(0, feed.refresh(args))
         value = json.loads(output.read_text())
