@@ -196,12 +196,62 @@ def park(state_path):
     print(json.dumps(response, indent=2, sort_keys=True))
 
 
+def reconcile(state_path, outcome, reason=None):
+    state = json.loads(state_path.read_text())
+    intent = state.get("intent") or {}
+    if intent.get("status") != "dispatched":
+        raise SystemExit("refusing: no dispatched intent to reconcile")
+    params = intent["dispatch/parameters"]
+    page, run = params["page"], params["run"]
+    records = CORPUS / "runs" / run / "rows" / f"{page}.records.jsonl"
+    timing = CORPUS / "runs" / run / "rows" / f"{page}.rule-timing.jsonl"
+    result = CORPUS / "runs" / run / "results.tsv"
+    measurements = {"records_bytes": records.stat().st_size if records.exists() else 0,
+                    "rule_timing_bytes": timing.stat().st_size if timing.exists() else 0,
+                    "result": result.read_text().strip() if result.exists() else None}
+    if timing.exists():
+        events = [json.loads(line) for line in timing.read_text().splitlines()]
+        finished = [event for event in events if event.get("event") == "finish"]
+        totals = {}
+        for event in finished:
+            totals[event["rule"]] = totals.get(event["rule"], 0) + event.get("elapsed_seconds", 0)
+        measurements["rule_finished"] = len(finished)
+        measurements["rule_seconds"] = {key: round(value, 3) for key, value in sorted(totals.items())}
+    history = state.setdefault("history", [])
+    history.append({"page": page, "run": run, "outcome": outcome, "reason": reason,
+                    "measurements": measurements, "intent": intent, "reconciled_at": now()})
+    if outcome == "retry":
+        if state["retry"]["count"] >= 2:
+            raise SystemExit("refusing: per-page retry limit reached")
+        state["retry"] = {"count": state["retry"]["count"] + 1, "reason": reason}
+    elif outcome == "success":
+        if not records.is_file() or records.stat().st_size == 0:
+            raise SystemExit("refusing: success postcondition is not satisfied")
+        state.setdefault("completed", {})[page] = {"run": run, "measurements": measurements,
+                                                   "postcondition": "records-retained"}
+        index = state["order"].index(page)
+        state["current"] = state["order"][index + 1] if index + 1 < len(state["order"]) else None
+        state["retry"] = {"count": 0, "reason": None}
+    else:
+        raise SystemExit(f"unknown reconcile outcome {outcome}")
+    state["intent"] = None
+    state["version"] += 1
+    state["updated_at"] = now()
+    atomic_json(state_path, state)
+    print(json.dumps({"page": page, "outcome": outcome, "current": state["current"],
+                      "retry": state["retry"], "measurements": measurements}, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("prepare", "dispatch", "park"))
+    parser.add_argument("action", choices=("prepare", "dispatch", "park", "retry", "advance"))
     parser.add_argument("--state", type=Path, default=STATE)
+    parser.add_argument("--reason")
     args = parser.parse_args()
-    {"prepare": prepare, "dispatch": dispatch, "park": park}[args.action](args.state)
+    if args.action in ("retry", "advance"):
+        reconcile(args.state, "retry" if args.action == "retry" else "success", args.reason)
+    else:
+        {"prepare": prepare, "dispatch": dispatch, "park": park}[args.action](args.state)
 
 
 if __name__ == "__main__":
