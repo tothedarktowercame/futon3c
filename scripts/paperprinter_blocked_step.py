@@ -8,7 +8,9 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timezone
+from urllib.request import Request, urlopen
 
 SCHEMA = "paperprinter-blocked-render-step/v1"
 ORDER = ["a97J03", "m95J02", "m99J04", "t00A04", "m03J01", "t02A01"]
@@ -115,18 +117,87 @@ def dispatch(state_path):
     intent["status"] = "dispatched"
     intent["dispatched_at"] = now()
     intent["port/result"] = result.stdout.strip()
+    match = __import__("re").search(r':id "([^"]+)"', result.stdout)
+    pid_match = __import__("re").search(r':pid (\d+)', result.stdout)
+    if not match:
+        raise SystemExit("dispatch succeeded but returned no durable job id")
+    intent["agency_job_id"] = match.group(1)
+    intent["process_pid"] = int(pid_match.group(1)) if pid_match else None
     state["version"] += 1
     state["updated_at"] = now()
     atomic_json(state_path, state)
     print(result.stdout.strip())
 
 
+def request_json(url, body=None):
+    request = Request(url, data=json.dumps(body).encode() if body is not None else None,
+                      headers={"Content-Type": "application/json"},
+                      method="POST" if body is not None else "GET")
+    with urlopen(request, timeout=15) as response:
+        return json.load(response)
+
+
+def park(state_path):
+    state = json.loads(state_path.read_text())
+    intent = state.get("intent") or {}
+    if not intent.get("agency_job_id"):
+        match = __import__("re").search(r':id "([^"]+)"', intent.get("port/result", ""))
+        if match:
+            intent["agency_job_id"] = match.group(1)
+    if not intent.get("process_pid"):
+        match = __import__("re").search(r':pid (\d+)', intent.get("port/result", ""))
+        if match:
+            intent["process_pid"] = int(match.group(1))
+    if intent.get("status") != "dispatched" or not intent.get("agency_job_id"):
+        raise SystemExit("refusing: no dispatched render intent to park on")
+    if not intent.get("process_pid"):
+        raise SystemExit("refusing: dispatched render has no process pid for park bridge")
+    if intent.get("park_id"):
+        print(json.dumps({"ok": True, "existing_park_id": intent["park_id"]}))
+        return
+    agents = request_json("http://127.0.0.1:7070/api/alpha/agents")
+    agent = (agents.get("agents") or {}).get("codex-33")
+    if not agent or not agent.get("session-id"):
+        raise SystemExit("refusing: codex-33 has no registered session")
+    page = intent["dispatch/parameters"]["page"]
+    payload = (
+        f"BLOCKED RENDER STEP resumed for {page}. Reconcile durable state at {state_path}; "
+        "inspect the completed render records, stack trace, render timing and incremental rule timing. "
+        "If the postcondition holds, record measurements and advance exactly one page in the persisted "
+        "order. If the trace shows a reusable inefficiency, implement and test one focused printer "
+        "improvement, increment retry state, rerun the same page, and park on that retry; permit at most "
+        "two focused retries per page before recording a typed blocker. Never run two "
+        "diagnostic renders concurrently. On every new dispatch register the next Agency park. Stop only "
+        "for a typed blocker requiring Joe, or after the ordered corpus is complete."
+    )
+    response = request_json("http://127.0.0.1:7070/api/alpha/park", {
+        "agent": "codex-33", "session": agent["session-id"], "surface": "emacs-repl",
+        "mode": "between-turn", "awaiting": [intent["agency_job_id"]],
+        "deadline-ms": int(time.time() * 1000) + 3 * 60 * 60 * 1000,
+        "payload": payload,
+    })
+    if not response.get("ok"):
+        raise SystemExit(f"park refused: {response}")
+    intent["park_id"] = response.get("park-id") or response.get("id")
+    intent["parked_at"] = now()
+    bridge = subprocess.run(
+        [str(REPO / "scripts/bg.py"), "launch",
+         (f"exec python3 {REPO / 'scripts/paperprinter_bg_park_bridge.py'} "
+          f"--pid {intent['process_pid']} --dep-id {intent['agency_job_id']}"),
+         "--agent", "codex-33", "--label", f"paperprinter-park-bridge-{page}",
+         "--dir", str(REPO)], capture_output=True, text=True, check=True)
+    intent["park_bridge/result"] = bridge.stdout.strip()
+    state["updated_at"] = now()
+    atomic_json(state_path, state)
+    print(json.dumps(response, indent=2, sort_keys=True))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("prepare", "dispatch"))
+    parser.add_argument("action", choices=("prepare", "dispatch", "park"))
     parser.add_argument("--state", type=Path, default=STATE)
     args = parser.parse_args()
-    (prepare if args.action == "prepare" else dispatch)(args.state)
+    {"prepare": prepare, "dispatch": dispatch, "park": park}[args.action](args.state)
 
 
 if __name__ == "__main__":
