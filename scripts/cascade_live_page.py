@@ -3195,22 +3195,77 @@ def render_capacity_herd(cards):
             panel("santa", "Santa Fe · Joe + Murch", "organisational case continues into fellowship method", 285)))
     svg = ('<div class="figure-scroll" role="region" aria-label="Value-creation network; scroll horizontally on narrow screens" tabindex="0">'
            '<p class="scroll-affordance">Scroll horizontally to follow the complete network →</p>%s</div>' % svg)
-    script = """(function(){var b=document.getElementById('trace-paths'),f=document.querySelector('.capacity-figure');
-if(!b||!f)return;b.addEventListener('click',function(){f.classList.toggle('tracing');b.setAttribute('aria-pressed',String(f.classList.contains('tracing')));});})();"""
+    script = """(function(){
+var root=document.documentElement,body=document.body,steps=[].slice.call(document.querySelectorAll('.narrative-step'));
+root.classList.add('essay-enhanced');
+function activate(step){body.dataset.essayStep=step;steps.forEach(function(s){s.setAttribute('aria-current',String(s.dataset.essayStep===step));});}
+steps.forEach(function(s){
+  s.addEventListener('click',function(){activate(s.dataset.essayStep);});
+  s.addEventListener('focus',function(){activate(s.dataset.essayStep);});
+  s.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();activate(s.dataset.essayStep);}});
+});
+if('IntersectionObserver' in window){
+  var observer=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting)activate(e.target.dataset.essayStep);});},{threshold:.6});
+  steps.forEach(function(s){observer.observe(s);});
+}
+var b=document.getElementById('trace-paths'),f=document.querySelector('.capacity-figure');
+if(b&&f)b.addEventListener('click',function(){f.classList.toggle('tracing');b.setAttribute('aria-pressed',String(f.classList.contains('tracing')));});
+})();"""
     style = """
 .orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:visible}.scroll-affordance{display:none;color:#596273;font-size:.85rem;margin:.2rem 0}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
-body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:11px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:12px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke:#444;stroke-width:1.2}.effect-label{font:11px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:12px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 12px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 12px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .reported-effect,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.capacity-figure{width:900px;max-width:none}.scroll-affordance{display:block;position:sticky;left:0;width:max-content}}
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:45vh}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top-color:#111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:11px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:12px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke:#444;stroke-width:1.2}.effect-label{font:11px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:12px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 12px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 12px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .reported-effect,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}
+.essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+@media(max-width:800px){.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.capacity-figure{width:900px;max-width:none}.scroll-affordance{display:block;position:sticky;left:0;width:max-content}}
 """
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    return ('<!doctype html><!-- Prose authority: /home/joe/mozilla-fellowship-draft-v3.md; chapter contract: Joe operator turn, 2026-12-16. -->'
+            '<html lang="en" data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Value flowing through a small interaction network</title><style>%s</style></head><body><main>'
             '<p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certification detail</a></p>'
-            '<h1>How did value flow through this small observed network of people and interactions?</h1>'
-            '<p class="dek">A tiny operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
+            '<article id="chapter-1" aria-labelledby="chapter-title"><header><p>Chapter 1 · Beneficial cascades</p>'
+            '<h1 id="chapter-title">How can we decide which available task is most likely to create benefit — and for whom?</h1>'
+            '<p class="dek">FUTON is an inspectable workbench where groups can see what work is available, what has been done, and who could benefit before deciding what to do next.</p></header>'
+            '<section aria-labelledby="route-title"><h2 id="route-title">From an artwork to an empirical question</h2>'
+            '<p class="chapter-copy"><a href="https://oaggao.ca/visit/arts-corridor/">Rich Loen’s Ottawa public artwork <em>Kindness Cascade</em></a> was the route by which Joe encountered Fowler and Christakis’s study, <a href="https://arxiv.org/abs/0908.3497"><em>Cooperative Behavior Cascades in Human Social Networks</em></a>. The artwork offers a public metaphor; the paper reports an empirical result. Neither, by itself, demonstrates the benefits shown in the worked example below.</p></section>'
+            '<section aria-labelledby="workbench-title"><h2 id="workbench-title">A workbench for beneficial cascades</h2>'
+            '<p class="chapter-copy">FUTON asks groups to create, discover, inhabit, and inspect beneficial cascades. It records missions, specifications, evidence, and human–agent interactions. Activity, adoption, and contribution are not automatically benefit: unsupported claims and possible harms stay visible rather than being coloured green.</p></section>'
+            '<section aria-labelledby="example-title"><h2 id="example-title">Worked example: Dallas, remote conversations, and Santa Fe</h2>'
+            '<p class="dek">A small operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
             '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>'
-            '<p class="orientation"><small>Orientation, not an empirical conclusion.</small> This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions.</p>%s'
+            '<p class="orientation"><small>Orientation, not an empirical conclusion.</small> This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions.</p>'
+            '<div class="essay-layout"><div class="narrative" aria-label="Three readings of the network">'
+            '<section class="narrative-step" tabindex="0" data-essay-step="1"><span class="step-no">Step 1</span><h2>Interactions create capacities and artifacts</h2><p>In Dallas, joint work on the Lean-to-Python problem produced understanding and reusable IR machinery. Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</p></section>'
+            '<section class="narrative-step" tabindex="0" data-essay-step="2"><span class="step-no">Step 2</span><h2>Earlier effects can recombine</h2><p>Technical machinery from Dallas, later three-person conversations, and the organisational case developed around Santa Fe feed the present fellowship method. The paths show continuity, not consensus.</p></section>'
+            '<section class="narrative-step" tabindex="0" data-essay-step="3"><span class="step-no">Step 3</span><h2>Possible benefit is not accomplished benefit</h2><p>Solid paths are realised or reported. Dotted paths remain prospective. Evidence gaps and harm checks still block both mutual-benefit certificates.</p></section>'
+            '</div><div class="figure-column">%s'
             '<p><button id="trace-paths" type="button" aria-pressed="false">Trace paths</button> <small>Optional; the complete figure is already shown.</small></p>'
-            '<details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details>'
-            '</main><script>%s</script></body></html>\n' % (style, svg, script))
+            '</div></div><details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details></section>'
+            '<section id="next-chapter" aria-labelledby="next-title"><h2 id="next-title">Next chapter: from the example to available work</h2>'
+            '<p class="source-boundary"><strong>Not yet in this chapter:</strong> applying the same questions to the live Cascade backlog. That interaction and benefit ranking are not operational here. <a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the current backlog and its sources.</p></section>'
+            '</article></main><script>%s</script></body></html>\n' % (style, svg, script))
+
+
+def check_capacity_herd_chapter(page):
+    """Reject an essay that loses a required claim boundary or progressive-enhancement seam."""
+    required = [
+        "How can we decide which available task is most likely to create benefit — and for whom?",
+        'data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"',
+        "The artwork offers a public metaphor; the paper reports an empirical result.",
+        'href="https://oaggao.ca/visit/arts-corridor/"',
+        'href="https://arxiv.org/abs/0908.3497"',
+        '<section class="narrative-step" tabindex="0" data-essay-step="1">',
+        '<section class="narrative-step" tabindex="0" data-essay-step="2">',
+        '<section class="narrative-step" tabindex="0" data-essay-step="3">',
+        'class="narrative-step" tabindex="0"',
+        "@media(prefers-reduced-motion:reduce)", "IntersectionObserver",
+        "Not yet in this chapter:", "benefit ranking are not operational here",
+        "Both mutual certificates remain false", 'class="capacity-figure"']
+    fails = [token for token in required if token not in page]
+    if page.count('class="narrative-step" tabindex="0"') != 3:
+        fails.append("three keyboard-focusable narrative steps")
+    if " hidden" in page:
+        fails.append("hidden initial figure")
+    return fails
 
 
 # ---------------------------------------------------------------------------------------------
@@ -3512,7 +3567,20 @@ def main(argv):
         f.write(render_page(tab_list, cards, facts))
     os.replace(tmp, OUT)
     herd = render_capacity_herd(cards)
-    if " hidden" in herd or herd.count('class="causal realised"') != 9 or herd.count('class="causal prospective"') != 3:
+    chapter_fails = check_capacity_herd_chapter(herd)
+    if chapter_fails or herd.count('class="causal realised"') != 9 or herd.count('class="causal prospective"') != 3:
+        raise ValueError("standalone capacity herd chapter failed: " + ", ".join(chapter_fails))
+    # Exact plants: each contract-bearing string is independently necessary.
+    for token in ("How can we decide which available task is most likely to create benefit — and for whom?",
+                  'data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"',
+                  '<section class="narrative-step" tabindex="0" data-essay-step="1">',
+                  '<section class="narrative-step" tabindex="0" data-essay-step="2">',
+                  '<section class="narrative-step" tabindex="0" data-essay-step="3">',
+                  'class="narrative-step" tabindex="0"',
+                  "@media(prefers-reduced-motion:reduce)", "Not yet in this chapter:"):
+        if not check_capacity_herd_chapter(herd.replace(token, "", 1)):
+            raise ValueError("capacity herd plant was not rejected: " + token)
+    if " hidden" in herd:
         raise ValueError("standalone capacity herd would not be complete without JavaScript")
     herd_tmp = HERD_OUT + ".tmp"
     with open(herd_tmp, "w", encoding="utf-8") as f:
