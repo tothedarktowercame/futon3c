@@ -37,7 +37,7 @@
 (defn- store-path [] (or (config/env "FUTON3C_PARKED_ON_PATH") default-store))
 
 ;; state = {:records {rid record} :index {dep-id #{rid}}
-;;          :coalesced {[agent dep-id] rid}
+;;          :coalesced {[agent dep-id] rid | [agent :timer session mode] rid}
 ;;          :ready-inbox {[agent session] [{:park-id :prompt} ...]}
 ;;          :leased {park-id {:agent :session :prompt :lease-deadline-ms}}}
 ;; where :index maps each still-awaited dep-id to the records waiting on it
@@ -440,10 +440,20 @@
                     {:field :deadline-ms :value deadline-ms})))
   (let [rid (str "park-" (UUID/randomUUID))
         awaiting (set awaiting)
-        coalesce-key (when (= 1 (count awaiting))
-                       [(str agent) (str (first awaiting))])
         budget (merge {:resumes-left 1 :max-depth 8} budget)
         mode (or mode :within-turn)
+        ;; A cadence/retry loop has one timer continuation per buffer identity.
+        ;; Re-parking must replace that timer, not stack a second wake.  Keep
+        ;; single-dependency coalescing unchanged and distinguish timer keys by
+        ;; session + mode so unrelated buffers/background work cannot collide.
+        coalesce-key (cond
+                       (= 1 (count awaiting))
+                       [(str agent) (str (first awaiting))]
+
+                       (and (empty? awaiting) timer-due-ms)
+                       [(str agent) :timer (str session) mode]
+
+                       :else nil)
         rec (merge (promise-record/fields request)
                    {:id rid :agent agent :session session :surface surface
              :awaiting awaiting :arrived {}

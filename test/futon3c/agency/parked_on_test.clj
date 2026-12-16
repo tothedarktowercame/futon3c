@@ -181,6 +181,33 @@ no-dep timer park resumes plainly"
       (is (= :released-immediately (:status r)))
       (is (= [(:id r)] @fired)))))
 
+(deftest reparking-timer-replaces-instead-of-stacking
+  (testing "one agent/session/mode has one timer continuation; the later cadence replaces it"
+    (let [fired (atom [])
+          resume! #(swap! fired conj %)
+          first-park (p/park! {:agent "codex-33" :session "session-1"
+                               :surface "emacs-repl" :awaiting []
+                               :payload "old cadence" :timer-due-ms 2000
+                               :deadline-ms 2300}
+                              {:ledger-lookup (constantly nil)
+                               :resume! resume! :now-ms 1000})
+          replacement (p/park! {:agent "codex-33" :session "session-1"
+                                :surface "emacs-repl" :awaiting []
+                                :payload "new cadence" :timer-due-ms 3000
+                                :deadline-ms 3300}
+                               {:ledger-lookup (constantly nil)
+                                :resume! resume! :now-ms 1100})]
+      (is (= (:id first-park) (:id replacement)))
+      (is (= 1 (count (:records (p/snapshot)))))
+      (is (= {:expired [] :timer-fired []}
+             (p/sweep-deadlines! {:now-ms 2000 :resume! resume!})))
+      (is (empty? @fired) "the replaced earlier timer cannot wake the buffer")
+      (is (= [(:id first-park)]
+             (:timer-fired
+              (p/sweep-deadlines! {:now-ms 3000 :resume! resume!}))))
+      (is (= 1 (count @fired)))
+      (is (= "new cadence" (:payload (first @fired)))))))
+
 (deftest park-requires-canonical-internal-timestamps
   (doseq [[field value] [[:timer-due-ms "400"]
                          [:deadline-ms 1.5]
