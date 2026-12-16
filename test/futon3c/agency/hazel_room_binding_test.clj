@@ -30,6 +30,20 @@
     (is (nil? (get-in (binding/binding-index [invented])
                       ["pattern-monkey" :futon-address])))))
 
+(deftest registry-admission-projects-a-mission-address
+  (let [edge {"hx/props" {"work-item/id" "M-autoclock-in"
+                           "hazel-room/target-endpoint" "room/k5"
+                           "hazel-room/futon-address" "F 2.5"
+                           "hazel-room/address-source" "cascade-live-registry"
+                           "cascade-live/admission-basis" "relation/k5-offers-autoclock"}}]
+    (is (= "F 2.5" (get-in (binding/registry-binding-index [edge])
+                             ["M-autoclock-in" :futon-address])))))
+
+(deftest non-registry-work-item-cannot-mint-an-address
+  (is (empty? (binding/registry-binding-index
+               [{"hx/props" {"work-item/id" "E-pattern-monkey"
+                              "hazel-room/futon-address" "F 9.9"}}]))))
+
 (deftest direct-hazel-clock-remains-authoritative
   (is (= {:path "/rooms/direct/room.hz" :source :direct-hazel-clock}
          (binding/room-for-clock {:hazel-room-id "/rooms/direct/room.hz"}))))

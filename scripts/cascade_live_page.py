@@ -256,12 +256,14 @@ def read_cascade_registry():
             standings[row["node_id"]] = row
     relations = [r for r in rows if r.get("kind") == "relation-recorded"]
     transitions = [r for r in rows if r.get("kind") == "holder-transition"]
+    addresses = {r["node_id"]: r for r in rows
+                 if r.get("kind") == "spatial-address-assigned" and r.get("node_id")}
     evolution = {"supersedes", "refactors-to", "merges-into", "archives", "abandons"}
     transformations = [r for r in relations if r.get("relation_type") in evolution]
     transformations.extend(transitions)
     return {"status": "ok" if not bad else "malformed", "rows": rows, "bad": bad,
             "nodes": nodes, "standings": standings, "relations": relations,
-            "transitions": transitions, "transformations": transformations}
+            "addresses": addresses, "transitions": transitions, "transformations": transformations}
 
 
 def read_cascade_working_model():
@@ -293,6 +295,7 @@ def build_registry_landing(cards, add, index):
     model = read_cascade_working_model()
     entry = cards[ENTRY]
     nodes, standings = registry["nodes"], registry["standings"]
+    addresses = registry.get("addresses") or {}
     halls = [n for n in nodes.values() if n.get("node_kind") == "hall"]
     rooms = [n for n in nodes.values() if n.get("node_kind") == "room"]
     dirty = sum(1 for s in standings.values() if s.get("hygiene") == "dirty")
@@ -333,11 +336,15 @@ def build_registry_landing(cards, add, index):
         standing = standings.get(node_id)
         state = ("%s · %s · %s" % (standing.get("work"), standing.get("hygiene"), standing.get("forward"))
                  if standing else "registered; standing not recorded")
-        node_card = add(Card(cid, "thing", str(node.get("title") or node_id), card.id,
+        address = addresses.get(node_id, {}).get("address")
+        title = ((address + " · ") if address else "") + str(node.get("title") or node_id)
+        node_card = add(Card(cid, "thing", title, card.id,
                              str(node.get("node_kind") or "node"), str(node.get("retention_basis") or ""),
                              G.State(state, AUTHORITY_LEDGER)))
         card.contains.append(cid)
         node_card.ins = [("registered as %s" % node_id, None)]
+        if node.get("node_kind") == "room" and not address:
+            node_card.notes.append(Gap("the room has no immutable spatial address assignment"))
         node_card.outs = []
         if standing:
             node_card.sections.append(("Recorded standing", [

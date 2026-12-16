@@ -40,23 +40,45 @@
                  (when (= 1 (count bindings)) [id (first bindings)]))))
        (into {})))
 
-(defn- fetch-bindings []
+(defn registry-binding-index [hyperedges]
+  (->> hyperedges
+       (keep (fn [edge]
+               (let [props (get edge "hx/props")
+                     id (get props "work-item/id")]
+                 (when (and (seq id)
+                            (= "cascade-live-registry" (get props "hazel-room/address-source")))
+                   [id {:room-endpoint (get props "hazel-room/target-endpoint")
+                        :futon-address (get props "hazel-room/futon-address")
+                        :address-source "cascade-live-registry"
+                        :admission-basis (get props "cascade-live/admission-basis")
+                        :source :substrate-2}]))))
+       (group-by first)
+       (keep (fn [[id rows]]
+               (let [bindings (distinct (map second rows))]
+                 (when (= 1 (count bindings)) [id (first bindings)]))))
+       (into {})))
+
+(defn- fetch-type [hx-type]
   (let [response (http/get (str substrate-url "/api/alpha/hyperedges")
-                           {:query-params {:type "code/v05/excursion→hazel-room"
-                                           :limit 1000 :include-total false
+                           {:query-params {:type hx-type :limit 1000 :include-total false
                                            :fields "hx/props"}
                             :headers {"Accept" "application/json"}
                             :throw-exceptions false
                             :socket-timeout 800 :connection-timeout 300})]
     (when (= 200 (:status response))
-      (binding-index (get (json/parse-string (:body response)) "hyperedges")))))
+      (get (json/parse-string (:body response)) "hyperedges"))))
+
+(defn- fetch-bindings []
+  {:excursions (binding-index (or (fetch-type "code/v05/excursion→hazel-room") []))
+   :work-items (registry-binding-index (or (fetch-type "cascade-live/v1/work-item→room") []))})
 
 (defn- current-bindings []
   (let [now (System/currentTimeMillis)
         cached @!bindings]
     (if (and cached (< (- now (:at cached)) cache-ms))
       (:value cached)
-      (let [value (or (try (fetch-bindings) (catch Exception _ nil)) {})]
+      (let [value (or (try (fetch-bindings) (catch Exception _ nil))
+                      {:excursions {} :work-items {}})]
         (reset! !bindings {:at now :value value})
         value))))
 
@@ -65,7 +87,10 @@
   [clock]
   (if-let [path (:hazel-room-id clock)]
     {:path path :source :direct-hazel-clock}
-    (when-let [excursion (:excursion-id clock)]
-      (get (current-bindings) (str/replace excursion #"^E-" "")))))
+    (let [{:keys [excursions work-items]} (current-bindings)]
+      (or (when-let [excursion (:excursion-id clock)]
+            (get excursions (str/replace excursion #"^E-" "")))
+          (when-let [mission (:mission-id clock)]
+            (get work-items mission))))))
 
 (defn clear-cache! [] (reset! !bindings nil))
