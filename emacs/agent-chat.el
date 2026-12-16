@@ -620,8 +620,10 @@ TARGET may be a string, symbol, nil, or plist with :campaign-id/:mission-id/
                                agent-chat--excursion-id
                                agent-chat--ticket-id))))
     (if parts
-        (concat (and agent-chat--futon-room-address
-                     (concat agent-chat--futon-room-address " "))
+        (concat (cond
+                 (agent-chat--futon-room-address
+                  (concat agent-chat--futon-room-address " "))
+                 (agent-chat--hazel-room-id "F ?.? "))
                 (string-join parts " › "))
       (if agent-chat--hazel-room-id
           (format "Hazel %s"

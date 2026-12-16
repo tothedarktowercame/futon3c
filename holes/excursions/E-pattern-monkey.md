@@ -4,7 +4,6 @@
 **Parent:** [M-pattern-donkey](../missions/M-pattern-donkey.md), whose completed per-frame loop is this excursion's input rather than its scope.
 **Operator:** Joe. **Written by:** codex-38.
 **Hazel room:** `/home/joe/storage/cascade-live/hazel-harness/pattern-monkey/room.hz`
-**FUTON room:** F 3.20
 
 ## HEAD
 

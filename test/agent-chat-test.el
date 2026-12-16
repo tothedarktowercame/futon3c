@@ -1305,11 +1305,10 @@ already recorded the park-id, so refusing here would destroy the resume."
   (with-temp-buffer
     (agent-chat-set-clock!
      '(:mission-id "M-formal-cascade-live"
-       :hazel-room-id "/home/joe/storage/cascade-live/wm/cascade-scoring/room.hz"
-       :futon-room-address "F 3.20")
+       :hazel-room-id "/home/joe/storage/cascade-live/wm/cascade-scoring/room.hz")
      nil t)
     (should (equal (agent-chat-mission-label)
-                   "F 3.20 M-formal-cascade-live"))))
+                   "F ?.? M-formal-cascade-live"))))
 
 (ert-deftest agent-chat-auto-clock-resolves-tickets ()
   (agent-chat-test--with-ticket-candidates

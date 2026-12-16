@@ -165,7 +165,7 @@
                   (when (= "E-pattern-monkey" (:excursion-id clock))
                     {:path "/rooms/pattern-monkey/room.hz"
                      :room-endpoint "hazel/room/pattern-monkey"
-                     :futon-address "F 3.20"
+                     :futon-address nil
                      :source :substrate-2}))]
     (let [handler (http/make-handler {})
           body (json/parse-string
@@ -174,7 +174,7 @@
                                  :query-string "agent-id=clock-worker"})) true)]
       (is (= "E-pattern-monkey" (:excursion-id body)))
       (is (= "/rooms/pattern-monkey/room.hz" (:hazel-room-id body)))
-      (is (= "F 3.20" (:futon-room-address body)))
+      (is (nil? (:futon-room-address body)))
       (is (= "substrate-2" (get-in body [:hazel-room-binding :source]))))))
 
 (deftest persistence-failure-prevents-agent-execution
