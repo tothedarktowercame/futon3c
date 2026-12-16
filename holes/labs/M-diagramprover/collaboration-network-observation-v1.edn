@@ -27,7 +27,9 @@
                                       :object :demo-for-examining-useful-apollo-team-ups}
                            :example {:pairing :newcomer-tours
                                      :exchange :reduced-membership-fees
-                                     :standing :prospective-not-implemented}}
+                                     :standing :joe-report-of-existing-apollo-practice
+                                     :verification :not-independently-verified
+                                     :prospective-use :input-example-for-futon-team-up-demo}}
   :reported-effect :everyone-left-enriched}
  :reflexive-demo-branch
  {:realised-or-reported [:completed-judy-call
@@ -38,7 +40,8 @@
              :no-adoption-claimed
              :no-consent-claimed
              :no-quantified-benefit-claimed
-             :no-fee-arrangement-implemented]}
+             :no-independent-verification-of-apollo-practice
+             :no-demo-adoption-or-result-claimed]}
  :dallas-reported-effect
  {:source :joe-operator-report
   :shared-resource :mfuton-ir

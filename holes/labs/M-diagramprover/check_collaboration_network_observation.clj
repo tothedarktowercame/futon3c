@@ -15,14 +15,17 @@
     (assert (= :joe-reported-completed-call (:standing call)) "Apollo call must remain Joe-reported")
     (assert (= [:joe :murch :judy-zhou] (:participants call)) "Apollo call participant set changed")
     (assert (= :joe-report-of-judy-interest (get-in call [:interest :standing])) "Judy interest must remain attributed to Joe")
-    (assert (= :prospective-not-implemented (get-in call [:example :standing])) "Apollo example was promoted")
+    (assert (= :joe-report-of-existing-apollo-practice (get-in call [:example :standing])) "Apollo example standing changed")
+    (assert (= :not-independently-verified (get-in call [:example :verification])) "Apollo example was presented as independently verified")
+    (assert (= :input-example-for-futon-team-up-demo (get-in call [:example :prospective-use])) "Apollo example/demo boundary changed")
     (assert (= [42 48] (get-in apollo [:proposal-corroboration :lines])) "proposal corroboration changed")
     (assert (= #{:completed-judy-call :scrollytelling-demo-enters-benefit-story}
                (set (:realised-or-reported branch))) "completed/reflexive branch changed")
     (assert (= #{:apollo-pairing :apollo-adoption :newcomer-tours :reduced-membership-fee-exchange :results}
                (set (:prospective branch))) "prospective Apollo branch changed")
     (assert (= #{:no-judy-or-apollo-endorsement-claimed :no-adoption-claimed :no-consent-claimed
-                 :no-quantified-benefit-claimed :no-fee-arrangement-implemented}
+                 :no-quantified-benefit-claimed :no-independent-verification-of-apollo-practice
+                 :no-demo-adoption-or-result-claimed}
                (set (:boundary branch))) "Apollo boundary changed")
     (assert (= :murch-self-assessment-reported-by-joe (:standing santa)) "Murch self-assessment was promoted")
     (assert (= :working-together-pushed-self-assessed-ability-up-by-5-percent (:effect santa)) "Murch effect changed")
@@ -46,8 +49,10 @@
   (validate! x)
   (assert (rejects? (assoc-in x [:observations :apollo-networking-call :standing] :apollo-endorsed))
           "endorsement-promotion plant passed")
-  (assert (rejects? (assoc-in x [:observations :apollo-networking-call :example :standing] :implemented))
-          "implemented-fee plant passed")
+  (assert (rejects? (assoc-in x [:observations :apollo-networking-call :example :standing] :prospective-not-implemented))
+          "old not-implemented plant passed")
+  (assert (rejects? (assoc-in x [:observations :apollo-networking-call :example :verification] :independently-verified))
+          "independent-verification promotion plant passed")
   (assert (rejects? (assoc-in x [:reflexive-demo-branch :prospective] []))
           "prospective-collapse plant passed")
   (assert (rejects? (assoc-in x [:santa-fe-reported-effect :paid-joint-work] :realised))
@@ -76,6 +81,8 @@
    :prospective-boundary-present true
    :apollo-call-remains-joe-reported true
    :judy-interest-remains-attributed true
+   :apollo-practice-remains-joe-reported-not-independent true
+   :apollo-practice-is-input-not-prospective-implementation true
    :apollo-demo-branch-reflexive true
    :apollo-adoption-and-results-remain-prospective true
    :endorsement-adoption-and-fee-promotion-plants-rejected true

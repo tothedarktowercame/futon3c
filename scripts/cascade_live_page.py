@@ -729,7 +729,9 @@ def build_pbloom(cards, add, index):
                   ":sequence :first-networking-call-during-santa-fe-week",
                   ":standing :joe-reported-completed-call",
                   ":standing :joe-report-of-judy-interest",
-                  ":standing :prospective-not-implemented",
+                  ":standing :joe-report-of-existing-apollo-practice",
+                  ":verification :not-independently-verified",
+                  ":prospective-use :input-example-for-futon-team-up-demo",
                   ":no-judy-or-apollo-endorsement-claimed",
                   ":standing :murch-self-assessment-reported-by-joe",
                   ":effect :working-together-pushed-self-assessed-ability-up-by-5-percent",
@@ -3394,8 +3396,8 @@ def render_capacity_herd(cards):
                     "paid-joint-work": 477,
                     "murch-self-assessed-ability-plus-5-percent": 650,
                     "futon-tc-case": 548,
-                    "fellowship-method-example": 590,
-                    "later-community-benefits": 650,
+                    "fellowship-method-example": 625,
+                    "later-community-benefits": 525,
                 }
                 label_y = santa_label_y.get(node, label_y)
             if node in ("proposal-quick-turnaround", "working-relationship-before-visit"):
@@ -3411,16 +3413,16 @@ def render_capacity_herd(cards):
                 lines = [" ".join(label_words[:cut]), " ".join(label_words[cut:])]
             else:
                 lines = [" ".join(label_words)]
-            tx = x-4 if last else x
+            tx = x
             tspans = "".join('<tspan x="%d"%s>%s</tspan>' %
                              (tx, ' dy="18"' if j else "", html.escape(line))
                              for j, line in enumerate(lines))
             node_id = "%s-%s" % (story, node)
-            out.append('<circle class="semantic-node event" data-node-id="%s" cx="%d" cy="%d" r="3"/><text class="event-label%s" data-label-for="%s" x="%d" y="%d">%s</text>' %
-                       (node_id, x, ny, " endpoint" if last else "", node_id, tx, label_y, tspans))
+            out.append('<circle class="semantic-node event" data-node-id="%s" cx="%d" cy="%d" r="3"/><text class="event-label" data-label-for="%s" x="%d" y="%d">%s</text>' %
+                       (node_id, x, ny, node_id, tx, label_y, tspans))
         if story == "dallas":
-            sx, sy, tx, ty = node_x["mfuton-ir-contribution"], node_y("mfuton-ir-contribution"), 1120, 220
-            out.append('<path class="semantic-edge reported-effect realised" data-source="dallas-mfuton-ir-contribution" data-target="dallas-rob-refactoring" marker-end="url(#arrow)" d="M %d %d Q 1000 180 %d %d"><title>Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' % (sx, sy, tx, ty))
+            sx, sy, tx, ty = node_x["mfuton-ir-contribution"], node_y("mfuton-ir-contribution"), 500, 220
+            out.append('<path class="semantic-edge reported-effect realised" data-source="dallas-mfuton-ir-contribution" data-target="dallas-rob-refactoring" marker-end="url(#arrow)" d="M %d %d Q 700 180 %d %d"><title>Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' % (sx, sy, tx, ty))
             out.append('<circle class="semantic-node event" data-node-id="dallas-rob-refactoring" cx="%d" cy="%d" r="3"/><text class="effect-label" data-label-for="dallas-rob-refactoring" x="%d" y="%d">Rob: more effective complex-proof refactoring with Python</text>' % (tx, ty, tx, ty+26))
         if story == "santa":
             out.append('<text class="motivation-label" x="560" y="650">paid-work possibility helped motivate the visit</text>')
@@ -3436,14 +3438,14 @@ def render_capacity_herd(cards):
         return '<path class="semantic-edge %s %s" data-source="%s" data-target="%s" marker-end="url(#arrow)" d="%s"/>' % (
             cls, status, source, target, d)
     remote = ('<g class="remote-triad" aria-label="Joe, Rob and Murch in remote AI conversations">' +
-              node("remote-rob", 620, 280, "Rob") + node("remote-joe", 700, 255, "Joe") +
-              node("remote-murch", 780, 280, "Murch") + node("remote-ai-conversation", 700, 330, "later remote AI conversations") +
-              path("remote-rob", "remote-ai-conversation", "M 620 280 L 700 330") +
-              path("remote-joe", "remote-ai-conversation", "M 700 255 L 700 330") +
-              path("remote-murch", "remote-ai-conversation", "M 780 280 L 700 330") + '</g>' +
-              path("dallas-paperprinter-possible", "remote-ai-conversation", "M %d %d C 1030 220,820 260,700 330" % dallas_pos["paperprinter-possible"], cls="continuity") +
-              path("remote-ai-conversation", "santa-working-relationship-before-visit", "M 700 330 C 760 380,650 440,%d %d" % santa_pos["working-relationship-before-visit"], cls="continuity") +
-              '<text class="boundary" x="700" y="370">discussion and reported enrichment; no consensus or mutual certificate claimed</text>')
+              node("remote-rob", 1020, 280, "Rob") + node("remote-joe", 1100, 255, "Joe") +
+              node("remote-murch", 1180, 280, "Murch") + node("remote-ai-conversation", 1100, 330, "later remote AI conversations") +
+              path("remote-rob", "remote-ai-conversation", "M 1020 280 L 1100 330") +
+              path("remote-joe", "remote-ai-conversation", "M 1100 255 L 1100 330") +
+              path("remote-murch", "remote-ai-conversation", "M 1180 280 L 1100 330") + '</g>' +
+              path("dallas-paperprinter-possible", "remote-ai-conversation", "M %d %d C 900 180,900 300,1100 330" % dallas_pos["paperprinter-possible"], cls="continuity") +
+              path("remote-ai-conversation", "santa-working-relationship-before-visit", "M 1100 330 C 980 385,760 430,%d %d" % santa_pos["working-relationship-before-visit"], cls="continuity") +
+              '<text class="boundary" x="1000" y="370">discussion and reported enrichment; no consensus or mutual certificate claimed</text>')
     fellowship_x, fellowship_y = santa_pos["fellowship-method-example"]
     downstream = (node("present-fellowship-method", 1300, 720, "present fellowship method / demo", "convergence-label") +
                   path("santa-fellowship-method-example", "present-fellowship-method", "M %d %d C 1250 630,1290 680,1300 720" % (fellowship_x, fellowship_y), cls="convergence") +
@@ -3451,7 +3453,7 @@ def render_capacity_herd(cards):
                   node("apollo-call", 1100, 790, "Joe + Murch + Judy · completed call") +
                   path("present-fellowship-method", "apollo-call", "M 1300 720 C 1280 755,1190 770,1100 790", cls="apollo-call") +
                   node("apollo-team-up", 720, 860, "prospective Apollo team-up demo / adoption / results", "apollo-label") +
-                  node("apollo-fee-example", 1350, 860, "newcomer tours ↔ reduced fees · not implemented", "apollo-label") +
+                  node("apollo-fee-example", 1350, 860, "Apollo example: newcomer tours ↔ reduced fees", "apollo-label") +
                   path("apollo-call", "apollo-team-up", "M 1100 790 C 990 815,850 840,720 860", "prospective", "apollo-prospective") +
                   path("apollo-call", "apollo-fee-example", "M 1100 790 C 1190 820,1270 840,1350 860", "prospective", "apollo-prospective") + '</g>')
     svg = ('<svg class="capacity-figure" viewBox="0 0 1400 900" role="img" '
@@ -3515,7 +3517,7 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<section class="narrative-step" tabindex="0" data-essay-step="1"><span class="step-no">Step 1</span><h2>Interactions create capacities and artifacts</h2><p>In Dallas, joint work on the Lean-to-Python problem produced understanding and reusable IR machinery. Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</p></section>'
             '<section class="narrative-step" tabindex="0" data-essay-step="2"><span class="step-no">Step 2</span><h2>Earlier effects can recombine</h2><p>Technical machinery from Dallas, later three-person conversations, and the organisational case developed around Santa Fe feed the present fellowship method. Murch’s self-assessment is that working together pushed his ability up by 5 percent.</p></section>'
             '<section class="narrative-step" tabindex="0" data-essay-step="3"><span class="step-no">Step 3</span><h2>Possible benefit is not accomplished benefit</h2><p>Dotted paths mark possibilities. The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange. Actual paid joint work is a separate possible later benefit and has not been accomplished. Evidence gaps and harm checks still block both mutual-benefit certificates.</p></section>'
-            '<section class="narrative-step" tabindex="0" data-essay-step="4"><span class="step-no">Step 4</span><h2>The demo enters its own benefit story</h2><p>During the Santa Fe week, Joe and Murch’s first networking call was with Judy Zhou. Joe reports that Judy was interested in a demo for examining useful team-ups inside Apollo Commons—including newcomer tours in exchange for reduced membership fees as an example. The completed call is reported evidence; Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished.</p></section>'
+            '<section class="narrative-step" tabindex="0" data-essay-step="4"><span class="step-no">Step 4</span><h2>The demo enters its own benefit story</h2><p>During the Santa Fe week, Joe and Murch’s first networking call was with Judy Zhou. Joe reports that Judy described newcomer tours in exchange for reduced membership fees as an existing Apollo Commons practice and an example for examining useful team-ups. That practice is not independently verified here. Using it in the FUTON demo, adoption, quantified benefit, and resulting effects remain prospective.</p></section>'
             '</div><div class="figure-column">%s'
             '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
             '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
@@ -3541,7 +3543,8 @@ def check_capacity_herd_chapter(page):
         "@media(prefers-reduced-motion:reduce)", "IntersectionObserver",
         '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-reset"', 'id="trace-status" class="trace-status" role="status" aria-live="polite"', "function advanceGuided(){",
         "Not yet in this chapter:", "benefit ranking are not operational here",
-        "The completed call is reported evidence; Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished.",
+        "Joe reports that Judy described newcomer tours in exchange for reduced membership fees as an existing Apollo Commons practice",
+        "That practice is not independently verified here.",
         "Murch’s self-assessment is that working together pushed his ability up by 5 percent.",
         "The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange.",
         "Actual paid joint work is a separate possible later benefit and has not been accomplished.",
