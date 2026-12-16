@@ -186,6 +186,20 @@ def read_wm_authority():
         digest_ok = _sha(receipt) == row.get("content_digest")
     except OSError:
         pass
+    receipt_text = ""
+    try:
+        with open(receipt, encoding="utf-8") as f:
+            receipt_text = f.read()
+    except OSError:
+        pass
+    hazel_revision = None
+    hazel_match = re.search(r":hazel\s+\{:revision\s+\"([^\"]+)\"", receipt_text)
+    if hazel_match:
+        hazel_revision = hazel_match.group(1)
+    authority_rooms = []
+    for path, digest in re.findall(
+            r'\{:path\s+\"([^\"]*wm-[^\"]+\.hz)\"\s+:sha256\s+\"([0-9a-f]{64})\"', receipt_text):
+        authority_rooms.append({"path": path, "sha256": digest})
     return {
         "status": row.get("standing") or "unknown",
         "subject_id": row.get("subject_id"),
@@ -197,20 +211,56 @@ def read_wm_authority():
         "receipt_path": receipt,
         "receipt_sha256": row.get("content_digest"),
         "receipt_digest_ok": digest_ok,
+        "hazel_revision": hazel_revision,
+        "authority_rooms": authority_rooms,
         "checks": row.get("checker_results") or [],
         "residual_ids": sorted({r for c in failures for r in c.get("residual_ids") or []}),
         "gaps": ([] if digest_ok else ["the holder receipt is missing or its digest differs"]),
     }
 
 
-def write_authority_projection(authority):
+def read_wm_hazel_workspace():
+    """Inventory the tracked WM Hazel rooms without treating the worktree as authority."""
+    import subprocess
+    root = os.path.join(HOME, "hazel")
+    try:
+        revision = subprocess.run(
+            ["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True,
+            check=True, timeout=10).stdout.strip()
+        branch = subprocess.run(
+            ["git", "-C", root, "branch", "--show-current"], capture_output=True, text=True,
+            check=True, timeout=10).stdout.strip()
+        tracked = subprocess.run(
+            ["git", "-C", root, "ls-tree", "-r", "--name-only", revision, "--", "demo"], capture_output=True,
+            text=True, check=True, timeout=10).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return {"status": "unreadable", "revision": None, "branch": None, "rooms": []}
+    rooms = []
+    for rel in (p for p in tracked if re.match(r"demo/wm-.*\.hz$", p)):
+        path = os.path.realpath(os.path.join(root, rel))
+        if not path.startswith(os.path.realpath(root) + os.sep):
+            continue
+        try:
+            content = subprocess.run(
+                ["git", "-C", root, "show", "%s:%s" % (revision, rel)], capture_output=True,
+                text=True, check=True, timeout=10).stdout
+            rooms.append({"path": rel,
+                          "sha256": __import__("hashlib").sha256(content.encode("utf-8")).hexdigest(),
+                          "content": content})
+        except (OSError, subprocess.SubprocessError):
+            return {"status": "unreadable", "revision": revision, "branch": branch, "rooms": rooms}
+    return {"status": "tracked-candidate", "revision": revision, "branch": branch, "rooms": rooms}
+
+
+def write_authority_projection(authority, workspace):
     """Publish the exact small currentness projection linked by the page."""
     tmp = AUTHORITY_OUT + ".tmp"
     os.makedirs(os.path.dirname(AUTHORITY_OUT), exist_ok=True)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"schema": "futon.cascade-live/public-authority-projection-v1",
                    "source_ledger": AUTHORITY_LEDGER.replace(HOME, "~"),
-                   "war_machine": authority}, f, ensure_ascii=False, indent=2)
+                   "war_machine": authority,
+                   "current_hazel_workspace": workspace}, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.replace(tmp, AUTHORITY_OUT)
 
@@ -230,7 +280,7 @@ def build_wm_limits(cards, add, index, wm, nodes):
     except (OSError, ValueError):
         limits, readable, unread = [], False, 0
     still = [l for l in limits if not l.get("closed-by")]
-    card = add(Card("wm-limits", "wm", "Joins made, with a limit recorded", WM, "",
+    card = add(Card("wm-limits", "wm", "Joins made, with a limit recorded", wm.id, "",
                     "The Lean model makes each of these joins, and records what the join does not yet cover. "
                     "An open one is a red square on the map and a gap below. The full account of each is in the file named under In.",
                     G.State("%d open of %d" % (len(still) + unread, len(limits) + unread), WM_LIMITS) if readable else G.State(G.NOT_MEASURED, None)))
@@ -388,7 +438,7 @@ def build_wm_checklist(cards, add, index):
                       "after tapping it; the row then opens in the Emacs on the server.")
 
 
-def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
+def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, workspace):
     name = os.path.basename(dag_path or "aif-lean-dag.edn")
     wm = add(Card(WM, "wm", "The War Machine", ENTRY, "",
                   "The component of FUTON that runs the loop on its own. Its design is written out as a "
@@ -399,7 +449,6 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     wm.outs = [[(PLAIN["SELECT"][0], "step-SELECT"), (": a choice of the next work, with the reasons recorded", None)]]
     wm.notes.append("Its 25 model parts are mapped to FUTON parts for comparison. That mapping is a theory correspondence, "
                     "not FUTON's specification; a missing Lean join is a War Machine gap, not automatically a FUTON gap.")
-    authority = read_wm_authority()
     standing = str(authority.get("status") or "unknown")
     current = add(Card("wm-authoritative-status", "wm", "Current authoritative standing", WM, "holder",
                        "Cascade Live currentness comes from the versioned holder transition, not from an empty "
@@ -430,6 +479,52 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     if authority.get("receipt_path"):
         EXTRA_SOURCES.append(("War Machine holder receipt", authority["receipt_path"], "checked holder observation",
                               "the individual checker results behind the current standing"))
+    authority_revision = authority.get("hazel_revision")
+    workspace_revision = workspace.get("revision")
+    workspace_card = add(Card(
+        "wm-hazel-workspace", "wm", "Current Hazel workspace (candidate)", WM, "hazel-workspace",
+        "These are the tracked War Machine Hazel rooms in the live Hazel repository. Exact bytes bound "
+        "by the holder receipt are labelled as such; the rest are work in progress, not authority.",
+        G.State("%d tracked rooms" % len(workspace.get("rooms") or []), AUTHORITY_OUT)))
+    wm.contains.append(workspace_card.id)
+    workspace_card.ins = [("read from tracked demo/wm-*.hz files at Hazel revision %s" %
+                           (workspace_revision or "unreadable"), None)]
+    workspace_card.outs = [("the current holder observation", current.id)]
+    workspace_card.sections.append(("Revision", [
+        ("workspace %s (%s); holder receipt %s" % (
+            workspace_revision or "unreadable", workspace.get("branch") or "detached",
+            authority_revision or "not recorded"), None)]))
+    if not workspace_revision or workspace_revision != authority_revision:
+        words = "the live Hazel workspace revision is not the revision bound by the current holder receipt"
+        workspace_card.notes.append(Gap(words))
+        index["lean"].append((workspace_card.id, words, "a new checked holder observation"))
+    bound = {os.path.basename(r["path"]): r["sha256"] for r in authority.get("authority_rooms") or []}
+    for room in workspace.get("rooms") or []:
+        rel = room["path"]
+        path = os.path.join(HOME, "hazel", rel)
+        base = os.path.basename(rel)
+        cid = "wm-hazel-room-" + re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
+        exact_bound = bound.get(base) == room["sha256"]
+        room_card = add(Card(cid, "wm", base, workspace_card.id, "hazel-room",
+                             "A tracked Hazel room. This card shows the exact source rather than inferring "
+                             "that the room is complete.",
+                             G.State("holder-bound input" if exact_bound else "tracked candidate", AUTHORITY_OUT)))
+        workspace_card.contains.append(room_card.id)
+        room_card.ins = [("%s at SHA-256 %s" % (rel, room["sha256"]), None)]
+        room_card.outs = [("bound by the current holder receipt" if exact_bound else
+                           "awaits a checked holder observation", current.id)]
+        room_card.folds.append(("Exact Hazel source", room["content"]))
+    EXTRA_SOURCES.append(("cascade-live-authority.json", AUTHORITY_OUT, "immutable build projection",
+                          "one-revision snapshot of the current Hazel workspace and holder binding"))
+    legacy = add(Card(
+        "wm-legacy-lean-view", "wm", "Archaeological Lean-join view (not current)", WM, "legacy",
+        "This preserves the earlier all-clear-looking rooms for inspection. They classify joins in an "
+        "older Lean-derived diagram; they do not state current War Machine or Hazel conformance.",
+        G.State("historical projection", dag_path) if dag_path else G.State(G.NOT_MEASURED, None)))
+    wm.contains.append(legacy.id)
+    legacy.ins = [("the older generated Lean join diagram", None)]
+    legacy.outs = [("retained for comparison with the current holder and Hazel workspace", current.id)]
+    legacy.notes.append("Empty classes below are historical observations, not an all-clear verdict.")
     wm.notes.append("The authoritative holder currently says %s. Empty categories below describe only the older "
                     "Lean-join classification; they do not establish conformance." % standing)
     # Is the generated diagram at least as new as the Lean source it was generated from?
@@ -451,9 +546,9 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
         groups[cls if cls in groups else "other"].append((a, b, terms))
     for cls, rows in groups.items():
         title, does = LEAN_CLASS[cls]
-        card = add(Card("wm-" + cls.split("-")[0], "wm", title, WM, "", does,
+        card = add(Card("wm-" + cls.split("-")[0], "wm", title, legacy.id, "", does,
                         G.State("%d of %d" % (len(rows), len(wires)), dag_path) if dag_path else G.State(G.NOT_MEASURED, None)))
-        wm.contains.append(card.id)
+        legacy.contains.append(card.id)
         card.ins = [("read from %s, which is generated from the Lean sources" % name, None)]
         if not rows:
             # An empty class is not a missing output. For a class of gaps it is the good case.
@@ -471,11 +566,11 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
                 if cls not in NOT_A_GAP:
                     index["lean"].append((card.id, text, "the Lean model: " + does[:1].lower() + does[1:]))
                     card.map_gaps += 1  # every row of this card is a join the Lean model does not make
-    build_wm_limits(cards, add, index, wm, nodes)
-    terms_card = add(Card("wm-terms", "wm", "What the parts hand to each other", WM, "",
+    build_wm_limits(cards, add, index, legacy, nodes)
+    terms_card = add(Card("wm-terms", "wm", "What the parts hand to each other", legacy.id, "",
                           "Each join carries one or more of these. Every one is a quantity of the theory "
                           "the War Machine follows (active inference), with a name in the Lean model."))
-    wm.contains.append(terms_card.id)
+    legacy.contains.append(terms_card.id)
     terms_card.ins = [("read from %s: the terms on its %d wires" % (name, len(wires)), None)]
     registry = read_registry()
     for t in sorted({t for _a, _b, ts, _c in wires for t in ts}, key=str.lower):
@@ -992,6 +1087,7 @@ def build():
     rel = G._read_json(os.path.join(G.GRAMMAR, "relation.json")) or {}
     boxes, hwires, ways = hmap.get("boxes") or {}, hmap.get("wires") or {}, hmap.get("ways") or {}
     nodes, (wires, dag_path) = read_nodes(), read_wires()
+    authority, workspace = read_wm_authority(), read_wm_hazel_workspace()
     rnodes, redges = rel.get("nodes") or {}, rel.get("edges") or []
     hpath = os.path.join(G.GRAMMAR, "harness-map.json")
     cards = collections.OrderedDict()
@@ -1290,7 +1386,7 @@ def build():
     build_beliefs(cards, add, index, boxes)
     if "part-R1" in cards:
         cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
-    build_wm(cards, add, index, wires, nodes, plumbing, dag_path)
+    build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, workspace)
     build_wm_checklist(cards, add, index)
     build_org(cards, add, index)
     build_r1(cards, add, index)
@@ -1332,7 +1428,8 @@ def build():
         "browser's back button returns you. Each time the page is written, a browser follows every Up link, "
         "every link under Inside and every tab link, and the result is the fourth promise at the foot of the page."
         % (len(cards), far))
-    return cards, {"wires": len(wires), "dag": dag_path, "index": index}
+    return cards, {"wires": len(wires), "dag": dag_path, "index": index,
+                   "wm_authority": authority, "wm_hazel_workspace": workspace}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2742,11 +2839,12 @@ def main(argv):
         return 0
     facts["history"] = gap_history(facts["index"])
     built = int(time.time())
+    # The HTML source table hashes this projection, so publish the one-revision snapshot first.
+    write_authority_projection(facts["wm_authority"], facts["wm_hazel_workspace"])
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(render_page(tab_list, cards, facts))
     os.replace(tmp, OUT)
-    write_authority_projection(read_wm_authority())
     write_dispatch_manifest(cards, built)
     print("wrote " + OUT)
     print("wrote " + AUTHORITY_OUT)

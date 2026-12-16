@@ -167,7 +167,8 @@ def authority_recount(page, page_path):
     words = text_of(body)
     for value, label in ((row.get("standing"), "standing"), (row.get("revision"), "revision"),
                          (row.get("event_id"), "event"), (row.get("observation_id"), "observation")):
-        if not value or str(value) not in words:
+        present = any(state == str(value) for state, _title in states_of(body)) if label == "standing" else str(value) in words
+        if not value or not present:
             fails.append("authoritative card omits %s %r" % (label, value))
     residuals = sorted({r for c in row.get("checker_results") or [] if c.get("status") != "pass"
                         for r in c.get("residual_ids") or []})
@@ -190,6 +191,56 @@ def authority_recount(page, page_path):
         expected = residuals if key == "residual_ids" else row.get("standing") if key == "status" else row.get(key)
         if public.get(key) != expected:
             fails.append("public authority projection %s differs from ledger" % key)
+    # Recount the live tracked Hazel workspace independently.  It is evidence to browse, not a
+    # substitute authority: a different HEAD must be printed as a candidate revision mismatch.
+    import subprocess
+    hazel_root = os.path.expanduser("~/hazel")
+    workspace = projection.get("current_hazel_workspace") or {}
+    workspace_revision = workspace.get("revision")
+    try:
+        subprocess.run(["git", "-C", hazel_root, "cat-file", "-e", "%s^{commit}" % workspace_revision],
+                       capture_output=True, text=True, check=True, timeout=10)
+        tracked = subprocess.run(
+            ["git", "-C", hazel_root, "ls-tree", "-r", "--name-only", workspace_revision, "--", "demo"],
+            capture_output=True, text=True, check=True, timeout=10).stdout.splitlines()
+        tracked = [p for p in tracked if re.match(r"demo/wm-.*\.hz$", p)]
+    except (OSError, subprocess.SubprocessError, TypeError) as e:
+        return fails + ["projected Hazel revision unreadable: %s" % e]
+    shown = {r.get("path"): r.get("sha256") for r in workspace.get("rooms") or []}
+    for rel in tracked:
+        content = subprocess.run(
+            ["git", "-C", hazel_root, "show", "%s:%s" % (workspace_revision, rel)],
+            capture_output=True, check=True, timeout=10).stdout
+        digest = hashlib.sha256(content).hexdigest()
+        if shown.get(rel) != digest:
+            fails.append("public Hazel workspace omits or changes %s" % rel)
+        cid = "wm-hazel-room-" + re.sub(r"[^a-z0-9]+", "-", os.path.basename(rel).lower()).strip("-")
+        room_body = card_body(page, cid)
+        if not room_body or rel not in text_of(room_body) or digest not in text_of(room_body):
+            fails.append("Hazel room card omits exact path/digest for %s" % rel)
+    if set(shown) != set(tracked):
+        fails.append("public Hazel workspace room set differs from tracked git files")
+    workspace_body = card_body(page, "wm-hazel-workspace")
+    legacy_body = card_body(page, "wm-legacy-lean-view")
+    if not workspace_body:
+        fails.append("current Hazel workspace is not browsable")
+    if not legacy_body:
+        fails.append("archaeological Lean-join view is not browsable")
+    for cid in ("wm-imported", "wm-given", "wm-term", "wm-absent", "wm-other", "wm-limits", "wm-terms"):
+        if ('href="#%s"' % cid) not in legacy_body:
+            fails.append("archaeological view does not retain %s" % cid)
+    receipt = os.path.expanduser(str(row.get("path") or ""))
+    try:
+        with open(receipt, encoding="utf-8") as f:
+            receipt_text = f.read()
+    except OSError:
+        receipt_text = ""
+    hm = re.search(r':hazel\s+\{:revision\s+"([^"]+)"', receipt_text)
+    holder_revision = hm.group(1) if hm else None
+    if public.get("hazel_revision") != holder_revision:
+        fails.append("public holder Hazel revision differs from receipt")
+    if holder_revision != workspace_revision and "not the revision bound" not in text_of(workspace_body):
+        fails.append("Hazel revision mismatch is not shown as a gap")
     return fails
 
 
@@ -1066,6 +1117,10 @@ def selftest(page_path):
          page.replace("wm-residual/missing-concrete-three-layer-denominator", "residual-removed-from-page")),
         ("the public source link removed from the authoritative card",
          page.replace(AUTHORITY_URL, "https://example.invalid/not-the-source", 1)),
+        ("the current Hazel workspace removed from the page",
+         page.replace('id="wm-hazel-workspace"', 'id="wm-hazel-workspace-removed"', 1)),
+        ("the archaeological Lean view removed from the page",
+         page.replace('id="wm-legacy-lean-view"', 'id="wm-legacy-lean-view-removed"', 1)),
     ]
     for what, text in authority_cases:
         fails = authority_recount(text, page_path) if text != page else []
