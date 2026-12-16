@@ -30,6 +30,7 @@ RECORD_RUNS = (
     "R5-2c375a1-alignment-unblock",
     "R5-2c375a1-alignment-traced-retry",
     "R5-2c375a1-blocked-a97J03-v1",
+    "R5-2c375a1-blocked-a97J03-v2",
 )
 LIVE_STATES = {"queued", "running", "in-progress", "pending", "delivering"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
