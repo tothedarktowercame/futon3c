@@ -194,6 +194,33 @@
   (when (= :minted (:status mint-result))
     (schedule-preview-refresh! token (get-in mint-result [:last-result :run-id]))))
 
+(defn- ensure-current-field!
+  "Refresh the verified field when its logical input changed without a
+   reread-queue landing, as happens after adapter or comparison-code changes.
+   This runs on the service's single worker, which keeps mint ownership here."
+  [token]
+  (when (active? token)
+    (let [config (:config @state)
+          freshness ((or (:field-freshness-fn config)
+                         #(giraffe-run/current-missions-freshness
+                           (:giraffe-root config))))]
+      (if (true? (:fresh? freshness))
+        (swap! state assoc :last-field-freshness
+               (assoc freshness :status :current
+                      :checked-at-ms (System/currentTimeMillis)))
+        (let [minted ((:mint-fn config))
+              result {:status (if (= :minted (:status minted))
+                                :refreshed
+                                :current-after-check)
+                      :before freshness
+                      :mint minted
+                      :checked-at-ms (System/currentTimeMillis)}]
+          (when (active? token)
+            (swap! state assoc :last-field-freshness result)
+            (after-mint! token {:status (:status minted)
+                                :last-result minted}))
+          result)))))
+
 (defn- schedule-preview-refresh!
   "At most one refresh in flight; a mint during a refresh queues one more.
    Stop! clears :running? so a stopped service never refreshes again."
@@ -476,6 +503,7 @@
       ;; the round finishes, then schedules its successor without a backlog.
       (sync-item-inventory! token)
       (full-round! token (:config @state))
+      (ensure-current-field! token)
       (retire-missing! token)
       (retry-failed! token)
       (refresh-if-behind! token)
@@ -682,6 +710,7 @@
                          (try
                            (full-round! token config)
                            (when (active? token)
+                             (ensure-current-field! token)
                              (swap! state assoc :status :running)
                              (refresh-if-behind! token)
                              (schedule-backstop! token))

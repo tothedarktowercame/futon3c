@@ -49,6 +49,7 @@
      :inventory-items-fn (constantly [])
      :inventory-sync-fn (fn [& _] (throw (AssertionError. "empty inventory called store")))
      :inventory-config {}
+     :field-freshness-fn (constantly {:fresh? true :run-id "fixture-current"})
      :snapshot-fn (fn [_] {:open-items [] :coverage {:members []}})
      :mint-fn (fn [] {:status :minted :run-id "fixture-run"})
      ;; The default writes the minted run's needs to the live GCC.
@@ -912,15 +913,46 @@
     (with-redefs-fn
       {(ns-resolve 'futon3c.giraffe.reread-service 'full-round!)
        (fn [& _] (swap! continued conj :round))
+       (ns-resolve 'futon3c.giraffe.reread-service 'ensure-current-field!)
+       (fn [& _] (swap! continued conj :field))
        (ns-resolve 'futon3c.giraffe.reread-service 'retire-missing!)
        (fn [& _] (swap! continued conj :retire))
        (ns-resolve 'futon3c.giraffe.reread-service 'retry-failed!) (fn [& _] nil)
        (ns-resolve 'futon3c.giraffe.reread-service 'refresh-if-behind!) (fn [& _] nil)
        (ns-resolve 'futon3c.giraffe.reread-service 'schedule-backstop!) (fn [& _] nil)}
       (fn [] (tick-var token)))
-    (is (= [:round :retire] @continued))
+    (is (= [:round :field :retire] @continued))
     (is (= "store refused" (get-in (service/health) [:last-inventory-sync :error])))
     (is (contains? (:errors (service/health)) :item-inventory))))
+
+(deftest stale-field-is-refreshed-without-a-document-landing
+  ;; Adapter/comparison code can change the logical input while no mission
+  ;; document changes. The producer must mint before wm_click hits its gate.
+  (let [config (fixture)
+        token (Object.)
+        minted (atom 0)
+        previews (atom [])
+        state-atom (var-get (ns-resolve 'futon3c.giraffe.reread-service 'state))
+        ensure! (ns-resolve 'futon3c.giraffe.reread-service 'ensure-current-field!)]
+    (reset! state-atom {:running? true :token token
+                        :config (assoc config :mint-fn
+                                       #(do (swap! minted inc)
+                                            {:status :minted :run-id "new"}))
+                        :errors {}})
+    (swap! state-atom assoc-in [:config :field-freshness-fn]
+           (constantly {:fresh? false :run-id "old"
+                        :run-sha256 "old-sha"
+                        :computed-sha256 "new-sha"}))
+    (with-redefs-fn
+        {(ns-resolve 'futon3c.giraffe.reread-service 'schedule-preview-refresh!)
+         (fn [_ run-id] (swap! previews conj run-id))}
+        (fn []
+          (is (= :refreshed (:status (ensure! token))))
+          (is (= 1 @minted))
+          (is (= ["new"] @previews))
+          (is (= "new-sha"
+                 (get-in (service-state) [:last-field-freshness :before
+                                          :computed-sha256])))))))
 
 (deftest retirement-on-an-idle-queue-mints-at-once
   ;; claude-13 2026-11-16 (Joe: event driven, no fixed cadence): with nothing
