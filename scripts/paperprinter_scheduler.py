@@ -33,6 +33,7 @@ RECORD_RUNS = (
     "R5-2c375a1-blocked-a97J03-v2",
     "R5-2c375a1-blocked-a97J03-v3",
     "R5-2c375a1-blocked-a97J03-v4",
+    "R5-2c375a1-blocked-m95J02-v1",
 )
 LIVE_STATES = {"queued", "running", "in-progress", "pending", "delivering"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
