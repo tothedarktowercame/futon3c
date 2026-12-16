@@ -177,6 +177,7 @@ def external_live_cores(path, state):
         raise SchedulerError("integrity", "load-live-feed", "live feed is unavailable or malformed")
     owned = {record.get("job_id") for record in state["tasks"].values()
              if record.get("status") == "dispatched"}
+    owned.update(record.get("qc_job_id") for record in state.get("qc_inflights", []))
     rows = list(feed["page_rows"]) + list(feed.get("global_rows") or [])
     return sum(row.get("core_limit") or 0 for row in rows
                if row.get("agency_job_id") not in owned)

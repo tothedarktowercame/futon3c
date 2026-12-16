@@ -125,6 +125,16 @@ class SchedulerTest(unittest.TestCase):
             path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
             with self.assertRaises(scheduler.SchedulerError): scheduler.load_queue(path)
 
+    def test_external_live_cores_excludes_scheduler_qc_jobs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live.json"
+            path.write_text(json.dumps({"health": "ok", "page_rows": [
+                {"agency_job_id": "qc-owned", "core_limit": 4},
+                {"agency_job_id": "external", "core_limit": 4}], "global_rows": []}))
+            state = scheduler.initial_state()
+            state["qc_inflights"] = [{"qc_job_id": "qc-owned"}]
+            self.assertEqual(4, scheduler.external_live_cores(path, state))
+
     def test_qc_conveyor_fans_out_and_advances_only_after_terminal(self):
         state = scheduler.initial_state()
         state["qc_pending"] = [
