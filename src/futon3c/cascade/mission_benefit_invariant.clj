@@ -52,14 +52,17 @@
                          (seq (:benefits path)) :through-one-hop
                          :else :unreached)))
           rows (mapv (fn [item]
-                       (let [path (get paths (str/lower-case item))]
-                         {:item/id item
-                          :result (classify item)
-                          :benefits (vec (:benefits path))
-                          :absence (if (seq (:capability-without-population path))
-                                     {:reason :capability-without-population
-                                      :capabilities (:capability-without-population path)}
-                                     {:reason :no-builds-link})}))
+                       (let [path (get paths (str/lower-case item))
+                             result (classify item)]
+                         (cond-> {:item/id item
+                                  :result result
+                                  :benefits (vec (:benefits path))
+                                  :absence (if (seq (:capability-without-population path))
+                                             {:reason :capability-without-population
+                                              :capabilities (:capability-without-population path)}
+                                             {:reason :no-builds-link})}
+                           (not= :unreached result)
+                           (assoc :path/edges (vec (sort-by pr-str (:via path)))))))
                      (sort (distinct item-ids)))
           frequencies (frequencies (map :result rows))
           total (count rows)
@@ -83,6 +86,11 @@
                 :counts {:total total :direct direct
                          :through-one-hop through :reached reached
                          :unreached unreached}
+                :reached-items (->> rows
+                                    (remove #(= :unreached (:result %)))
+                                    (mapv #(-> %
+                                               (dissoc :absence)
+                                               (assoc :source source))))
                 :counterexamples (filterv #(= :unreached (:result %)) rows)}]
       (assoc body :certificate/id (sha256 body)))))
 
