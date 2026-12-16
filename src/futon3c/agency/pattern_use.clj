@@ -38,6 +38,20 @@
   ;; called "use" before this was required).
   #"^[*_`>\s]*Pattern\s+[`~]?([\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+)`?\s*:\s*[*_`]*(applied|adapted|rejected\s*\(text\)|rejected|obvious)[*_`]*\s*(?:[—–:-]+\s*)?(.*)$")
 
+(def ^:private choice-line-re
+  #"^[*_`>\s]*Pattern\s+choice\s*:\s*[`~]?([^\s`]+)`?\s*(?:[—–:-]+\s*)?(.*)$")
+
+(defn- plain-id [v]
+  (some-> v str (str/replace #"^~" "") (str/replace #"\?$" "")))
+
+(defn parse-choice-line [reply]
+  (some (fn [line]
+          (when-let [[_ raw text] (re-matches choice-line-re (str/trim line))]
+            {:choice (if (= "none" raw) "none" "pattern")
+             :pattern (when-not (= "none" raw) (plain-id raw))
+             :text (str/trim (str/replace (str text) #"[*_`]+$" ""))}))
+        (reverse (str/split-lines (str reply)))))
+
 (defn parse-line
   "The last use line in REPLY as {:pattern :outcome :text}, or nil.
    Text faults retain outcome \"rejected\" and add :rejection_kind \"text\"."
@@ -51,9 +65,6 @@
                 text-fault? (assoc :rejection_kind "text")))))
         (reverse (str/split-lines (str reply)))))
 
-(defn- plain-id [v]
-  (some-> v str (str/replace #"^~" "") (str/replace #"\?$" "")))
-
 (defn shown-pick
   "What the last header render on RECORD showed: {:pattern id :block? bool}, or
    nil when no render carried a pattern. :block? is true when the pattern's
@@ -64,11 +75,38 @@
      :block? (boolean (:shown_text render))
      :source (:shown_source render)}))
 
+(defn choice-for
+  "The agent's candidate choice, kept separate from the usefulness ruling."
+  [record]
+  (when-let [render (last (filter #(seq (:patterns %)) (:proposed_patterns record)))]
+    (let [line (parse-choice-line (:reply_text record))
+          candidate-ids (vec (keep #(some-> % :pattern plain-id)
+                                   (:shown_candidates render)))
+          base {:at (str (Instant/now)) :candidate_ids candidate-ids
+                :pick_source (:shown_source render)}]
+      (cond
+        (nil? line) (assoc base :source "no-line")
+        (and (= "pattern" (:choice line))
+             (not (some #{(:pattern line)} candidate-ids)))
+        (assoc base :source "not-candidate" :choice "pattern"
+               :pattern (:pattern line) :text (:text line))
+        :else (merge base line {:source "line"})))))
+
 (defn use-for
   "The Use for settled RECORD, or nil when its header carried no pattern."
   [record]
-  (when-let [{:keys [pattern block?] :as pick} (shown-pick record)]
-    (let [reply (str (:reply_text record))
+  (let [choice (choice-for record)]
+    (when-not (and (= "line" (:source choice)) (= "none" (:choice choice)))
+      (when-let [{primary :pattern :as pick} (shown-pick record)]
+        (let [pattern (if (and (= "line" (:source choice))
+                               (= "pattern" (:choice choice)))
+                        (:pattern choice) primary)
+              render (last (filter #(seq (:patterns %)) (:proposed_patterns record)))
+              block? (boolean (if (= pattern primary)
+                                (:shown_text render)
+                                (some #(= pattern (:pattern %))
+                                      (:shown_candidates render))))
+              reply (str (:reply_text record))
           line (parse-line reply)
           base (cond-> {:pattern pattern :at (str (Instant/now))}
                  (:source pick) (assoc :pick_source (:source pick)))]
@@ -93,17 +131,21 @@
         (not block?)
         (assoc base :source "none-shown")
 
-        :else
-        (assoc base :source "no-line")))))
+          :else
+          (assoc base :source "no-line")))))))
 
 (defn settle!
-  "Write :pattern_use on record ID in STORE. Returns the use, or nil."
+  "Write separate :pattern_choice and :pattern_use observations. Returns a map."
   [store id]
   (when-let [record (and store (turn-store/record-id? (str id))
                          (turn-store/read-record store (str id)))]
-    (when-let [use (use-for record)]
-      (turn-store/update-record! store (str id) #(assoc % :pattern_use use))
-      use)))
+    (let [choice (choice-for record)
+          use (use-for record)]
+      (when (or choice use)
+        (turn-store/update-record!
+         store (str id) #(cond-> % choice (assoc :pattern_choice choice)
+                                  use (assoc :pattern_use use)))
+        {:choice choice :use use}))))
 
 (def feedback-retry-delays
   "猴 focus publication and use parsing are asynchronous siblings. Retry the
@@ -135,8 +177,9 @@
   (when (and (= :settled event) id (not (off?)))
     (try
       (let [store (let [s (:store opts)] (if (fn? s) (s) s))]
-        (when (settle! store id)
-          (write-feedback! opts store id feedback-retry-delays)))
+        (when-let [{:keys [use]} (settle! store id)]
+          (when use
+            (write-feedback! opts store id feedback-retry-delays))))
       (catch Throwable t
         (println (str "[pattern-use] failed for " id ": " (.getMessage t)))
         nil))))

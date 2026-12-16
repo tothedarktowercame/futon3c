@@ -242,6 +242,35 @@
       (println (str "[prompt-line] shown_text write failed for "
                     (str turn-record-id) ": " (.getMessage t))))))
 
+(defn note-shown-candidates!
+  "Record the candidate cards printed for a render.  Each candidate is
+   {:pattern :path :sha256}; content addresses keep a later choice attached to
+   what the agent actually saw, including when it did not choose the primary."
+  [turn-record-id job-id candidates]
+  (try
+    (let [id (some-> turn-record-id str)]
+      (when (and (turn-store/record-id? id) (seq candidates))
+        (let [store (or *turn-record-store* (turn-store/store))
+              job (some-> job-id str)]
+          (locking write-lock
+            (when (turn-store/read-record store id)
+              (turn-store/update-record!
+               store id
+               (fn [record]
+                 (let [renders (vec (:proposed_patterns record))
+                       idx (or (last (keep-indexed
+                                      (fn [i r] (when (and job (= job (:job_id r))) i))
+                                      renders))
+                               (when (seq renders) (dec (count renders))))]
+                   (if idx
+                     (assoc record :proposed_patterns
+                            (assoc-in renders [idx :shown_candidates]
+                                      (vec candidates)))
+                     record)))))))))
+    (catch Throwable t
+      (println (str "[prompt-line] shown_candidates write failed for "
+                    (str turn-record-id) ": " (.getMessage t))))))
+
 (defn- write-dog-recall!
   "Write the 狗 pre-hook recall of THIS render onto turn-record ID as
    :dog_recall — the :segment/dog-recall payload of the first :memory

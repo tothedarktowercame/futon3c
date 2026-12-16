@@ -96,6 +96,9 @@
             [futon3c.agency.pattern-card-provider :as pattern-card-provider]
             [futon3c.agency.pattern-card-record :as pattern-card-record]
             [futon3c.agency.pattern-card-record-cli :as pattern-card-cli]
+            [futon3c.arxana.pattern-feedback :as pattern-feedback]
+            [futon3c.arxana.pattern-performance :as pattern-performance]
+            [futon3c.arxana.pattern-rejection-cases :as pattern-rejection-cases]
             [futon3c.agency.attestation-record :as attestation-record]
             [futon3c.agency.offer-provider :as offer-provider]
             [futon3c.agency.offer-record-cli :as offer-cli]
@@ -5698,6 +5701,47 @@
            :sha256 (apply str (map #(format "%02x" %) digest))})))
     (catch Throwable _ nil)))
 
+(defn- pattern-id [value]
+  (some-> value str (str/replace #"^~" "") (str/replace #"\?$" "")))
+
+(defn- pattern-card
+  "A compact, content-addressed candidate card, or nil for an unreadable id."
+  [id]
+  (try
+    (when (and id (re-matches #"[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_.-]+)+" id)
+               (not (str/includes? id "..")))
+      (when-let [{:keys [path lines]} (pattern-source-lines (pattern-library-dir) id)]
+        (let [title (some #(second (re-matches #"\s*@title\s+(.+?)\s*" %)) lines)
+              conclusion (flexiarg-part lines "conclusion")
+              digest (.digest (java.security.MessageDigest/getInstance "SHA-256")
+                              (.getBytes (str/join "\n" lines) "UTF-8"))]
+          {:pattern id :title (or title id) :conclusion conclusion :path path
+           :sha256 (apply str (map #(format "%02x" %) digest))})))
+    (catch Throwable _ nil)))
+
+(defn- pattern-candidate-cards
+  [{:segment/keys [value ranked]}]
+  (let [primary (pattern-id value)
+        ids (->> (concat [primary] (map :id ranked))
+                 (keep pattern-id) distinct (take 3))]
+    (vec (keep pattern-card ids))))
+
+(defn- pattern-choice-block [cards]
+  (when (seq cards)
+    (str "Pattern candidates (choose from title and context; `none` is valid):\n"
+         (apply str
+                (map-indexed
+                 (fn [i {:keys [pattern title conclusion]}]
+                   (str "  " (inc i) ". " pattern " — " title
+                        (when-not (str/blank? conclusion) (str " — " conclusion)) "\n"))
+                 cards))
+         "  none — no candidate fits this turn\n"
+         "Before acting, choose one. End your reply with these fixed-form lines"
+         " (omit the second line when choosing none):\n"
+         "  Pattern choice: <candidate-id> | none — <why>\n"
+         "  Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
+         " — <what it changed, or why you rejected it>\n")))
+
 (defn- pattern-read-block
   "The header block for a :pattern segment: the pattern's conclusion, IF and THEN
    read from its flexiarg, then the instruction. Nil when the id is not a plain
@@ -5739,10 +5783,8 @@
                      ;; different ways. The four words are those of
                      ;; futon2.aif.pattern-application, so a line can become
                      ;; that event.
-                     "Pattern use: read the pattern above before acting. End your reply with"
-                     " one line in exactly this form:\n"
-                     "  Pattern " id ": applied | adapted | rejected | rejected (text) | obvious"
-                     " — <what it changed, or why you rejected it>\n"
+                     "Pattern use: read the primary pattern above before acting; the candidate"
+                     " choice instructions follow.\n"
                      "(applied: you followed its THEN. adapted: you used it with a change."
                      " rejected: it does not fit this turn; give the reason. obvious: you"
                      " would have done the same without it. If the pattern text itself is"
@@ -5806,7 +5848,13 @@
              (when (and shown turn-record-id)
                (when-let [text (pattern-shown-text (:segment shown))]
                  (prompt-line/note-shown-text! turn-record-id job-id text)))
-             (str "Prompt: " (str/join "; " facts) "\n" (:block shown)))))
+             (let [cards (when shown (pattern-candidate-cards (:segment shown)))]
+               (when (and turn-record-id (seq cards))
+                 (prompt-line/note-shown-candidates!
+                  turn-record-id job-id
+                  (mapv #(select-keys % [:pattern :path :sha256]) cards)))
+               (str "Prompt: " (str/join "; " facts) "\n" (:block shown)
+                    (pattern-choice-block cards))))))
        (catch Throwable _ nil)))))
 
 (defn- wrap-surface-header
@@ -9783,6 +9831,29 @@
 
 (def stringify-wm-keys stringify-wm-response)
 
+(defn handle-pattern-performance
+  "Return the authoritative aggregate of immutable 猴 pattern-use rulings."
+  [_request]
+  (try
+    (json-response
+     200 (assoc (pattern-performance/read-performance
+                 (:graph-store (pattern-feedback/default-config)))
+                :ok true))
+    (catch Throwable t
+      (json-response 503 {:ok false :reason :pattern-performance-unavailable
+                          :detail (.getMessage t)}))))
+
+(defn handle-pattern-rejection-cases
+  "Return rejected retrieval cases with their original candidate traces."
+  [_request]
+  (try
+    (json-response 200
+                   (assoc (pattern-rejection-cases/projection (xiang-store/store))
+                          :ok true))
+    (catch Throwable t
+      (json-response 503 {:ok false :reason :pattern-rejection-cases-unavailable
+                          :detail (.getMessage t)}))))
+
 (def ^:private pilot-inhabitations-edn-path
   "/home/joe/code/futon5a/data/pilot-inhabitations.edn")
 
@@ -13596,6 +13667,12 @@
           (if-let [last-render (prompt-line/last-render agent session)]
             (json-response 200 last-render)
             (json-response 404 {:error "prompt-line-render-not-found"}))))
+
+      (and (= :get method) (= "/api/alpha/patterns/performance" uri))
+      (handle-pattern-performance request)
+
+      (and (= :get method) (= "/api/alpha/patterns/rejected-cases" uri))
+      (handle-pattern-rejection-cases request)
 
       (and (= :post method) (= "/api/alpha/pattern-card/select" uri))
       (handle-pattern-card-select request)

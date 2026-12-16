@@ -116,3 +116,23 @@
       (let [[a b] (:proposed_patterns (turn-store/read-record store "turn-b"))]
         (is (= "s1" (get-in a [:shown_text :sha256])))
         (is (nil? (:shown_text b)))))))
+
+(deftest candidate-choice-is-separate-from-usefulness
+  (let [base (assoc-in (record "x/one" nil) [:proposed_patterns 0 :shown_candidates]
+                       [{:pattern "x/one" :sha256 "one"}
+                        {:pattern "x/two" :sha256 "two"}])]
+    (testing "an alternate candidate can be chosen and then judged"
+      (let [r (assoc base :reply_text
+                     (str "Pattern choice: x/two — title fits the operator turn\n"
+                          "Pattern x/two: adapted — used with a narrower scope"))]
+        (is (= "x/two" (:pattern (pattern-use/choice-for r))))
+        (is (= "line" (:source (pattern-use/choice-for r))))
+        (is (= "x/two" (:pattern (pattern-use/use-for r))))
+        (is (= "adapted" (:outcome (pattern-use/use-for r))))))
+    (testing "none records preference without manufacturing a use verdict"
+      (let [r (assoc base :reply_text "Pattern choice: none — all three are off topic")]
+        (is (= "none" (:choice (pattern-use/choice-for r))))
+        (is (nil? (pattern-use/use-for r)))))
+    (testing "an id outside the cards is a typed invalid choice"
+      (let [r (assoc base :reply_text "Pattern choice: x/other — tempting but unoffered")]
+        (is (= "not-candidate" (:source (pattern-use/choice-for r))))))))

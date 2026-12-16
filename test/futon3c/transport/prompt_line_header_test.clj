@@ -148,7 +148,7 @@
                    "  conclusion: What can be selected depends on which agents have usage now.\n"
                    "  IF: A candidate's natural author has no usage, or a seat is contended.\n"
                    "  THEN: Read current usage before selecting.\n"
-                   "Pattern use: read the pattern above before acting.")]
+                   "Pattern use: read the primary pattern above before acting;")]
     ;; the Prompt: line is byte-identical, so its existing readers still match
     (is (str/includes? header prompt))
     (is (str/includes? header (str prompt block)))
@@ -261,7 +261,7 @@
     (is (not (str/includes? header "A hundred lines of body")))
     (is (not (str/includes? header "Not shown")))))
 
-(deftest conclusion-equal-to-then-is-printed-once
+(deftest conclusion-equal-to-then-is-printed-once-in-the-full-pattern
   (let [same "verify that vitality signals flow into telemetry"
         library (temp-library
                  {"x/same.flexiarg"
@@ -271,7 +271,8 @@
                   "x/differ.flexiarg"
                   "! conclusion: one thing\n  + THEN:\n    another thing\n"})
         header (header-for library "x/same")]
-    (is (= 1 (count (re-seq (re-pattern same) header))))
+    ;; It also occurs once in the compact candidate card.
+    (is (= 2 (count (re-seq (re-pattern same) header))))
     (is (str/includes? header (str "  IF: FUTON0 claims dependable indicators\n  THEN: " same "\n")))
     (is (not (str/includes? header "conclusion:")))
     ;; control: different sentences are both printed
@@ -283,9 +284,31 @@
         header (header-for library "x/real")]
     (is (str/includes?
          header
-         (str "End your reply with one line in exactly this form:\n"
-              "  Pattern x/real: applied | adapted | rejected | rejected (text) | obvious"
+         (str "End your reply with these fixed-form lines"
+              " (omit the second line when choosing none):\n"
+              "  Pattern choice: <candidate-id> | none — <why>\n"
+              "  Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
               " — <what it changed, or why you rejected it>\n")))))
+
+(deftest three-ranked-cards-and-none-are-presented
+  (let [library (temp-library
+                 {"x/one.flexiarg" "@title First\n! conclusion: First conclusion.\n  + THEN: One.\n"
+                  "x/two.flexiarg" "@title Second\n! conclusion: Second conclusion.\n  + THEN: Two.\n"
+                  "x/three.flexiarg" "@title Third\n! conclusion: Third conclusion.\n  + THEN: Three.\n"})]
+    (prompt-line/register-provider!
+     {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+      :fn (fn [_] (segment {:segment/value "~x/one"
+                            :segment/ranked [{:id "x/one" :rank 1}
+                                             {:id "x/two" :rank 2}
+                                             {:id "x/three" :rank 3}]
+                            :segment/header "retrieved x/one"}))})
+    (let [header (binding [http/*pattern-library-dir* library]
+                   (#'http/wrap-surface-header
+                    "body" "emacs-repl" "joe" "codex-5" nil "session-1"))]
+      (is (str/includes? header "1. x/one — First — First conclusion."))
+      (is (str/includes? header "2. x/two — Second — Second conclusion."))
+      (is (str/includes? header "3. x/three — Third — Third conclusion."))
+      (is (str/includes? header "none — no candidate fits this turn")))))
 
 ;; --- I5: the pick records which text was printed (2026-12-07) -------------------
 

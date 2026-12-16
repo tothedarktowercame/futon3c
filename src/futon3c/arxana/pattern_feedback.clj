@@ -11,8 +11,16 @@
 
 (defn- shown-render [turn pattern]
   (last (filter (fn [render]
-                  (= pattern (some-> render :shown_text :pattern str)))
+                  (or (= pattern (some-> render :shown_text :pattern str))
+                      (some #(= pattern (some-> % :pattern str))
+                            (:shown_candidates render))))
                 (:proposed_patterns turn))))
+
+(defn- shown-reference [render pattern]
+  (or (when (= pattern (some-> render :shown_text :pattern str))
+        (:shown_text render))
+      (first (filter #(= pattern (some-> % :pattern str))
+                     (:shown_candidates render)))))
 
 (defn- shown-ranking [render pattern]
   (first (filter #(= pattern (some-> (:id %) str)) (:ranked render))))
@@ -24,7 +32,7 @@
   (let [use (:pattern_use turn)
         pattern (some-> (:pattern use) str)
         render (shown-render turn pattern)
-        shown (:shown_text render)
+        shown (shown-reference render pattern)
         focus (last (:headers (hou-store/headers-for-turn cfg turn)))
         turn-ref (:reference (mentions/field-evidence cfg turn :source_text))
         library (or (:pattern-library cfg) proposals/default-library)
