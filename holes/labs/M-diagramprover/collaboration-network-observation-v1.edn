@@ -47,6 +47,11 @@
   :shared-resource :mfuton-ir
   :joe-benefit :understood-and-worked-with-ir
   :rob-benefit :more-effective-python-refactoring-of-complex-proof
+  :graph-edge {:from :mfuton-ir-contribution
+               :to :rob-more-effective-python-refactoring
+               :standing :participant-confirmed
+               :axis :time
+               :edge-role :reported-outcome}
   :participant-confirmation {:status :participant-confirmed
                              :source :joe-live-transcription-report
                              :at "2026-12-16"

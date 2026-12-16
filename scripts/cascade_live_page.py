@@ -3373,15 +3373,15 @@ def render_capacity_herd(cards):
             x1, x2 = node_x[src], node_x[dst]
             y1, y2 = node_y(src), node_y(dst)
             prospective = status == "prospective"
-            out.append('<line class="semantic-edge causal %s" data-story="%s" data-step="%d" data-source="%s-%s" data-target="%s-%s" marker-end="url(#arrow)" x1="%d" y1="%d" x2="%d" y2="%d">'
+            out.append('<line class="semantic-edge causal %s" data-axis="time" data-edge-role="causal-progression" data-story="%s" data-step="%d" data-source="%s-%s" data-target="%s-%s" marker-end="url(#arrow)" x1="%d" y1="%d" x2="%d" y2="%d">'
                        '<title>%s: %s to %s</title></line>' %
                        ("prospective" if prospective else "realised", story, i+1, story, src, story, dst, x1, y1, x2, y2,
                         "prospective — not accomplished" if prospective else "realised/reported", words(src), words(dst)))
             # A pairing/handoff joins the relevant lanes at the event rather than enclosing it.
             if dst == "dallas-collaboration":
-                out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"><title>Joe + Rob interact</title></line>' % (x2, lane_y["Rob"], x2, lane_y["Joe"]))
+                out.append('<line class="pairing" data-axis="relation" data-edge-role="pairing" x1="%d" y1="%d" x2="%d" y2="%d"><title>Joe + Rob interact</title></line>' % (x2, lane_y["Rob"], x2, lane_y["Joe"]))
             if dst in ("working-relationship-before-visit", "santa-fe-information-exchange"):
-                out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"><title>Joe + Murch interact</title></line>' % (x2, lane_y["Joe"], x2, lane_y["Murch"]))
+                out.append('<line class="pairing" data-axis="relation" data-edge-role="pairing" x1="%d" y1="%d" x2="%d" y2="%d"><title>Joe + Murch interact</title></line>' % (x2, lane_y["Joe"], x2, lane_y["Murch"]))
         for i, node in enumerate(nodes):
             x = node_x[node]
             ny = node_y(node)
@@ -3434,9 +3434,9 @@ def render_capacity_herd(cards):
             out.append('<circle class="semantic-node event" data-node-id="%s" cx="%d" cy="%d" r="3"/><text class="event-label" data-label-for="%s" x="%d" y="%d">%s</text>' %
                        (node_id, x, ny, node_id, tx, label_y, tspans))
         if story == "dallas":
-            sx, sy, tx, ty = node_x["mfuton-ir-contribution"], node_y("mfuton-ir-contribution"), 500, 220
-            out.append('<path class="semantic-edge reported-effect realised" data-source="dallas-mfuton-ir-contribution" data-target="dallas-rob-refactoring" marker-end="url(#arrow)" d="M %d %d Q 700 180 %d %d"><title>Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' % (sx, sy, tx, ty))
-            out.append('<circle class="semantic-node event" data-node-id="dallas-rob-refactoring" cx="%d" cy="%d" r="3"/><text class="effect-label" data-label-for="dallas-rob-refactoring" x="%d" y="%d">Rob: more effective complex-proof refactoring with Python</text>' % (tx, ty, tx, ty+26))
+            sx, sy, tx, ty = node_x["mfuton-ir-contribution"], node_y("mfuton-ir-contribution"), 1250, 200
+            out.append('<path class="semantic-edge reported-effect realised" data-axis="time" data-edge-role="reported-outcome" data-source="dallas-mfuton-ir-contribution" data-target="dallas-rob-refactoring" marker-end="url(#arrow)" d="M %d %d Q 1050 155 %d %d"><title>Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' % (sx, sy, tx, ty))
+            out.append('<circle class="semantic-node event" data-node-id="dallas-rob-refactoring" cx="%d" cy="%d" r="3"/><text class="effect-label" data-label-for="dallas-rob-refactoring" x="%d" y="260"><tspan x="%d">Rob: more effective complex-proof </tspan><tspan x="%d" dy="18">refactoring with Python</tspan></text>' % (tx, ty, tx, tx, tx))
         if story == "santa":
             out.append('<text class="motivation-label" x="560" y="650">paid-work possibility helped motivate the visit</text>')
         out.append('</g>')
@@ -3447,20 +3447,20 @@ def render_capacity_herd(cards):
         return ('<circle class="semantic-node event" data-node-id="%s" cx="%d" cy="%d" r="3"/>'
                 '<text class="%s" data-label-for="%s" x="%d" y="%d">%s</text>') % (
                     node_id, x, y, cls, node_id, x, y-12, html.escape(label))
-    def path(source, target, d, status="realised", cls="network-edge"):
-        return '<path class="semantic-edge %s %s" data-source="%s" data-target="%s" marker-end="url(#arrow)" d="%s"/>' % (
-            cls, status, source, target, d)
+    def path(source, target, d, status="realised", cls="network-edge", axis="time", role="causal-progression"):
+        return '<path class="semantic-edge %s %s" data-axis="%s" data-edge-role="%s" data-source="%s" data-target="%s" marker-end="url(#arrow)" d="%s"/>' % (
+            cls, status, axis, role, source, target, d)
     remote = ('<g class="remote-triad" aria-label="Joe, Rob and Murch in remote AI conversations">' +
               node("remote-rob", 850, 270, "Rob") + node("remote-joe", 930, 245, "Joe") +
               '<circle class="semantic-node event" data-node-id="remote-murch" cx="1010" cy="270" r="3"/>' +
               '<text class="network-label" data-label-for="remote-murch" x="1010" y="235">Murch</text>' +
               '<circle class="semantic-node event" data-node-id="remote-ai-conversation" cx="930" cy="320" r="3"/>' +
               '<text class="network-label" data-label-for="remote-ai-conversation" x="1170" y="325">later remote AI conversations</text>' +
-              path("remote-rob", "remote-ai-conversation", "M 850 270 L 930 320") +
-              path("remote-joe", "remote-ai-conversation", "M 930 245 L 930 320") +
-              path("remote-murch", "remote-ai-conversation", "M 1010 270 L 930 320") + '</g>' +
-              path("dallas-paperprinter-possible", "remote-ai-conversation", "M %d %d C 1120 190,1030 275,930 320" % dallas_pos["paperprinter-possible"], cls="continuity") +
-              path("remote-ai-conversation", "santa-working-relationship-before-visit", "M 930 320 C 650 300,350 520,%d %d" % santa_pos["working-relationship-before-visit"], cls="continuity") +
+              path("remote-rob", "remote-ai-conversation", "M 850 270 L 930 320", axis="relation", role="participant-spoke") +
+              path("remote-joe", "remote-ai-conversation", "M 930 245 L 930 320", axis="relation", role="participant-spoke") +
+              path("remote-murch", "remote-ai-conversation", "M 1010 270 L 930 320", axis="relation", role="participant-spoke") + '</g>' +
+              path("dallas-paperprinter-possible", "remote-ai-conversation", "M %d %d C 1120 190,1030 275,930 320" % dallas_pos["paperprinter-possible"], cls="continuity", axis="panel-order", role="cross-panel-continuity") +
+              path("remote-ai-conversation", "santa-working-relationship-before-visit", "M 930 320 C 650 300,350 520,%d %d" % santa_pos["working-relationship-before-visit"], cls="continuity", axis="panel-order", role="cross-panel-continuity") +
               '<text class="boundary" x="1030" y="385">discussion and reported enrichment; no consensus or mutual certificate claimed</text>')
     fellowship_x, fellowship_y = santa_pos["fellowship-method-example"]
     downstream = ('<circle class="semantic-node event" data-node-id="present-fellowship-method" cx="1300" cy="720" r="3"/>' +
@@ -3469,12 +3469,12 @@ def render_capacity_herd(cards):
                   '<g class="apollo-branch" aria-label="Joe-reported Apollo networking call and prospective team-ups">' +
                   '<circle class="semantic-node event" data-node-id="apollo-call" cx="1100" cy="790" r="3"/>' +
                   '<text class="network-label" data-label-for="apollo-call" x="900" y="770">Joe + Murch + Judy · completed call</text>' +
-                  path("present-fellowship-method", "apollo-call", "M 1300 720 C 1280 755,1190 770,1100 790", cls="apollo-call") +
+                  path("present-fellowship-method", "apollo-call", "M 1300 720 C 1280 755,1190 770,1100 790", cls="apollo-call", axis="panel-order", role="cross-stage-continuity") +
                   node("apollo-team-up", 720, 860, "prospective Apollo team-up demo / adoption / results", "apollo-label") +
                   '<circle class="semantic-node event" data-node-id="apollo-fee-example" cx="1350" cy="860" r="3"/>' +
                   '<text class="apollo-label" data-label-for="apollo-fee-example" x="1250" y="890">Apollo example: newcomer tours ↔ reduced fees</text>' +
-                  path("apollo-call", "apollo-team-up", "M 1100 790 C 990 815,850 840,720 860", "prospective", "apollo-prospective") +
-                  path("apollo-call", "apollo-fee-example", "M 1100 790 C 1190 820,1270 840,1350 860", "prospective", "apollo-prospective") + '</g>')
+                  path("apollo-call", "apollo-team-up", "M 1100 790 C 990 815,850 840,720 860", "prospective", "apollo-prospective", "network", "prospective-branch") +
+                  path("apollo-call", "apollo-fee-example", "M 1100 790 C 1190 820,1270 840,1350 860", "prospective", "apollo-prospective", "network", "prospective-branch") + '</g>')
     svg = ('<svg class="capacity-figure" viewBox="0 0 1400 900" role="img" '
            'aria-labelledby="figure-title figure-desc"><title id="figure-title">Two reciprocal capacity cascades</title>'
            '<desc id="figure-desc">Dallas and Santa Fe small multiples. Horizontal position is causal order. '

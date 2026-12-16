@@ -11,6 +11,7 @@
   (let [call (get-in x [:observations :apollo-networking-call])
         branch (:reflexive-demo-branch x)
         apollo (:apollo-source x)
+        dallas (:dallas-reported-effect x)
         santa (:santa-fe-reported-effect x)]
     (assert (= :joe-reported-completed-call (:standing call)) "Apollo call must remain Joe-reported")
     (assert (= [:joe :murch :judy-zhou] (:participants call)) "Apollo call participant set changed")
@@ -27,6 +28,12 @@
                  :no-quantified-benefit-claimed :no-independent-verification-of-apollo-practice
                  :no-demo-adoption-or-result-claimed}
                (set (:boundary branch))) "Apollo boundary changed")
+    (assert (= {:from :mfuton-ir-contribution
+                :to :rob-more-effective-python-refactoring
+                :standing :participant-confirmed
+                :axis :time
+                :edge-role :reported-outcome}
+               (:graph-edge dallas)) "Rob effect is not a time-ordered reported outcome")
     (assert (= :murch-self-assessment-reported-by-joe (:standing santa)) "Murch self-assessment was promoted")
     (assert (= :working-together-pushed-self-assessed-ability-up-by-5-percent (:effect santa)) "Murch effect changed")
     (assert (= {:from :santa-fe-information-exchange
@@ -55,6 +62,8 @@
           "independent-verification promotion plant passed")
   (assert (rejects? (assoc-in x [:reflexive-demo-branch :prospective] []))
           "prospective-collapse plant passed")
+  (assert (rejects? (assoc-in x [:dallas-reported-effect :graph-edge :from] :paperprinter-possible))
+          "Rob-effect source-substitution plant passed")
   (assert (rejects? (assoc-in x [:santa-fe-reported-effect :paid-joint-work] :realised))
           "paid-work-promotion plant passed")
   (assert (rejects? (assoc-in x [:santa-fe-reported-effect :visit-motivation]
@@ -73,6 +82,7 @@
    :temporal-order-preserved true
    :three-person-remote-bridge-present true
    :dallas-shared-ir-effect-preserved true
+   :dallas-rob-effect-is-forward-reported-outcome true
    :rob-effect-remains-operator-reported true
    :rob-confirmation-source :joe-live-transcription-report
    :rob-written-confirmation-not-claimed true
