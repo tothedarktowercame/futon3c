@@ -186,6 +186,32 @@ class SchedulerTest(unittest.TestCase):
                           reviewers=("codex-18", "codex-25", "codex-19"))
         self.assertEqual(["codex-19"], calls)
 
+    def test_typed_qc_result_is_persisted_with_cost_and_successor(self):
+        state = scheduler.initial_state()
+        state["tasks"]["one"] = {"agent": "codex-20", "page": "p1"}
+        state["qc_pending"] = [{"task_id": "one", "page": "p1", "job_id": "author-1",
+                                "terminal_state": "done"}]
+        scheduler.qc_tick(state, "x", "2026-01-01T00:00:00Z",
+                          lambda *_: "qc-1", reviewers=("codex-18",))
+        result = ('QC_DISPOSITION_JSON:{"disposition":"CHANGES_REQUIRED",'
+                  '"defect_classes":["checker-trust"],"successor_task_id":"p1-repair-v1",'
+                  '"successor_kind":"repair","evidence":"checker accepted mutation"}')
+        job = {"job-id": "qc-1", "state": "done", "result": result,
+               "started-at": "2026-01-01T00:00:00Z", "finished-at": "2026-01-01T00:02:00Z"}
+        scheduler.qc_tick(state, "x", "2026-01-01T00:02:00Z", lambda *_: "unused",
+                          lambda *_: job, reviewers=("codex-18",))
+        record = state["qc_history"][0]
+        self.assertEqual("CHANGES_REQUIRED", record["qc_outcome"]["disposition"])
+        self.assertEqual("p1-repair-v1", record["qc_outcome"]["successor_task_id"])
+        self.assertEqual(120, record["elapsed_seconds"])
+        self.assertEqual(480, record["core_seconds"])
+
+    def test_malformed_typed_qc_result_fails_loudly(self):
+        with self.assertRaises(scheduler.SchedulerError):
+            scheduler.parse_qc_result({"state": "done", "result":
+                'QC_DISPOSITION_JSON:{"disposition":"PASS","defect_classes":["coverage"],'
+                '"successor_task_id":null,"successor_kind":null,"evidence":"bad"}'})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,12 +13,19 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import re
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 SCHEMA = "paperprinter-scheduler/v1"
+QC_RESULT_PREFIX = "QC_DISPOSITION_JSON:"
+QC_DISPOSITIONS = {"PASS", "CHANGES_REQUIRED", "FAILURE", "BLOCKED"}
+QC_DEFECT_CLASSES = {
+    "coverage", "semantic-fidelity", "checker-trust", "render-determinism",
+    "provenance", "marker-disposition", "artifact-integrity", "process",
+}
 EXCLUDED_AGENTS = {"codex-17", "codex-23", "codex-24", "codex-25"}
 AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
 QC_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22", "codex-26")
@@ -216,7 +223,10 @@ QC exactly one completed PaperPrinter scheduler handoff:
 - page: {item['page']}
 - author job: {item['job_id']}
 - terminal state: {item['terminal_state']}
-Inspect the author job result, artifact/commit, and recorded acceptance contract. Record a PASS, CHANGES REQUIRED, failure disposition, or exact blocker. If a distinct review/repair/gate task is warranted, append exactly one fully specified successor to /home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl; do not dispatch it manually. Preserve author/reviewer separation and Mission: paperprinter-alignment-second-half trailers. Consume no other qc_pending item in this turn. Return the disposition and any admitted successor task id."""
+Inspect the author job result, artifact/commit, and recorded acceptance contract. Record a PASS, CHANGES REQUIRED, failure disposition, or exact blocker. If a distinct review/repair/gate task is warranted, append exactly one fully specified successor to /home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl; do not dispatch it manually. Preserve author/reviewer separation and Mission: paperprinter-alignment-second-half trailers. Consume no other qc_pending item in this turn.
+End the result with exactly one single-line machine record:
+QC_DISPOSITION_JSON:{{"disposition":"PASS|CHANGES_REQUIRED|FAILURE|BLOCKED","defect_classes":["coverage|semantic-fidelity|checker-trust|render-determinism|provenance|marker-disposition|artifact-integrity|process"],"successor_task_id":null,"successor_kind":null,"evidence":"one concise reproducible observation"}}
+Use an empty defect_classes list only for PASS. successor_kind is null or one of review, repair, gate. The successor id must name the one task actually appended, or null. Return the human-readable disposition and admitted successor id as well."""
     task = {"task_id": f"qc-{item['task_id']}", "agent": reviewer}
     body = {"agent-id": reviewer, "caller": "paperprinter-qc-conveyor",
             "mode": "work", "timeout-ms": 14_400_000, "prompt": prompt}
@@ -226,6 +236,66 @@ Inspect the author job result, artifact/commit, and recorded acceptance contract
         raise SchedulerError("invocation", "dispatch-qc", f"missing job-id: {response}",
                              item["task_id"], "codex-33")
     return job_id
+
+
+def parse_qc_result(job):
+    """Extract a durable QC outcome, with a marked legacy fallback."""
+    result = job.get("result") or job.get("terminal-message") or ""
+    marked = [line[len(QC_RESULT_PREFIX):].strip() for line in result.splitlines()
+              if line.startswith(QC_RESULT_PREFIX)]
+    if marked:
+        if len(marked) != 1:
+            raise SchedulerError("integrity", "parse-qc-result", "multiple QC disposition records")
+        try:
+            outcome = json.loads(marked[0])
+        except ValueError as error:
+            raise SchedulerError("integrity", "parse-qc-result", error) from error
+        disposition = outcome.get("disposition")
+        classes = outcome.get("defect_classes")
+        successor_kind = outcome.get("successor_kind")
+        if (disposition not in QC_DISPOSITIONS or not isinstance(classes, list) or
+                any(value not in QC_DEFECT_CLASSES for value in classes) or
+                (disposition == "PASS" and classes) or
+                (disposition != "PASS" and not classes) or
+                successor_kind not in (None, "review", "repair", "gate") or
+                not isinstance(outcome.get("evidence"), str) or not outcome["evidence"].strip()):
+            raise SchedulerError("validation", "parse-qc-result", "invalid QC disposition record")
+        if bool(outcome.get("successor_task_id")) != bool(successor_kind):
+            raise SchedulerError("validation", "parse-qc-result", "successor id/kind disagree")
+        return {**outcome, "record_format": "typed-v1"}
+
+    upper = result.upper()
+    if "CHANGES REQUIRED" in upper:
+        disposition = "CHANGES_REQUIRED"
+    elif re.search(r"\bPASS\b", upper):
+        disposition = "PASS"
+    elif job.get("state") in {"failed", "cancelled", "canceled", "timeout", "refused"}:
+        disposition = "FAILURE"
+    else:
+        disposition = "BLOCKED"
+    classes = [] if disposition == "PASS" else [
+        name for name, words in {
+            "coverage": ("coverage", "site", "suppression"),
+            "semantic-fidelity": ("prose", "semantic", "faithful"),
+            "checker-trust": ("checker", "trust", "monkeypatch", "fail-open"),
+            "render-determinism": ("render", "html", "byte-identical"),
+            "provenance": ("provenance", "authority", "canonical"),
+            "marker-disposition": ("marker", "disposition"),
+            "artifact-integrity": ("hardlink", "symlink", "hash", "mutation"),
+            "process": ("timeout", "failed", "missing artifact"),
+        }.items() if any(word in result.lower() for word in words)]
+    if disposition != "PASS" and not classes:
+        classes = ["process"]
+    admitted = re.search(r"(?i)admitted\s+[`']([^`']+)[`']", result)
+    successor_id = admitted.group(1) if admitted else None
+    successor_kind = ("gate" if successor_id and "gate" in successor_id else
+                      "repair" if successor_id and "repair" in successor_id else
+                      "review" if successor_id else None)
+    evidence = (job.get("result-summary") or result).strip().replace("\n", " ")[:500]
+    return {"disposition": disposition, "defect_classes": classes,
+            "successor_task_id": successor_id, "successor_kind": successor_kind,
+            "evidence": evidence or f"legacy terminal state {job.get('state')}",
+            "record_format": "legacy-inferred-v1"}
 
 
 def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
@@ -247,8 +317,25 @@ def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
         if status not in TERMINAL_STATES:
             raise SchedulerError("invocation", "reconcile-qc", f"unknown job state {status!r}",
                                  inflight["task_id"], inflight["reviewer"])
-        state.setdefault("qc_history", []).append({**inflight, "terminal_state": status,
-                                                    "finished_at": now})
+        outcome = parse_qc_result(job)
+        started = job.get("started-at") or inflight.get("dispatched_at")
+        finished = job.get("finished-at") or now
+        elapsed = None
+        try:
+            elapsed = (datetime.fromisoformat(finished.replace("Z", "+00:00")) -
+                       datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds()
+        except (AttributeError, TypeError, ValueError):
+            pass
+        page_iterations = 1 + sum(
+            old.get("page") == inflight.get("page") for old in state.get("qc_history", []))
+        history = {**inflight, "terminal_state": status, "finished_at": now,
+                   "qc_outcome": outcome, "qc_iteration": page_iterations,
+                   "elapsed_seconds": elapsed,
+                   "core_seconds": None if elapsed is None else elapsed * LANE_CORES,
+                   "gate_successor_task_id": (outcome["successor_task_id"]
+                                               if outcome["successor_kind"] == "gate" else None)}
+        state.setdefault("qc_history", []).append(history)
+        state["tasks"].setdefault(inflight["task_id"], {})["qc_outcome"] = outcome
         state["qc_pending"] = [item for item in state["qc_pending"]
                                if item["task_id"] != inflight["task_id"]]
     inflights = survivors
