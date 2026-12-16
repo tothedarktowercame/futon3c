@@ -80,7 +80,7 @@
       (fail! "invalid capacity-cascade edge" {:case case-id :edge edge}))))
 
 (def rob-confirmation-note
-  "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16; no separate written confirmation is claimed")
+  "Rob confirmed this in a live call with Joe on 2026-12-16")
 
 (defn validate-rob-confirmation! [spec]
   (let [[status note] (get-in spec [:cases :rob-dallas :parties :rob

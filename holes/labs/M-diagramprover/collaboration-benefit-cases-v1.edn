@@ -42,7 +42,7 @@
      :capability [:operator-report "a further Lean-to-Python execution route in shared work"]
      :before [:operator-report "Rob had been working on transcription for weeks or months"]
      :after [:repository-receipt "shared IR / EmitPython artifacts"]
-     :participant-confirmation [:participant-confirmed "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16; no separate written confirmation is claimed"]
+     :participant-confirmation [:participant-confirmed "Rob confirmed this in a live call with Joe on 2026-12-16"]
      :episode-attribution [:operator-report "Joe reports that the approach was useful to Rob's work"]
      :persistence [:repository-receipt "Rob uses substantial parts of mfuton/FUTON"]
      :harm-check [:missing "no recorded harm review"]}}

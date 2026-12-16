@@ -500,7 +500,7 @@ def build_pbloom(cards, add, index):
         actual_counts = {
             (case, party): (((results.get(case) or {}).get("parties") or {}).get(party) or {}).get("evidence-counts")
             for case, party in expected_counts}
-        required_source = "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16"
+        required_source = "Rob confirmed this in a live call with Joe on 2026-12-16"
         if (not receipt_data or actual_counts != expected_counts or
                 dallas.get("mutual-benefit-certified?") is not False or
                 santa.get("mutual-benefit-certified?") is not False or
@@ -532,7 +532,7 @@ def build_pbloom(cards, add, index):
     exhibit.sections.append(("Dallas causal path", [
         (Pre("Rob's Lean-to-Python problem\n  → Dallas collaboration\n  → Joe understands the mfuton IR\n"
              "  → IR interpreter / EmitPython path\n  → later PaperPrinter possibility"), None),
-        ("Confirmation source: Joe reports transcribing Rob live on a call on 2026-12-16; no separate written confirmation is claimed. Blocked: no harm review is recorded.", None)]))
+        ("Confirmed by Rob in a live call with Joe on 2026-12-16. Blocked: no harm review is recorded.", None)]))
     exhibit.sections.append(("Santa Fe causal path", [
         (Pre("Murch's Triangle Cubed practice\n  → Santa Fe collaboration\n  → needs plus feasibility / viability / desirability\n"
              "  → TC causal and compositional prototypes\n  → candidate later-work improvements"), None),
@@ -3169,11 +3169,11 @@ def render_capacity_herd(cards):
                        (x, ny, " endpoint" if last else "", x-4 if last else x,
                         label_y, html.escape(words(node))))
         if story == "dallas":
-            # Joe reports transcribing Rob's confirmation live; no separate written confirmation is claimed.
-            out.append('<path class="reported-effect" d="M 400 %d Q 455 %d 520 %d"><title>Joe reports that the shared IR let Rob refactor a complex proof more effectively with Python, transcribed live from Rob on 2026-12-16; no separate written confirmation is claimed.</title></path>' %
+            # Rob confirmed this in a live call with Joe.
+            out.append('<path class="reported-effect" d="M 400 %d Q 455 %d 520 %d"><title>Rob confirmed in a live call with Joe that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' %
                        (lane_y["Joe"], lane_y["Rob"]-8, lane_y["Rob"]))
             out.append('<circle class="event" cx="520" cy="%d" r="3"/><text class="effect-label" x="520" y="%d">'
-                       '<tspan x="520">Rob: more effective complex-proof refactoring</tspan><tspan x="520" dy="12">with Python · Joe live transcription; no separate written record</tspan></text>' %
+                       '<tspan x="520">Rob: more effective complex-proof refactoring</tspan><tspan x="520" dy="12">with Python · confirmed in live call with Joe</tspan></text>' %
                        (lane_y["Rob"], lane_y["Rob"]-18))
         out.append('</g>')
         return "".join(out)

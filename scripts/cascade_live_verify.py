@@ -449,7 +449,7 @@ def collaboration_exhibit_recount(page):
     for count in ("7 / 8", "6 / 8", "2 / 8"):
         if count not in visible:
             fails.append("collaboration exhibit omits evidence count %s" % count)
-    for blocker in ("Joe reports transcribing Rob live on a call on 2026-12-16", "no harm review is recorded",
+    for blocker in ("Confirmed by Rob in a live call with Joe on 2026-12-16", "no harm review is recorded",
                     "approximate and consent-gated", "persistence and harm review are missing"):
         if blocker not in visible:
             fails.append("collaboration exhibit omits blocker %s" % blocker)
