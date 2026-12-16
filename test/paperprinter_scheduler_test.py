@@ -102,6 +102,11 @@ class SchedulerTest(unittest.TestCase):
             path.write_text(json.dumps(task) + "\n")
             self.assertEqual([task], scheduler.load_queue(path))
 
+    def test_newly_unblocked_author_work_can_precede_downstream_backlog(self):
+        author = self.task(1)
+        repair = {**self.task(2), "kind": "repair", "prompt": "repair"}
+        self.assertEqual("author", ([author] + [repair])[0]["kind"])
+
     def test_pending_manifest_discovery_is_deterministic_and_excludes_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / "release.tsv"

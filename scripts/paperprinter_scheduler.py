@@ -334,7 +334,10 @@ def main(argv=None):
             state = load_state(args.state)
             reserved = max(args.reserved_cores, external_live_cores(args.live_status, state))
             queue = load_queue(args.queue)
-            queue.extend(discover_pending_tasks(args.pending_manifest, state, queue))
+            # Inputs that have just cleared the producer are the head of the
+            # pipeline.  Do not starve them behind an accumulated downstream
+            # review/repair queue.
+            queue = discover_pending_tasks(args.pending_manifest, state, queue) + queue
             # The measured backlog is review-heavy.  Hold three scheduler QC
             # lanes and use the remaining floor for author/external work.  The
             # available-lane calculation makes transitions gradual: existing
