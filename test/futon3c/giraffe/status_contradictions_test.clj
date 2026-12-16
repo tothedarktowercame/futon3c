@@ -127,6 +127,22 @@
               s (.createStatement c)]
     (.executeUpdate s sql)))
 
+(deftest read-only-annotation-computes-cache-misses-without-writing
+  (let [root (temp-root)
+        src (str root "/src")
+        _ (.mkdirs (io/file src))
+        items (corpus src)
+        ;; Create the database schema, but deliberately leave the keyed cache
+        ;; empty so the read-only pass must compute every comparison.
+        _ (with-open [_ (run-data/connect-objects root true)])
+        computed (atom [])
+        annotated (:items (sut/annotate-input
+                           {:as-of "2026-11-24" :items items :edges []}
+                           {:root root :store? false :computed computed}))]
+    (is (= 5 (count annotated)))
+    (is (= [:M-parent :E-child :E-child2 :E-other :E-absent] @computed))
+    (is (empty? (keyed-rows root)))))
+
 (deftest comparisons-persist-in-the-object-store-across-runs
   (let [root (temp-root)
         src (str root "/src")

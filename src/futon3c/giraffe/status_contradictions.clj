@@ -211,14 +211,15 @@
     result))
 
 (defn- store-connection
-  "Connection to the root's object store, or nil when there is none to
-  use. Read-only unless STORE?, and never created by a read."
+  "Writable connection to the root's object store, or nil when STORE? is
+  false. Reads do not need a shared connection: stored-result opens its own
+  read-only connection. Keeping the read connection out of compare-item also
+  prevents a computed cache miss from being written during a read-only probe."
   [root store?]
   (cond
-    run-data/*object-connection* [run-data/*object-connection* false]
+    (and store? run-data/*object-connection*) [run-data/*object-connection* false]
     (nil? root) [nil false]
     store? [(run-data/connect-objects root true) true]
-    (.isFile (run-data/object-db root)) [(run-data/connect-objects root false) true]
     :else [nil false]))
 
 (defn annotate-input
