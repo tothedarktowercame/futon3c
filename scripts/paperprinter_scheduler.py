@@ -112,8 +112,13 @@ def load_queue(path):
 
 def records_path(page):
     root = Path("/home/joe/storage/paperprinter-corpus/runs")
-    return next((root / run / "rows" / f"{page}.records.jsonl" for run in RECORD_RUNS
-                 if (root / run / "rows" / f"{page}.records.jsonl").is_file()), None)
+    fixed = next((root / run / "rows" / f"{page}.records.jsonl" for run in RECORD_RUNS
+                  if (root / run / "rows" / f"{page}.records.jsonl").is_file()), None)
+    if fixed:
+        return fixed
+    supplements = sorted(root.glob(f"R5-2c375a1-blocked-{page}-v*/rows/{page}.records.jsonl"),
+                         key=lambda path: path.stat().st_mtime, reverse=True)
+    return supplements[0] if supplements else None
 
 
 def discover_pending_tasks(manifest, state, existing):

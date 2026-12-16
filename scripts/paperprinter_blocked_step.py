@@ -70,18 +70,22 @@ def prepare(state_path):
     if state.get("intent") and state["intent"].get("status") in {"prepared", "dispatched"}:
         raise SystemExit("refusing: an active intent already exists")
     pre_state = {key: value for key, value in state.items() if key != "intent"}
-    run = "R5-2c375a1-blocked-m95J02-v1"
+    page = state["current"]
+    retry = state.get("retry", {}).get("count", 0)
+    run = f"R5-2c375a1-blocked-{page}-v{retry + 1}"
+    page_list = state_path.parent / "blocked-render-page.txt"
+    page_list.write_text(page + "\n")
     command = (
         "exec taskset -c 24,25 env PAPERPRINTER_TRACE=1 PROOF_TIMEOUT=1200 "
         "TIMEOUT=1700 HEAVY_TOKENS=2 HEAVY_PRIO=10 "
         f"bash corpus-run5.sh {WORKTREE} {run} 1 "
-        f"{REPO / 'scripts/paperprinter_blocked_m95J02.txt'}"
+        f"{page_list}"
     )
     state["intent"] = {
-        "dispatch/id": "blocked-render-m95J02-r0",
+        "dispatch/id": f"blocked-render-{page}-r{retry}",
         "dispatch/action": "render-page",
         "dispatch/parameters": {
-            "page": "m95J02", "run": run, "cores": [24, 25],
+            "page": page, "run": run, "cores": [24, 25],
             "trace": True, "rule_timing": True, "proof_timeout_seconds": 1200,
             "outer_timeout_seconds": 1700, "worktree_tip": git_tip(WORKTREE),
             "command": command,
@@ -89,7 +93,7 @@ def prepare(state_path):
         "pre-state/version": state["version"],
         "pre-state/digest": digest(pre_state),
         "expected/postcondition": {
-            "success": f"{CORPUS}/runs/{run}/rows/m95J02.records.jsonl exists and is nonempty",
+            "success": f"{CORPUS}/runs/{run}/rows/{page}.records.jsonl exists and is nonempty",
             "failure": "failure bundle retains renderer stack trace and rule-check-timing JSONL",
         },
         "status": "prepared", "prepared_at": now(),
@@ -112,7 +116,7 @@ def dispatch(state_path):
         raise SystemExit(f"refusing: run already exists: {existing}")
     result = subprocess.run(
         [str(REPO / "scripts/bg.py"), "launch", params["command"],
-         "--agent", "codex-33", "--label", "paperprinter-blocked-m95J02-v1",
+         "--agent", "codex-33", "--label", f"paperprinter-blocked-{params['page']}-v{state['retry']['count'] + 1}",
          "--dir", str(CORPUS)], capture_output=True, text=True, check=True)
     intent["status"] = "dispatched"
     intent["dispatched_at"] = now()
