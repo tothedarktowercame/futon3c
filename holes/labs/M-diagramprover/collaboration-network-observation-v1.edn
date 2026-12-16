@@ -54,6 +54,9 @@
   :effect :working-together-pushed-self-assessed-ability-up-by-5-percent
   :standing :murch-self-assessment-reported-by-joe
   :paid-joint-work :prospective-not-accomplished
+  :visit-motivation {:possibility :paid-joint-work
+                     :effect :helped-motivate-santa-fe-visit-for-information-exchange
+                     :standing :joe-operator-report}
   :boundary [:not-independently-measured
              :not-a-population-estimate
              :not-a-mutual-benefit-certificate]}

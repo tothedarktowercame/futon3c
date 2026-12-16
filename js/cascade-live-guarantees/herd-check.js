@@ -16,23 +16,28 @@ async function main(file) {
         steps:document.querySelectorAll('.narrative-step[tabindex="0"]').length,apolloBranch:shown(document.querySelector('.apollo-branch')),
         apolloBoundary:document.body.textContent.includes('Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished'),
         paidProspective:!!paid&&paid.classList.contains('prospective')&&paid.querySelector('title').textContent.includes('prospective — not accomplished'),
-        murchBoundary:document.body.textContent.includes('not independently measured, not a population estimate, and not a mutual-benefit certificate'),
+        murchBoundary:document.body.textContent.includes('Murch’s self-assessment is that working together pushed his ability up by 5 percent')&&!document.body.textContent.includes('reported by Joe · not independently measured'),
+        motivation:document.body.textContent.includes('possibility of paid joint work helped motivate setting up the Santa Fe visit')&&shown(document.querySelector('.visit-motivation')),
         nextBoundary:document.body.textContent.includes('benefit ranking are not operational here')};});};
     const plain=await inspect(false), enhanced=await inspect(true);
-    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true,question:true,steps:4,apolloBranch:true,apolloBoundary:true,paidProspective:true,murchBoundary:true,nextBoundary:true};
+    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true,question:true,steps:4,apolloBranch:true,apolloBoundary:true,paidProspective:true,murchBoundary:true,motivation:true,nextBoundary:true};
     if(JSON.stringify(plain)!==JSON.stringify(expected))throw new Error('incomplete no-JS figure: '+JSON.stringify(plain));
     if(JSON.stringify(enhanced)!==JSON.stringify(expected))throw new Error('JS changed primary interpretation: '+JSON.stringify(enhanced));
-    const p=await browser.newPage({viewport:{width:1440,height:1000}});await p.goto(url);
+    const p=await browser.newPage({viewport:{width:1920,height:1080}});await p.goto(url);
     const geometry=await p.evaluate(()=>{
       const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}},layout=document.querySelector('.essay-layout'),narrative=document.querySelector('.narrative'),figure=document.querySelector('.figure-column'),steps=[...document.querySelectorAll('.narrative-step')];
       const sr=steps.map(rect),nr=rect(narrative),fr=rect(figure),lr=rect(layout),sum=sr.reduce((n,r)=>n+r.height,0),gaps=sr.slice(1).map((r,i)=>r.y-sr[i].bottom);
-      const selectors=['.lane-label','.panel-note','.event-label','.effect-label','.murch-label','.continuity text','.convergence text','.apollo-label'];
+      const selectors=['.lane-label','.panel-note','.event-label','.effect-label','.murch-label','.motivation-label','.continuity text','.convergence text','.apollo-label'];
       const fonts=Object.fromEntries(selectors.map(s=>[s,parseFloat(getComputedStyle(document.querySelector(s)).fontSize)]));
       const scroller=document.querySelector('.figure-scroll');
-      return{layout:lr,narrative:nr,figure:fr,steps:sr,figureColumns:document.querySelectorAll('.figure-column').length,sticky:getComputedStyle(figure).position,maxGap:Math.max(...gaps),blankRatio:(nr.height-sum)/nr.height,sharedGrid:steps.every(s=>s.parentElement===narrative)&&figure.parentElement===layout&&narrative.parentElement===layout,fonts,figureScrollWidth:scroller.scrollWidth,figureClientWidth:scroller.clientWidth};
+      const svg=document.querySelector('.capacity-figure'),svgRect=rect(svg),viewBox=svg.viewBox.baseVal;
+      const clipped=[...svg.querySelectorAll('text')].filter(e=>{const b=e.getBBox();return b.x<0||b.y<0||b.x+b.width>viewBox.width||b.y+b.height>viewBox.height;}).map(e=>e.textContent.trim());
+      const important=[...svg.querySelectorAll('.santa .panel-note,.santa .event-label,.motivation-label,.murch-label')].map(e=>({text:e.textContent.trim(),box:e.getBoundingClientRect()}));
+      const overlaps=[];for(let i=0;i<important.length;i++)for(let j=i+1;j<important.length;j++){const a=important[i],b=important[j],pad=3;if(a.box.left<b.box.right+pad&&a.box.right+pad>b.box.left&&a.box.top<b.box.bottom+pad&&a.box.bottom+pad>b.box.top)overlaps.push([a.text,b.text]);}
+      return{viewport:innerWidth,layout:lr,narrative:nr,figure:fr,svg:svgRect,steps:sr,figureColumns:document.querySelectorAll('.figure-column').length,sticky:getComputedStyle(figure).position,maxGap:Math.max(...gaps),blankRatio:(nr.height-sum)/nr.height,sharedGrid:steps.every(s=>s.parentElement===narrative)&&figure.parentElement===layout&&narrative.parentElement===layout,fonts,figureScrollWidth:scroller.scrollWidth,figureClientWidth:scroller.clientWidth,horizontalOverflow:scroller.scrollWidth-scroller.clientWidth,withinViewport:svgRect.x>=0&&svgRect.x+svgRect.width<=innerWidth,clipped,overlaps};
     });
-    if(!(geometry.figureColumns===1&&geometry.sticky==='sticky'&&geometry.sharedGrid&&geometry.maxGap<=40&&geometry.blankRatio<0.2&&geometry.figure.x>geometry.narrative.x&&Object.values(geometry.fonts).every(n=>n===16)&&geometry.figureScrollWidth>geometry.figureClientWidth))throw new Error('shared sticky geometry or nominal 16px typography regressed: '+JSON.stringify(geometry));
-    await p.screenshot({path:'/tmp/capacity-herd-review-1440.png',fullPage:true});
+    if(!(geometry.figureColumns===1&&geometry.sticky==='static'&&geometry.sharedGrid&&geometry.maxGap<=30&&geometry.blankRatio<0.2&&Object.values(geometry.fonts).every(n=>n>=16)&&geometry.horizontalOverflow===0&&geometry.withinViewport&&geometry.clipped.length===0&&geometry.overlaps.length===0))throw new Error('TV full-width geometry, 16px typography, overlap, or clipping gate failed: '+JSON.stringify(geometry));
+    await p.screenshot({path:'/tmp/capacity-herd-review-1920.png',fullPage:true});
     const narrow=await browser.newPage({viewport:{width:700,height:768}});await narrow.goto(url);
     const legibility=await narrow.evaluate(()=>{const body=parseFloat(getComputedStyle(document.body).fontSize),label=parseFloat(getComputedStyle(document.querySelector('.event-label')).fontSize),note=parseFloat(getComputedStyle(document.querySelector('.panel-note')).fontSize),box=document.querySelector('.figure-scroll'),aff=document.querySelector('.scroll-affordance');return{body,label,note,ratio:label/body,scrollWidth:box.scrollWidth,clientWidth:box.clientWidth,overflows:box.scrollWidth>box.clientWidth,affordance:aff.getClientRects().length>0};});
     if(!(legibility.label===16&&legibility.note===16&&legibility.ratio===1&&legibility.overflows&&legibility.affordance))throw new Error('narrow figure is complete but illegible: '+JSON.stringify(legibility));
@@ -47,7 +52,7 @@ async function main(file) {
         prospective:getComputedStyle(document.querySelector('.causal.prospective')).opacity,
         continuity:getComputedStyle(document.querySelector('.continuity')).opacity}),kind));
     }
-    const scrollPage=await browser.newPage({viewport:{width:1440,height:500}});await scrollPage.goto(url);
+    const scrollPage=await browser.newPage({viewport:{width:1000,height:500}});await scrollPage.goto(url);
     await scrollPage.locator('.narrative-step[data-essay-step="3"]').evaluate(e=>e.scrollIntoView({block:'center'}));
     await scrollPage.waitForTimeout(500);
     states.push(await scrollPage.evaluate(()=>({kind:'scroll',active:document.body.dataset.essayStep,
@@ -79,7 +84,7 @@ async function main(file) {
     const reducedState=await reduced.evaluate(()=>({active:document.body.dataset.essayStep,status:document.getElementById('trace-status').textContent,transition:getComputedStyle(document.querySelector('.causal.realised')).transitionDuration,visible:document.querySelectorAll('.causal').length}));
     if(reducedState.active!=='1'||!reducedState.status.includes('Step 1 of 4')||reducedState.transition!=='0s'||reducedState.visible!==12)throw new Error('reduced-motion trace failed: '+JSON.stringify(reducedState));
     await reduced.close();
-    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,geometry,narrowLegibility:legibility,states,apolloState,causalStanding,trace,reducedMotion:reducedState,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
+    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,tvGeometry:geometry,narrowLegibility:legibility,states,apolloState,causalStanding,trace,reducedMotion:reducedState,screenshots:['/tmp/capacity-herd-review-1920.png','/tmp/capacity-herd-review-narrow.png']}));
   } finally {await browser.close();}
 }
 main(process.argv[2]).catch(e=>{console.error(e.message);process.exit(1)});

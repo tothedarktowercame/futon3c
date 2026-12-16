@@ -27,6 +27,10 @@
     (assert (= :murch-self-assessment-reported-by-joe (:standing santa)) "Murch self-assessment was promoted")
     (assert (= :working-together-pushed-self-assessed-ability-up-by-5-percent (:effect santa)) "Murch effect changed")
     (assert (= :prospective-not-accomplished (:paid-joint-work santa)) "paid joint work was promoted")
+    (assert (= {:possibility :paid-joint-work
+                :effect :helped-motivate-santa-fe-visit-for-information-exchange
+                :standing :joe-operator-report}
+               (:visit-motivation santa)) "visit motivation and later paid work were collapsed")
     (assert (= #{:not-independently-measured :not-a-population-estimate :not-a-mutual-benefit-certificate}
                (set (:boundary santa))) "Murch measurement boundary changed")
     true))
@@ -44,6 +48,11 @@
           "prospective-collapse plant passed")
   (assert (rejects? (assoc-in x [:santa-fe-reported-effect :paid-joint-work] :realised))
           "paid-work-promotion plant passed")
+  (assert (rejects? (assoc-in x [:santa-fe-reported-effect :visit-motivation]
+                              {:possibility :paid-joint-work
+                               :effect :paid-joint-work-accomplished
+                               :standing :realised}))
+          "motivation/accomplishment collapse plant passed")
   (assert (rejects? (-> x
                         (assoc-in [:santa-fe-reported-effect :standing] :objectively-measured)
                         (assoc-in [:santa-fe-reported-effect :boundary] [])))
@@ -67,6 +76,7 @@
    :apollo-adoption-and-results-remain-prospective true
    :endorsement-adoption-and-fee-promotion-plants-rejected true
    :paid-joint-work-remains-prospective true
+   :paid-work-motivation-and-later-possibility-remain-distinct true
    :murch-five-percent-remains-self-assessment true
    :paid-work-and-objective-measurement-promotion-plants-rejected true})
 

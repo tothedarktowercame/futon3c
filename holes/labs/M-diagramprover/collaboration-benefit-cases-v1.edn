@@ -63,10 +63,10 @@
      :status :participant-confirmed :beneficiaries [:joe]}
     {:from :proposal-quick-turnaround :to :working-relationship-before-visit
      :status :operator-report :beneficiaries [:joe :murch]}
-    {:from :working-relationship-before-visit :to :paid-joint-work
-     :status :prospective :beneficiaries [:joe :murch]}
     {:from :working-relationship-before-visit :to :santa-fe-information-exchange
      :status :operator-observed :beneficiaries [:joe :murch]}
+    {:from :santa-fe-information-exchange :to :paid-joint-work
+     :status :prospective :beneficiaries [:joe :murch]}
     {:from :santa-fe-information-exchange :to :futon-tc-case
      :status :repository-receipt :beneficiaries [:joe :murch]}
     {:from :futon-tc-case :to :fellowship-method-example

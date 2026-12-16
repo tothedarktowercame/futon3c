@@ -30,12 +30,12 @@
       :status :operator-report,
       :beneficiaries [:joe :murch]}
      {:from :working-relationship-before-visit,
-      :to :paid-joint-work,
-      :status :prospective,
-      :beneficiaries [:joe :murch]}
-     {:from :working-relationship-before-visit,
       :to :santa-fe-information-exchange,
       :status :operator-observed,
+      :beneficiaries [:joe :murch]}
+     {:from :santa-fe-information-exchange,
+      :to :paid-joint-work,
+      :status :prospective,
       :beneficiaries [:joe :murch]}
      {:from :santa-fe-information-exchange,
       :to :futon-tc-case,
@@ -52,8 +52,8 @@
     :status-counts
     {:participant-confirmed 1,
      :operator-report 1,
-     :prospective 2,
      :operator-observed 1,
+     :prospective 2,
      :repository-receipt 2}},
    :parties
    {:joe
@@ -144,13 +144,15 @@
     "later PaperPrinter work can reuse the execution path"],
    :source-count 4}},
  :checks
- {:all-certificate-obligations-present true,
-  :incomplete-plant-rejected true,
-  :known-action-benefit-preserved true,
+ {:known-action-benefit-preserved true,
+  :paid-joint-work-is-later-and-prospective true,
   :realised-and-prospective-links-distinguished true,
-  :rob-live-transcription-confirmation-preserved true,
+  :all-certificate-obligations-present true,
   :rob-confirmation-reversion-and-generalisation-plants-rejected true,
+  :no-mutual-certificate-claimed true,
+  :paid-work-causal-collapse-plant-rejected true,
   :collaborator-claims-have-publication-blockers true,
-  :no-mutual-certificate-claimed true},
+  :rob-live-transcription-confirmation-preserved true,
+  :incomplete-plant-rejected true},
  :interpretation
  "The matrix computes evidence completeness, not probability or magnitude of benefit. It prevents gratitude from becoming an unsupported claim on a collaborator's behalf."}

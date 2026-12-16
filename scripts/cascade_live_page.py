@@ -671,8 +671,8 @@ def build_pbloom(cards, add, index):
         (Pre("Murch encouragement\n"
              "  ── [participant-confirmed] quick proposal turnaround\n"
              "  ── [operator-report] working relationship before visit\n"
-             "       ├┈┈ [prospective — not accomplished] paid joint work\n"
              "       └── [operator-observed] Santa Fe information exchange\n"
+             "            ├┈┈ [prospective — not accomplished] later paid joint work\n"
              "            ── [repository-receipt] FUTON / Triangle Cubed case\n"
              "            ── [repository-receipt] fellowship method example\n"
              "            ┈┈ [prospective — not accomplished] later community benefits"), None)]))
@@ -3294,11 +3294,23 @@ def render_capacity_herd(cards):
             ny = node_y(node)
             last = i == len(nodes)-1
             label_y = ny + (30 if i % 2 else -18)
+            if story == "santa":
+                santa_label_y = {
+                    "murch-encouragement": 477,
+                    "proposal-quick-turnaround": 540,
+                    "working-relationship-before-visit": 477,
+                    "santa-fe-information-exchange": 558,
+                    "paid-joint-work": 477,
+                    "futon-tc-case": 548,
+                    "fellowship-method-example": 590,
+                    "later-community-benefits": 650,
+                }
+                label_y = santa_label_y.get(node, label_y)
             if node in ("proposal-quick-turnaround", "working-relationship-before-visit"):
-                label_y = ny - 18
-            if node in ("paid-joint-work", "later-community-benefits"):
+                label_y = santa_label_y.get(node, ny - 18) if story == "santa" else ny - 18
+            if story != "santa" and node in ("paid-joint-work", "later-community-benefits"):
                 label_y = ny + 30
-            if node == "futon-tc-case":
+            if story != "santa" and node == "futon-tc-case":
                 label_y = ny - 18
             label_words = words(node).split()
             if len(" ".join(label_words)) > 22:
@@ -3320,10 +3332,11 @@ def render_capacity_herd(cards):
                        '<tspan x="860">Rob: more effective complex-proof refactoring</tspan><tspan x="860" dy="18">with Python · confirmed in live call with Joe</tspan></text>' %
                        (lane_y["Rob"], lane_y["Rob"]-18))
         if story == "santa":
-            out.append('<path class="murch-attestation" d="M 830 %d Q 930 590 1050 590"><title>Murch self-assessment reported by Joe: working together pushed his ability up by 5 percent; not independently measured.</title></path>' % lane_y["Murch"])
-            out.append('<circle class="event" cx="1050" cy="590" r="3"/><text class="murch-label" x="1050" y="616">'
-                       '<tspan x="1050">Murch: self-assessed ability +5 percent</tspan>'
-                       '<tspan x="1050" dy="18">reported by Joe · not independently measured</tspan></text>')
+            out.append('<path class="visit-motivation" d="M 506 510 Q 588 438 669 510"><title>The possibility of paid joint work helped motivate the Santa Fe visit for information exchange.</title></path>')
+            out.append('<text class="motivation-label" x="588" y="455">paid-work possibility helped motivate the visit</text>')
+            out.append('<path class="murch-attestation" d="M 760 %d Q 850 620 940 620"><title>Murch self-assessment: working together pushed his ability up by 5 percent.</title></path>' % lane_y["Murch"])
+            out.append('<circle class="event" cx="940" cy="620" r="3"/><text class="murch-label" x="940" y="650">'
+                       '<tspan x="940">Murch: self-assessed ability +5 percent</tspan></text>')
         out.append('</g>')
         return "".join(out)
     svg = ('<svg class="capacity-figure" viewBox="0 0 1400 900" role="img" '
@@ -3379,10 +3392,11 @@ reset.addEventListener('click',function(){stopGuided('Play guided trace');delete
 })();"""
     style = """
 .orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.scroll-affordance{display:block;color:#596273;font-size:.85rem;margin:.2rem 0;position:sticky;left:0;width:max-content}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
-body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top:2px solid #111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.trace-status{min-height:1.5em;margin:.35rem 0;color:#4e555e;font-size:.9rem}.capacity-figure{width:900px;max-width:none;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:16px system-ui;fill:#69717b}.panel-title{font:600 18px Georgia,serif}.panel-note{font:16px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect,.murch-attestation{fill:none;stroke:#444;stroke-width:1.2}.effect-label,.murch-label{font:16px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:16px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 16px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 16px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top:2px solid #111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.trace-status{min-height:1.5em;margin:.35rem 0;color:#4e555e;font-size:.9rem}.capacity-figure{width:900px;max-width:none;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:16px system-ui;fill:#69717b}.panel-title{font:600 18px Georgia,serif}.panel-note{font:16px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective,.visit-motivation{stroke:#777;stroke-dasharray:3 5}.reported-effect,.murch-attestation,.visit-motivation{fill:none;stroke-width:1.2}.effect-label,.murch-label,.motivation-label{font:16px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:16px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 16px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 16px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}
 .apollo-branch path{fill:none;stroke:#444;stroke-width:1.4}.apollo-branch .apollo-prospective{stroke:#777;stroke-dasharray:3 5}.apollo-label{font:16px system-ui;text-anchor:end}.essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .murch-attestation,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence,.essay-enhanced body[data-essay-step] .capacity-figure .apollo-branch{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence,.essay-enhanced body[data-essay-step="2"] .capacity-figure .murch-attestation{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="4"] .capacity-figure .apollo-branch,.essay-enhanced body[data-essay-step="4"] .capacity-figure .convergence{opacity:1}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 body{max-width:90rem}.capacity-figure{width:1400px}
+@media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
 @media(max-width:800px){.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}}
 """
     return ('<!doctype html><!-- Prose authority: /home/joe/mozilla-fellowship-draft-v3.md; chapter contract: Joe operator turn, 2026-12-16. -->'
@@ -3402,8 +3416,8 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<p class="orientation"><small>Orientation, not an empirical conclusion.</small> This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions.</p>'
             '<div class="essay-layout"><div class="narrative" aria-label="Four readings of the network">'
             '<section class="narrative-step" tabindex="0" data-essay-step="1"><span class="step-no">Step 1</span><h2>Interactions create capacities and artifacts</h2><p>In Dallas, joint work on the Lean-to-Python problem produced understanding and reusable IR machinery. Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</p></section>'
-            '<section class="narrative-step" tabindex="0" data-essay-step="2"><span class="step-no">Step 2</span><h2>Earlier effects can recombine</h2><p>Technical machinery from Dallas, later three-person conversations, and the organisational case developed around Santa Fe feed the present fellowship method. Murch’s self-assessment, reported by Joe, is that working together pushed his ability up by 5 percent. This is not independently measured, not a population estimate, and not a mutual-benefit certificate.</p></section>'
-            '<section class="narrative-step" tabindex="0" data-essay-step="3"><span class="step-no">Step 3</span><h2>Possible benefit is not accomplished benefit</h2><p>Solid paths are realised or reported. Dotted paths remain prospective. Paid joint work is prospective and not accomplished. Evidence gaps and harm checks still block both mutual-benefit certificates.</p></section>'
+            '<section class="narrative-step" tabindex="0" data-essay-step="2"><span class="step-no">Step 2</span><h2>Earlier effects can recombine</h2><p>Technical machinery from Dallas, later three-person conversations, and the organisational case developed around Santa Fe feed the present fellowship method. Murch’s self-assessment is that working together pushed his ability up by 5 percent.</p></section>'
+            '<section class="narrative-step" tabindex="0" data-essay-step="3"><span class="step-no">Step 3</span><h2>Possible benefit is not accomplished benefit</h2><p>Dotted paths mark possibilities. The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange. Actual paid joint work is a separate possible later benefit and has not been accomplished. Evidence gaps and harm checks still block both mutual-benefit certificates.</p></section>'
             '<section class="narrative-step" tabindex="0" data-essay-step="4"><span class="step-no">Step 4</span><h2>The demo enters its own benefit story</h2><p>During the Santa Fe week, Joe and Murch’s first networking call was with Judy Zhou. Joe reports that Judy was interested in a demo for examining useful team-ups inside Apollo Commons—including newcomer tours in exchange for reduced membership fees as an example. The completed call is reported evidence; Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished.</p></section>'
             '</div><div class="figure-column">%s'
             '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
@@ -3431,9 +3445,9 @@ def check_capacity_herd_chapter(page):
         '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-reset"', 'id="trace-status" class="trace-status" role="status" aria-live="polite"', "function advanceGuided(){",
         "Not yet in this chapter:", "benefit ranking are not operational here",
         "The completed call is reported evidence; Apollo pairing, adoption, consent, the fee arrangement, quantified benefit, and results are prospective and not accomplished.",
-        "Murch’s self-assessment, reported by Joe, is that working together pushed his ability up by 5 percent.",
-        "This is not independently measured, not a population estimate, and not a mutual-benefit certificate.",
-        "Paid joint work is prospective and not accomplished.",
+        "Murch’s self-assessment is that working together pushed his ability up by 5 percent.",
+        "The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange.",
+        "Actual paid joint work is a separate possible later benefit and has not been accomplished.",
         'class="apollo-branch"', "completed call (Joe report)", "prospective Apollo team-up demo / adoption / results",
         "Both mutual certificates remain false", 'class="capacity-figure"']
     fails = [token for token in required if token not in page]
@@ -3441,6 +3455,8 @@ def check_capacity_herd_chapter(page):
         fails.append("four keyboard-focusable narrative steps")
     if " hidden" in page:
         fails.append("hidden initial figure")
+    if "reported by Joe · not independently measured" in page:
+        fails.append("red-pencil attestation phrase is visible")
     return fails
 
 
@@ -3755,8 +3771,9 @@ def main(argv):
                   '<section class="narrative-step" tabindex="0" data-essay-step="4">',
                   'class="narrative-step" tabindex="0"',
                   "@media(prefers-reduced-motion:reduce)", "Not yet in this chapter:",
-                  "Paid joint work is prospective and not accomplished.",
-                  "This is not independently measured, not a population estimate, and not a mutual-benefit certificate.",
+                  "The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange.",
+                  "Actual paid joint work is a separate possible later benefit and has not been accomplished.",
+                  "Murch’s self-assessment is that working together pushed his ability up by 5 percent.",
                   '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-status" class="trace-status" role="status" aria-live="polite"',
                   "function advanceGuided(){"):
         if not check_capacity_herd_chapter(herd.replace(token, "", 1)):

@@ -79,6 +79,16 @@
     (when-not (and from to (contains? cascade-statuses status) (seq beneficiaries))
       (fail! "invalid capacity-cascade edge" {:case case-id :edge edge}))))
 
+(defn validate-santa-paid-work-standing! [spec]
+  (let [cascade (get-in spec [:cases :murch-santa-fe :capacity-cascade])
+        paid (filter #(= :paid-joint-work (:to %)) cascade)]
+    (when-not (= [{:from :santa-fe-information-exchange
+                   :to :paid-joint-work
+                   :status :prospective
+                   :beneficiaries [:joe :murch]}]
+                 (vec paid))
+      (fail! "paid joint work is not a later prospective benefit" {:edges paid}))))
+
 (def rob-confirmation-note
   "Rob confirmed this in a live call with Joe on 2026-12-16")
 
@@ -119,6 +129,16 @@
           (validate-causal-benefit! benefit))
       _ (doseq [[case-id case] (:cases spec)]
           (validate-capacity-cascade! case-id (:capacity-cascade case)))
+      _ (validate-santa-paid-work-standing! spec)
+      _ (try
+          (validate-santa-paid-work-standing!
+           (assoc-in spec [:cases :murch-santa-fe :capacity-cascade 3]
+                     {:from :working-relationship-before-visit :to :paid-joint-work
+                      :status :operator-observed :beneficiaries [:joe :murch]}))
+          (fail! "paid-work causal collapse plant was accepted" {})
+          (catch clojure.lang.ExceptionInfo e
+            (when-not (= "paid joint work is not a later prospective benefit" (.getMessage e))
+              (throw e))))
       _ (validate-rob-confirmation! spec)
       _ (assert-rob-confirmation-plants! spec)
       results (into (sorted-map)
@@ -140,6 +160,8 @@
                                                                :prospective))))
                                (pos? (get-in results [% :capacity-cascade :status-counts :prospective] 0)))
                         [:rob-dallas :murch-santa-fe])
+                :paid-joint-work-is-later-and-prospective true
+                :paid-work-causal-collapse-plant-rejected true
                 :rob-live-transcription-confirmation-preserved true
                 :rob-confirmation-reversion-and-generalisation-plants-rejected true
                 :collaborator-claims-have-publication-blockers
