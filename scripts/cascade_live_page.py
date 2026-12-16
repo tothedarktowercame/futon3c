@@ -33,6 +33,7 @@ Checks the generator refuses to publish on, each with a constructed bad case:
 """
 import collections
 import copy
+import ast
 import hashlib
 import html
 import json
@@ -507,6 +508,72 @@ def build_registry_landing(cards, add, index):
         counterfactual.ins = [("with operator-turn observation: %s" % channel.get("with_channel", "unknown"),
                                admission.id)]
         counterfactual.outs = [("without observation: %s" % channel.get("without_channel", "unknown"), card.id)]
+
+
+def _hazel_bool_value(name, declarations, seen=None):
+    """Evaluate the small boolean expression language used by WM room results."""
+    seen = set() if seen is None else seen
+    if name in seen or name not in declarations:
+        return None
+    seen = seen | {name}
+    source = re.sub(r"\btrue\b", "True", declarations[name])
+    source = re.sub(r"\bfalse\b", "False", source)
+    source = source.replace("&&", " and ").replace("||", " or ")
+    source = re.sub(r"\s+", " ", source).strip()
+    try:
+        tree = ast.parse(source, mode="eval")
+    except SyntaxError:
+        return None
+
+    def value(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (bool, int, str)):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id == "True": return True
+            if node.id == "False": return False
+            return _hazel_bool_value(node.id, declarations, seen)
+        if isinstance(node, ast.BoolOp):
+            vals = [value(x) for x in node.values]
+            if any(x is None for x in vals): return None
+            return all(vals) if isinstance(node.op, ast.And) else any(vals)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            operand = value(node.operand)
+            return None if operand is None else not operand
+        if isinstance(node, ast.Compare) and len(node.ops) == len(node.comparators) == 1:
+            left, right = value(node.left), value(node.comparators[0])
+            if left is None or right is None: return None
+            op = node.ops[0]
+            if isinstance(op, ast.Eq): return left == right
+            if isinstance(op, ast.NotEq): return left != right
+            if isinstance(op, ast.Gt): return left > right
+            if isinstance(op, ast.GtE): return left >= right
+            if isinstance(op, ast.Lt): return left < right
+            if isinstance(op, ast.LtE): return left <= right
+        if isinstance(node, ast.BinOp):
+            left, right = value(node.left), value(node.right)
+            if left is None or right is None: return None
+            if isinstance(node.op, ast.Add): return left + right
+            if isinstance(node.op, ast.Sub): return left - right
+        return None
+
+    return value(tree.body)
+
+
+def hazel_completion_results(content):
+    """Return named room completion results, not every literal boolean input."""
+    declarations = dict(re.findall(r"\blet\s+([A-Za-z0-9_]+)\s*=\s*(.*?)\s+in\b", content, re.S))
+    final = re.search(r"\bin\s*\(([^()]*)\)\s*$", content, re.S)
+    final_names = re.findall(r"\b[A-Za-z][A-Za-z0-9_]*\b", final.group(1)) if final else []
+    negative_controls = ("false_", "wrong_", "missing_", "double_", "hidden_", "unguarded_",
+                         "oracle_absence_")
+    exact = {"row_complete", "greenlight", "certificate", "conforming_certificate",
+             "all_falsifiers_caught", "wiring_preserved", "implementation_aligned"}
+    suffixes = ("_complete", "_greenlight", "_contract_passes", "_specified", "_aligned")
+    candidates = [name for name in final_names
+                  if not name.startswith(negative_controls)
+                  and (name in exact or name.endswith(suffixes))]
+    results = [(name, _hazel_bool_value(name, declarations)) for name in candidates]
+    return [(name, value if isinstance(value, bool) else None) for name, value in results]
 
 
 def read_wm_hazel_workspace():
@@ -1151,7 +1218,7 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
     except (OSError, ValueError, KeyError):
         checklist_rows = {}
 
-    def room_reading(base, exact_bound, declared_false):
+    def room_reading(base, exact_bound, completion_results):
         """Turn a room's committed declarations into the four things a reader needs to know."""
         stem = re.sub(r"\.hz$", "", base)
         row_id = re.sub(r"^wm-|-(?:row-room)$", "", stem)
@@ -1168,20 +1235,27 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
             question = "What does this room establish about %s?" % title.lower()
             significance = ("This room supplies one tracked piece of the current Hazel workspace; its result can "
                             "support a holder observation but is not authority by itself.")
-        completion = ("Every predicate named by the room is true, and the checked current-status record covers "
-                      "this exact source.")
-        if declared_false:
-            blockers = ", ".join(x.replace("_", " ") for x in declared_false)
-            current = "Not complete: %s %s still false; this source is %s." % (
-                blockers, "is" if len(declared_false) == 1 else "are",
+        known = [(name, value) for name, value in completion_results if value is not None]
+        failed = [name for name, value in known if value is False]
+        completion = ("The room's named completion result%s must evaluate true, and the checked current-status "
+                      "record must cover this exact source." % ("s" if len(known) != 1 else ""))
+        if failed:
+            blockers = ", ".join(x.replace("_", " ") for x in failed)
+            current = "Not complete: %s %s false; this source is %s." % (
+                blockers, "is" if len(failed) == 1 else "are",
                 "covered by the current checked status record" if exact_bound else
                 "tracked, but not covered by the current checked status record")
+        elif known:
+            current = ("Named completion result%s %s true; this source is %s." % (
+                "s" if len(known) != 1 else "", "are" if len(known) != 1 else "is",
+                "covered by the current checked status record" if exact_bound else
+                "tracked, but not covered by the current checked status record"))
         else:
-            current = ("No predicate is declared false in this source; it is %s. This does not by itself prove "
-                       "the room's final result.") % ("covered by the current checked status record" if exact_bound else
-                                                       "tracked, but not covered by the current checked status record")
+            current = ("No named completion result could be evaluated statically; this source is %s." %
+                       ("covered by the current checked status record" if exact_bound else
+                        "tracked, but not covered by the current checked status record"))
         return title, {"question": question, "significance": significance, "completion": completion,
-                       "current": current, "source": base}
+                       "current": current, "source": base}, failed
 
     for room in workspace.get("rooms") or []:
         grouped[room_group(os.path.basename(room["path"]))].append(room)
@@ -1204,8 +1278,8 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
         cid = "wm-hazel-room-" + re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
         exact_bound = bound.get(base) == room["sha256"]
         group_card = group_cards[room_group(base)]
-        declared_false = re.findall(r"let\s+([a-zA-Z0-9_]+)\s*=\s*false\s+in", room["content"])
-        room_title, reader_contract = room_reading(base, exact_bound, declared_false)
+        completion_results = hazel_completion_results(room["content"])
+        room_title, reader_contract, failed_completion = room_reading(base, exact_bound, completion_results)
         room_card = add(Card(cid, "wm", room_title, group_card.id, "hazel-room",
                              "A reading of the room's named declarations, with the exact source retained below.",
                              G.State("checked current input" if exact_bound else "not yet checked current", AUTHORITY_OUT)))
@@ -1230,12 +1304,12 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
                 "The current record covers this room, but its overall standing is %s." % standing,
                 "Discharge the record's failed checks and append a conformant status record."))
             index["lean"].append((room_card.id, words, "a conformant holder observation"))
-        if declared_false:
-            words = "%d declared predicate%s remain false" % (
-                len(declared_false), "" if len(declared_false) == 1 else "s")
+        if failed_completion:
+            words = "%d named completion result%s remain false" % (
+                len(failed_completion), "" if len(failed_completion) == 1 else "s")
             room_card.notes.append(TypedHole(
                 words, "A true room-completion result.",
-                "False: %s." % ", ".join(x.replace("_", " ") for x in declared_false),
+                "False: %s." % ", ".join(x.replace("_", " ") for x in failed_completion),
                 "The named evidence exists and the room check passes."))
             index["lean"].append((room_card.id, words, "the Hazel room's own predicates"))
         if base == "wm-aligned-build-current-v1.hz":

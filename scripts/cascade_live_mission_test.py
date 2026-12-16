@@ -36,6 +36,25 @@ class TransformationClaimsTest(unittest.TestCase):
                "changed_claims": ["q"], "invalidated_claims": ["r"]}
         self.assertEqual((["p"], ["q"], ["r"]), PAGE.transformation_claims(row))
 
+    def test_completion_expression_respects_negative_assertions(self):
+        room = """let live_one_hot_fallback_used = false in
+let later_trial_epochs_use_one_hot_fallback = false in
+let clojure_aligned =
+  live_one_hot_fallback_used == false &&
+  later_trial_epochs_use_one_hot_fallback == false
+in
+(clojure_aligned, live_one_hot_fallback_used,
+ later_trial_epochs_use_one_hot_fallback)
+"""
+        self.assertEqual([("clojure_aligned", True)], PAGE.hazel_completion_results(room))
+
+    def test_false_named_completion_remains_a_gap(self):
+        room = """let evidence_present = false in
+let row_complete = evidence_present in
+(evidence_present, row_complete)
+"""
+        self.assertEqual([("row_complete", False)], PAGE.hazel_completion_results(room))
+
 
 if __name__ == "__main__":
     unittest.main()
