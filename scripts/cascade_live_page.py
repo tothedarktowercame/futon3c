@@ -1154,16 +1154,18 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
             question = "What does this room establish about %s?" % title.lower()
             significance = ("This room supplies one tracked piece of the current Hazel workspace; its result can "
                             "support a holder observation but is not authority by itself.")
-        completion = ("Every predicate named by the room is true, and this exact source is bound by a conformant "
-                      "holder observation.")
+        completion = ("Every predicate named by the room is true, and the checked current-status record covers "
+                      "this exact source.")
         if declared_false:
             blockers = ", ".join(x.replace("_", " ") for x in declared_false)
             current = "Not complete: %s %s still false; this source is %s." % (
                 blockers, "is" if len(declared_false) == 1 else "are",
-                "holder-bound" if exact_bound else "an unbound tracked candidate")
+                "covered by the current checked status record" if exact_bound else
+                "tracked, but not covered by the current checked status record")
         else:
             current = ("No predicate is declared false in this source; it is %s. This does not by itself prove "
-                       "the room's final result.") % ("holder-bound" if exact_bound else "an unbound tracked candidate")
+                       "the room's final result.") % ("covered by the current checked status record" if exact_bound else
+                                                       "tracked, but not covered by the current checked status record")
         return title, {"question": question, "significance": significance, "completion": completion,
                        "current": current, "source": base}
 
@@ -1192,27 +1194,35 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
         room_title, reader_contract = room_reading(base, exact_bound, declared_false)
         room_card = add(Card(cid, "wm", room_title, group_card.id, "hazel-room",
                              "A reading of the room's named declarations, with the exact source retained below.",
-                             G.State("holder-bound input" if exact_bound else "tracked candidate", AUTHORITY_OUT)))
+                             G.State("checked current input" if exact_bound else "not yet checked current", AUTHORITY_OUT)))
         room_card.reader_contract = reader_contract
         group_card.contains.append(room_card.id)
         room_card.ins = [("%s at SHA-256 %s" % (rel, room["sha256"]), None)]
-        room_card.outs = [("bound by the current holder receipt" if exact_bound else
-                           "awaits a checked holder observation", current.id)]
+        room_card.outs = [("covered by the checked current-status record" if exact_bound else
+                           "awaits a checked current-status record", current.id)]
         room_card.folds.append(("Exact Hazel source", room["content"]))
         if not exact_bound:
             words = "tracked Hazel candidate is not bound by the current holder observation"
-            room_card.notes.append(Gap(words))
+            room_card.notes.append(TypedHole(
+                words,
+                "Checked current status for this exact source.",
+                "The source is tracked; the current check covers another Hazel revision.",
+                "A passing status record names this Hazel revision and room digest."))
             index["lean"].append((room_card.id, words, "a checked holder transition binding this exact room revision"))
         elif standing != "conformant":
             words = "receipt-bound input belongs to a %s holder" % standing
-            room_card.notes.append(Gap(words))
+            room_card.notes.append(TypedHole(
+                words, "A conformant checked status record for this room.",
+                "The current record covers this room, but its overall standing is %s." % standing,
+                "Discharge the record's failed checks and append a conformant status record."))
             index["lean"].append((room_card.id, words, "a conformant holder observation"))
         if declared_false:
-            room_card.sections.append(("Outstanding predicates declared by this room", [
-                (name.replace("_", " "), None) for name in declared_false]))
             words = "%d declared predicate%s remain false" % (
                 len(declared_false), "" if len(declared_false) == 1 else "s")
-            room_card.notes.append(Gap(words))
+            room_card.notes.append(TypedHole(
+                words, "A true room-completion result.",
+                "False: %s." % ", ".join(x.replace("_", " ") for x in declared_false),
+                "The named evidence exists and the room check passes."))
             index["lean"].append((room_card.id, words, "the Hazel room's own predicates"))
         if base == "wm-aligned-build-current-v1.hz":
             residual = re.search(r"let residual_count = (\d+) in", room["content"])
@@ -1220,7 +1230,10 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
             if residual and missing and (int(residual.group(1)) or int(missing.group(1))):
                 words = "%s residual obligations; %s runtime witnesses missing" % (
                     residual.group(1), missing.group(1))
-                room_card.notes.append(Gap(words))
+                room_card.notes.append(TypedHole(
+                    words, "No manifest residuals and no missing runtime witnesses.",
+                    words.capitalize() + ".",
+                    "Discharge the manifest obligations, add the runtime witnesses, and regenerate this room."))
                 index["lean"].append((room_card.id, words, "discharge the manifest residuals and runtime witness gap"))
     EXTRA_SOURCES.append(("cascade-live-authority.json", AUTHORITY_OUT, "immutable build projection",
                           "one-revision snapshot of the current Hazel workspace and holder binding"))
@@ -1470,6 +1483,14 @@ class Gap:
 
     def __init__(self, text):
         self.text = text
+
+
+class TypedHole(Gap):
+    """An enumerable gap with enough interface to understand and discharge it."""
+
+    def __init__(self, text, want, have, discharge):
+        super().__init__(text)
+        self.want, self.have, self.discharge = want, have, discharge
 
 
 def segments(row):
@@ -2985,8 +3006,15 @@ def render_card(card, cards):
                 ("completion", "Complete when"), ("current", "Current reading"),
                 ("source", "Source identity"))))
     for note in card.notes:
-        parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text) if isinstance(note, Gap)
-                     else '<p class="noteline">%s</p>' % html.escape(note))
+        if isinstance(note, TypedHole):
+            parts.append('<dl class="typed-hole" data-typed-hole><div data-hole-field="want"><dt>What is missing</dt><dd>%s</dd></div>'
+                         '<div data-hole-field="have"><dt>What we have</dt><dd>%s</dd></div>'
+                         '<div data-hole-field="discharge"><dt>Resolved when</dt><dd>%s</dd></div></dl>' %
+                         tuple(html.escape(x) for x in (note.want, note.have, note.discharge)))
+        elif isinstance(note, Gap):
+            parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text))
+        else:
+            parts.append('<p class="noteline">%s</p>' % html.escape(note))
     for label, rows in card.sections:
         if rows and all(isinstance(r, Code) for r in rows):
             parts.append('<div class="ev"><b>%s</b>%s</div>' % (html.escape(label), "".join(
@@ -3029,6 +3057,10 @@ main { max-width:52rem; }
 .reader-contract dt { font:600 11px/1.2 system-ui,sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
 .reader-contract dd { margin:.15rem 0 0; font-size:.92rem; }
 .reader-contract dd, .io li { overflow-wrap:anywhere; }
+.typed-hole { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; margin:.65rem 0; padding:.55rem; border:1px solid #d9b46a; background:#fffaf0; }
+.typed-hole div { padding:0 .35rem; }
+.typed-hole dt { font:600 11px/1.2 system-ui,sans-serif; letter-spacing:.07em; text-transform:uppercase; color:#795400; }
+.typed-hole dd { margin:.15rem 0 0; font-size:.88rem; overflow-wrap:anywhere; }
 .io { display:grid; grid-template-columns:1fr 1fr; gap:.2rem 1.2rem; font-size:.92rem; }
 .io b, .contains b { font:600 11px/1.2 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
 .io ul { margin:.1rem 0 .2rem; padding-left:1.05rem; } .io li { margin:.1rem 0; }
@@ -3094,7 +3126,7 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 .top .promises p { margin:.05rem 0; } .top .links { margin-top:.4rem; } .top { line-height:1.5; } .gapindex:not(:target):not(:has(:target)) { margin-top:.6rem; }
 .lean { font:12.5px/1.45 ui-monospace, 'DejaVu Sans Mono', monospace; background:#f6f4ee; border:1px solid var(--line); border-radius:4px; padding:.4rem .6rem; margin:.2rem 0 .4rem; overflow-x:auto; white-space:pre; }
 .fold { font-size:.92rem; margin:.2rem 0; } .fold summary { cursor:pointer; color:#234a7a; } .fold p { margin:.2rem 0 .3rem 1rem; white-space:pre-wrap; }
-@media (max-width:640px) { .io, .reader-contract { grid-template-columns:1fr; } }
+@media (max-width:640px) { .io, .reader-contract, .typed-hole { grid-template-columns:1fr; } }
 /* The map sits beside the text when the screen is wide enough for both; otherwise it is not shown. */
 #map { display:none; }
 @media (min-width:1300px) {

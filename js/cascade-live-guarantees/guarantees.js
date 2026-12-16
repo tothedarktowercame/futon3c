@@ -118,7 +118,10 @@ const GUARANTEES = {
         eq(q, { card: c.id, reason: `missing ${field}` })]),
       [when(/\.hz$/i.test(c.title)), eq(q, { card: c.id, reason: 'the filename is still the reader-facing title' })],
       [when(!/^(Not complete:|No predicate is declared false)/.test((c.reader || {}).current || '')),
-        eq(q, { card: c.id, reason: 'the current reading does not state what the evidence permits' })]
+        eq(q, { card: c.id, reason: 'the current reading does not state what the evidence permits' })],
+      [when((c.looseGaps || []).length > 0), eq(q, { card: c.id, reason: 'an untyped gap remains', gaps: c.looseGaps || [] })],
+      ...(c.holes || []).flatMap((h, i) => ['want', 'have', 'discharge'].map(field =>
+        [when(!(h[field] || '').trim()), eq(q, { card: c.id, hole: i, reason: `missing ${field}` })]))
     ]))),
 
   'each Hazel room leaves enough screen for reading': Rel((q, f) => conde(...f.model.cards

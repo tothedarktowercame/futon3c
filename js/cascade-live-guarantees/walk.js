@@ -43,6 +43,9 @@ async function walk(url) {
         title: a.querySelector('h3')?.childNodes[0]?.textContent.trim() || '',
         reader: Object.fromEntries([...a.querySelectorAll('[data-reader-field]')].map(x =>
           [x.dataset.readerField, x.querySelector('dd')?.textContent.trim() || ''])),
+        holes: [...a.querySelectorAll('[data-typed-hole]')].map(h => Object.fromEntries(
+          [...h.querySelectorAll('[data-hole-field]')].map(x => [x.dataset.holeField, x.querySelector('dd')?.textContent.trim() || '']))),
+        looseGaps: [...a.querySelectorAll(':scope > .gapmark')].map(x => x.textContent.trim()),
         up: (a.querySelector('a.up') || { getAttribute: () => '#' }).getAttribute('href').slice(1),
         down: [...a.querySelectorAll('.contains a')].map(x => x.getAttribute('href').slice(1)),
       })),
