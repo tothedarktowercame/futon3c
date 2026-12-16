@@ -486,22 +486,28 @@ def build_pbloom(cards, add, index):
             exhibit_spec = f.read()
         with open(COLLAB_EXHIBIT_RECEIPT, encoding="utf-8") as f:
             exhibit_receipt = f.read()
-        required = [
-            ":mutual-benefit-certified? false",
-            ":strong 3 :bounded 4 :not-public-evidence 1 :total 8",
-            ":strong 3 :bounded 4 :not-public-evidence 1 :total 8",
-            ":strong 3 :bounded 3 :not-public-evidence 2 :total 8",
-            ":strong 0 :bounded 2 :not-public-evidence 6 :total 8",
-            "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16",
-            "exact wording is not in the current record",
-            ":standing :participant-confirmed-causal-account",
-            ":formal-fit :action-enabling-benefit-not-yet-capability-gain",
-            ":known-action-benefit-preserved true",
-            ":realised-and-prospective-links-distinguished true",
-            "{:reported 1 :participant-confirmed 1 :repository-receipt 2 :prospective 1}",
-            "{:participant-confirmed 1 :operator-report 1 :prospective 2"]
-        if any(token not in exhibit_receipt for token in required) or exhibit_receipt.count(
-                ":mutual-benefit-certified? false") != 2:
+        receipt_data = edn_read(exhibit_receipt)
+        results = (receipt_data or {}).get("results") or {}
+        checks = (receipt_data or {}).get("checks") or {}
+        dallas = results.get("rob-dallas") or {}
+        santa = results.get("murch-santa-fe") or {}
+        expected_counts = {
+            ("rob-dallas", "joe"): {"strong": 3, "bounded": 4, "not-public-evidence": 1, "total": 8},
+            ("rob-dallas", "rob"): {"strong": 3, "bounded": 4, "not-public-evidence": 1, "total": 8},
+            ("murch-santa-fe", "joe"): {"strong": 3, "bounded": 3, "not-public-evidence": 2, "total": 8},
+            ("murch-santa-fe", "murch"): {"strong": 0, "bounded": 2, "not-public-evidence": 6, "total": 8},
+        }
+        actual_counts = {
+            (case, party): (((results.get(case) or {}).get("parties") or {}).get(party) or {}).get("evidence-counts")
+            for case, party in expected_counts}
+        required_source = "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16"
+        if (not receipt_data or actual_counts != expected_counts or
+                dallas.get("mutual-benefit-certified?") is not False or
+                santa.get("mutual-benefit-certified?") is not False or
+                not checks.get("rob-live-transcription-confirmation-preserved") or
+                not checks.get("rob-confirmation-reversion-and-generalisation-plants-rejected") or
+                required_source not in exhibit_spec or
+                "exact wording is not in the current record" not in exhibit_receipt):
             raise ValueError("collaboration receipt lacks required boundary")
         exhibit_readable = True
     except (OSError, ValueError):
