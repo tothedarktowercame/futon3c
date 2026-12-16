@@ -1,5 +1,6 @@
 (ns futon3c.live-efe-map-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clj-http.client :as http]
+            [clojure.test :refer [deftest is testing]]
             [futon3c.agency.clock-store :as clock-store]
             [futon3c.live-efe-map :as live]))
 
@@ -12,11 +13,12 @@
     (testing "the version-pinned static artifact is complete"
       (is (= "pca3-v1" (get zones "reduction-version")))
       (is (= 14 (count (get zones "legend"))))
-      (is (= 269 (count (get zones "items")))))
+      (is (= 343 (count (get zones "items")))))
     (testing "build-response exposes the projection without changing live layers"
       (with-redefs-fn
         {(private-var 'coordinate-map) (constantly {})
          (private-var 'mission-doc-index) (constantly {})
+         (private-var 'excursion-index) (constantly {})
          (private-var 'durable-clock-by-agent) (constantly {})
          (private-var 'wm-ticks) (fn [_ _] [])
          (private-var 'recent-coordination) (constantly {:count 0 :items []})}
@@ -43,13 +45,13 @@
            {:clock {:mission-id "M-wm-wiring"}}
            {:clock {}}))}
       (fn []
-        (let [active-witnessed (agent-row {} {} {} durable
+        (let [active-witnessed (agent-row {} {} {} {} durable
                                           ["claude-8" {:status "invoking"
                                                        :session-id "s1"}])
-              active-durable (agent-row {} {} {} durable
+              active-durable (agent-row {} {} {} {} durable
                                         ["codex-1" {:status "idle"
                                                     :session-id "s2"}])
-              restored-stale (agent-row {} {} {} durable
+              restored-stale (agent-row {} {} {} {} durable
                                         ["kimi-9" {:status "restored"
                                                    :session-id "s3"}])]
           (testing "F2: a live clock on an active agent stays attached and witnessed"
@@ -68,3 +70,31 @@
                     :pruned-mission-id "M-the-perfect-crime"
                     :reason :agent-not-active-this-server-epoch}
                    (:attachment restored-stale)))))))))
+
+(deftest excursion-placement-uses-substrate-parent
+  (let [placement (var-get (private-var 'placement))
+        positions {"M-pattern-donkey" [100.0 200.0]}
+        excursions {"E-pattern-monkey" {:parent-mission "M-pattern-donkey"
+                                         :source :substrate-2}}
+        p (placement "E-pattern-monkey" positions {} excursions)]
+    (is (= :approximate (:placement p)))
+    (is (= :substrate-parent (:method p)))
+    (is (= "M-pattern-donkey" (:parent-mission p)))
+    (is (= [{:mission-id "M-pattern-donkey" :weight 1.0 :reason :excursion-parent}]
+           (:anchors p)))
+    (is (not= [100.0 200.0] [(:x p) (:y p)]))))
+
+(deftest excursion-index-reads-substrate-parent-at-supported-page-size
+  (let [fetch (var-get (private-var 'fetch-excursion-index))
+        request (atom nil)]
+    (with-redefs [http/get (fn [_ opts]
+                             (reset! request opts)
+                             {:status 200
+                              :body "{\"hyperedges\":[{\"hx/props\":{\"excursion/id\":\"pattern-monkey\",\"excursion/parent-mission\":\"futon3c-d/mission/pattern-donkey\",\"excursion/status\":\"open\",\"excursion/title\":\"Pattern Monkey\"}}]}"})]
+      (is (= {:scope-kind :excursion
+              :parent-mission "M-pattern-donkey"
+              :status "open"
+              :title "Pattern Monkey"
+              :source :substrate-2}
+             (get (fetch) "E-pattern-monkey")))
+      (is (= 1000 (get-in @request [:query-params :limit]))))))

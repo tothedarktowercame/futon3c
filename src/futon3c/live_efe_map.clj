@@ -6,6 +6,7 @@
    June-12 EFE coordinate set. It never writes substrate state and never
    feeds agent selection."
   (:require [cheshire.core :as json]
+            [clj-http.client :as http]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [futon3c.agency.clock-lineage :as clock-lineage]
@@ -27,6 +28,11 @@
   "/home/joe/code/futon3c/resources/capability_zones/live-map-pca3-v1.json")
 
 (def ^:private coordinate-variant "embed")
+
+(def ^:private substrate-url
+  (or (System/getenv "FUTON_SUBSTRATE_URL")
+      (System/getenv "FUTON1B_URL")
+      "http://localhost:7073"))
 
 (def ^:private placement-weights
   {:scope-edge 3.0
@@ -136,6 +142,45 @@
 ;; The doc index walks every futon* repo; cache it for 60s — mission docs
 ;; appear at human cadence, the map polls at machine cadence.
 (def ^:private doc-index-cache (atom nil))
+(def ^:private excursion-index-cache (atom nil))
+
+(defn- endpoint->mission-id [endpoint]
+  (when-let [[_ stem] (re-matches #"[^/]+/mission/(.+)" (str endpoint))]
+    (str "M-" stem)))
+
+(defn- fetch-excursion-index []
+  (try
+    (let [resp (http/get (str substrate-url "/api/alpha/hyperedges")
+                         {:query-params {:type "code/v05/excursion-doc"
+                                         ;; The substrate endpoint currently returns an empty
+                                         ;; page above its 1000-row cap rather than a refusal.
+                                         :limit 1000 :include-total false
+                                         :fields "hx/props"}
+                          :headers {"Accept" "application/json"}
+                          :throw-exceptions false :socket-timeout 10000 :connection-timeout 3000})]
+      (when (= 200 (:status resp))
+        (into {}
+              (keep (fn [edge]
+                      (let [props (get edge "hx/props")
+                            id (get props "excursion/id")]
+                        (when (seq id)
+                          [(str "E-" id)
+                           {:scope-kind :excursion
+                            :parent-mission (endpoint->mission-id (get props "excursion/parent-mission"))
+                            :status (get props "excursion/status")
+                            :title (get props "excursion/title")
+                            :source :substrate-2}]))))
+              (get (json/parse-string (:body resp)) "hyperedges"))))
+    (catch Exception _ nil)))
+
+(defn- excursion-index []
+  (let [{:keys [at value]} @excursion-index-cache
+        now (now-ms)]
+    (if (and value (< (- now (long at)) 60000))
+      value
+      (let [value (or (fetch-excursion-index) {})]
+        (reset! excursion-index-cache {:at now :value value})
+        value))))
 
 (defn- mission-doc-index
   []
@@ -225,7 +270,7 @@
                   total))])))
 
 (defn- placement
-  [mission-id positions doc-index]
+  [mission-id positions doc-index excursions]
   (cond
     (str/blank? (str mission-id))
     nil
@@ -240,6 +285,26 @@
        :anchors []
        :anchor-depth 0
        :confidence 1.0
+       :as-of (now-ms)
+       :source-coordinate-set coord-path})
+
+    (and (str/starts-with? mission-id "E-")
+         (get-in excursions [mission-id :parent-mission])
+         (contains? positions (get-in excursions [mission-id :parent-mission])))
+    (let [parent (get-in excursions [mission-id :parent-mission])
+          [px py] (get positions parent)
+          angle (* 2 Math/PI (/ (mod (Math/abs (hash mission-id)) 32) 32.0))
+          radius 42.0]
+      {:mission-id mission-id
+       :x (+ (double px) (* radius (Math/cos angle)))
+       :y (+ (double py) (* radius (Math/sin angle)))
+       :placement :approximate
+       :method :substrate-parent
+       :anchors [{:mission-id parent :weight 1.0 :reason :excursion-parent}]
+       :anchor-depth 1
+       :confidence 0.95
+       :scope-kind :excursion
+       :parent-mission parent
        :as-of (now-ms)
        :source-coordinate-set coord-path})
 
@@ -306,7 +371,7 @@
   (contains? #{"invoking" "idle" :invoking :idle} status))
 
 (defn- agent-row
-  [positions doc-index jobs-by-agent durable-by-agent [agent-id info]]
+  [positions doc-index excursions jobs-by-agent durable-by-agent [agent-id info]]
   (let [session-id (:session-id info)
         durable (get durable-by-agent agent-id)
         live-clock (:clock (clock-store/current-state agent-id session-id))
@@ -325,7 +390,7 @@
         ;; witnessed presence; the pruned attachment is not deleted but downgraded to
         ;; a recorded hypothesis under :attachment so it stays distinguishable.
         mission-id (when active? (or live-mission durable-mission))
-        place (placement mission-id positions doc-index)
+        place (placement mission-id positions doc-index excursions)
         job (get jobs-by-agent agent-id)]
     {:agent-id agent-id
      :type (:type info)
@@ -370,7 +435,7 @@
     (catch Exception _ [])))
 
 (defn- wm-row
-  [positions doc-index entry]
+  [positions doc-index excursions entry]
   (let [body (:evidence/body entry)
         enacted (:enacted body)
         target (:target body)]
@@ -386,9 +451,9 @@
      :gates (:gates body)
      :candidates (:candidates body)
      :enacted {:mission-id enacted
-               :placement (placement enacted positions doc-index)}
+               :placement (placement enacted positions doc-index excursions)}
      :target {:mission-id target
-              :placement (placement target positions doc-index)}}))
+              :placement (placement target positions doc-index excursions)}}))
 
 (defn- ship-position
   "Joe's rocket (operator decision 2026-07-04, resolving T3/C2): not a cursor
@@ -420,15 +485,16 @@
     :or {wm-limit 25}}]
   (let [positions (coordinate-map)
         doc-index (mission-doc-index)
+        excursions (excursion-index)
         jobs (vec (or invoke-jobs []))
         jobs-by-agent (job-by-agent jobs)
         durable-by-agent (durable-clock-by-agent)
         agents-map (:agents registry)
         agents (->> agents-map
-                    (mapv (partial agent-row positions doc-index jobs-by-agent durable-by-agent))
+                    (mapv (partial agent-row positions doc-index excursions jobs-by-agent durable-by-agent))
                     (sort-by (juxt #(if (:mission-id %) 0 1) :agent-id))
                     vec)
-        wm (mapv (partial wm-row positions doc-index)
+        wm (mapv (partial wm-row positions doc-index excursions)
                  (wm-ticks evidence-store wm-limit))
         frontier (->> (concat (keep :placement agents)
                               (mapcat (fn [row]
@@ -446,6 +512,8 @@
      :coordinate-set {:source coord-path
                       :variant coordinate-variant
                       :mission-count (count positions)}
+     :scope-index {:source :substrate-2
+                   :excursion-count (count excursions)}
      :placement-weights placement-weights
      :agents {:count (count agents)
               :with-placement (count (filter :placement agents))
