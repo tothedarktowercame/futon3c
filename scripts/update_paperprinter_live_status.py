@@ -184,11 +184,18 @@ def pipeline_status(scheduler_path, release_manifest):
                 and task.get("terminal_state") in {"done", "completed"}}
     qc_waiting = {item["page"] for item in state.get("qc_pending", [])}
     qc_active = {item["page"] for item in state.get("qc_inflights", [])}
+    latest_qc = {}
+    for item in state.get("qc_history", []):
+        outcome = item.get("qc_outcome") or {}
+        if item.get("page") and outcome.get("disposition"):
+            latest_qc[item["page"]] = outcome["disposition"]
     return {"total_pages": len(rows), "publication_evidence": evidence,
             "pending_packet_pages": len(pending), "produced_pages": len(pending & produced),
             "input_blocked_pages": len(pending - produced),
             "qc_waiting_pages": len(pending & qc_waiting),
-            "qc_active_pages": len(pending & qc_active)}
+            "qc_active_pages": len(pending & qc_active),
+            "qc_dispositions": latest_qc,
+            "qc_pass_pages": sum(value == "PASS" for value in latest_qc.values())}
 
 
 def build_feed(live_rows, agency_reader, sources, now=None):

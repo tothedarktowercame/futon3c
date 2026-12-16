@@ -209,12 +209,18 @@ class LiveWorkTest(unittest.TestCase):
         state = self.root / "scheduler.json"
         state.write_text(json.dumps({
             "tasks": {"one": {"page": "p3", "status": "terminal", "terminal_state": "done"}},
-            "qc_pending": [{"page": "p3"}], "qc_inflights": []}))
+            "qc_pending": [{"page": "p3"}], "qc_inflights": [],
+            "qc_history": [
+                {"page": "p3", "qc_outcome": {"disposition": "CHANGES_REQUIRED"}},
+                {"page": "p3", "qc_outcome": {"disposition": "PASS"}},
+                {"page": "p4", "qc_outcome": {"disposition": "BLOCKED"}}]}))
         value = feed.pipeline_status(state, release)
         self.assertEqual(4, value["total_pages"])
         self.assertEqual(1, value["publication_evidence"]["legacy-completed"])
         self.assertEqual((1, 1, 1), (value["produced_pages"], value["input_blocked_pages"],
                                      value["qc_waiting_pages"]))
+        self.assertEqual({"p3": "PASS", "p4": "BLOCKED"}, value["qc_dispositions"])
+        self.assertEqual(1, value["qc_pass_pages"])
 
     def test_scheduler_rows_include_qc_in_the_same_core_total(self):
         state = self.root / "scheduler.json"

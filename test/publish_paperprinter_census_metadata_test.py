@@ -277,7 +277,7 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         self.assertIn("Printer census: 1 markers at census 7 — not A1–A7 machine qualification", text)
         self.assertIn("not in this printer census", text)
 
-    def test_zero_highlight_is_distinct_and_does_not_mutate_classification(self):
+    def test_zero_census_marker_is_neutral_and_does_not_mutate_classification(self):
         rows = []
         before = []
         for ordinal in range(1, 76):
@@ -291,9 +291,12 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         text = publisher.render_index(
             rows, "fixture", {"accepted": 1, "legacy-completed": 0, "preview": 0, "pending": 74})
         self.assertEqual(74, text.count('class="printer-census-zero"'))
-        self.assertIn('data-status="accepted" class="printer-census-zero"', text)
-        self.assertIn('tr[data-status=accepted]{background:#e8f7e8}', text)
-        self.assertIn('tr.printer-census-zero{background:#e7f2ff', text)
+        self.assertRegex(text, r'data-status="accepted" data-page="a01A01" class="printer-census-zero"')
+        self.assertIn('tr.qc-pass{background:#e7f2ff', text)
+        self.assertIn('tr[data-status=accepted]{background:#e8f7e8', text)
+        self.assertIn('tr.printer-census-zero{box-shadow:inset .15rem 0 #aaa}', text)
+        self.assertIn('blue = latest recorded QC disposition PASS', text)
+        self.assertNotIn('tr.printer-census-zero{background:#e7f2ff', text)
         self.assertEqual(before, [(row["evidence"], row["workflow"]) for row in rows])
 
     def test_census_sort_contract_is_numeric_stable_and_non_census_last(self):
@@ -310,7 +313,7 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         text = publisher.render_index(
             rows, "fixture", {"accepted": 0, "legacy-completed": 0, "preview": 0, "pending": 4})
         encoded = re.findall(
-            r'<tr data-status="[^"]+"(?: class="[^"]+")? data-census-marker="([^"]*)" '
+            r'<tr data-status="[^"]+" data-page="[^"]+"(?: class="[^"]+")? data-census-marker="([^"]*)" '
             r'data-manifest-ordinal="(\d+)"><td>\d+</td><td>([^<]+)</td>', text)
 
         def projection(ascending):
