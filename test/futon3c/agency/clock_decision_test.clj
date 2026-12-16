@@ -5,6 +5,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [futon3c.agency.clock-decision :as decision]
             [futon3c.agency.clock-store :as clock]
+            [futon3c.agency.hazel-room-binding :as hazel-room-binding]
             [futon3c.agency.registry :as reg]
             [futon3c.agents.codex-cli :as codex-cli]
             [futon3c.arxana.digest :as digest]
@@ -155,6 +156,24 @@
     (is (= "M-clock-fixture" (:mission-id bare)))
     (is (= "clock-session" (:session-id bare)))
     (is (nil? (:mission-id (read-clock "agent-id=clock-worker&session-id=other-session"))))))
+
+(deftest agent-clock-projects-the-substrate-hazel-room
+  (register! (fn [& _] {:result "unused"}))
+  (clock/set-dispatch-mission! "clock-worker" "clock-session" "E-pattern-monkey")
+  (with-redefs [hazel-room-binding/room-for-clock
+                (fn [clock]
+                  (when (= "E-pattern-monkey" (:excursion-id clock))
+                    {:path "/rooms/pattern-monkey/room.hz"
+                     :room-endpoint "hazel/room/pattern-monkey"
+                     :source :substrate-2}))]
+    (let [handler (http/make-handler {})
+          body (json/parse-string
+                (:body (handler {:request-method :get
+                                 :uri "/api/alpha/agent-clock"
+                                 :query-string "agent-id=clock-worker"})) true)]
+      (is (= "E-pattern-monkey" (:excursion-id body)))
+      (is (= "/rooms/pattern-monkey/room.hz" (:hazel-room-id body)))
+      (is (= "substrate-2" (get-in body [:hazel-room-binding :source]))))))
 
 (deftest persistence-failure-prevents-agent-execution
   (let [called (atom false)]

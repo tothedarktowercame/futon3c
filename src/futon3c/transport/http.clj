@@ -135,6 +135,7 @@
             [futon3c.agency.bell-router :as bell-router]
             [futon3c.agency.clock-decision :as clock-decision]
             [futon3c.agency.clock-store :as clock-store]
+            [futon3c.agency.hazel-room-binding :as hazel-room-binding]
             [futon3c.agency.parked-on :as parked-on]
             [futon3c.agency.promise-record :as promise-record]
             [futon3c.agency.promise-history :as promise-history]
@@ -8545,7 +8546,8 @@
     (if (str/blank? (str agent-id))
       (json-response 400 {:ok false :error "agent-id required"})
       (let [state (clock-store/current-state agent-id session-id)
-            clock (:clock state)]
+            clock (:clock state)
+            room-binding (hazel-room-binding/room-for-clock clock)]
         (json-response 200 {:ok true
                             :agent-id agent-id
                             :session-id session-id
@@ -8553,7 +8555,8 @@
                             :mission-id (:mission-id clock)
                             :excursion-id (:excursion-id clock)
                             :ticket-id (:ticket-id clock)
-                            :hazel-room-id (:hazel-room-id clock)
+                            :hazel-room-id (:path room-binding)
+                            :hazel-room-binding room-binding
                             :witness (:last-auto-clock-witness state)})))))
 
 (declare handle-agent-get*)
