@@ -102,6 +102,13 @@ class SchedulerTest(unittest.TestCase):
             path.write_text(json.dumps(task) + "\n")
             self.assertEqual([task], scheduler.load_queue(path))
 
+    def test_explicit_prompt_allows_new_typed_pipeline_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "q"
+            task = {**self.task(1), "kind": "semantic-authority", "prompt": "bind authority"}
+            path.write_text(json.dumps(task) + "\n")
+            self.assertEqual([task], scheduler.load_queue(path))
+
     def test_newly_unblocked_author_work_can_precede_downstream_backlog(self):
         author = self.task(1)
         repair = {**self.task(2), "kind": "repair", "prompt": "repair"}

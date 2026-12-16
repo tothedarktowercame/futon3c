@@ -24,7 +24,6 @@ AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
 QC_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22", "codex-26")
 QC_TARGET_LANES = 3
 LANE_CORES = 4
-TASK_KINDS = {"author", "review", "repair", "gate", "supplier"}
 RECORD_RUNS = (
     "R5-2c375a1",
     "R5-2c375a1-memo34",
@@ -89,7 +88,9 @@ def load_queue(path):
             except ValueError as error:
                 raise SchedulerError("integrity", "load-queue", f"line {number}: {error}") from error
             required = {"task_id", "page", "agent", "core_limit", "kind"}
-            if not required <= set(task) or task["kind"] not in TASK_KINDS:
+            if (not required <= set(task) or not isinstance(task["kind"], str) or
+                    not task["kind"].strip() or
+                    (task["kind"] != "author" and not task.get("prompt"))):
                 raise SchedulerError("validation", "validate-task", f"line {number}: invalid task shape")
             if task["task_id"] in seen or not isinstance(task["core_limit"], int) or task["core_limit"] <= 0:
                 raise SchedulerError("integrity", "validate-task", f"line {number}: duplicate id or invalid cores")
