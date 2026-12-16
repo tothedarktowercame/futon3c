@@ -588,6 +588,7 @@ def build_pbloom(cards, add, index):
     santa_edges = cascade_edges("murch-santa-fe")
     if len(dallas_edges) != 5 or len(santa_edges) != 7:
         raise ValueError("checked capacity-cascade edge counts changed")
+    exhibit.capacity_edges = {"dallas": dallas_edges, "santa": santa_edges}
     def edge_html(story, edges):
         rows = []
         for step, (src, dst, status, beneficiaries) in enumerate(edges, 1):
@@ -3029,17 +3030,64 @@ def render_page(tab_list, cards, facts):
 
 
 def render_capacity_herd(cards):
-    """Standalone, progressively enhanced projection of the same checked card material."""
-    body = cards["pbloom-collaboration-exhibit"].extra_html.replace(" hidden", "")
-    # The complete graph is the no-JS meaning. JS begins from that same complete Both view.
-    script = SCRIPT.replace("var story = 'both', step = 0", "var story = 'both', step = 12")
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
-            'content="width=device-width, initial-scale=1"><title>Reciprocal capacity herd</title>'
-            '<style>:root{--line:#bbc3d2;--dim:#596273}body{max-width:60rem;margin:auto;padding:1rem;font:16px/1.45 system-ui,sans-serif}%s</style>'
-            '</head><body><main><p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certificate detail</a></p>'
-            '<h1>Reciprocal capacity herd</h1><p>This projection is generated from the checked collaboration cases and receipt. '
-            'The full two-cascade diagram is visible without JavaScript; controls progressively enhance it.</p>%s</main><script>%s</script></body></html>\n'
-            % (CSS, body, script))
+    """Tufte-informed small multiples derived from the checked typed edge lists."""
+    exhibit = cards["pbloom-collaboration-exhibit"]
+    edges = exhibit.capacity_edges
+    def words(x):
+        return x.replace("-possible", " enablement").replace("-", " ")
+    def panel(story, title, subtitle, y0):
+        es = edges[story]; x0, dx = 120, 122
+        nodes = [es[0][0]] + [e[1] for e in es]
+        out = ['<g class="panel %s" aria-label="%s"><text class="panel-title" x="25" y="%d">%s</text>' %
+               (story, html.escape(title), y0, html.escape(title)),
+               '<text class="panel-note" x="25" y="%d">%s</text>' % (y0 + 20, html.escape(subtitle))]
+        y = y0 + 85
+        # Thin person/population lanes; they locate beneficiaries without encoding magnitude.
+        lanes = ([("Rob", y-30), ("Joe", y), ("readers / communities", y+30)] if story == "dallas"
+                 else [("Murch", y-30), ("Joe", y), ("communities", y+30)])
+        for name, ly in lanes:
+            out.append('<line class="lane" x1="25" y1="%d" x2="850" y2="%d"/><text class="lane-label" x="25" y="%d">%s</text>' %
+                       (ly, ly, ly-4, html.escape(name)))
+        for i, (src, dst, status, beneficiaries) in enumerate(es):
+            x1, x2 = x0 + i*dx, x0 + (i+1)*dx
+            prospective = status == "prospective"
+            out.append('<line class="causal %s" data-story="%s" data-step="%d" x1="%d" y1="%d" x2="%d" y2="%d">'
+                       '<title>%s: %s to %s</title></line>' %
+                       ("prospective" if prospective else "realised", story, i+1, x1, y, x2, y,
+                        "prospective — not accomplished" if prospective else "realised/reported", words(src), words(dst)))
+            # A pairing/handoff joins the relevant lanes at the event rather than enclosing it.
+            if len(beneficiaries.split()) > 1:
+                out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"/>' % (x2, y-27, x2, y+27))
+        for i, node in enumerate(nodes):
+            x = x0 + i*dx
+            last = i == len(nodes)-1
+            out.append('<circle class="event" cx="%d" cy="%d" r="3"/><text class="event-label%s" x="%d" y="%d">%s</text>' %
+                       (x, y, " endpoint" if last else "", x-4 if last else x,
+                        y-10 if i%2 == 0 else y+18, html.escape(words(node))))
+        out.append('</g>')
+        return "".join(out)
+    svg = ('<svg class="capacity-figure" viewBox="0 0 900 570" role="img" '
+           'aria-labelledby="figure-title figure-desc"><title id="figure-title">Two reciprocal capacity cascades</title>'
+           '<desc id="figure-desc">Dallas and Santa Fe small multiples. Horizontal position is causal order. '
+           'Solid paths are realised or reported; dotted paths are prospective and not accomplished.</desc>%s%s'
+           '<g class="convergence"><path d="M 720 205 C 790 205,790 490,855 490"/><path d="M 720 445 C 790 445,790 490,855 490"/>'
+           '<circle cx="855" cy="490" r="4"/><text x="855" y="515">present fellowship method / demo</text></g></svg>' %
+           (panel("dallas", "Dallas · Joe + Rob", "technical machinery continues into later proof work", 45),
+            panel("santa", "Santa Fe · Joe + Murch", "organisational case continues into fellowship method", 285)))
+    script = """(function(){var b=document.getElementById('trace-paths'),f=document.querySelector('.capacity-figure');
+if(!b||!f)return;b.addEventListener('click',function(){f.classList.toggle('tracing');b.setAttribute('aria-pressed',String(f.classList.contains('tracing')));});})();"""
+    style = """
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:10px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:11px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:10px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.convergence path{fill:none;stroke:#444;stroke-width:1.2}.convergence text{font:600 11px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.event-label{font-size:9px}}
+"""
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>How pairings produce capacities</title><style>%s</style></head><body><main>'
+            '<p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certification detail</a></p>'
+            '<h1>How did these two interpersonal pairings produce capacities and artifacts that continued into the world?</h1>'
+            '<p class="dek">Two aligned causal histories, generated from the checked collaboration edge registry. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
+            '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>%s'
+            '<p><button id="trace-paths" type="button" aria-pressed="false">Trace paths</button> <small>Optional; the complete figure is already shown.</small></p>'
+            '<details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details>'
+            '</main><script>%s</script></body></html>\n' % (style, svg, script))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -3341,7 +3389,7 @@ def main(argv):
         f.write(render_page(tab_list, cards, facts))
     os.replace(tmp, OUT)
     herd = render_capacity_herd(cards)
-    if " hidden" in herd or herd.count('class="herd-edge realised"') != 9 or herd.count('class="herd-edge prospective"') != 3:
+    if " hidden" in herd or herd.count('class="causal realised"') != 9 or herd.count('class="causal prospective"') != 3:
         raise ValueError("standalone capacity herd would not be complete without JavaScript")
     herd_tmp = HERD_OUT + ".tmp"
     with open(herd_tmp, "w", encoding="utf-8") as f:
