@@ -374,6 +374,8 @@ def build_registry_landing(cards, add, index):
                 if target in ids:
                     cards[ids[source]].outs.append(("%s: %s" % (
                         relation.get("relation_type", "relates to"), cards[ids[target]].title), ids[target]))
+                    cards[ids[target]].ins.append(("%s from %s" % (
+                        relation.get("relation_type", "related"), cards[ids[source]].title), ids[source]))
     for node_id, cid in ids.items():
         if not cards[cid].outs:
             cards[cid].outs = [("no outgoing registry relation recorded", card.id)]
