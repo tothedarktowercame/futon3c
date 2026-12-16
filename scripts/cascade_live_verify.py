@@ -69,6 +69,7 @@ import time
 
 HOME = os.path.expanduser("~")
 PAGE = "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html"
+AUTHORITY_URL = "https://zone.hyperreal.enterprises/wip/cascade-live-authority.json"
 REVIEWS = os.path.join(HOME, "storage/cascade-live/page-reviews.json")
 TC_CACHE = os.path.join(HOME, "storage/cascade-live/tc-about")
 REPO = os.path.join(HOME, "code/futon3c")
@@ -136,6 +137,60 @@ def card_body(page, cid):
         if re.search(r'\bid="%s"' % re.escape(cid), m.group(1)):
             return m.group(2)
     return ""
+
+
+def authority_recount(page, page_path):
+    """Independently rederive the War Machine holder claim from the listed JSONL source."""
+    fails = []
+    ledger = next((os.path.expanduser(p) for p in source_paths(page)
+                   if os.path.basename(os.path.expanduser(p)) == "registry-ledger-v1.jsonl"), None)
+    if not ledger:
+        return ["no registry-ledger-v1.jsonl in the source table"]
+    rows, bad = [], 0
+    try:
+        for line in open(ledger, encoding="utf-8"):
+            try:
+                row = json.loads(line)
+            except ValueError:
+                bad += 1
+                continue
+            if row.get("kind") == "holder-transition" and row.get("subject_id") == "hall/war-machine":
+                rows.append(row)
+    except OSError as e:
+        return ["authority ledger unreadable: %s" % e]
+    if bad:
+        fails.append("%d malformed authority-ledger rows" % bad)
+    if not rows:
+        return fails + ["no War Machine holder transition"]
+    row = rows[-1]
+    body = card_body(page, "wm-authoritative-status")
+    words = text_of(body)
+    for value, label in ((row.get("standing"), "standing"), (row.get("revision"), "revision"),
+                         (row.get("event_id"), "event"), (row.get("observation_id"), "observation")):
+        if not value or str(value) not in words:
+            fails.append("authoritative card omits %s %r" % (label, value))
+    residuals = sorted({r for c in row.get("checker_results") or [] if c.get("status") != "pass"
+                        for r in c.get("residual_ids") or []})
+    fails += ["authoritative card omits residual %s" % r for r in residuals if r not in words]
+    if AUTHORITY_URL not in body:
+        fails.append("authoritative card does not link its public source projection")
+    # A nonconformant current holder must prevent the old empty join classes being painted clear.
+    if row.get("standing") != "conformant":
+        for cid in ("wm-term", "wm-absent", "wm-other", "wm-limits"):
+            m = re.search(r'<a class="([^"]*)" href="#%s"' % re.escape(cid), page)
+            if m and "clear" in m.group(1).split():
+                fails.append("%s is still painted clear under a nonconformant holder" % cid)
+    projection_path = re.sub(r"\.html$", "-authority.json", page_path)
+    try:
+        projection = json.load(open(projection_path, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return fails + ["public authority projection unreadable: %s" % e]
+    public = projection.get("war_machine") or {}
+    for key in ("status", "holder_id", "revision", "event_id", "observation_id", "residual_ids"):
+        expected = residuals if key == "residual_ids" else row.get("standing") if key == "status" else row.get(key)
+        if public.get(key) != expected:
+            fails.append("public authority projection %s differs from ledger" % key)
+    return fails
 
 
 def states_of(fragment):
@@ -897,6 +952,10 @@ def navigable(page_path, build, rows=None, fetch=fetch_job):
 def verdict(page_path, reviews_path=None):
     page = open(page_path, encoding="utf-8").read()
     res = judge(page)
+    authority_fails = authority_recount(page, page_path)
+    res.append(("sources", "the War Machine authoritative card and public projection agree with the latest holder transition",
+                not authority_fails, "; ".join(authority_fails[:4]) +
+                (" (+%d more)" % (len(authority_fails) - 4) if len(authority_fails) > 4 else "")))
     build = re.search(r'data-build="([^"]+)"', page)
     promises = {}
     for key in ("sources", "checkable", "outside"):
@@ -998,6 +1057,20 @@ def selftest(page_path):
         hit = [r for r in judge(text, check_store=(check in (C_STORE, C_CASCADE))) if r[1] == check and not r[2]] if text != page else []
         print("%s  %s -> %s" % ("refused" if hit else "MISSED ", what, hit[0][3][:90] if hit else "the check passed"))
         missed += not hit
+
+    authority_cases = [
+        ("the authoritative standing changed in the page only",
+         re.sub(r'(id="wm-authoritative-status".*?<span class="state"[^>]*>)[^<]+',
+                r'\1conformant', page, count=1, flags=re.S)),
+        ("the authoritative residual removed from the page",
+         page.replace("wm-residual/missing-concrete-three-layer-denominator", "residual-removed-from-page")),
+        ("the public source link removed from the authoritative card",
+         page.replace(AUTHORITY_URL, "https://example.invalid/not-the-source", 1)),
+    ]
+    for what, text in authority_cases:
+        fails = authority_recount(text, page_path) if text != page else []
+        print("%s  %s -> %s" % ("refused" if fails else "MISSED ", what, fails[0][:90] if fails else "the check passed"))
+        missed += not fails
 
     # The review record. A read counts only if all three hold; each bad row breaks one.
     head = (_git("rev-parse", "--short=9", "HEAD") or "").strip()

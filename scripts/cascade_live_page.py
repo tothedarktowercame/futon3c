@@ -46,6 +46,12 @@ import futon_guide as G  # noqa: E402
 
 HOME = os.path.expanduser("~")
 OUT = os.environ.get("CASCADE_LIVE_OUT", "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html")
+AUTHORITY_OUT = os.environ.get(
+    "CASCADE_LIVE_AUTHORITY_OUT",
+    "/var/www/zone.hyperreal.enterprises/wip/cascade-live-authority.json")
+AUTHORITY_URL = os.environ.get(
+    "CASCADE_LIVE_AUTHORITY_URL",
+    "https://zone.hyperreal.enterprises/wip/cascade-live-authority.json")
 DISPATCH_OUT = os.environ.get("CASCADE_DISPATCH_OUT",
                               os.path.join(HOME, "storage/cascade-live/cascade-live.dispatch.json"))
 DAG = [os.path.join(HOME, "storage/cascade-live/lean-dag/aif-lean-dag.edn"),
@@ -146,6 +152,67 @@ def _all_wires_read(wires, dag_path):
 
 
 WM_LIMITS = os.path.join(HOME, "storage/cascade-live/wm-joins/open-limits.json")
+AUTHORITY_LEDGER = os.path.join(
+    HOME, "code/futon4/holes/missions/M-formal-cascade-live/registry-ledger-v1.jsonl")
+
+
+def read_wm_authority():
+    """The latest typed holder transition for the War Machine.
+
+    This is currentness evidence, distinct from the older Lean-join inventory below.  A malformed
+    line is counted and makes the projection unreadable rather than being silently skipped.
+    """
+    rows, bad = [], 0
+    try:
+        for line in open(AUTHORITY_LEDGER, encoding="utf-8"):
+            try:
+                row = json.loads(line)
+            except ValueError:
+                bad += 1
+                continue
+            if row.get("kind") == "holder-transition" and row.get("subject_id") == "hall/war-machine":
+                rows.append(row)
+    except OSError:
+        return {"status": "unreadable", "gaps": ["authority ledger could not be read"]}
+    if bad:
+        return {"status": "unreadable", "gaps": ["%d malformed authority-ledger rows" % bad]}
+    if not rows:
+        return {"status": "unbound", "gaps": ["no War Machine holder transition"]}
+    row = rows[-1]
+    failures = [c for c in row.get("checker_results") or [] if c.get("status") != "pass"]
+    receipt = os.path.expanduser(str(row.get("path") or ""))
+    digest_ok = False
+    try:
+        digest_ok = _sha(receipt) == row.get("content_digest")
+    except OSError:
+        pass
+    return {
+        "status": row.get("standing") or "unknown",
+        "subject_id": row.get("subject_id"),
+        "holder_id": row.get("holder_id"),
+        "revision": row.get("revision"),
+        "event_id": row.get("event_id"),
+        "observation_id": row.get("observation_id"),
+        "observed_at": row.get("observed_at"),
+        "receipt_path": receipt,
+        "receipt_sha256": row.get("content_digest"),
+        "receipt_digest_ok": digest_ok,
+        "checks": row.get("checker_results") or [],
+        "residual_ids": sorted({r for c in failures for r in c.get("residual_ids") or []}),
+        "gaps": ([] if digest_ok else ["the holder receipt is missing or its digest differs"]),
+    }
+
+
+def write_authority_projection(authority):
+    """Publish the exact small currentness projection linked by the page."""
+    tmp = AUTHORITY_OUT + ".tmp"
+    os.makedirs(os.path.dirname(AUTHORITY_OUT), exist_ok=True)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"schema": "futon.cascade-live/public-authority-projection-v1",
+                   "source_ledger": AUTHORITY_LEDGER.replace(HOME, "~"),
+                   "war_machine": authority}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, AUTHORITY_OUT)
 
 
 def build_wm_limits(cards, add, index, wm, nodes):
@@ -332,6 +399,39 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     wm.outs = [[(PLAIN["SELECT"][0], "step-SELECT"), (": a choice of the next work, with the reasons recorded", None)]]
     wm.notes.append("Its 25 model parts are mapped to FUTON parts for comparison. That mapping is a theory correspondence, "
                     "not FUTON's specification; a missing Lean join is a War Machine gap, not automatically a FUTON gap.")
+    authority = read_wm_authority()
+    standing = str(authority.get("status") or "unknown")
+    current = add(Card("wm-authoritative-status", "wm", "Current authoritative standing", WM, "holder",
+                       "Cascade Live currentness comes from the versioned holder transition, not from an empty "
+                       "class in the older Lean-join inventory.", G.State(standing, AUTHORITY_LEDGER)))
+    wm.contains.append(current.id)
+    current.ins = [("the latest War Machine holder transition in registry-ledger-v1.jsonl", None)]
+    current.outs = [("open the public source projection", AUTHORITY_URL)]
+    current.sections.append(("Binding", [
+        ("subject %s; holder %s; revision %s" % (
+            authority.get("subject_id", "missing"), authority.get("holder_id", "missing"),
+            authority.get("revision", "missing")), None),
+        ("event %s; observation %s" % (
+            authority.get("event_id", "missing"), authority.get("observation_id", "missing")), None)]))
+    current.sections.append(("Checks", [
+        ("%s: %s" % (c.get("checker_id", "unnamed"), c.get("status", "unknown")), None)
+        for c in authority.get("checks") or []]))
+    residuals = authority.get("residual_ids") or []
+    if standing != "conformant" or residuals or authority.get("gaps"):
+        words = "current holder is %s%s" % (
+            standing, "; residuals: " + ", ".join(residuals) if residuals else "")
+        current.notes.append(Gap(words))
+        index["lean"].append((current.id, words, "the next passing holder observation"))
+    for words in authority.get("gaps") or []:
+        current.notes.append(Gap(words))
+        index["lean"].append((current.id, words, "repair the authority source or receipt binding"))
+    EXTRA_SOURCES.append(("registry-ledger-v1.jsonl", AUTHORITY_LEDGER, "append-only authority registry",
+                          "the current War Machine holder, revision, standing, observation and residuals"))
+    if authority.get("receipt_path"):
+        EXTRA_SOURCES.append(("War Machine holder receipt", authority["receipt_path"], "checked holder observation",
+                              "the individual checker results behind the current standing"))
+    wm.notes.append("The authoritative holder currently says %s. Empty categories below describe only the older "
+                    "Lean-join classification; they do not establish conformance." % standing)
     # Is the generated diagram at least as new as the Lean source it was generated from?
     try:
         import subprocess
@@ -438,6 +538,14 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path):
     wm.contains.append(quiet.id)
     quiet.ins = [("read from aif-equations.edn, the War Machine's registry of equations", None)]
     quiet.outs = [(nodes[n][2], "part-" + n) for n in sorted(plumbing) if n in nodes]
+    if standing != "conformant":
+        # A green room was being read as overall completion.  Until the current holder is conformant,
+        # an empty legacy join class is not rendered as a cleared room.
+        for card in cards.values():
+            if card.kind == "wm" and card.map_clear:
+                card.map_clear = False
+                card.notes.append("No item is in this legacy class, but the current authoritative holder is %s; "
+                                  "this is not a conformance claim." % standing)
 
 
 # The organisation layer (third tab). Triangle Cubed's own loop, as the store's placement records place
@@ -1233,7 +1341,7 @@ def build():
 def check_links(cards):
     return ["%s links to %s, which is not on the page" % (c.id, t)
             for c in cards.values() for t in c.links()
-            if t not in cards and not t.startswith(PAGE_URL + "#emacs=")]  # a link Emacs reads, not a card
+            if t not in cards and not t.startswith("https://")]  # a public source or a link Emacs reads
 
 
 def check_reachable(cards):
@@ -2636,8 +2744,10 @@ def main(argv):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(render_page(tab_list, cards, facts))
     os.replace(tmp, OUT)
+    write_authority_projection(read_wm_authority())
     write_dispatch_manifest(cards, built)
     print("wrote " + OUT)
+    print("wrote " + AUTHORITY_OUT)
     print("wrote " + DISPATCH_OUT)
     return 0
 
