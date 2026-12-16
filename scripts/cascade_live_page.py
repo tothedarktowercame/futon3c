@@ -3173,7 +3173,7 @@ def render_capacity_herd(cards):
             out.append('<path class="reported-effect" d="M 400 %d Q 455 %d 520 %d"><title>Joe reports that the shared IR let Rob refactor a complex proof more effectively with Python, transcribed live from Rob on 2026-12-16; no separate written confirmation is claimed.</title></path>' %
                        (lane_y["Joe"], lane_y["Rob"]-8, lane_y["Rob"]))
             out.append('<circle class="event" cx="520" cy="%d" r="3"/><text class="effect-label" x="520" y="%d">'
-                       '<tspan x="520">Rob: more effective complex-proof refactoring</tspan><tspan x="520" dy="12">with Python · Joe live-transcription report</tspan></text>' %
+                       '<tspan x="520">Rob: more effective complex-proof refactoring</tspan><tspan x="520" dy="12">with Python · Joe live transcription; no separate written record</tspan></text>' %
                        (lane_y["Rob"], lane_y["Rob"]-18))
         out.append('</g>')
         return "".join(out)
