@@ -3490,23 +3490,26 @@ def render_mashup_examples():
          "Leila · Oren · Marisol", "Amina",
          ["accessibility + consent", "maintenance owner", "budget authority", "independent evaluation"],
          "pilot-reviewable", "Adding Amina closes accessibility + consent only; maintenance, budget, and independent evaluation remain open.",
+         "maintenance owner not yet named",
          [("Leila + Oren + Marisol", "recorded-input"), ("Amina adds consent practice", "candidate-input"),
           ("accessible studio pilot", "reviewable-output"), ("durable community learning", "prospective-benefit")]),
         ("civic-future-room", "Civic Future Room", "participatory foresight installation",
          "Marisol · Oren · Theo", "domain steward",
          ["domain authority", "community mandate", "post-installation steward"],
          "blocked-missing-input", "No domain steward is named, so the composition refuses to imply civic legitimacy.",
+         "domain and post-installation stewards not yet named",
          [("Marisol + Oren + Theo", "recorded-input"), ("domain steward missing", "blocked-input"),
           ("legitimate civic room", "refused-output"), ("community foresight capacity", "prospective-benefit")]),
         ("evidence-to-experience", "Evidence to Experience", "research translated into a public encounter",
          "Leila · Oren · Amina", "source authority",
          ["source authority", "independent review", "rights clearance", "learning test"],
          "concept-reviewable", "The team can prototype the encounter; it cannot certify the translation or its learning effect.",
+         "source authority and independent evaluator not yet named",
          [("Leila + Oren + Amina", "recorded-input"), ("public encounter prototype", "reviewable-output"),
           ("independent review missing", "blocked-input"), ("tested public learning", "prospective-benefit")]),
     ]
     case_html = []
-    for case_id, title, purpose, team, addition, gaps, standing, consequence, cascade in cases:
+    for case_id, title, purpose, team, addition, gaps, standing, consequence, stewardship, cascade in cases:
         gap_html = "".join("<li>%s</li>" % html.escape(gap) for gap in gaps)
         cascade_html = "".join(
             '<li class="cascade-node %s"><span>%s</span><small>%s</small></li>' %
@@ -3517,12 +3520,14 @@ def render_mashup_examples():
             '<p class="case-kicker">Fictional composition</p><h3>%s</h3><p class="case-purpose">%s</p>'
             '<dl><div><dt>Starting capabilities</dt><dd>%s</dd></div>'
             '<div><dt>Candidate addition</dt><dd>%s</dd></div>'
-            '<div><dt>Output standing</dt><dd><span class="standing">%s</span></dd></div></dl>'
+            '<div><dt>Output standing</dt><dd><span class="standing">%s</span></dd></div>'
+            '<div class="stewardship"><dt>Care loop</dt><dd>%s</dd></div></dl>'
             '<div class="mini-cascade" aria-label="%s benefit cascade"><h4>Benefit cascade</h4><ol>%s</ol></div>'
             '<div class="open-ports"><h4>Initial open capability ports</h4><ul>%s</ul></div>'
             '<p class="case-consequence">%s</p></article>' %
-            tuple(html.escape(x) if i not in (8, 9) else x for i, x in enumerate(
-                [case_id, standing, title, purpose, team, addition, standing, title, cascade_html, gap_html, consequence])))
+            tuple(html.escape(x) if i not in (9, 10) else x for i, x in enumerate(
+                [case_id, standing, title, purpose, team, addition, standing, stewardship,
+                 title, cascade_html, gap_html, consequence])))
     return (
         '<section id="speculative-mashups" aria-labelledby="mashup-title" data-example-standing="fictional-demo">'
         '<header class="mashup-header"><p class="section-number">Part 3 · Composition</p>'
@@ -3559,6 +3564,22 @@ def render_flyaway(number):
     return ('<aside class="flyaway" data-transition="%d" aria-labelledby="flyaway-%d-title">'
             '<p class="flyaway-label">Presenter transition · %d of 3</p><h2 id="flyaway-%d-title">%s</h2>'
             '<p>%s</p></aside>' % (number, number, number, number, html.escape(title), html.escape(text)))
+
+
+def render_gap_closing():
+    """Separate demonstrated coordination affordances from the proposed capital extension."""
+    return (
+        '<section id="gap-closing" aria-labelledby="gap-closing-title"><header>'
+        '<p class="section-number">Closing note · what the software changes</p>'
+        '<h2 id="gap-closing-title">Two gaps, at two different evidence standings</h2></header>'
+        '<div class="gap-columns"><article data-gap="coordination"><h3>Coordination gap</h3>'
+        '<p><strong>Demonstrated here as a software affordance.</strong> The page joins capabilities, work, people, evidence, missing roles, and prospective benefits in one inspectable route. A group can see why a team-up was proposed, which input is absent, who would need to care for the result, and what observation could move the claim.</p>'
+        '<ul><li>shared capability vocabulary</li><li>typed missing inputs and refusals</li><li>visible stewardship and care loops</li><li>benefit claims linked to evidence standing</li></ul></article>'
+        '<article data-gap="capital"><h3>Capital-architecture gap</h3>'
+        '<p><strong>Proposed mechanism; not demonstrated financing.</strong> FUTON could make budget authority, maintenance obligations, consent costs, evaluation, and capital stewardship visible before funds move. Theo’s role and Common Light’s missing budget authority illustrate the interface, but this page neither allocates money nor establishes that a financing arrangement is fair or effective.</p>'
+        '<ul><li>name who may commit funds</li><li>bind funding to milestones and care obligations</li><li>keep consent, harm, and evaluation costs in view</li><li>record decisions without replacing community governance</li></ul></article></div>'
+        '<p class="gap-next"><strong>Testable next step:</strong> run a pilot in which a real group records one proposed team, its maintenance owner, budget authority, decision rights, and expected benefit; compare the prediction with independent observations after the decision.</p>'
+        '</section>')
 
 
 def render_capacity_herd(cards):
@@ -3775,12 +3796,14 @@ body{max-width:90rem}.capacity-figure{width:1400px}
 .catalogue-pin{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .8rem;font-size:.85rem}.catalogue-pin dt{font-weight:600}.catalogue-pin dd{margin:0;overflow-wrap:anywhere}.catalogue-wheels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.6rem 0}.catalogue-wheel{min-width:0;border:1px solid #cfd7d9;border-radius:12px;background:#f8fbfb;padding:.8rem;box-shadow:0 6px 18px rgba(30,48,55,.06)}.catalogue-wheel>h3{margin:.1rem 0;font:500 1.25rem/1.2 Georgia,serif}.catalogue-wheel>p{min-height:2.8em;margin:.35rem 0;color:#596273;font-size:.85rem}.wheel-scroll{height:20rem;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-color:#7f989e #e5ecee;scrollbar-width:thin;border-top:1px solid #cfd7d9;border-bottom:1px solid #cfd7d9;padding:.15rem .5rem}.wheel-scroll:focus{outline:3px solid #4d8490;outline-offset:2px}.wheel-scroll>li,.wheel-scroll>.alignment-card{scroll-snap-align:start;scroll-margin-top:.15rem}.catalogue-wheel ul,#typed-gaps ul{padding-left:1.2rem}.catalogue-wheel li,#typed-gaps li{margin:0;padding:.6rem .1rem;border-bottom:1px solid #e0e6e8}.relation-path{color:#4e555e}.alignment-card{border-bottom:1px solid #d5dcde;padding:.65rem .15rem;max-width:60rem}.alignment-card h3{margin:.1rem 0;font-size:1rem}.alignment-card p{margin:.25rem 0;font-size:.85rem}#benefit-catalogue select{font:inherit;max-width:100%}
 #speculative-mashups{margin:5rem calc(50% - 50vw) 3rem;padding:5rem max(1.25rem,calc((100vw - 90rem)/2));background:linear-gradient(180deg,#edf7f7,#fffaf3 44%,#f8fbfb);color:#20242a;position:relative;overflow:hidden;border-top:1px solid #cbd9da;border-bottom:1px solid #cbd9da}.mashup-header{position:relative;max-width:58rem}.section-number,.case-kicker{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#9b5608}.mashup-header h2{font:400 clamp(2.4rem,5vw,5.4rem)/.97 Georgia,serif;max-width:15ch;margin:.5rem 0 1.2rem;color:#173f49}.mashup-dek{font:1.12rem/1.55 system-ui,sans-serif;max-width:46rem;color:#4e555e}#speculative-mashups blockquote{position:relative;margin:3.5rem 0;padding:1.4rem 0 1.4rem 2rem;border-left:3px solid #b36b16;max-width:58rem}#speculative-mashups blockquote p{font:400 clamp(1.45rem,3vw,2.4rem)/1.2 Georgia,serif;margin:0;color:#173f49}#speculative-mashups blockquote cite{display:block;margin-top:1rem;font:normal .78rem/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.1em}#speculative-mashups a{color:#174f86}.profile-strip{position:relative;border-top:1px solid #b9c9cc;border-bottom:1px solid #b9c9cc;padding:1rem 0 1.2rem;margin:3rem 0}.profile-strip>p{font-size:.75rem;text-transform:uppercase;letter-spacing:.12em;color:#60767c}.profile-strip ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:1rem}.profile-strip li{display:flex;flex-direction:column;gap:.15rem}.profile-strip li span{font:1.3rem Georgia,serif;color:#173f49}.profile-strip li strong{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:#9b5608}.profile-strip li small{color:#596273}.mashup-grid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}.mashup-card{background:rgba(255,255,255,.88);padding:1.5rem;min-height:42rem;border:1px solid #cbd9da;border-radius:12px;box-shadow:0 10px 24px rgba(30,48,55,.07)}.mashup-card h3{font:400 2rem/1.1 Georgia,serif;margin:.45rem 0;color:#173f49}.case-purpose{color:#596273;min-height:3em}.mashup-card dl{margin:1.2rem 0}.mashup-card dl div{border-top:1px solid #d7e0e1;padding:.55rem 0}.mashup-card dt{font-size:.68rem;text-transform:uppercase;letter-spacing:.09em;color:#60767c}.mashup-card dd{margin:.2rem 0}.standing{color:#9b5608}.mini-cascade{margin:1.2rem 0}.mini-cascade h4,.open-ports h4{margin:0;font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#76551c}.mini-cascade ol{list-style:none;padding:0;margin:.6rem 0}.cascade-node{position:relative;margin:0 0 0 1rem;padding:.45rem .45rem .7rem 1.35rem;border-left:2px solid #247486}.cascade-node:before{content:"";position:absolute;left:-.42rem;top:.55rem;width:.65rem;height:.65rem;border-radius:50%;background:#fff;border:2px solid #247486}.cascade-node:not(:last-child):after{content:"↓";position:absolute;left:-.31rem;bottom:-.45rem;color:#247486;background:#fff;font-size:.7rem}.cascade-node span{display:block;font-weight:600}.cascade-node small{color:#60767c;text-transform:uppercase;letter-spacing:.06em}.cascade-node.blocked-input,.cascade-node.refused-output{border-left-style:dashed;border-left-color:#a33}.cascade-node.blocked-input:before,.cascade-node.refused-output:before{border-color:#a33;background:#fff4f2}.cascade-node.prospective-benefit{border-left-style:dotted;border-left-color:#b36b16}.cascade-node.prospective-benefit:before{border-color:#b36b16;background:#fff8e9}.open-ports{border:1px solid #d9b46a;background:#fffaf0;padding:.8rem;margin:1.1rem 0}.open-ports ul{padding-left:1.1rem;margin:.5rem 0 0}.case-consequence{font-size:.9rem;color:#4e555e}.claim-ladder{position:relative;margin-top:4rem;padding:2rem;border:1px solid #b9c9cc;background:rgba(255,255,255,.72);display:grid;grid-template-columns:minmax(16rem,1fr) minmax(24rem,1.4fr);gap:3rem}.claim-ladder h3{font:400 2rem/1.15 Georgia,serif;margin:.4rem 0;color:#173f49}.estimand{font:1rem/1.5 ui-monospace,monospace;color:#795400;overflow-wrap:anywhere}.claim-ladder ol{list-style:none;padding:0;margin:0}.claim-ladder li{display:grid;grid-template-columns:12rem 1fr;border-top:1px solid #d4dddd;padding:.55rem 0;color:#7a8385}.claim-ladder li.current{color:#20242a;border-top-color:#b36b16}.claim-ladder li span{font-size:.85rem}.claim-boundary{grid-column:1/-1;margin:0;padding-top:1rem;border-top:1px solid #b9c9cc;color:#4e555e}
 .flyaway{max-width:64rem;margin:5rem auto;padding:3rem clamp(1.5rem,6vw,5rem);background:linear-gradient(135deg,#f8fbfb,#fffaf3);border-top:1px solid #b9c9cc;border-bottom:1px solid #b9c9cc;box-shadow:0 14px 36px rgba(30,48,55,.06)}.flyaway-label{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#9b5608}.flyaway h2{font:400 clamp(1.8rem,4vw,3.4rem)/1.05 Georgia,serif;color:#173f49;max-width:18ch;margin:.5rem 0 1rem}.flyaway>p:last-child{font:1.15rem/1.6 Georgia,serif;max-width:48rem;color:#384b50}.flyaway[data-transition="2"]{transform:translateX(4vw)}.flyaway[data-transition="3"]{transform:translateX(-4vw)}
+#gap-closing{margin:4rem auto;max-width:74rem;padding:2.5rem;border:1px solid #b9c9cc;background:#fff}#gap-closing>header{max-width:48rem}#gap-closing h2{font-size:2.2rem;color:#173f49}.gap-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#b9c9cc;border:1px solid #b9c9cc;margin:2rem 0}.gap-columns article{background:#f8fbfb;padding:1.5rem}.gap-columns article[data-gap="capital"]{background:#fffaf0}.gap-columns h3{font:400 1.65rem/1.15 Georgia,serif;color:#173f49;margin:.1rem 0 .7rem}.gap-columns ul{padding-left:1.2rem}.gap-next{border-left:3px solid #b36b16;padding:.4rem 0 .4rem 1rem;max-width:58rem}.stewardship dd{color:#8a3d32}
 @media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
-@media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid{grid-template-columns:1fr}.mashup-card{min-height:0}.claim-ladder{grid-template-columns:1fr;gap:1.5rem}.claim-boundary{grid-column:auto}.claim-ladder li{grid-template-columns:1fr}.mashup-header h2{font-size:2.7rem}.flyaway{transform:none!important;margin:3rem 0;padding:2rem 1.25rem}}
+@media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid,.gap-columns{grid-template-columns:1fr}.mashup-card{min-height:0}.claim-ladder{grid-template-columns:1fr;gap:1.5rem}.claim-boundary{grid-column:auto}.claim-ladder li{grid-template-columns:1fr}.mashup-header h2{font-size:2.7rem}.flyaway{transform:none!important;margin:3rem 0;padding:2rem 1.25rem}#gap-closing{padding:1.5rem}}
 """
     catalogue_html = render_capacity_catalogue(catalogue)
     mashup_html = render_mashup_examples()
     flyaways = [render_flyaway(i) for i in (1, 2, 3)]
+    gap_closing = render_gap_closing()
     return ('<!doctype html><!-- Prose authority: /home/joe/mozilla-fellowship-draft-v3.md; chapter contract: Joe operator turn, 2026-12-16. -->'
             '<html lang="en" data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Value flowing through a small interaction network</title><style>%s</style></head><body><main>'
@@ -3806,9 +3829,10 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
             '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
             '</div></div><details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details></section>'
-            '%s%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
+            '%s%s%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
             '</article></main><script>%s</script></body></html>\n' %
-            (style, HERD_ARTWORK, flyaways[0], svg, catalogue_html, flyaways[1], mashup_html, flyaways[2], script))
+            (style, HERD_ARTWORK, flyaways[0], svg, catalogue_html, flyaways[1], mashup_html,
+             flyaways[2], gap_closing, script))
 
 
 def check_capacity_herd_chapter(page):
@@ -3861,6 +3885,11 @@ def check_capacity_herd_chapter(page):
         'class="mini-cascade" aria-label="Common Light benefit cascade"',
         'class="mini-cascade" aria-label="Civic Future Room benefit cascade"',
         'class="mini-cascade" aria-label="Evidence to Experience benefit cascade"',
+        'id="gap-closing"', "Two gaps, at two different evidence standings",
+        "Demonstrated here as a software affordance.", "Proposed mechanism; not demonstrated financing.",
+        "this page neither allocates money nor establishes that a financing arrangement is fair or effective",
+        "maintenance owner not yet named", "domain and post-installation stewards not yet named",
+        "source authority and independent evaluator not yet named",
     ])
     fails = [token for token in required if token not in page]
     if page.count('class="narrative-step" tabindex="0"') != 4:
