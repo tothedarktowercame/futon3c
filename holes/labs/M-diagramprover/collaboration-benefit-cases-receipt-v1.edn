@@ -38,6 +38,10 @@
       :status :prospective,
       :beneficiaries [:joe :murch]}
      {:from :santa-fe-information-exchange,
+      :to :murch-self-assessed-ability-plus-5-percent,
+      :status :operator-report,
+      :beneficiaries [:murch]}
+     {:from :santa-fe-information-exchange,
       :to :futon-tc-case,
       :status :repository-receipt,
       :beneficiaries [:joe :murch]}
@@ -51,7 +55,7 @@
       :beneficiaries [:fellowship-communities]}],
     :status-counts
     {:participant-confirmed 1,
-     :operator-report 1,
+     :operator-report 2,
      :operator-observed 1,
      :prospective 2,
      :repository-receipt 2}},
@@ -149,6 +153,7 @@
   :realised-and-prospective-links-distinguished true,
   :all-certificate-obligations-present true,
   :rob-confirmation-reversion-and-generalisation-plants-rejected true,
+  :murch-attestation-is-an-explicit-operator-reported-edge true,
   :no-mutual-certificate-claimed true,
   :paid-work-causal-collapse-plant-rejected true,
   :collaborator-claims-have-publication-blockers true,

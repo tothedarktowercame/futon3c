@@ -89,6 +89,16 @@
                  (vec paid))
       (fail! "paid joint work is not a later prospective benefit" {:edges paid}))))
 
+(defn validate-murch-attestation-edge! [spec]
+  (let [edges (filter #(= :murch-self-assessed-ability-plus-5-percent (:to %))
+                      (get-in spec [:cases :murch-santa-fe :capacity-cascade]))]
+    (when-not (= [{:from :santa-fe-information-exchange
+                   :to :murch-self-assessed-ability-plus-5-percent
+                   :status :operator-report
+                   :beneficiaries [:murch]}]
+                 (vec edges))
+      (fail! "Murch self-assessment is not bound to the Santa Fe exchange" {:edges edges}))))
+
 (def rob-confirmation-note
   "Rob confirmed this in a live call with Joe on 2026-12-16")
 
@@ -130,6 +140,7 @@
       _ (doseq [[case-id case] (:cases spec)]
           (validate-capacity-cascade! case-id (:capacity-cascade case)))
       _ (validate-santa-paid-work-standing! spec)
+      _ (validate-murch-attestation-edge! spec)
       _ (try
           (validate-santa-paid-work-standing!
            (assoc-in spec [:cases :murch-santa-fe :capacity-cascade 3]
@@ -162,6 +173,7 @@
                         [:rob-dallas :murch-santa-fe])
                 :paid-joint-work-is-later-and-prospective true
                 :paid-work-causal-collapse-plant-rejected true
+                :murch-attestation-is-an-explicit-operator-reported-edge true
                 :rob-live-transcription-confirmation-preserved true
                 :rob-confirmation-reversion-and-generalisation-plants-rejected true
                 :collaborator-claims-have-publication-blockers

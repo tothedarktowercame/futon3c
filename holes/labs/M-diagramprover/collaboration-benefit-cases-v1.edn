@@ -67,6 +67,8 @@
      :status :operator-observed :beneficiaries [:joe :murch]}
     {:from :santa-fe-information-exchange :to :paid-joint-work
      :status :prospective :beneficiaries [:joe :murch]}
+    {:from :santa-fe-information-exchange :to :murch-self-assessed-ability-plus-5-percent
+     :status :operator-report :beneficiaries [:murch]}
     {:from :santa-fe-information-exchange :to :futon-tc-case
      :status :repository-receipt :beneficiaries [:joe :murch]}
     {:from :futon-tc-case :to :fellowship-method-example

@@ -667,12 +667,13 @@ def build_pbloom(cards, add, index):
              "  ── [repository-receipt] mfuton IR contribution\n"
              "  ── [repository-receipt] PaperPrinter enablement\n"
              "  ┈┈ [prospective — not accomplished] readable AI-produced proofs"), None)]))
-    exhibit.sections.append(("Santa Fe reciprocal capacity cascade — 5 realised/reported, 2 prospective", [
+    exhibit.sections.append(("Santa Fe reciprocal capacity cascade — 6 realised/reported, 2 prospective", [
         (Pre("Murch encouragement\n"
              "  ── [participant-confirmed] quick proposal turnaround\n"
              "  ── [operator-report] working relationship before visit\n"
              "       └── [operator-observed] Santa Fe information exchange\n"
              "            ├┈┈ [prospective — not accomplished] later paid joint work\n"
+             "            ├── [operator-report] Murch self-assessed ability +5 percent\n"
              "            ── [repository-receipt] FUTON / Triangle Cubed case\n"
              "            ── [repository-receipt] fellowship method example\n"
              "            ┈┈ [prospective — not accomplished] later community benefits"), None)]))
@@ -710,7 +711,7 @@ def build_pbloom(cards, add, index):
         return ident.replace("-possible", " enablement").replace("-", " ")
     dallas_edges = cascade_edges("rob-dallas", "murch-santa-fe")
     santa_edges = cascade_edges("murch-santa-fe")
-    if len(dallas_edges) != 5 or len(santa_edges) != 7:
+    if len(dallas_edges) != 5 or len(santa_edges) != 8:
         raise ValueError("checked capacity-cascade edge counts changed")
     exhibit.capacity_edges = {"dallas": dallas_edges, "santa": santa_edges}
     with open(COLLAB_NETWORK_OBSERVATION, encoding="utf-8") as f:
@@ -722,6 +723,7 @@ def build_pbloom(cards, add, index):
                   ":standing :operator-reported-not-independent-mutual-certification",
                   ":kind :operator-framing-not-empirical-conclusion",
                   ":rob-benefit :more-effective-python-refactoring-of-complex-proof",
+                  ":to :murch-self-assessed-ability-plus-5-percent",
                   ":source :joe-live-transcription-report",
                   ":boundary :no-separate-written-confirmation-claimed",
                   ":sequence :first-networking-call-during-santa-fe-week",
@@ -776,7 +778,7 @@ def build_pbloom(cards, add, index):
         return "".join(rows)
     exhibit.extra_html = (
         '<div class="capacity-herd" id="capacity-herd" data-dallas-realised="4" data-dallas-prospective="1" '
-        'data-santa-realised="5" data-santa-prospective="2">'
+        'data-santa-realised="6" data-santa-prospective="2">'
         '<h4>Interactive reciprocal-capacity herd</h4>'
         '<div class="herd-controls" role="group" aria-label="Capacity cascade story">'
         '<button type="button" data-herd-story="dallas">Dallas</button>'
@@ -791,7 +793,7 @@ def build_pbloom(cards, add, index):
         '<p class="herd-join" id="herd-join" hidden><b>Both-story join:</b> Rob/Joe technical machinery + '
         'Murch/Joe organisational case → present fellowship method/demo.</p>'
         '<p class="herd-summary"><b>Structural edge counts:</b> Dallas 4 realised/reported + 1 prospective; '
-        'Santa Fe 5 realised/reported + 2 prospective. These are not benefit magnitude or probability.</p>'
+        'Santa Fe 6 realised/reported + 2 prospective. These are not benefit magnitude or probability.</p>'
         '<p class="noteline">Next question: later compare pairing policies over p(bloom) vectors subject to consent, fairness and harm constraints; this demo does not optimise matching or aggregate benefit.</p>'
         '</div>' % (edge_html("dallas", dallas_edges), edge_html("santa", santa_edges)))
     exhibit.folds.append(("Checked exhibit explanation", exhibit_doc))
@@ -1130,6 +1132,41 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
         return "model"
 
     grouped = collections.OrderedDict((key, []) for key in group_specs)
+    try:
+        checklist_rows = {r["id"].lower(): r for r in json.load(open(WM_CHECKLIST, encoding="utf-8")).get("rows", [])}
+    except (OSError, ValueError, KeyError):
+        checklist_rows = {}
+
+    def room_reading(base, exact_bound, declared_false):
+        """Turn a room's committed declarations into the four things a reader needs to know."""
+        stem = re.sub(r"\.hz$", "", base)
+        row_id = re.sub(r"^wm-|-(?:row-room)$", "", stem)
+        row = checklist_rows.get(row_id.lower()) if base.endswith("-row-room.hz") else None
+        if row:
+            title = row.get("title") or ("How cascades are scored" if row_id == "cascade-scoring" else row_id.replace("-", " "))
+            title = title[:1].upper() + title[1:]
+            question = "Does the running War Machine meet %s: %s?" % (row.get("id", row_id), title.rstrip(".?"))
+            significance = ("This is one requirement used to decide whether a click implements the written "
+                            "War Machine design, rather than merely resembling it.")
+        else:
+            title = re.sub(r"-(?:v\d+|room)$", "", re.sub(r"^wm-", "", stem)).replace("-", " ")
+            title = title[:1].upper() + title[1:]
+            question = "What does this room establish about %s?" % title.lower()
+            significance = ("This room supplies one tracked piece of the current Hazel workspace; its result can "
+                            "support a holder observation but is not authority by itself.")
+        completion = ("Every predicate named by the room is true, and this exact source is bound by a conformant "
+                      "holder observation.")
+        if declared_false:
+            blockers = ", ".join(x.replace("_", " ") for x in declared_false)
+            current = "Not complete: %s %s still false; this source is %s." % (
+                blockers, "is" if len(declared_false) == 1 else "are",
+                "holder-bound" if exact_bound else "an unbound tracked candidate")
+        else:
+            current = ("No predicate is declared false in this source; it is %s. This does not by itself prove "
+                       "the room's final result.") % ("holder-bound" if exact_bound else "an unbound tracked candidate")
+        return title, {"question": question, "significance": significance, "completion": completion,
+                       "current": current, "source": base}
+
     for room in workspace.get("rooms") or []:
         grouped[room_group(os.path.basename(room["path"]))].append(room)
     group_cards = {}
@@ -1151,10 +1188,12 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
         cid = "wm-hazel-room-" + re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
         exact_bound = bound.get(base) == room["sha256"]
         group_card = group_cards[room_group(base)]
-        room_card = add(Card(cid, "wm", base, group_card.id, "hazel-room",
-                             "A tracked Hazel room. This card shows the exact source rather than inferring "
-                             "that the room is complete.",
+        declared_false = re.findall(r"let\s+([a-zA-Z0-9_]+)\s*=\s*false\s+in", room["content"])
+        room_title, reader_contract = room_reading(base, exact_bound, declared_false)
+        room_card = add(Card(cid, "wm", room_title, group_card.id, "hazel-room",
+                             "A reading of the room's named declarations, with the exact source retained below.",
                              G.State("holder-bound input" if exact_bound else "tracked candidate", AUTHORITY_OUT)))
+        room_card.reader_contract = reader_contract
         group_card.contains.append(room_card.id)
         room_card.ins = [("%s at SHA-256 %s" % (rel, room["sha256"]), None)]
         room_card.outs = [("bound by the current holder receipt" if exact_bound else
@@ -1168,7 +1207,6 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
             words = "receipt-bound input belongs to a %s holder" % standing
             room_card.notes.append(Gap(words))
             index["lean"].append((room_card.id, words, "a conformant holder observation"))
-        declared_false = re.findall(r"let\s+([a-zA-Z0-9_]+)\s*=\s*false\s+in", room["content"])
         if declared_false:
             room_card.sections.append(("Outstanding predicates declared by this room", [
                 (name.replace("_", " "), None) for name in declared_false]))
@@ -1491,6 +1529,7 @@ class Card:
         self.map_clear = False  # a card that lists one kind of gap and now has none (Joe, 2026-12-01: "a green flag")
         self.improvements = []  # bounded additions underway; amber on the map, never a baseline gap
         self.extra_html = ""  # checked, source-derived interactive material owned by this card
+        self.reader_contract = None  # question, significance, completion, current reading, source
 
     def links(self):
         """Every card id this card links to."""
@@ -2937,6 +2976,14 @@ def render_card(card, cards):
              "<h3>%s%s%s</h3>" % (html.escape(card.title), tag, state)]
     if card.does:
         parts.append('<p class="does">%s</p>' % link_ids(card.does, cards))
+    if card.reader_contract:
+        rc = card.reader_contract
+        parts.append('<dl class="reader-contract" data-reader-contract="wm-hazel-room">%s</dl>' % "".join(
+            '<div data-reader-field="%s"><dt>%s</dt><dd>%s</dd></div>' %
+            (key, label, html.escape(rc[key])) for key, label in (
+                ("question", "Question"), ("significance", "Why it matters"),
+                ("completion", "Complete when"), ("current", "Current reading"),
+                ("source", "Source identity"))))
     for note in card.notes:
         parts.append('<p class="gapmark">[gap: %s]</p>' % html.escape(note.text) if isinstance(note, Gap)
                      else '<p class="noteline">%s</p>' % html.escape(note))
@@ -2976,6 +3023,12 @@ main { max-width:52rem; }
 .crumb a { color:var(--dim); } .kind { float:right; text-transform:uppercase; letter-spacing:.06em; font-size:11px; }
 .tag { font:11px/1 ui-monospace, monospace; color:#999; margin-left:.3rem; }
 .does { margin:.1rem 0 .35rem; } .noteline { font-size:.9rem; color:var(--dim); margin:.1rem 0; }
+.reader-contract { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem .8rem; margin:.65rem 0; }
+.reader-contract div { border-left:3px solid #d5c4aa; padding:.15rem .5rem; }
+.reader-contract div[data-reader-field="current"] { border-left-color:#a33; background:#fff8f5; }
+.reader-contract dt { font:600 11px/1.2 system-ui,sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
+.reader-contract dd { margin:.15rem 0 0; font-size:.92rem; }
+.reader-contract dd, .io li { overflow-wrap:anywhere; }
 .io { display:grid; grid-template-columns:1fr 1fr; gap:.2rem 1.2rem; font-size:.92rem; }
 .io b, .contains b { font:600 11px/1.2 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--accent); }
 .io ul { margin:.1rem 0 .2rem; padding-left:1.05rem; } .io li { margin:.1rem 0; }
@@ -3041,11 +3094,11 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 .top .promises p { margin:.05rem 0; } .top .links { margin-top:.4rem; } .top { line-height:1.5; } .gapindex:not(:target):not(:has(:target)) { margin-top:.6rem; }
 .lean { font:12.5px/1.45 ui-monospace, 'DejaVu Sans Mono', monospace; background:#f6f4ee; border:1px solid var(--line); border-radius:4px; padding:.4rem .6rem; margin:.2rem 0 .4rem; overflow-x:auto; white-space:pre; }
 .fold { font-size:.92rem; margin:.2rem 0; } .fold summary { cursor:pointer; color:#234a7a; } .fold p { margin:.2rem 0 .3rem 1rem; white-space:pre-wrap; }
-@media (max-width:640px) { .io { grid-template-columns:1fr; } }
+@media (max-width:640px) { .io, .reader-contract { grid-template-columns:1fr; } }
 /* The map sits beside the text when the screen is wide enough for both; otherwise it is not shown. */
 #map { display:none; }
 @media (min-width:1300px) {
-  body { display:grid; grid-template-columns:minmax(0, 30rem) minmax(0, 54.4rem); justify-content:center; align-items:start; }
+  body { display:grid; grid-template-columns:minmax(0, 22rem) minmax(0, 54.4rem); justify-content:center; align-items:start; }
   main { margin:0; }
   #map { display:block; position:sticky; top:0; max-height:100vh; overflow:auto; box-sizing:border-box; padding:1.2rem 0 1rem 1.2rem;
          font:11px/1.25 system-ui, sans-serif; color:var(--dim); }
@@ -3255,8 +3308,12 @@ def render_capacity_herd(cards):
         return x.replace("-possible", " enablement").replace("-", " ")
     def panel(story, title, subtitle, y0):
         es = edges[story]; x0 = 180
-        nodes = [es[0][0]] + [e[1] for e in es]
+        nodes = []
+        for src, dst, _, _ in es:
+            if src not in nodes: nodes.append(src)
+            if dst not in nodes: nodes.append(dst)
         dx = (1320 - x0) / (len(nodes) - 1)
+        node_x = {node: int(x0 + i*dx) for i, node in enumerate(nodes)}
         out = ['<g class="panel %s" aria-label="%s"><text class="panel-title" x="25" y="%d">%s</text>' %
                (story, html.escape(title), y0, html.escape(title)),
                '<text class="panel-note" x="25" y="%d">%s</text>' % (y0 + 20, html.escape(subtitle))]
@@ -3275,15 +3332,16 @@ def render_capacity_herd(cards):
             if node in ("dallas-collaboration",): return (lane_y["Rob"] + lane_y["Joe"]) // 2
             if node in ("working-relationship-before-visit", "paid-joint-work", "santa-fe-information-exchange"):
                 return (lane_y["Joe"] + lane_y["Murch"]) // 2
+            if node == "murch-self-assessed-ability-plus-5-percent": return 610
             if node == "futon-tc-case": return (lane_y["Joe"] + lane_y["readers / communities"]) // 2
             return lane_y["Joe"]
         for i, (src, dst, status, beneficiaries) in enumerate(es):
-            x1, x2 = int(x0 + i*dx), int(x0 + (i+1)*dx)
+            x1, x2 = node_x[src], node_x[dst]
             y1, y2 = node_y(src), node_y(dst)
             prospective = status == "prospective"
-            out.append('<line class="causal %s" data-story="%s" data-step="%d" x1="%d" y1="%d" x2="%d" y2="%d">'
+            out.append('<line class="semantic-edge causal %s" data-story="%s" data-step="%d" data-source="%s-%s" data-target="%s-%s" marker-end="url(#arrow)" x1="%d" y1="%d" x2="%d" y2="%d">'
                        '<title>%s: %s to %s</title></line>' %
-                       ("prospective" if prospective else "realised", story, i+1, x1, y1, x2, y2,
+                       ("prospective" if prospective else "realised", story, i+1, story, src, story, dst, x1, y1, x2, y2,
                         "prospective — not accomplished" if prospective else "realised/reported", words(src), words(dst)))
             # A pairing/handoff joins the relevant lanes at the event rather than enclosing it.
             if dst == "dallas-collaboration":
@@ -3291,7 +3349,7 @@ def render_capacity_herd(cards):
             if dst in ("working-relationship-before-visit", "santa-fe-information-exchange"):
                 out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"><title>Joe + Murch interact</title></line>' % (x2, lane_y["Joe"], x2, lane_y["Murch"]))
         for i, node in enumerate(nodes):
-            x = int(x0 + i*dx)
+            x = node_x[node]
             ny = node_y(node)
             last = i == len(nodes)-1
             label_y = ny + (30 if i % 2 else -18)
@@ -3302,6 +3360,7 @@ def render_capacity_herd(cards):
                     "working-relationship-before-visit": 477,
                     "santa-fe-information-exchange": 558,
                     "paid-joint-work": 477,
+                    "murch-self-assessed-ability-plus-5-percent": 650,
                     "futon-tc-case": 548,
                     "fellowship-method-example": 590,
                     "later-community-benefits": 650,
@@ -3313,7 +3372,8 @@ def render_capacity_herd(cards):
                 label_y = ny + 30
             if story != "santa" and node == "futon-tc-case":
                 label_y = ny - 18
-            label_words = words(node).split()
+            display = "Murch: self-assessed ability +5 percent" if node == "murch-self-assessed-ability-plus-5-percent" else words(node)
+            label_words = display.split()
             if len(" ".join(label_words)) > 22:
                 cut = max(1, len(label_words) // 2)
                 lines = [" ".join(label_words[:cut]), " ".join(label_words[cut:])]
@@ -3323,47 +3383,51 @@ def render_capacity_herd(cards):
             tspans = "".join('<tspan x="%d"%s>%s</tspan>' %
                              (tx, ' dy="18"' if j else "", html.escape(line))
                              for j, line in enumerate(lines))
-            out.append('<circle class="event" cx="%d" cy="%d" r="3"/><text class="event-label%s" x="%d" y="%d">%s</text>' %
-                       (x, ny, " endpoint" if last else "", tx, label_y, tspans))
+            node_id = "%s-%s" % (story, node)
+            out.append('<circle class="semantic-node event" data-node-id="%s" cx="%d" cy="%d" r="3"/><text class="event-label%s" data-label-for="%s" x="%d" y="%d">%s</text>' %
+                       (node_id, x, ny, " endpoint" if last else "", node_id, tx, label_y, tspans))
         if story == "dallas":
-            # Rob confirmed this in a live call with Joe.
-            out.append('<path class="reported-effect" d="M 636 %d Q 750 %d 860 %d"><title>Rob confirmed in a live call with Joe that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' %
-                       (lane_y["Joe"], lane_y["Rob"]-8, lane_y["Rob"]))
-            out.append('<circle class="event" cx="860" cy="%d" r="3"/><text class="effect-label" x="860" y="%d">'
-                       '<tspan x="860">Rob: more effective complex-proof refactoring</tspan><tspan x="860" dy="18">with Python · confirmed in live call with Joe</tspan></text>' %
-                       (lane_y["Rob"], lane_y["Rob"]-18))
+            sx, sy, tx, ty = node_x["mfuton-ir-contribution"], node_y("mfuton-ir-contribution"), 1120, 220
+            out.append('<path class="semantic-edge reported-effect realised" data-source="dallas-mfuton-ir-contribution" data-target="dallas-rob-refactoring" marker-end="url(#arrow)" d="M %d %d Q 1000 180 %d %d"><title>Rob confirmed that the shared IR let him refactor a complex proof more effectively with Python.</title></path>' % (sx, sy, tx, ty))
+            out.append('<circle class="semantic-node event" data-node-id="dallas-rob-refactoring" cx="%d" cy="%d" r="3"/><text class="effect-label" data-label-for="dallas-rob-refactoring" x="%d" y="%d">Rob: more effective complex-proof refactoring with Python</text>' % (tx, ty, tx, ty+26))
         if story == "santa":
-            out.append('<path class="visit-motivation" d="M 506 510 Q 588 600 669 510"><title>The possibility of paid joint work helped motivate the Santa Fe visit for information exchange.</title></path>')
-            out.append('<text class="motivation-label" x="520" y="630">paid-work possibility helped motivate the visit</text>')
-            out.append('<path class="murch-attestation" d="M 760 %d Q 850 620 940 620"><title>Murch self-assessment: working together pushed his ability up by 5 percent.</title></path>' % lane_y["Murch"])
-            out.append('<circle class="event" cx="940" cy="620" r="3"/><text class="murch-label" x="940" y="650">'
-                       '<tspan x="940">Murch: self-assessed ability +5 percent</tspan></text>')
+            out.append('<text class="motivation-label" x="560" y="650">paid-work possibility helped motivate the visit</text>')
         out.append('</g>')
-        return "".join(out)
+        return "".join(out), {node: (node_x[node], node_y(node)) for node in nodes}
+    dallas_html, dallas_pos = panel("dallas", "Dallas · Joe + Rob", "technical machinery continues into later proof work", 45)
+    santa_html, santa_pos = panel("santa", "Santa Fe · Joe + Murch", "organisational case continues into fellowship method", 410)
+    def node(node_id, x, y, label, cls="network-label"):
+        return ('<circle class="semantic-node event" data-node-id="%s" cx="%d" cy="%d" r="3"/>'
+                '<text class="%s" data-label-for="%s" x="%d" y="%d">%s</text>') % (
+                    node_id, x, y, cls, node_id, x, y-12, html.escape(label))
+    def path(source, target, d, status="realised", cls="network-edge"):
+        return '<path class="semantic-edge %s %s" data-source="%s" data-target="%s" marker-end="url(#arrow)" d="%s"/>' % (
+            cls, status, source, target, d)
+    remote = ('<g class="remote-triad" aria-label="Joe, Rob and Murch in remote AI conversations">' +
+              node("remote-rob", 620, 280, "Rob") + node("remote-joe", 700, 255, "Joe") +
+              node("remote-murch", 780, 280, "Murch") + node("remote-ai-conversation", 700, 330, "later remote AI conversations") +
+              path("remote-rob", "remote-ai-conversation", "M 620 280 L 700 330") +
+              path("remote-joe", "remote-ai-conversation", "M 700 255 L 700 330") +
+              path("remote-murch", "remote-ai-conversation", "M 780 280 L 700 330") + '</g>' +
+              path("dallas-paperprinter-possible", "remote-ai-conversation", "M %d %d C 1030 220,820 260,700 330" % dallas_pos["paperprinter-possible"], cls="continuity") +
+              path("remote-ai-conversation", "santa-working-relationship-before-visit", "M 700 330 C 760 380,650 440,%d %d" % santa_pos["working-relationship-before-visit"], cls="continuity") +
+              '<text class="boundary" x="700" y="370">discussion and reported enrichment; no consensus or mutual certificate claimed</text>')
+    fellowship_x, fellowship_y = santa_pos["fellowship-method-example"]
+    downstream = (node("present-fellowship-method", 1300, 720, "present fellowship method / demo", "convergence-label") +
+                  path("santa-fellowship-method-example", "present-fellowship-method", "M %d %d C 1250 630,1290 680,1300 720" % (fellowship_x, fellowship_y), cls="convergence") +
+                  '<g class="apollo-branch" aria-label="Joe-reported Apollo networking call and prospective team-ups">' +
+                  node("apollo-call", 1100, 790, "Joe + Murch + Judy · completed call") +
+                  path("present-fellowship-method", "apollo-call", "M 1300 720 C 1280 755,1190 770,1100 790", cls="apollo-call") +
+                  node("apollo-team-up", 720, 860, "prospective Apollo team-up demo / adoption / results", "apollo-label") +
+                  node("apollo-fee-example", 1350, 860, "newcomer tours ↔ reduced fees · not implemented", "apollo-label") +
+                  path("apollo-call", "apollo-team-up", "M 1100 790 C 990 815,850 840,720 860", "prospective", "apollo-prospective") +
+                  path("apollo-call", "apollo-fee-example", "M 1100 790 C 1190 820,1270 840,1350 860", "prospective", "apollo-prospective") + '</g>')
     svg = ('<svg class="capacity-figure" viewBox="0 0 1400 900" role="img" '
            'aria-labelledby="figure-title figure-desc"><title id="figure-title">Two reciprocal capacity cascades</title>'
            '<desc id="figure-desc">Dallas and Santa Fe small multiples. Horizontal position is causal order. '
-           'Solid paths are realised or reported; dotted paths are prospective and not accomplished.</desc>%s%s'
-           '<g class="continuity" aria-label="operator-reported cross-event continuity">'
-           '<path d="M 1120 150 C 1050 235,820 260,700 310"/>'
-           '<g class="remote-triad" aria-label="Joe, Rob and Murch in remote AI conversations">'
-           '<path d="M 660 320 L 700 285 L 740 320 Z"/><circle cx="660" cy="320" r="3"/><circle cx="700" cy="285" r="3"/><circle cx="740" cy="320" r="3"/>'
-           '<text x="645" y="345">Rob</text><text x="700" y="270">Joe</text><text x="755" y="345">Murch</text></g>'
-           '<text x="700" y="365">later remote AI conversations</text>'
-           '<text class="boundary" x="700" y="388">discussion and reported enrichment; no consensus or mutual certificate claimed</text>'
-           '<path d="M 740 320 C 820 365,760 430,500 510"/></g>'
-           '<g class="convergence"><path d="M 1150 545 C 1250 575,1290 620,1340 650"/>'
-           '<circle cx="1340" cy="650" r="4"/><text x="1340" y="680">present fellowship method / demo</text></g>'
-           '<g class="apollo-branch" aria-label="Joe-reported Apollo networking call and prospective team-ups">'
-           '<path class="apollo-call" d="M 1340 650 C 1320 700,1210 720,1120 740"/>'
-           '<circle cx="1120" cy="740" r="4"/><text class="apollo-label" x="1110" y="725">Joe + Murch + Judy · completed call (Joe report)</text>'
-           '<path class="apollo-prospective" d="M 1120 740 C 1010 780,850 800,720 820"/>'
-           '<text class="apollo-label" x="710" y="845">prospective Apollo team-up demo / adoption / results</text>'
-           '<path class="apollo-prospective" d="M 1120 740 C 1190 775,1270 805,1350 830"/>'
-           '<text class="apollo-label" x="1350" y="855">example: newcomer tours ↔ reduced fees · not implemented</text>'
-           '</g></svg>' %
-           (panel("dallas", "Dallas · Joe + Rob", "technical machinery continues into later proof work", 45),
-            panel("santa", "Santa Fe · Joe + Murch", "organisational case continues into fellowship method", 410)))
+           'Solid paths are realised or reported; dotted paths are prospective and not accomplished.</desc>'
+           '<defs><marker id="arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 0 L 6 3 L 0 6 Z"/></marker></defs>%s%s%s%s</svg>' %
+           (dallas_html, remote, santa_html, downstream))
     svg = ('<div class="figure-scroll" role="region" aria-label="Value-creation network; scroll horizontally on narrow screens" tabindex="0">'
            '<p class="scroll-affordance">Scroll horizontally to follow the complete network →</p>%s</div>' % svg)
     script = """(function(){
@@ -3393,7 +3457,7 @@ reset.addEventListener('click',function(){stopGuided('Play guided trace');delete
 })();"""
     style = """
 .orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.scroll-affordance{display:block;color:#596273;font-size:.85rem;margin:.2rem 0;position:sticky;left:0;width:max-content}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
-body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top:2px solid #111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.trace-status{min-height:1.5em;margin:.35rem 0;color:#4e555e;font-size:.9rem}.capacity-figure{width:900px;max-width:none;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:16px system-ui;fill:#69717b}.panel-title{font:600 18px Georgia,serif}.panel-note{font:16px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective,.visit-motivation{stroke:#777;stroke-dasharray:3 5}.reported-effect,.murch-attestation,.visit-motivation{fill:none;stroke-width:1.2}.effect-label,.murch-label,.motivation-label{font:16px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:16px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 16px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 16px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top:2px solid #111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.trace-status{min-height:1.5em;margin:.35rem 0;color:#4e555e;font-size:.9rem}.capacity-figure{width:900px;max-width:none;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:16px system-ui;fill:#69717b}.panel-title{font:600 18px Georgia,serif}.panel-note{font:16px system-ui;fill:#5e6670}.semantic-edge{fill:none;stroke:#333;stroke-width:1.25}.causal{stroke:#222;stroke-width:1.6}.semantic-edge.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke-width:1.2}.effect-label,.motivation-label,.network-label,.convergence-label{font:16px system-ui;text-anchor:middle}.convergence-label{text-anchor:end}.pairing{stroke:#aaa;stroke-width:1}.event{fill:#222}.event-label{font:16px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity,.convergence{stroke:#444;stroke-width:1.2}.boundary{font:16px system-ui;text-anchor:middle;fill:#666}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}marker path{fill:#333}
 .apollo-branch path{fill:none;stroke:#444;stroke-width:1.4}.apollo-branch .apollo-prospective{stroke:#777;stroke-dasharray:3 5}.apollo-label{font:16px system-ui;text-anchor:end}.essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .murch-attestation,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence,.essay-enhanced body[data-essay-step] .capacity-figure .apollo-branch{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence,.essay-enhanced body[data-essay-step="2"] .capacity-figure .murch-attestation{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="4"] .capacity-figure .apollo-branch,.essay-enhanced body[data-essay-step="4"] .capacity-figure .convergence{opacity:1}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 body{max-width:90rem}.capacity-figure{width:1400px}
@@ -3449,7 +3513,7 @@ def check_capacity_herd_chapter(page):
         "Murch’s self-assessment is that working together pushed his ability up by 5 percent.",
         "The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange.",
         "Actual paid joint work is a separate possible later benefit and has not been accomplished.",
-        'class="apollo-branch"', "completed call (Joe report)", "prospective Apollo team-up demo / adoption / results",
+        'class="apollo-branch"', "Joe + Murch + Judy · completed call", "prospective Apollo team-up demo / adoption / results",
         "Both mutual certificates remain false", 'class="capacity-figure"']
     fails = [token for token in required if token not in page]
     if page.count('class="narrative-step" tabindex="0"') != 4:
@@ -3761,7 +3825,7 @@ def main(argv):
     os.replace(tmp, OUT)
     herd = render_capacity_herd(cards)
     chapter_fails = check_capacity_herd_chapter(herd)
-    if chapter_fails or herd.count('class="causal realised"') != 9 or herd.count('class="causal prospective"') != 3:
+    if chapter_fails or herd.count('causal realised"') != 10 or herd.count('causal prospective"') != 3:
         raise ValueError("standalone capacity herd chapter failed: " + ", ".join(chapter_fails))
     # Exact plants: each contract-bearing string is independently necessary.
     for token in ("How can we decide which available task is most likely to create benefit — and for whom?",

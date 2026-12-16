@@ -12,6 +12,7 @@
  :temporal-order-preserved true,
  :murch-five-percent-remains-self-assessment true,
  :dallas-shared-ir-effect-preserved true,
+ :murch-five-percent-is-graph-bound true,
  :paid-work-and-objective-measurement-promotion-plants-rejected true,
  :apollo-call-remains-joe-reported true,
  :consensus-not-claimed true,

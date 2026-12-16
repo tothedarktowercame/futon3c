@@ -26,6 +26,10 @@
                (set (:boundary branch))) "Apollo boundary changed")
     (assert (= :murch-self-assessment-reported-by-joe (:standing santa)) "Murch self-assessment was promoted")
     (assert (= :working-together-pushed-self-assessed-ability-up-by-5-percent (:effect santa)) "Murch effect changed")
+    (assert (= {:from :santa-fe-information-exchange
+                :to :murch-self-assessed-ability-plus-5-percent
+                :standing :operator-reported}
+               (:graph-edge santa)) "Murch effect is not graph-bound")
     (assert (= :prospective-not-accomplished (:paid-joint-work santa)) "paid joint work was promoted")
     (assert (= {:possibility :paid-joint-work
                 :effect :helped-motivate-santa-fe-visit-for-information-exchange
@@ -78,6 +82,7 @@
    :paid-joint-work-remains-prospective true
    :paid-work-motivation-and-later-possibility-remain-distinct true
    :murch-five-percent-remains-self-assessment true
+   :murch-five-percent-is-graph-bound true
    :paid-work-and-objective-measurement-promotion-plants-rejected true})
 
 (defn -main [& args]

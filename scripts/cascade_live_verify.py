@@ -474,7 +474,7 @@ def collaboration_exhibit_recount(page):
             ":known-action-benefit-preserved true" not in receipt:
         fails.append("collaboration receipt collapses action benefit into strict capability gain")
     for boundary in ("Dallas reciprocal capacity cascade — 4 realised/reported, 1 prospective",
-                     "Santa Fe reciprocal capacity cascade — 5 realised/reported, 2 prospective",
+                     "Santa Fe reciprocal capacity cascade — 6 realised/reported, 2 prospective",
                      "[prospective — not accomplished] readable AI-produced proofs",
                      "[prospective — not accomplished] later paid joint work",
                      "[prospective — not accomplished] later community benefits",
@@ -491,6 +491,8 @@ def collaboration_exhibit_recount(page):
                      "fellowship method example"):
         if realised not in visible:
             fails.append("collaboration exhibit omits capacity-cascade node %s" % realised)
+    if "Murch self-assessed ability +5 percent" not in visible:
+        fails.append("collaboration exhibit omits the graph-bound Murch self-assessment")
     if ":realised-and-prospective-links-distinguished true" not in receipt:
         fails.append("collaboration receipt loses realised/prospective distinction")
     for token in ('id="capacity-herd"', 'data-herd-story="dallas"', 'data-herd-story="santa"',
