@@ -3103,8 +3103,10 @@ def render_capacity_herd(cards):
             label_y = ny + (18 if i % 2 else -10)
             if node in ("proposal-quick-turnaround", "working-relationship-before-visit"):
                 label_y = ny - 10
-            if node in ("paid-joint-work", "futon-tc-case", "later-community-benefits"):
+            if node in ("paid-joint-work", "later-community-benefits"):
                 label_y = ny + 18
+            if node == "futon-tc-case":
+                label_y = ny - 10
             out.append('<circle class="event" cx="%d" cy="%d" r="3"/><text class="event-label%s" x="%d" y="%d">%s</text>' %
                        (x, ny, " endpoint" if last else "", x-4 if last else x,
                         label_y, html.escape(words(node))))
@@ -3121,7 +3123,7 @@ def render_capacity_herd(cards):
            '<text x="410" y="260">Rob</text><text x="450" y="211">Joe</text><text x="490" y="260">Murch</text></g>'
            '<text x="450" y="280">later remote AI conversations</text>'
            '<text class="boundary" x="450" y="296">discussion and reported enrichment; no consensus or mutual certificate claimed</text>'
-           '<path d="M 450 250 C 380 305,210 335,120 390"/></g>'
+           '<path d="M 480 245 C 545 285,500 345,320 375"/></g>'
            '<g class="convergence"><path d="M 720 370 C 790 390,810 475,855 490"/>'
            '<circle cx="855" cy="490" r="4"/><text x="855" y="515">present fellowship method / demo</text></g></svg>' %
            (panel("dallas", "Dallas · Joe + Rob", "technical machinery continues into later proof work", 45),
