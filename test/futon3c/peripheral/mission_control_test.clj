@@ -120,6 +120,7 @@
                         "**Status:** SCOPED — first cycle\n"
                         "**Date:** 2026-05-27\n"
                         "**Author + end-to-end owner:** claude-1\n"
+                        "**Hazel room:** `/home/joe/storage/cascade-live/hazel-harness/support-coverage/room.hz`\n"
                         "**Parent mission:** `futon3c/holes/missions/M-war-machine-pilot.md`.\n"
                         "Related code: `/home/joe/code/futon3c/src/futon3c/aif/stack_generator.clj`\n"
                         "Cross-ref: M-pattern-mining\n"))
@@ -128,6 +129,8 @@
           (is (= "Support Coverage" (:excursion/title entry)))
           (is (= :open (:excursion/status entry)))
           (is (= "claude-1" (:excursion/owner entry)))
+          (is (= "/home/joe/storage/cascade-live/hazel-harness/support-coverage/room.hz"
+                 (:excursion/hazel-room entry)))
           (is (= "futon3c-d/mission/war-machine-pilot"
                  (:excursion/parent-mission entry)))
           (is (some #{"M-pattern-mining"} (:excursion/cross-refs entry)))

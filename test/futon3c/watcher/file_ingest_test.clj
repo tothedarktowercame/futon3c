@@ -139,6 +139,21 @@
         (is (= "/home/joe/code/futon3c/holes/missions/E-support-coverage.md"
                (get-in @posted-entity [:props "provenance/path"])))))))
 
+(deftest excursion-hazel-room-assignment-emits-a-room-and-typed-relation
+  (let [{:keys [vertex-doc edge-docs]}
+        (sut/build-excursion-docs
+         {:path "/home/joe/code/futon3c/holes/excursions/E-pattern-monkey.md"
+          :label "futon3c-d"
+          :excursion {:excursion/id "pattern-monkey"
+                      :excursion/hazel-room "/home/joe/storage/cascade-live/hazel-harness/pattern-monkey/room.hz"}})
+        by-type (group-by :hx-type edge-docs)]
+    (is (= "/home/joe/storage/cascade-live/hazel-harness/pattern-monkey/room.hz"
+           (get-in vertex-doc [:props "excursion/hazel-room"])))
+    (is (= ["hazel/room/pattern-monkey"]
+           (:endpoints (first (get by-type "code/v05/hazel-room")))))
+    (is (= ["futon3c-d/excursion/pattern-monkey" "hazel/room/pattern-monkey"]
+           (:endpoints (first (get by-type "code/v05/excursion→hazel-room")))))))
+
 (deftest fixture-roundtrip-stays-lossless-on-three-cases
   (let [report (sut/fixture-sorry-roundtrip {:path "/home/joe/code/futon2/resources/sorrys.edn"
                                              :label "futon2"})]

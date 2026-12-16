@@ -758,6 +758,9 @@
                     (extract-header header-text "End-to-end owner")
                     (extract-header header-text "Owner")
                     (extract-header header-text "Author"))
+          hazel-room (some-> (extract-header header-text "Hazel room")
+                             (str/replace "`" "")
+                             str/trim)
           ;; Excursion authors write the parent under several keys. Of 169 open
           ;; excursions on 2026-12-04, 2 used "Parent mission", 8 "Parent", 1
           ;; "Part of" and 1 "Parent / relates". "Parent excursion" is a different
@@ -777,6 +780,7 @@
        :excursion/raw-status raw-status
        :excursion/date date
        :excursion/owner owner
+       :excursion/hazel-room hazel-room
        :excursion/parent-mission parent-endpoint
        :excursion/parent-mission-raw parent-raw
        :excursion/summary summary
