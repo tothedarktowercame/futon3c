@@ -72,7 +72,7 @@ def _activity(row, job, now):
     }
 
 
-def source_hashes(supplier, log_path, manifest, scheduler_state=None):
+def source_hashes(supplier, log_path, manifest, scheduler_state=None, blocked_render_state=None):
     values = {
         "supplier_path": str(supplier), "supplier_sha256": publisher.sha256_path(supplier),
         "log_path": str(log_path), "log_sha256": publisher.sha256_path(log_path),
@@ -81,6 +81,9 @@ def source_hashes(supplier, log_path, manifest, scheduler_state=None):
     if scheduler_state and scheduler_state.is_file():
         values.update(scheduler_state_path=str(scheduler_state),
                       scheduler_state_sha256=publisher.sha256_path(scheduler_state))
+    if blocked_render_state and blocked_render_state.is_file():
+        values.update(blocked_render_state_path=str(blocked_render_state),
+                      blocked_render_state_sha256=publisher.sha256_path(blocked_render_state))
     return values
 
 
@@ -109,6 +112,35 @@ def scheduler_rows(path):
                      "agency_job_id": item["qc_job_id"], "reach_status": "measured",
                      "reach_count": 1, "core_limit": 4})
     return rows
+
+
+def blocked_render_rows(path):
+    """Expose the durable diagnostic-render coordinator as attributed work."""
+    if path is None or not path.is_file():
+        return [], {}
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise FeedError(f"blocked-render state unreadable: {error}") from error
+    if value.get("schema") != "paperprinter-blocked-render-step/v1":
+        raise FeedError("blocked-render state schema differs")
+    intent = value.get("intent") or {}
+    if intent.get("status") != "dispatched":
+        return [], {}
+    params = intent.get("dispatch/parameters") or {}
+    page, job_id, pid = params.get("page"), intent.get("agency_job_id"), intent.get("process_pid")
+    cores = params.get("cores")
+    if not page or not job_id or not isinstance(pid, int) or not isinstance(cores, list) or not cores:
+        raise FeedError("blocked-render dispatched intent is incomplete")
+    alive = Path(f"/proc/{pid}").exists()
+    row = {"work_id": intent.get("dispatch/id", job_id), "unit": page.lower(),
+           "batch": "blocked-render", "page": page, "scope": "page",
+           "activity": "diagnostic render", "stage": "render/rule timing",
+           "lifecycle": "running", "agency_job_id": job_id,
+           "reach_status": "measured", "reach_count": 1, "core_limit": len(cores)}
+    job = {"state": "running" if alive else "exited",
+           "started-at": intent.get("dispatched_at"), "events": []}
+    return [row], {job_id: job}
 
 
 def scheduler_progress(path, now, pending_pages=226):
@@ -212,7 +244,9 @@ def atomic_write(path, value):
 def refresh(args):
     now = datetime.now(timezone.utc)
     pages = publisher.load_manifest(args.manifest)
-    sources = source_hashes(args.supplier, args.log, args.manifest, args.scheduler_state)
+    blocked_render_state = getattr(args, "blocked_render_state", None)
+    sources = source_hashes(args.supplier, args.log, args.manifest, args.scheduler_state,
+                            blocked_render_state)
     previous = None
     if args.output.is_file():
         try:
@@ -221,6 +255,7 @@ def refresh(args):
             previous = None
     try:
         scheduled = scheduler_rows(args.scheduler_state)
+        diagnostic, diagnostic_jobs = blocked_render_rows(blocked_render_state)
         try:
             live, _ = publisher.load_live_work_attribution(
                 pages, args.supplier, args.log, args.storage_root, args.commit_repo,
@@ -239,7 +274,10 @@ def refresh(args):
             }
         jobs = {row["agency_job_id"] for row in live}
         live.extend(row for row in scheduled if row["agency_job_id"] not in jobs)
-        feed = build_feed(live, lambda job: query_agency(args.agency_url, job), sources, now)
+        jobs.update(row["agency_job_id"] for row in scheduled)
+        live.extend(row for row in diagnostic if row["agency_job_id"] not in jobs)
+        feed = build_feed(live, lambda job: diagnostic_jobs.get(job) or
+                          query_agency(args.agency_url, job), sources, now)
         feed["author_progress"] = scheduler_progress(args.scheduler_state, now)
         feed["pipeline"] = pipeline_status(args.scheduler_state, args.release_manifest)
     except Exception as error:
@@ -260,6 +298,8 @@ def options(argv=None):
     parser.add_argument("--commit-repo", type=Path, default=publisher.LIVE_WORK_COMMIT_REPO)
     parser.add_argument("--scheduler-state", type=Path, default=Path(
         "/home/joe/storage/paperprinter-aligned/campaign/scheduler/state.json"))
+    parser.add_argument("--blocked-render-state", type=Path, default=Path(
+        "/home/joe/storage/paperprinter-aligned/campaign/scheduler/blocked-render-state.json"))
     parser.add_argument("--release-manifest", type=Path, default=Path(
         "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/release-manifest.tsv"))
     parser.add_argument("--lock", type=Path, default=Path(

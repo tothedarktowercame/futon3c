@@ -3,6 +3,7 @@ from collections import Counter
 from datetime import datetime, timezone
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -223,6 +224,32 @@ class LiveWorkTest(unittest.TestCase):
         rows = feed.scheduler_rows(state)
         self.assertEqual(("review", 4, "invoke-qc"),
                          (rows[0]["activity"], rows[0]["core_limit"], rows[0]["agency_job_id"]))
+
+    def test_dispatched_blocked_render_is_in_the_same_live_core_total(self):
+        state = self.root / "blocked-render.json"
+        state.write_text(json.dumps({
+            "schema": "paperprinter-blocked-render-step/v1",
+            "intent": {"status": "dispatched", "dispatch/id": "blocked-render-p1-r0",
+                       "agency_job_id": "bg-fixture", "process_pid": os.getpid(),
+                       "dispatched_at": "2026-12-15T17:20:00Z",
+                       "dispatch/parameters": {"page": "p1", "cores": [24, 25]}}}))
+        rows, jobs = feed.blocked_render_rows(state)
+        result = feed.build_feed(rows, jobs.__getitem__, {}, NOW)
+        self.assertEqual((1, 2, "diagnostic render"),
+                         (result["active_page_count"], result["bounded_cores"],
+                          result["page_rows"][0]["activity"]))
+
+    def test_terminal_blocked_render_does_not_plant_live_work(self):
+        state = self.root / "blocked-render.json"
+        state.write_text(json.dumps({
+            "schema": "paperprinter-blocked-render-step/v1",
+            "intent": {"status": "dispatched", "dispatch/id": "blocked-render-p1-r0",
+                       "agency_job_id": "bg-fixture", "process_pid": 999999999,
+                       "dispatched_at": "2026-12-15T17:20:00Z",
+                       "dispatch/parameters": {"page": "p1", "cores": [24, 25]}}}))
+        rows, jobs = feed.blocked_render_rows(state)
+        result = feed.build_feed(rows, jobs.__getitem__, {}, NOW)
+        self.assertEqual((0, 0), (result["active_page_count"], result["bounded_cores"]))
 
     def test_expired_legacy_lease_defers_to_valid_empty_scheduler_state(self):
         expired = self.row()
