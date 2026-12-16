@@ -9,10 +9,10 @@ async function main(file) {
       return {svg:shown(document.querySelector('.capacity-figure')),edges:edges.filter(shown).length,
         realised:document.querySelectorAll('.causal.realised').length,prospective:document.querySelectorAll('.causal.prospective').length,
         panels:document.querySelectorAll('.panel').length,continuity:shown(document.querySelector('.continuity')),triad:shown(document.querySelector('.remote-triad')),pairings:document.querySelectorAll('.pairing').length,convergence:shown(document.querySelector('.convergence')),
-        labels:[...document.querySelectorAll('.event-label')].filter(shown).length,
+        labels:[...document.querySelectorAll('.event-label')].filter(shown).length,reportedEffect:shown(document.querySelector('.reported-effect')),effectBoundary:document.querySelector('.effect-label').textContent.includes('Joe report; confirmation pending'),
         boundary:document.body.textContent.includes('no width or colour represents benefit magnitude or probability')};});};
     const plain=await inspect(false), enhanced=await inspect(true);
-    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,boundary:true};
+    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true};
     if(JSON.stringify(plain)!==JSON.stringify(expected))throw new Error('incomplete no-JS figure: '+JSON.stringify(plain));
     if(JSON.stringify(enhanced)!==JSON.stringify(expected))throw new Error('JS changed primary interpretation: '+JSON.stringify(enhanced));
     const p=await browser.newPage({viewport:{width:1440,height:900}});await p.goto(url);await p.screenshot({path:'/tmp/capacity-herd-review-1440.png',fullPage:true});

@@ -15,6 +15,12 @@
                                      :topic :ai
                                      :consensus? false}
   :reported-effect :everyone-left-enriched}
+ :dallas-reported-effect
+ {:source :joe-operator-report
+  :shared-resource :mfuton-ir
+  :joe-benefit :understood-and-worked-with-ir
+  :rob-benefit :more-effective-python-refactoring-of-complex-proof
+  :participant-confirmation :not-yet-recorded}
  :interpretation "A tiny observed slice of an emergent value-creation network: earlier capacities, artifacts and ideas can enter later pairings and propagate further."
  :prospective-boundary "A larger cascade may produce larger or more varied aggregate effects; magnitude and probability are not estimated."
  :certificate-boundary "This operator report does not independently verify mutual benefit or consensus."}

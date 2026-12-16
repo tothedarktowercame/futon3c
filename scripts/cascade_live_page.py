@@ -598,13 +598,17 @@ def build_pbloom(cards, add, index):
     for token in (":temporal-order [:dallas :santa-fe]", ":present-at-both [:joe]",
                   ":participants [:joe :rob :murch]", ":consensus? false",
                   ":standing :operator-reported-not-independent-mutual-certification",
-                  ":kind :operator-framing-not-empirical-conclusion"):
+                  ":kind :operator-framing-not-empirical-conclusion",
+                  ":rob-benefit :more-effective-python-refactoring-of-complex-proof",
+                  ":participant-confirmation :not-yet-recorded"):
         if token not in network_observation:
             raise ValueError("collaboration network observation lost boundary: " + token)
     if not all(token in network_receipt for token in (":temporal-order-preserved true",
                                                        ":consensus-not-claimed true",
                                                        ":mutual-benefit-not-promoted true",
-                                                       ":orientation-not-empirical-conclusion true")):
+                                                       ":orientation-not-empirical-conclusion true",
+                                                       ":dallas-shared-ir-effect-preserved true",
+                                                       ":rob-effect-remains-operator-reported true")):
         raise ValueError("collaboration network receipt stale")
     exhibit.network_observation = network_observation
     exhibit.network_receipt = network_receipt
@@ -3110,6 +3114,13 @@ def render_capacity_herd(cards):
             out.append('<circle class="event" cx="%d" cy="%d" r="3"/><text class="event-label%s" x="%d" y="%d">%s</text>' %
                        (x, ny, " endpoint" if last else "", x-4 if last else x,
                         label_y, html.escape(words(node))))
+        if story == "dallas":
+            # Joe's operator-reported Rob-side effect of the shared IR; not participant-confirmed.
+            out.append('<path class="reported-effect" d="M 400 %d Q 455 %d 520 %d"><title>Joe reports that the shared IR let Rob refactor a complex proof more effectively with Python; Rob confirmation is not yet recorded.</title></path>' %
+                       (lane_y["Joe"], lane_y["Rob"]-8, lane_y["Rob"]))
+            out.append('<circle class="event" cx="520" cy="%d" r="3"/><text class="effect-label" x="520" y="%d">'
+                       '<tspan x="520">Rob: more effective complex-proof refactoring</tspan><tspan x="520" dy="12">with Python · Joe report; confirmation pending</tspan></text>' %
+                       (lane_y["Rob"], lane_y["Rob"]-18))
         out.append('</g>')
         return "".join(out)
     svg = ('<svg class="capacity-figure" viewBox="0 0 900 570" role="img" '
@@ -3134,7 +3145,7 @@ def render_capacity_herd(cards):
 if(!b||!f)return;b.addEventListener('click',function(){f.classList.toggle('tracing');b.setAttribute('aria-pressed',String(f.classList.contains('tracing')));});})();"""
     style = """
 .orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:visible}.scroll-affordance{display:none;color:#596273;font-size:.85rem;margin:.2rem 0}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
-body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:11px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:12px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:12px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 12px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 12px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.capacity-figure{width:900px;max-width:none}.scroll-affordance{display:block;position:sticky;left:0;width:max-content}}
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:11px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:12px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke:#444;stroke-width:1.2}.effect-label{font:11px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:12px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 12px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 12px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .reported-effect,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.capacity-figure{width:900px;max-width:none}.scroll-affordance{display:block;position:sticky;left:0;width:max-content}}
 """
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Value flowing through a small interaction network</title><style>%s</style></head><body><main>'
