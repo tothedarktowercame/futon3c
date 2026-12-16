@@ -18,7 +18,14 @@ async function main(file) {
     const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,triad:true,pairings:3,convergence:true,labels:14,reportedEffect:true,effectBoundary:true,boundary:true,question:true,steps:3,nextBoundary:true};
     if(JSON.stringify(plain)!==JSON.stringify(expected))throw new Error('incomplete no-JS figure: '+JSON.stringify(plain));
     if(JSON.stringify(enhanced)!==JSON.stringify(expected))throw new Error('JS changed primary interpretation: '+JSON.stringify(enhanced));
-    const p=await browser.newPage({viewport:{width:1440,height:900}});await p.goto(url);await p.screenshot({path:'/tmp/capacity-herd-review-1440.png',fullPage:true});
+    const p=await browser.newPage({viewport:{width:1440,height:1000}});await p.goto(url);
+    const geometry=await p.evaluate(()=>{
+      const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}},layout=document.querySelector('.essay-layout'),narrative=document.querySelector('.narrative'),figure=document.querySelector('.figure-column'),steps=[...document.querySelectorAll('.narrative-step')];
+      const sr=steps.map(rect),nr=rect(narrative),fr=rect(figure),lr=rect(layout),sum=sr.reduce((n,r)=>n+r.height,0),gaps=sr.slice(1).map((r,i)=>r.y-sr[i].bottom);
+      return{layout:lr,narrative:nr,figure:fr,steps:sr,figureColumns:document.querySelectorAll('.figure-column').length,sticky:getComputedStyle(figure).position,maxGap:Math.max(...gaps),blankRatio:(nr.height-sum)/nr.height,sharedGrid:steps.every(s=>s.parentElement===narrative)&&figure.parentElement===layout&&narrative.parentElement===layout};
+    });
+    if(!(geometry.figureColumns===1&&geometry.sticky==='sticky'&&geometry.sharedGrid&&geometry.maxGap<=40&&geometry.blankRatio<0.2&&geometry.figure.x>geometry.narrative.x))throw new Error('shared sticky geometry regressed: '+JSON.stringify(geometry));
+    await p.screenshot({path:'/tmp/capacity-herd-review-1440.png',fullPage:true});
     const narrow=await browser.newPage({viewport:{width:700,height:768}});await narrow.goto(url);
     const legibility=await narrow.evaluate(()=>{const body=parseFloat(getComputedStyle(document.body).fontSize),label=parseFloat(getComputedStyle(document.querySelector('.event-label')).fontSize),note=parseFloat(getComputedStyle(document.querySelector('.panel-note')).fontSize),box=document.querySelector('.figure-scroll'),aff=document.querySelector('.scroll-affordance');return{body,label,note,ratio:label/body,scrollWidth:box.scrollWidth,clientWidth:box.clientWidth,overflows:box.scrollWidth>box.clientWidth,affordance:aff.getClientRects().length>0};});
     if(!(legibility.label>=12&&legibility.note>=12&&legibility.ratio>=0.75&&legibility.overflows&&legibility.affordance))throw new Error('narrow figure is complete but illegible: '+JSON.stringify(legibility));
@@ -33,18 +40,33 @@ async function main(file) {
         prospective:getComputedStyle(document.querySelector('.causal.prospective')).opacity,
         continuity:getComputedStyle(document.querySelector('.continuity')).opacity}),kind));
     }
-    await p.locator('.narrative-step[data-essay-step="3"]').scrollIntoViewIfNeeded();
-    await p.waitForTimeout(500);
-    states.push(await p.evaluate(()=>({kind:'scroll',active:document.body.dataset.essayStep,
+    const scrollPage=await browser.newPage({viewport:{width:1440,height:500}});await scrollPage.goto(url);
+    await scrollPage.locator('.narrative-step[data-essay-step="3"]').evaluate(e=>e.scrollIntoView({block:'center'}));
+    await scrollPage.waitForTimeout(500);
+    states.push(await scrollPage.evaluate(()=>({kind:'scroll',active:document.body.dataset.essayStep,
       realised:getComputedStyle(document.querySelector('.causal.realised')).opacity,
       prospective:getComputedStyle(document.querySelector('.causal.prospective')).opacity,
       continuity:getComputedStyle(document.querySelector('.continuity')).opacity})));
+    await scrollPage.close();
     if(states[0].active!=='1'||states[1].active!=='2'||states[2].active!=='3')throw new Error('essay focus/click/scroll states failed: '+JSON.stringify(states));
     if(!(Number(states[0].realised)>Number(states[0].prospective)&&Number(states[1].continuity)>Number(states[1].realised)&&Number(states[2].prospective)>Number(states[2].realised)))throw new Error('essay states do not visibly distinguish the existing SVG: '+JSON.stringify(states));
+    await p.click('#trace-reset');
+    const trace=[];
     await p.click('#trace-paths');
-    const trace=await p.evaluate(()=>({pressed:document.getElementById('trace-paths').getAttribute('aria-pressed'),tracing:document.querySelector('.capacity-figure').classList.contains('tracing'),edges:[...document.querySelectorAll('.causal')].filter(e=>e.getClientRects().length>0).length}));
-    if(JSON.stringify(trace)!==JSON.stringify({pressed:'true',tracing:true,edges:12}))throw new Error('optional trace damaged figure: '+JSON.stringify(trace));
-    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,narrowLegibility:legibility,states,trace,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
+    const sample=async label=>trace.push(await p.evaluate(label=>({label,active:document.body.dataset.essayStep||null,pressed:document.getElementById('trace-paths').getAttribute('aria-pressed'),button:document.getElementById('trace-paths').textContent,status:document.getElementById('trace-status').textContent,realised:getComputedStyle(document.querySelector('.causal.realised')).opacity,prospective:getComputedStyle(document.querySelector('.causal.prospective')).opacity,continuity:getComputedStyle(document.querySelector('.continuity')).opacity,tracing:document.querySelector('.capacity-figure').classList.contains('tracing')}),label));
+    await p.waitForTimeout(350);await sample('step-1');
+    await p.waitForTimeout(1200);await sample('step-2');
+    await p.waitForTimeout(1400);await sample('step-3');
+    await p.waitForTimeout(1400);await sample('complete');
+    await p.click('#trace-reset');await sample('reset');
+    await p.click('#trace-paths');await p.waitForTimeout(100);await sample('replay-step-1');
+    if(trace.map(x=>x.active).join(',')!=='1,2,3,3,,1'||trace.some(x=>x.tracing)||trace[3].button!=='Replay guided trace'||trace[4].button!=='Play guided trace'||!trace[3].status.includes('complete'))throw new Error('guided trace sequence failed: '+JSON.stringify(trace));
+    if(!(Number(trace[0].realised)>Number(trace[0].prospective)&&Number(trace[1].continuity)>Number(trace[1].realised)&&Number(trace[2].prospective)>Number(trace[2].realised)&&trace[4].realised==='1'&&trace[4].prospective==='1'))throw new Error('guided trace did not produce visible staged states and full reset: '+JSON.stringify(trace));
+    const reduced=await browser.newPage({viewport:{width:1000,height:800}});await reduced.emulateMedia({reducedMotion:'reduce'});await reduced.goto(url);await reduced.click('#trace-paths');await reduced.waitForTimeout(100);
+    const reducedState=await reduced.evaluate(()=>({active:document.body.dataset.essayStep,status:document.getElementById('trace-status').textContent,transition:getComputedStyle(document.querySelector('.causal.realised')).transitionDuration,visible:document.querySelectorAll('.causal').length}));
+    if(reducedState.active!=='1'||!reducedState.status.includes('Step 1 of 3')||reducedState.transition!=='0s'||reducedState.visible!==12)throw new Error('reduced-motion trace failed: '+JSON.stringify(reducedState));
+    await reduced.close();
+    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,geometry,narrowLegibility:legibility,states,trace,reducedMotion:reducedState,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
   } finally {await browser.close();}
 }
 main(process.argv[2]).catch(e=>{console.error(e.message);process.exit(1)});

@@ -3197,23 +3197,32 @@ def render_capacity_herd(cards):
            '<p class="scroll-affordance">Scroll horizontally to follow the complete network →</p>%s</div>' % svg)
     script = """(function(){
 var root=document.documentElement,body=document.body,steps=[].slice.call(document.querySelectorAll('.narrative-step'));
+var play=document.getElementById('trace-paths'),reset=document.getElementById('trace-reset'),status=document.getElementById('trace-status');
+var timer=null,nextStep=1,manualUntil=0,delay=window.matchMedia('(prefers-reduced-motion: reduce)').matches?500:1400;
 root.classList.add('essay-enhanced');
 function activate(step){body.dataset.essayStep=step;steps.forEach(function(s){s.setAttribute('aria-current',String(s.dataset.essayStep===step));});}
+function describe(step){return step==='1'?'Step 1 of 3: interactions create capacities and artifacts.':step==='2'?'Step 2 of 3: earlier effects enter later interactions and recombine.':'Step 3 of 3: prospective and evidence-blocked downstream benefits.';}
+function stopGuided(label){if(timer){clearTimeout(timer);timer=null;}play.setAttribute('aria-pressed','false');play.textContent=label||'Resume guided trace';}
+function advanceGuided(){
+  if(nextStep>3){timer=null;play.setAttribute('aria-pressed','false');play.textContent='Replay guided trace';status.textContent='Guided trace complete. Step 3 remains selected; reset shows the full network.';nextStep=1;return;}
+  var current=String(nextStep++);activate(current);status.textContent=describe(current);timer=setTimeout(advanceGuided,delay);
+}
+function startGuided(){if(timer){stopGuided();status.textContent='Guided trace paused at '+describe(body.dataset.essayStep||'1');return;}play.setAttribute('aria-pressed','true');play.textContent='Stop guided trace';advanceGuided();}
 steps.forEach(function(s){
-  s.addEventListener('click',function(){activate(s.dataset.essayStep);});
-  s.addEventListener('focus',function(){activate(s.dataset.essayStep);});
-  s.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();activate(s.dataset.essayStep);}});
+  function choose(){manualUntil=Date.now()+700;activate(s.dataset.essayStep);nextStep=Number(s.dataset.essayStep)+1;status.textContent=describe(s.dataset.essayStep);}
+  s.addEventListener('click',choose);s.addEventListener('focus',choose);
+  s.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});
 });
 if('IntersectionObserver' in window){
-  var observer=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting)activate(e.target.dataset.essayStep);});},{threshold:.6});
+  var observer=new IntersectionObserver(function(entries){if(timer||Date.now()<manualUntil)return;var seen=entries.filter(function(e){return e.isIntersecting;});if(seen[0])activate(seen[seen.length-1].target.dataset.essayStep);},{rootMargin:'-45% 0px -45% 0px',threshold:0});
   steps.forEach(function(s){observer.observe(s);});
 }
-var b=document.getElementById('trace-paths'),f=document.querySelector('.capacity-figure');
-if(b&&f)b.addEventListener('click',function(){f.classList.toggle('tracing');b.setAttribute('aria-pressed',String(f.classList.contains('tracing')));});
+play.addEventListener('click',startGuided);
+reset.addEventListener('click',function(){stopGuided('Play guided trace');delete body.dataset.essayStep;nextStep=1;steps.forEach(function(s){s.removeAttribute('aria-current');});status.textContent='Reset: the complete network is shown.';});
 })();"""
     style = """
 .orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:visible}.scroll-affordance{display:none;color:#596273;font-size:.85rem;margin:.2rem 0}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
-body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:45vh}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top-color:#111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:11px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:12px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke:#444;stroke-width:1.2}.effect-label{font:11px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:12px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 12px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 12px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .reported-effect,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top:2px solid #111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.trace-status{min-height:1.5em;margin:.35rem 0;color:#4e555e;font-size:.9rem}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:11px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:12px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke:#444;stroke-width:1.2}.effect-label{font:11px system-ui;text-anchor:middle}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:12px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 12px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 12px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}
 .essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 @media(max-width:800px){.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.capacity-figure{width:900px;max-width:none}.scroll-affordance{display:block;position:sticky;left:0;width:max-content}}
@@ -3238,7 +3247,8 @@ body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,s
             '<section class="narrative-step" tabindex="0" data-essay-step="2"><span class="step-no">Step 2</span><h2>Earlier effects can recombine</h2><p>Technical machinery from Dallas, later three-person conversations, and the organisational case developed around Santa Fe feed the present fellowship method. The paths show continuity, not consensus.</p></section>'
             '<section class="narrative-step" tabindex="0" data-essay-step="3"><span class="step-no">Step 3</span><h2>Possible benefit is not accomplished benefit</h2><p>Solid paths are realised or reported. Dotted paths remain prospective. Evidence gaps and harm checks still block both mutual-benefit certificates.</p></section>'
             '</div><div class="figure-column">%s'
-            '<p><button id="trace-paths" type="button" aria-pressed="false">Trace paths</button> <small>Optional; the complete figure is already shown.</small></p>'
+            '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
+            '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
             '</div></div><details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details></section>'
             '<section id="next-chapter" aria-labelledby="next-title"><h2 id="next-title">Next chapter: from the example to available work</h2>'
             '<p class="source-boundary"><strong>Not yet in this chapter:</strong> applying the same questions to the live Cascade backlog. That interaction and benefit ranking are not operational here. <a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the current backlog and its sources.</p></section>'
@@ -3258,6 +3268,7 @@ def check_capacity_herd_chapter(page):
         '<section class="narrative-step" tabindex="0" data-essay-step="3">',
         'class="narrative-step" tabindex="0"',
         "@media(prefers-reduced-motion:reduce)", "IntersectionObserver",
+        '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-reset"', 'id="trace-status" class="trace-status" role="status" aria-live="polite"', "function advanceGuided(){",
         "Not yet in this chapter:", "benefit ranking are not operational here",
         "Both mutual certificates remain false", 'class="capacity-figure"']
     fails = [token for token in required if token not in page]
@@ -3577,9 +3588,14 @@ def main(argv):
                   '<section class="narrative-step" tabindex="0" data-essay-step="2">',
                   '<section class="narrative-step" tabindex="0" data-essay-step="3">',
                   'class="narrative-step" tabindex="0"',
-                  "@media(prefers-reduced-motion:reduce)", "Not yet in this chapter:"):
+                  "@media(prefers-reduced-motion:reduce)", "Not yet in this chapter:",
+                  '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-status" class="trace-status" role="status" aria-live="polite"',
+                  "function advanceGuided(){"):
         if not check_capacity_herd_chapter(herd.replace(token, "", 1)):
             raise ValueError("capacity herd plant was not rejected: " + token)
+    old_fade = herd.replace("function advanceGuided(){", "function oldFadeOnly(){document.querySelector('.capacity-figure').classList.toggle('tracing');")
+    if not check_capacity_herd_chapter(old_fade):
+        raise ValueError("old fade-only trace behavior was not rejected")
     if " hidden" in herd:
         raise ValueError("standalone capacity herd would not be complete without JavaScript")
     herd_tmp = HERD_OUT + ".tmp"
