@@ -83,6 +83,31 @@
               (is (= 1 @charges))))))
       (finally (reset! service/!status saved)))))
 
+(deftest atomic-click-allocation-binds-run-before-worker
+  (let [root (.toFile (java.nio.file.Files/createTempDirectory
+                       (java.nio.file.Paths/get "/home/joe/notes" (make-array String 0))
+                       "aligned-run-binding-"
+                       (make-array java.nio.file.attribute.FileAttribute 0)))
+        worker-opts (promise)
+        saved @service/!status]
+    (try
+      (reset! service/!status service/initial-status)
+      (with-redefs-fn {(ns-resolve 'futon3c.wm.runner-service 'configured-runner-opts) identity
+                      #'service/meta-self-heal-preflight! identity
+                      (ns-resolve 'futon3c.wm.runner-service 'run-click!)
+                      (fn [_ opts _ _] (deliver worker-opts opts))}
+        (fn []
+          (binding [service/*click-acceptance-dir* (.getPath root)
+                    service/*source-readiness* (constantly {:status :current})]
+            (let [accepted (service/click! {})
+                  supplied (deref worker-opts 1000 nil)]
+              (is (= :queued (:status accepted)))
+              (is (re-matches
+                   #"\d{4}-\d{2}-\d{2}-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+                   (:run-id supplied)))
+              (is (not= (:click-id accepted) (:run-id supplied)))))))
+      (finally (reset! service/!status saved)))))
+
 (deftest cas-conflict-rechecks-readiness-before-launch
   (let [saved @service/!status checks (atom 0) charges (atom 0)
         cas compare-and-set!]

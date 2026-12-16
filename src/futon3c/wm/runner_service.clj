@@ -1046,9 +1046,13 @@
 (def ^:private canonical-run-id-pattern
   #"\d{4}-\d{2}-\d{2}-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
+(defn- new-run-id []
+  (str (subs (str (Instant/now)) 0 10) "-" (UUID/randomUUID)))
+
 (defn admit-run-id!
   "Validate an explicitly supplied click run id before lifecycle mutation.
-  Omission is preserved so the Futon2 runner remains the sole minter."
+  Omission is preserved until atomic click allocation, where the service can
+  bind the run and click identities before constructing the aligned carrier."
   [opts]
   (if-not (contains? opts :run-id)
     opts
@@ -1751,6 +1755,7 @@
                       _ (verify-source-readiness!)
                       click-id (or requested-click-id
                                    (str "wm-click-" (UUID/randomUUID)))
+              run-id (or (:run-id opts) (new-run-id))
               started-at (str (Instant/now))
               next-status (assoc current
                                  :running? true
@@ -1799,7 +1804,8 @@
                                            (assoc accepted :ration rescue)))))))
                   _ (reset! !completion {:click-id click-id
                                          :completion completion})
-                  runnable (bound-fn [] (run-click! click-id opts completion admission))
+                  runnable (bound-fn [] (run-click! click-id (assoc opts :run-id run-id)
+                                                    completion admission))
                   thread (Thread. ^Runnable runnable "wm-runner-click")]
               (swap! !completion assoc :thread thread)
               (.setDaemon thread true)
