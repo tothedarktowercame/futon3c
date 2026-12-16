@@ -2101,7 +2101,9 @@ def build_backlog(cards, add, index, redges):
                         G.State(G.NOT_MEASURED, None)))
         cards["step-SELECT"].contains.append("backlog")
         card.ins = [("the JVM invariant certificate was unavailable or malformed", None)]
-        card.outs = [Gap("mission-to-benefit status unavailable")]
+        gap = Gap("mission-to-benefit status unavailable")
+        card.outs = [gap]
+        index["io"].append((card.id, gap.text, "restore the serving JVM certificate endpoint"))
         index["backlog"].append(("backlog", "the mission-to-benefit invariant could not be read",
                                  "restore the serving JVM certificate endpoint"))
         return
