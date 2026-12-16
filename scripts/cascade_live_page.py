@@ -3333,8 +3333,8 @@ def render_capacity_herd(cards):
                        '<tspan x="860">Rob: more effective complex-proof refactoring</tspan><tspan x="860" dy="18">with Python · confirmed in live call with Joe</tspan></text>' %
                        (lane_y["Rob"], lane_y["Rob"]-18))
         if story == "santa":
-            out.append('<path class="visit-motivation" d="M 506 510 Q 588 438 669 510"><title>The possibility of paid joint work helped motivate the Santa Fe visit for information exchange.</title></path>')
-            out.append('<text class="motivation-label" x="588" y="455">paid-work possibility helped motivate the visit</text>')
+            out.append('<path class="visit-motivation" d="M 506 510 Q 588 600 669 510"><title>The possibility of paid joint work helped motivate the Santa Fe visit for information exchange.</title></path>')
+            out.append('<text class="motivation-label" x="520" y="630">paid-work possibility helped motivate the visit</text>')
             out.append('<path class="murch-attestation" d="M 760 %d Q 850 620 940 620"><title>Murch self-assessment: working together pushed his ability up by 5 percent.</title></path>' % lane_y["Murch"])
             out.append('<circle class="event" cx="940" cy="620" r="3"/><text class="murch-label" x="940" y="650">'
                        '<tspan x="940">Murch: self-assessed ability +5 percent</tspan></text>')
