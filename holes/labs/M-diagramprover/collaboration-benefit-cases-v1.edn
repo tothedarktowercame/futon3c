@@ -1,0 +1,83 @@
+{:schema :futon.diagramprover/collaboration-benefit-cases-v1
+ :purpose "Application companion: inspect two collaborations without speaking for collaborators."
+ :obligations [:beneficiary :capability :before :after :participant-confirmation
+               :episode-attribution :persistence :harm-check]
+ :status-classes
+ {:strong #{:repository-receipt :participant-confirmed}
+  :bounded #{:operator-observed :operator-report}
+  :not-public-evidence #{:reported-approximate :missing :consent-required}}
+ :cases
+ {:rob-dallas
+  {:title "Joe + Rob — Dallas collaboration"
+   :episode-standing :retrospective-evidence-map
+   :path
+   ["Rob's sustained Lean-to-Python transcription problem"
+    "three weeks of co-located collaboration"
+    "Joe and agents understand the IR and develop another route"
+    "IR interpreter / EmitPython execution artifacts"
+    "later PaperPrinter work can reuse the execution path"]
+   :parties
+   {:joe
+    {:beneficiary [:operator-observed "Joe"]
+     :capability [:operator-observed "understand and work with the mfuton IR"]
+     :before [:operator-report "the IR was not understood before the collaboration"]
+     :after [:repository-receipt "IR interpreter and EmitPython execution path"]
+     :participant-confirmation [:participant-confirmed "Joe's recorded account"]
+     :episode-attribution [:operator-report "Joe attributes the new approach to working with Rob in Dallas"]
+     :persistence [:repository-receipt "later PaperPrinter work depends on the path"]
+     :harm-check [:missing "no recorded harm review"]}
+    :rob
+    {:beneficiary [:operator-report "Rob"]
+     :capability [:operator-report "a further Lean-to-Python execution route in shared work"]
+     :before [:operator-report "Rob had been working on transcription for weeks or months"]
+     :after [:repository-receipt "shared IR / EmitPython artifacts"]
+     :participant-confirmation [:missing "Rob has not confirmed this benefit statement in the cited record"]
+     :episode-attribution [:operator-report "Joe reports that the approach was useful to Rob's work"]
+     :persistence [:repository-receipt "Rob uses substantial parts of mfuton/FUTON"]
+     :harm-check [:missing "no recorded harm review"]}}
+   :sources
+   [{:kind :operator-turn :id "emacs-bd3153df91c92c7f291b59a02a15191c"
+     :claim "Joe's account of learning the IR and contributing a new approach."}
+    {:kind :operator-turn :id "emacs-b5835f033795c523b31ead1f48777719"
+     :claim "Joe's account of Rob's substantial FUTON use."}
+    {:kind :repository :path "holes/labs/M-diagramprover/PBLOOM-COLLABORATION-CONTRACT.md"
+     :claim "Checked Dallas-to-PaperPrinter causal path and its missing observations."}]}
+  :murch-santa-fe
+  {:title "Joe + Murch — Santa Fe collaboration"
+   :episode-standing :confirmation-required-before-public-benefit-claim
+   :path
+   ["Murch brings Triangle Cubed practices and questions"
+    "one week of co-located discussion and building"
+    "needs, feasibility, viability and desirability enter Joe's models"
+    "FUTON / Triangle Cubed causal and compositional prototypes"
+    "candidate improvements to both parties' later work"]
+   :parties
+   {:joe
+    {:beneficiary [:operator-observed "Joe"]
+     :capability [:operator-observed "model Triangle Cubed needs and feasibility/viability/desirability"]
+     :before [:missing "no explicit baseline observation"]
+     :after [:repository-receipt "Triangle Cubed model and interview artifacts"]
+     :participant-confirmation [:participant-confirmed "Joe's recorded account"]
+     :episode-attribution [:operator-report "Joe explicitly attributes these ideas to Murch's reminders and examples"]
+     :persistence [:repository-receipt "the concepts recur in later FUTON benefit modelling"]
+     :harm-check [:missing "no recorded harm review"]}
+    :murch
+    {:beneficiary [:operator-report "Murch"]
+     :capability [:reported-approximate "coding effectiveness reportedly moved from roughly 85/100 to 90/100 around Joe"]
+     :before [:reported-approximate "approximate recollection only"]
+     :after [:reported-approximate "approximate recollection only"]
+     :participant-confirmation [:consent-required "exact wording is not in the current record"]
+     :episode-attribution [:operator-report "Joe recalls Murch attributing the change to being around Joe"]
+     :persistence [:missing "no later observation"]
+     :harm-check [:missing "no recorded harm review"]}}
+   :sources
+   [{:kind :operator-turn :id "emacs-5fcfe339ac11637e50cd13c201d6efaa"
+     :claim "Joe marks the 85/100 to 90/100 wording as approximate and possibly absent from the record."}
+    {:kind :operator-turn :id "emacs-cb47017a8ec7951c630c2123f75aa148"
+     :claim "Recorded interview discussion of uncertainty-reducing questions; mixed voices require review before quotation."}
+    {:kind :repository :path "holes/excursions/E-triangle-cubed-interview.md"
+     :claim "Consent and read-back protocol; sources license questions, not answers."}]}}
+ :formal-rule
+ {:lean "DarkTower.BusinessModels.CooperativeCascade.MutualBenefitCertificate"
+  :meaning "Both parties need strict capability gain plus participant-confirmed episode attribution."
+  :non-rule "Artifact production, time together, or one party's gain alone does not prove mutual benefit."}}

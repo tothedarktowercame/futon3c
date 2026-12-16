@@ -1,0 +1,54 @@
+# Collaboration benefit exhibit — Rob and Murch
+
+This is a proof dashboard for two real collaborations, intended to sit beside
+the p(bloom) scenario calculation. It is also an expression of gratitude: it
+shows how Rob's and Murch's ideas entered later work. It does not publish a
+benefit claim on either collaborator's behalf without their confirmation.
+
+```mermaid
+flowchart LR
+  R0[Rob's Lean-to-Python problem] --> R1[Dallas collaboration]
+  R1 --> R2[Joe understands mfuton IR]
+  R2 --> R3[IR interpreter / EmitPython path]
+  R3 --> R4[Later PaperPrinter possibility]
+  R1 --> RX[Rob-side capability gain]
+  RX -. confirmation still needed .-> RC{mutual certificate}
+  R4 --> RC
+```
+
+```mermaid
+flowchart LR
+  M0[Murch's Triangle Cubed practice] --> M1[Santa Fe collaboration]
+  M1 --> M2[Needs + feasibility / viability / desirability]
+  M2 --> M3[TC causal and compositional prototypes]
+  M1 --> MX[Murch-side capability gain]
+  MX -. exact wording + persistence needed .-> MC{mutual certificate}
+  M3 --> MC
+```
+
+The checker evaluates eight obligations for each person: named beneficiary,
+named capability, before and after states, participant confirmation, episode
+attribution, persistence, and a harm check. Its counts measure evidence
+completeness only. They are not scores for either person and are not estimates
+of p(bloom).
+
+The current result is intentionally asymmetric. Joe's sides have repository
+artifacts and his own confirmation. Rob's side has evidence of substantial use
+but lacks his confirmation of this particular benefit formulation. Murch's
+side currently rests on Joe's explicitly approximate recollection; the
+interview record must be reviewed with Murch before quotation or publication.
+
+That distinction follows the existing Lean rule:
+`CooperativeCascade.MutualBenefitCertificate` requires a strict capability
+gain and participant-confirmed episode attribution for each named party.
+Time together, artifact production, or a gain for only one person is
+insufficient.
+
+Application micro-summary, for Joe to rewrite in his own words:
+
+> I will develop this method through real collaborations. Work with Rob on
+> formal mathematics already provides a trace from shared technical problems
+> to new execution and presentation tools; work with Murch connects FUTON's
+> benefit models with the needs and organisational practices of Triangle
+> Cubed. The accompanying exhibit shows both what these records support and
+> what the collaborators themselves still need to confirm.
