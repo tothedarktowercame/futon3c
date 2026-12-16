@@ -4,6 +4,8 @@
           :at "2026-12-16"
           :speaker :joe}
  :standing :operator-reported-not-independent-mutual-certification
+ :orientation {:kind :operator-framing-not-empirical-conclusion
+               :text "This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions."}
  :observations
  {:temporal-order [:dallas :santa-fe]
   :present-at-both [:joe]

@@ -1,5 +1,6 @@
 {:schema :futon.diagramprover/collaboration-network-observation-receipt-v1
  :source-standing :operator-reported-not-independent-mutual-certification
+ :orientation-not-empirical-conclusion true
  :temporal-order-preserved true
  :three-person-remote-bridge-present true
  :consensus-not-claimed true

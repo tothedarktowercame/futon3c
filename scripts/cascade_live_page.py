@@ -597,12 +597,14 @@ def build_pbloom(cards, add, index):
         network_receipt = f.read()
     for token in (":temporal-order [:dallas :santa-fe]", ":present-at-both [:joe]",
                   ":participants [:joe :rob :murch]", ":consensus? false",
-                  ":standing :operator-reported-not-independent-mutual-certification"):
+                  ":standing :operator-reported-not-independent-mutual-certification",
+                  ":kind :operator-framing-not-empirical-conclusion"):
         if token not in network_observation:
             raise ValueError("collaboration network observation lost boundary: " + token)
     if not all(token in network_receipt for token in (":temporal-order-preserved true",
                                                        ":consensus-not-claimed true",
-                                                       ":mutual-benefit-not-promoted true")):
+                                                       ":mutual-benefit-not-promoted true",
+                                                       ":orientation-not-empirical-conclusion true")):
         raise ValueError("collaboration network receipt stale")
     exhibit.network_observation = network_observation
     exhibit.network_receipt = network_receipt
@@ -3105,6 +3107,7 @@ def render_capacity_herd(cards):
     script = """(function(){var b=document.getElementById('trace-paths'),f=document.querySelector('.capacity-figure');
 if(!b||!f)return;b.addEventListener('click',function(){f.classList.toggle('tracing');b.setAttribute('aria-pressed',String(f.classList.contains('tracing')));});})();"""
     style = """
+.orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .capacity-figure{margin-top:.35rem}
 body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:10px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:11px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:10px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 10px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 11px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.event-label{font-size:9px}}
 """
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -3112,7 +3115,8 @@ body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,s
             '<p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certification detail</a></p>'
             '<h1>How did these two interpersonal pairings produce capacities and artifacts that continued into the world?</h1>'
             '<p class="dek">A tiny operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
-            '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>%s'
+            '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>'
+            '<p class="orientation"><small>Orientation, not an empirical conclusion.</small> This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions.</p>%s'
             '<p><button id="trace-paths" type="button" aria-pressed="false">Trace paths</button> <small>Optional; the complete figure is already shown.</small></p>'
             '<details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details>'
             '</main><script>%s</script></body></html>\n' % (style, svg, script))
