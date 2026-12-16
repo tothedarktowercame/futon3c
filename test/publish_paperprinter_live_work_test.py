@@ -215,6 +215,15 @@ class LiveWorkTest(unittest.TestCase):
         self.assertEqual((1, 1, 1), (value["produced_pages"], value["input_blocked_pages"],
                                      value["qc_waiting_pages"]))
 
+    def test_scheduler_rows_include_qc_in_the_same_core_total(self):
+        state = self.root / "scheduler.json"
+        state.write_text(json.dumps({"schema": "paperprinter-scheduler/v1", "tasks": {},
+                                     "qc_inflights": [{"task_id": "one", "page": "p1",
+                                                        "qc_job_id": "invoke-qc"}]}))
+        rows = feed.scheduler_rows(state)
+        self.assertEqual(("review", 4, "invoke-qc"),
+                         (rows[0]["activity"], rows[0]["core_limit"], rows[0]["agency_job_id"]))
+
     def test_expired_legacy_lease_defers_to_valid_empty_scheduler_state(self):
         expired = self.row()
         expired["lease_expires_at_utc"] = "2026-12-15T18:24:00Z"

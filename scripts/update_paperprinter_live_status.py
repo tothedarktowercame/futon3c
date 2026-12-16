@@ -102,6 +102,12 @@ def scheduler_rows(path):
                      "stage": f"page {record['kind']}", "lifecycle": "running",
                      "agency_job_id": record["job_id"], "reach_status": "measured",
                      "reach_count": 1, "core_limit": record["core_limit"]})
+    for item in value.get("qc_inflights", []):
+        rows.append({"work_id": f"qc-{item['task_id']}", "unit": item["page"].lower(),
+                     "batch": "scheduler-qc", "page": item["page"], "scope": "page",
+                     "activity": "review", "stage": "page QC", "lifecycle": "running",
+                     "agency_job_id": item["qc_job_id"], "reach_status": "measured",
+                     "reach_count": 1, "core_limit": 4})
     return rows
 
 
