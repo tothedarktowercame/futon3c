@@ -29,8 +29,8 @@ if "$NODE" js/cascade-live-guarantees/walk.js "$PAGE" > "$FACTS"; then
   mv "$NAVTMP" "${PAGE%.html}.nav.json"
 fi
 HERD=${CAPACITY_HERD_OUT:-/var/www/zone.hyperreal.enterprises/wip/capacity-herd.html}
-ASSET_SRC=assets/cascade-live/kindness-cascade-joe.png
-ASSET_OUT=${CAPACITY_HERD_ASSET_OUT:-"$(dirname "$HERD")/kindness-cascade-joe.png"}
+ASSET_SRC=assets/cascade-live/kindness-cascade-joe.webp
+ASSET_OUT=${CAPACITY_HERD_ASSET_OUT:-"$(dirname "$HERD")/kindness-cascade-joe.webp"}
 asset=1
 if [ "$gen" -eq 0 ]; then
   ASSET_TMP="${ASSET_OUT}.$$.tmp"
