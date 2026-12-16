@@ -3489,29 +3489,40 @@ def render_mashup_examples():
         ("common-light", "Common Light", "public immersive-learning studio",
          "Leila · Oren · Marisol", "Amina",
          ["accessibility + consent", "maintenance owner", "budget authority", "independent evaluation"],
-         "pilot-reviewable", "Adding Amina closes accessibility + consent only; maintenance, budget, and independent evaluation remain open."),
+         "pilot-reviewable", "Adding Amina closes accessibility + consent only; maintenance, budget, and independent evaluation remain open.",
+         [("Leila + Oren + Marisol", "recorded-input"), ("Amina adds consent practice", "candidate-input"),
+          ("accessible studio pilot", "reviewable-output"), ("durable community learning", "prospective-benefit")]),
         ("civic-future-room", "Civic Future Room", "participatory foresight installation",
          "Marisol · Oren · Theo", "domain steward",
          ["domain authority", "community mandate", "post-installation steward"],
-         "blocked-missing-input", "No domain steward is named, so the composition refuses to imply civic legitimacy."),
+         "blocked-missing-input", "No domain steward is named, so the composition refuses to imply civic legitimacy.",
+         [("Marisol + Oren + Theo", "recorded-input"), ("domain steward missing", "blocked-input"),
+          ("legitimate civic room", "refused-output"), ("community foresight capacity", "prospective-benefit")]),
         ("evidence-to-experience", "Evidence to Experience", "research translated into a public encounter",
          "Leila · Oren · Amina", "source authority",
          ["source authority", "independent review", "rights clearance", "learning test"],
-         "concept-reviewable", "The team can prototype the encounter; it cannot certify the translation or its learning effect."),
+         "concept-reviewable", "The team can prototype the encounter; it cannot certify the translation or its learning effect.",
+         [("Leila + Oren + Amina", "recorded-input"), ("public encounter prototype", "reviewable-output"),
+          ("independent review missing", "blocked-input"), ("tested public learning", "prospective-benefit")]),
     ]
     case_html = []
-    for case_id, title, purpose, team, addition, gaps, standing, consequence in cases:
+    for case_id, title, purpose, team, addition, gaps, standing, consequence, cascade in cases:
         gap_html = "".join("<li>%s</li>" % html.escape(gap) for gap in gaps)
+        cascade_html = "".join(
+            '<li class="cascade-node %s"><span>%s</span><small>%s</small></li>' %
+            (html.escape(status), html.escape(label), html.escape(status.replace("-", " ")))
+            for label, status in cascade)
         case_html.append(
             '<article class="mashup-card" data-case-id="%s" data-standing="%s">'
             '<p class="case-kicker">Fictional composition</p><h3>%s</h3><p class="case-purpose">%s</p>'
             '<dl><div><dt>Starting capabilities</dt><dd>%s</dd></div>'
             '<div><dt>Candidate addition</dt><dd>%s</dd></div>'
             '<div><dt>Output standing</dt><dd><span class="standing">%s</span></dd></div></dl>'
+            '<div class="mini-cascade" aria-label="%s benefit cascade"><h4>Benefit cascade</h4><ol>%s</ol></div>'
             '<div class="open-ports"><h4>Initial open capability ports</h4><ul>%s</ul></div>'
             '<p class="case-consequence">%s</p></article>' %
-            tuple(html.escape(x) if i != 7 else x for i, x in enumerate(
-                [case_id, standing, title, purpose, team, addition, standing, gap_html, consequence])))
+            tuple(html.escape(x) if i not in (8, 9) else x for i, x in enumerate(
+                [case_id, standing, title, purpose, team, addition, standing, title, cascade_html, gap_html, consequence])))
     return (
         '<section id="speculative-mashups" aria-labelledby="mashup-title" data-example-standing="fictional-demo">'
         '<header class="mashup-header"><p class="section-number">Part 3 · Composition</p>'
@@ -3534,19 +3545,20 @@ def render_mashup_examples():
         '</section>' % (profile_html, "".join(case_html)))
 
 
-def render_murch_readout():
-    """A short spoken route through the page, grounded in the fellowship prose authority."""
-    return (
-        '<section id="murch-readout" aria-labelledby="readout-title">'
-        '<header><p class="section-number">Presenter readout · about 90 seconds</p>'
-        '<h2 id="readout-title">For Murch: what this page shows, and why it matters</h2>'
-        '<p>Use this alongside the three numbered parts above; each paragraph advances when the page does.</p></header>'
-        '<ol><li><strong>Part 1 — the question.</strong> “People now do substantial work with AI assistants, but the work is scattered across conversations, specifications, missions, and code. Even when the work is visible, its real-world benefits are not. FUTON is our attempt to make that work—and the question of who benefits—inspectable.”</li>'
-        '<li><strong>Part 2 — the evidence.</strong> “The Dallas and Santa Fe example shows capacity moving through a small network: an interaction produces understanding or machinery; that capacity enters a later interaction; a new possibility appears. Solid lines are realised or reported. Dotted lines stay prospective. The point is not to colour activity green, but to preserve the route by which a benefit claim could be supported or defeated.”</li>'
-        '<li><strong>Part 3 — the proposition.</strong> “The fictional Apollo-style team-ups ask a practical question: if we can describe what people need and what they can contribute, can we discover useful combinations—and name the missing capability before a project fails? The formal p(bloom) model makes that testable. Today these are structured hypotheses, not proof of impact at scale; the next step is to run pilots with independent observations.”</li></ol>'
-        '<p class="readout-close"><strong>Why it matters:</strong> the intended benefit is collective agency: groups becoming better able to understand and direct the systems they participate in, while unsupported benefits and possible harms remain visible.</p>'
-        '<p class="readout-source">Adapted from <code>/home/joe/mozilla-fellowship-draft-v3.md</code>, especially “FUTON: a causal workbench for collective capability,” the intended-impact section, and the public-benefit answer.</p>'
-        '</section>')
+def render_flyaway(number):
+    """One spoken transition, placed where its idea enters the scrollytelling sequence."""
+    copy = {
+        1: ("From scattered work to visible consequence",
+            "People now do substantial work with AI assistants, but it is scattered across conversations, specifications, missions, and code. Even when the work is visible, its real-world benefits are not. FUTON makes the work—and the question of who benefits—inspectable."),
+        2: ("From evidence to a possible composition",
+            "An interaction can produce understanding or machinery; that capacity can enter a later interaction; a new possibility can appear. Solid paths are realised or reported. Dotted paths stay prospective. The route matters because it lets a benefit claim be supported or defeated."),
+        3: ("From a promising team to a testable claim",
+            "If we can describe what people need and what they can contribute, we can look for useful combinations and name the missing capability before a project fails. These cascades are structured hypotheses, not proof of impact at scale; pilots with independent observations come next."),
+    }
+    title, text = copy[number]
+    return ('<aside class="flyaway" data-transition="%d" aria-labelledby="flyaway-%d-title">'
+            '<p class="flyaway-label">Presenter transition · %d of 3</p><h2 id="flyaway-%d-title">%s</h2>'
+            '<p>%s</p></aside>' % (number, number, number, number, html.escape(title), html.escape(text)))
 
 
 def render_capacity_herd(cards):
@@ -3761,14 +3773,14 @@ body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,s
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 body{max-width:90rem}.capacity-figure{width:1400px}
 .catalogue-pin{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .8rem;font-size:.85rem}.catalogue-pin dt{font-weight:600}.catalogue-pin dd{margin:0;overflow-wrap:anywhere}.catalogue-wheels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.6rem 0}.catalogue-wheel{min-width:0;border:1px solid #cfd7d9;border-radius:12px;background:#f8fbfb;padding:.8rem;box-shadow:0 6px 18px rgba(30,48,55,.06)}.catalogue-wheel>h3{margin:.1rem 0;font:500 1.25rem/1.2 Georgia,serif}.catalogue-wheel>p{min-height:2.8em;margin:.35rem 0;color:#596273;font-size:.85rem}.wheel-scroll{height:20rem;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-color:#7f989e #e5ecee;scrollbar-width:thin;border-top:1px solid #cfd7d9;border-bottom:1px solid #cfd7d9;padding:.15rem .5rem}.wheel-scroll:focus{outline:3px solid #4d8490;outline-offset:2px}.wheel-scroll>li,.wheel-scroll>.alignment-card{scroll-snap-align:start;scroll-margin-top:.15rem}.catalogue-wheel ul,#typed-gaps ul{padding-left:1.2rem}.catalogue-wheel li,#typed-gaps li{margin:0;padding:.6rem .1rem;border-bottom:1px solid #e0e6e8}.relation-path{color:#4e555e}.alignment-card{border-bottom:1px solid #d5dcde;padding:.65rem .15rem;max-width:60rem}.alignment-card h3{margin:.1rem 0;font-size:1rem}.alignment-card p{margin:.25rem 0;font-size:.85rem}#benefit-catalogue select{font:inherit;max-width:100%}
-#speculative-mashups{margin:6rem calc(50% - 50vw) 4rem;padding:5rem max(1.25rem,calc((100vw - 90rem)/2));background:#191714;color:#f5efe4;position:relative;overflow:hidden}#speculative-mashups:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 85% 5%,rgba(196,151,72,.19),transparent 30%),linear-gradient(115deg,transparent 58%,rgba(255,255,255,.025) 58%);pointer-events:none}.mashup-header{position:relative;max-width:58rem}.section-number,.case-kicker{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#cba45d}.mashup-header h2{font:400 clamp(2.4rem,5vw,5.4rem)/.97 Georgia,serif;max-width:15ch;margin:.5rem 0 1.2rem}.mashup-dek{font:1.12rem/1.55 system-ui,sans-serif;max-width:46rem;color:#d4cec3}#speculative-mashups blockquote{position:relative;margin:3.5rem 0;padding:1.4rem 0 1.4rem 2rem;border-left:1px solid #cba45d;max-width:58rem}#speculative-mashups blockquote p{font:400 clamp(1.45rem,3vw,2.4rem)/1.2 Georgia,serif;margin:0}#speculative-mashups blockquote cite{display:block;margin-top:1rem;font:normal .78rem/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.1em}#speculative-mashups a{color:#e0bd79}.profile-strip{position:relative;border-top:1px solid #565047;border-bottom:1px solid #565047;padding:1rem 0 1.2rem;margin:3rem 0}.profile-strip>p{font-size:.75rem;text-transform:uppercase;letter-spacing:.12em;color:#9e9689}.profile-strip ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:1rem}.profile-strip li{display:flex;flex-direction:column;gap:.15rem}.profile-strip li span{font:1.3rem Georgia,serif}.profile-strip li strong{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:#cba45d}.profile-strip li small{color:#aaa296}.mashup-grid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#565047;border:1px solid #565047}.mashup-card{background:#211f1b;padding:1.5rem;min-height:31rem}.mashup-card h3{font:400 2rem/1.1 Georgia,serif;margin:.45rem 0}.case-purpose{color:#aaa296;min-height:3em}.mashup-card dl{margin:1.5rem 0}.mashup-card dl div{border-top:1px solid #4a453e;padding:.55rem 0}.mashup-card dt{font-size:.68rem;text-transform:uppercase;letter-spacing:.09em;color:#aaa296}.mashup-card dd{margin:.2rem 0}.standing{color:#e0bd79}.open-ports{border:1px solid #745f3b;background:#282218;padding:.8rem;margin:1.25rem 0}.open-ports h4{margin:0;font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#cba45d}.open-ports ul{padding-left:1.1rem;margin:.5rem 0 0}.case-consequence{font-size:.9rem;color:#cbc4b9}.claim-ladder{position:relative;margin-top:4rem;padding:2rem;border:1px solid #6f685e;display:grid;grid-template-columns:minmax(16rem,1fr) minmax(24rem,1.4fr);gap:3rem}.claim-ladder h3{font:400 2rem/1.15 Georgia,serif;margin:.4rem 0}.estimand{font:1rem/1.5 ui-monospace,monospace;color:#e0bd79;overflow-wrap:anywhere}.claim-ladder ol{list-style:none;padding:0;margin:0}.claim-ladder li{display:grid;grid-template-columns:12rem 1fr;border-top:1px solid #4a453e;padding:.55rem 0;color:#918a80}.claim-ladder li.current{color:#f5efe4;border-top-color:#cba45d}.claim-ladder li span{font-size:.85rem}.claim-boundary{grid-column:1/-1;margin:0;padding-top:1rem;border-top:1px solid #6f685e;color:#d4cec3}
-#murch-readout{max-width:60rem;margin:4rem auto;padding:2rem;border-top:4px solid #cba45d;background:#faf7f0}#murch-readout header{max-width:46rem}#murch-readout h2{font-size:2rem;margin:.4rem 0}#murch-readout ol{list-style:none;padding:0;counter-reset:readout}#murch-readout li{padding:1rem 0;border-top:1px solid #d8cfc0;font:1.02rem/1.55 Georgia,serif}#murch-readout li strong{display:block;font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#76551c;margin-bottom:.3rem}.readout-close{font-size:1.05rem;border-left:3px solid #cba45d;padding-left:1rem}.readout-source{font-size:.78rem;color:#69635b}
+#speculative-mashups{margin:5rem calc(50% - 50vw) 3rem;padding:5rem max(1.25rem,calc((100vw - 90rem)/2));background:linear-gradient(180deg,#edf7f7,#fffaf3 44%,#f8fbfb);color:#20242a;position:relative;overflow:hidden;border-top:1px solid #cbd9da;border-bottom:1px solid #cbd9da}.mashup-header{position:relative;max-width:58rem}.section-number,.case-kicker{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#9b5608}.mashup-header h2{font:400 clamp(2.4rem,5vw,5.4rem)/.97 Georgia,serif;max-width:15ch;margin:.5rem 0 1.2rem;color:#173f49}.mashup-dek{font:1.12rem/1.55 system-ui,sans-serif;max-width:46rem;color:#4e555e}#speculative-mashups blockquote{position:relative;margin:3.5rem 0;padding:1.4rem 0 1.4rem 2rem;border-left:3px solid #b36b16;max-width:58rem}#speculative-mashups blockquote p{font:400 clamp(1.45rem,3vw,2.4rem)/1.2 Georgia,serif;margin:0;color:#173f49}#speculative-mashups blockquote cite{display:block;margin-top:1rem;font:normal .78rem/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.1em}#speculative-mashups a{color:#174f86}.profile-strip{position:relative;border-top:1px solid #b9c9cc;border-bottom:1px solid #b9c9cc;padding:1rem 0 1.2rem;margin:3rem 0}.profile-strip>p{font-size:.75rem;text-transform:uppercase;letter-spacing:.12em;color:#60767c}.profile-strip ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:1rem}.profile-strip li{display:flex;flex-direction:column;gap:.15rem}.profile-strip li span{font:1.3rem Georgia,serif;color:#173f49}.profile-strip li strong{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:#9b5608}.profile-strip li small{color:#596273}.mashup-grid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}.mashup-card{background:rgba(255,255,255,.88);padding:1.5rem;min-height:42rem;border:1px solid #cbd9da;border-radius:12px;box-shadow:0 10px 24px rgba(30,48,55,.07)}.mashup-card h3{font:400 2rem/1.1 Georgia,serif;margin:.45rem 0;color:#173f49}.case-purpose{color:#596273;min-height:3em}.mashup-card dl{margin:1.2rem 0}.mashup-card dl div{border-top:1px solid #d7e0e1;padding:.55rem 0}.mashup-card dt{font-size:.68rem;text-transform:uppercase;letter-spacing:.09em;color:#60767c}.mashup-card dd{margin:.2rem 0}.standing{color:#9b5608}.mini-cascade{margin:1.2rem 0}.mini-cascade h4,.open-ports h4{margin:0;font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#76551c}.mini-cascade ol{list-style:none;padding:0;margin:.6rem 0}.cascade-node{position:relative;margin:0 0 0 1rem;padding:.45rem .45rem .7rem 1.35rem;border-left:2px solid #247486}.cascade-node:before{content:"";position:absolute;left:-.42rem;top:.55rem;width:.65rem;height:.65rem;border-radius:50%;background:#fff;border:2px solid #247486}.cascade-node:not(:last-child):after{content:"↓";position:absolute;left:-.31rem;bottom:-.45rem;color:#247486;background:#fff;font-size:.7rem}.cascade-node span{display:block;font-weight:600}.cascade-node small{color:#60767c;text-transform:uppercase;letter-spacing:.06em}.cascade-node.blocked-input,.cascade-node.refused-output{border-left-style:dashed;border-left-color:#a33}.cascade-node.blocked-input:before,.cascade-node.refused-output:before{border-color:#a33;background:#fff4f2}.cascade-node.prospective-benefit{border-left-style:dotted;border-left-color:#b36b16}.cascade-node.prospective-benefit:before{border-color:#b36b16;background:#fff8e9}.open-ports{border:1px solid #d9b46a;background:#fffaf0;padding:.8rem;margin:1.1rem 0}.open-ports ul{padding-left:1.1rem;margin:.5rem 0 0}.case-consequence{font-size:.9rem;color:#4e555e}.claim-ladder{position:relative;margin-top:4rem;padding:2rem;border:1px solid #b9c9cc;background:rgba(255,255,255,.72);display:grid;grid-template-columns:minmax(16rem,1fr) minmax(24rem,1.4fr);gap:3rem}.claim-ladder h3{font:400 2rem/1.15 Georgia,serif;margin:.4rem 0;color:#173f49}.estimand{font:1rem/1.5 ui-monospace,monospace;color:#795400;overflow-wrap:anywhere}.claim-ladder ol{list-style:none;padding:0;margin:0}.claim-ladder li{display:grid;grid-template-columns:12rem 1fr;border-top:1px solid #d4dddd;padding:.55rem 0;color:#7a8385}.claim-ladder li.current{color:#20242a;border-top-color:#b36b16}.claim-ladder li span{font-size:.85rem}.claim-boundary{grid-column:1/-1;margin:0;padding-top:1rem;border-top:1px solid #b9c9cc;color:#4e555e}
+.flyaway{max-width:64rem;margin:5rem auto;padding:3rem clamp(1.5rem,6vw,5rem);background:linear-gradient(135deg,#f8fbfb,#fffaf3);border-top:1px solid #b9c9cc;border-bottom:1px solid #b9c9cc;box-shadow:0 14px 36px rgba(30,48,55,.06)}.flyaway-label{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#9b5608}.flyaway h2{font:400 clamp(1.8rem,4vw,3.4rem)/1.05 Georgia,serif;color:#173f49;max-width:18ch;margin:.5rem 0 1rem}.flyaway>p:last-child{font:1.15rem/1.6 Georgia,serif;max-width:48rem;color:#384b50}.flyaway[data-transition="2"]{transform:translateX(4vw)}.flyaway[data-transition="3"]{transform:translateX(-4vw)}
 @media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
-@media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid{grid-template-columns:1fr}.mashup-card{min-height:0}.claim-ladder{grid-template-columns:1fr;gap:1.5rem}.claim-boundary{grid-column:auto}.claim-ladder li{grid-template-columns:1fr}.mashup-header h2{font-size:2.7rem}}
+@media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid{grid-template-columns:1fr}.mashup-card{min-height:0}.claim-ladder{grid-template-columns:1fr;gap:1.5rem}.claim-boundary{grid-column:auto}.claim-ladder li{grid-template-columns:1fr}.mashup-header h2{font-size:2.7rem}.flyaway{transform:none!important;margin:3rem 0;padding:2rem 1.25rem}}
 """
     catalogue_html = render_capacity_catalogue(catalogue)
     mashup_html = render_mashup_examples()
-    readout_html = render_murch_readout()
+    flyaways = [render_flyaway(i) for i in (1, 2, 3)]
     return ('<!doctype html><!-- Prose authority: /home/joe/mozilla-fellowship-draft-v3.md; chapter contract: Joe operator turn, 2026-12-16. -->'
             '<html lang="en" data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Value flowing through a small interaction network</title><style>%s</style></head><body><main>'
@@ -3780,7 +3792,7 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<p class="chapter-copy"><a href="https://oaggao.ca/visit/arts-corridor/">Rich Loen’s Ottawa public artwork <em>Kindness Cascade</em></a> was the route by which Joe encountered Fowler and Christakis’s study, <a href="https://arxiv.org/abs/0908.3497"><em>Cooperative Behavior Cascades in Human Social Networks</em></a>. The artwork offers a public metaphor; the paper reports an empirical result. Neither, by itself, demonstrates the benefits shown in the worked example below.</p>'
             '<section aria-labelledby="workbench-title"><h2 id="workbench-title">A workbench for beneficial cascades</h2>'
             '<p class="chapter-copy">FUTON asks groups to create, discover, inhabit, and inspect beneficial cascades. It records missions, specifications, evidence, and human–agent interactions. Activity, adoption, and contribution are not automatically benefit: unsupported claims and possible harms stay visible rather than being coloured green.</p></section></div>'
-            '<figure id="kindness-cascade-photo"><img src="%s" width="1380" height="1545" loading="eager" decoding="async" alt="Branching black paths connect coloured circular nodes in Rich Loen’s Kindness Cascade artwork."><figcaption>Kindness Cascade 2026, Rich Loen — photograph by Joe Corneli</figcaption></figure></section>'
+            '<figure id="kindness-cascade-photo"><img src="%s" width="1380" height="1545" loading="eager" decoding="async" alt="Branching black paths connect coloured circular nodes in Rich Loen’s Kindness Cascade artwork."><figcaption>Kindness Cascade 2026, Rich Loen — photograph by Joe Corneli</figcaption></figure></section>%s'
             '<section aria-labelledby="example-title"><p class="section-number">Part 2 · Evidence in motion</p><h2 id="example-title">Worked example: Dallas, remote conversations, and Santa Fe</h2>'
             '<p class="dek">A small operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
             '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>'
@@ -3794,9 +3806,9 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
             '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
             '</div></div><details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details></section>'
-            '%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
+            '%s%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
             '</article></main><script>%s</script></body></html>\n' %
-            (style, HERD_ARTWORK, svg, catalogue_html, mashup_html, readout_html, script))
+            (style, HERD_ARTWORK, flyaways[0], svg, catalogue_html, flyaways[1], mashup_html, flyaways[2], script))
 
 
 def check_capacity_herd_chapter(page):
@@ -3842,8 +3854,13 @@ def check_capacity_herd_chapter(page):
         'class="catalogue-wheels"', 'class="wheel-scroll" id="direct-items" tabindex="0"',
         'class="wheel-scroll" id="one-hop-items" tabindex="0"',
         'class="wheel-scroll" id="catalogue-cards" tabindex="0"',
-        'id="murch-readout"', "For Murch: what this page shows, and why it matters",
-        "Today these are structured hypotheses, not proof of impact at scale",
+        'class="flyaway" data-transition="1"', 'class="flyaway" data-transition="2"',
+        'class="flyaway" data-transition="3"', "From scattered work to visible consequence",
+        "From evidence to a possible composition", "From a promising team to a testable claim",
+        "These cascades are structured hypotheses, not proof of impact at scale",
+        'class="mini-cascade" aria-label="Common Light benefit cascade"',
+        'class="mini-cascade" aria-label="Civic Future Room benefit cascade"',
+        'class="mini-cascade" aria-label="Evidence to Experience benefit cascade"',
     ])
     fails = [token for token in required if token not in page]
     if page.count('class="narrative-step" tabindex="0"') != 4:
