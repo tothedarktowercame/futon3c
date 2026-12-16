@@ -1294,8 +1294,8 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
             room_card.notes.append(TypedHole(
                 words,
                 "Checked current status for this exact source.",
-                "The source is tracked; the current check covers another Hazel revision.",
-                "A passing status record names this Hazel revision and room digest."))
+                "The source is tracked; the current holder receipt does not bind this exact room digest.",
+                "A passing status record binds this exact room digest."))
             index["lean"].append((room_card.id, words, "a checked holder transition binding this exact room revision"))
         elif standing != "conformant":
             words = "receipt-bound input belongs to a %s holder" % standing
