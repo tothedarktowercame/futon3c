@@ -165,6 +165,8 @@ PBLOOM_MARKOV_RECEIPT = os.path.join(PBLOOM_DIR, "pbloom-markov-scenario-receipt
 COLLAB_EXHIBIT_DOC = os.path.join(PBLOOM_DIR, "COLLABORATION-BENEFIT-EXHIBIT.md")
 COLLAB_EXHIBIT_SPEC = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-v1.edn")
 COLLAB_EXHIBIT_RECEIPT = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-receipt-v1.edn")
+COLLAB_NETWORK_OBSERVATION = os.path.join(PBLOOM_DIR, "collaboration-network-observation-v1.edn")
+COLLAB_NETWORK_RECEIPT = os.path.join(PBLOOM_DIR, "collaboration-network-observation-receipt-v1.edn")
 
 
 def read_wm_authority():
@@ -589,6 +591,26 @@ def build_pbloom(cards, add, index):
     if len(dallas_edges) != 5 or len(santa_edges) != 7:
         raise ValueError("checked capacity-cascade edge counts changed")
     exhibit.capacity_edges = {"dallas": dallas_edges, "santa": santa_edges}
+    with open(COLLAB_NETWORK_OBSERVATION, encoding="utf-8") as f:
+        network_observation = f.read()
+    with open(COLLAB_NETWORK_RECEIPT, encoding="utf-8") as f:
+        network_receipt = f.read()
+    for token in (":temporal-order [:dallas :santa-fe]", ":present-at-both [:joe]",
+                  ":participants [:joe :rob :murch]", ":consensus? false",
+                  ":standing :operator-reported-not-independent-mutual-certification"):
+        if token not in network_observation:
+            raise ValueError("collaboration network observation lost boundary: " + token)
+    if not all(token in network_receipt for token in (":temporal-order-preserved true",
+                                                       ":consensus-not-claimed true",
+                                                       ":mutual-benefit-not-promoted true")):
+        raise ValueError("collaboration network receipt stale")
+    exhibit.network_observation = network_observation
+    exhibit.network_receipt = network_receipt
+    EXTRA_SOURCES.extend([
+        ("collaboration network observation", COLLAB_NETWORK_OBSERVATION, "operator-reported network slice",
+         "presence, temporal order, remote conversations and epistemic boundaries"),
+        ("collaboration network observation receipt", COLLAB_NETWORK_RECEIPT, "network-boundary check",
+         "temporal continuity without consensus or mutual-benefit promotion")])
     def edge_html(story, edges):
         rows = []
         for step, (src, dst, status, beneficiaries) in enumerate(edges, 1):
@@ -3036,8 +3058,9 @@ def render_capacity_herd(cards):
     def words(x):
         return x.replace("-possible", " enablement").replace("-", " ")
     def panel(story, title, subtitle, y0):
-        es = edges[story]; x0, dx = 120, 122
+        es = edges[story]; x0 = 120
         nodes = [es[0][0]] + [e[1] for e in es]
+        dx = (820 - x0) / (len(nodes) - 1)
         out = ['<g class="panel %s" aria-label="%s"><text class="panel-title" x="25" y="%d">%s</text>' %
                (story, html.escape(title), y0, html.escape(title)),
                '<text class="panel-note" x="25" y="%d">%s</text>' % (y0 + 20, html.escape(subtitle))]
@@ -3049,7 +3072,7 @@ def render_capacity_herd(cards):
             out.append('<line class="lane" x1="25" y1="%d" x2="850" y2="%d"/><text class="lane-label" x="25" y="%d">%s</text>' %
                        (ly, ly, ly-4, html.escape(name)))
         for i, (src, dst, status, beneficiaries) in enumerate(es):
-            x1, x2 = x0 + i*dx, x0 + (i+1)*dx
+            x1, x2 = int(x0 + i*dx), int(x0 + (i+1)*dx)
             prospective = status == "prospective"
             out.append('<line class="causal %s" data-story="%s" data-step="%d" x1="%d" y1="%d" x2="%d" y2="%d">'
                        '<title>%s: %s to %s</title></line>' %
@@ -3059,7 +3082,7 @@ def render_capacity_herd(cards):
             if len(beneficiaries.split()) > 1:
                 out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"/>' % (x2, y-27, x2, y+27))
         for i, node in enumerate(nodes):
-            x = x0 + i*dx
+            x = int(x0 + i*dx)
             last = i == len(nodes)-1
             out.append('<circle class="event" cx="%d" cy="%d" r="3"/><text class="event-label%s" x="%d" y="%d">%s</text>' %
                        (x, y, " endpoint" if last else "", x-4 if last else x,
@@ -3070,20 +3093,25 @@ def render_capacity_herd(cards):
            'aria-labelledby="figure-title figure-desc"><title id="figure-title">Two reciprocal capacity cascades</title>'
            '<desc id="figure-desc">Dallas and Santa Fe small multiples. Horizontal position is causal order. '
            'Solid paths are realised or reported; dotted paths are prospective and not accomplished.</desc>%s%s'
-           '<g class="convergence"><path d="M 720 205 C 790 205,790 490,855 490"/><path d="M 720 445 C 790 445,790 490,855 490"/>'
+           '<g class="continuity" aria-label="operator-reported cross-event continuity">'
+           '<path d="M 720 130 C 690 185,520 205,450 245"/><circle cx="450" cy="245" r="3"/>'
+           '<text x="450" y="231">later remote AI conversations · Joe + Rob + Murch</text>'
+           '<text class="boundary" x="450" y="262">discussion and reported enrichment; no consensus or mutual certificate claimed</text>'
+           '<path d="M 450 250 C 380 285,210 315,120 370"/></g>'
+           '<g class="convergence"><path d="M 720 370 C 790 390,810 475,855 490"/>'
            '<circle cx="855" cy="490" r="4"/><text x="855" y="515">present fellowship method / demo</text></g></svg>' %
            (panel("dallas", "Dallas · Joe + Rob", "technical machinery continues into later proof work", 45),
             panel("santa", "Santa Fe · Joe + Murch", "organisational case continues into fellowship method", 285)))
     script = """(function(){var b=document.getElementById('trace-paths'),f=document.querySelector('.capacity-figure');
 if(!b||!f)return;b.addEventListener('click',function(){f.classList.toggle('tracing');b.setAttribute('aria-pressed',String(f.classList.contains('tracing')));});})();"""
     style = """
-body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:10px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:11px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:10px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.convergence path{fill:none;stroke:#444;stroke-width:1.2}.convergence text{font:600 11px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.event-label{font-size:9px}}
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:10px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:11px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:10px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 10px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 11px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.event-label{font-size:9px}}
 """
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>How pairings produce capacities</title><style>%s</style></head><body><main>'
             '<p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certification detail</a></p>'
             '<h1>How did these two interpersonal pairings produce capacities and artifacts that continued into the world?</h1>'
-            '<p class="dek">Two aligned causal histories, generated from the checked collaboration edge registry. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
+            '<p class="dek">A tiny operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
             '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>%s'
             '<p><button id="trace-paths" type="button" aria-pressed="false">Trace paths</button> <small>Optional; the complete figure is already shown.</small></p>'
             '<details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details>'

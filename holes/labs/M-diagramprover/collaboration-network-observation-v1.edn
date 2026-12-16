@@ -1,0 +1,18 @@
+{:schema :futon.diagramprover/collaboration-network-observation-v1
+ :source {:kind :operator-turn
+          :edge "invoke-1797404320217-59241-b90a3d63"
+          :at "2026-12-16"
+          :speaker :joe}
+ :standing :operator-reported-not-independent-mutual-certification
+ :observations
+ {:temporal-order [:dallas :santa-fe]
+  :present-at-both [:joe]
+  :dallas-in-person [:joe :rob]
+  :santa-fe-in-person [:joe :murch]
+  :cross-event-remote-conversations {:participants [:joe :rob :murch]
+                                     :topic :ai
+                                     :consensus? false}
+  :reported-effect :everyone-left-enriched}
+ :interpretation "A tiny observed slice of an emergent value-creation network: earlier capacities, artifacts and ideas can enter later pairings and propagate further."
+ :prospective-boundary "A larger cascade may produce larger or more varied aggregate effects; magnitude and probability are not estimated."
+ :certificate-boundary "This operator report does not independently verify mutual benefit or consensus."}

@@ -8,11 +8,11 @@ async function main(file) {
       const shown=e=>e.getClientRects().length>0, edges=[...document.querySelectorAll('.causal')];
       return {svg:shown(document.querySelector('.capacity-figure')),edges:edges.filter(shown).length,
         realised:document.querySelectorAll('.causal.realised').length,prospective:document.querySelectorAll('.causal.prospective').length,
-        panels:document.querySelectorAll('.panel').length,convergence:shown(document.querySelector('.convergence')),
+        panels:document.querySelectorAll('.panel').length,continuity:shown(document.querySelector('.continuity')),convergence:shown(document.querySelector('.convergence')),
         labels:[...document.querySelectorAll('.event-label')].filter(shown).length,
         boundary:document.body.textContent.includes('no width or colour represents benefit magnitude or probability')};});};
     const plain=await inspect(false), enhanced=await inspect(true);
-    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,convergence:true,labels:14,boundary:true};
+    const expected={svg:true,edges:12,realised:9,prospective:3,panels:2,continuity:true,convergence:true,labels:14,boundary:true};
     if(JSON.stringify(plain)!==JSON.stringify(expected))throw new Error('incomplete no-JS figure: '+JSON.stringify(plain));
     if(JSON.stringify(enhanced)!==JSON.stringify(expected))throw new Error('JS changed primary interpretation: '+JSON.stringify(enhanced));
     const p=await browser.newPage();await p.goto(url);await p.screenshot({path:'/tmp/capacity-herd-review.png',fullPage:true});await p.click('#trace-paths');
