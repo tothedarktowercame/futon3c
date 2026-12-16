@@ -1,111 +1,156 @@
-{:schema :futon.diagramprover/collaboration-benefit-cases-receipt-v1
- :generated-by "bb holes/labs/M-diagramprover/check_collaboration_benefit_cases.clj"
- :inputs "holes/labs/M-diagramprover/collaboration-benefit-cases-v1.edn"
- :formal-rule "DarkTower.BusinessModels.CooperativeCascade.MutualBenefitCertificate"
+{:schema :futon.diagramprover/collaboration-benefit-cases-receipt-v1,
+ :generated-by
+ "bb holes/labs/M-diagramprover/check_collaboration_benefit_cases.clj",
+ :inputs
+ "holes/labs/M-diagramprover/collaboration-benefit-cases-v1.edn",
+ :formal-rule
+ "DarkTower.BusinessModels.CooperativeCascade.MutualBenefitCertificate",
  :results
  {:murch-santa-fe
-  {:standing :confirmation-required-before-public-benefit-claim
+  {:standing :confirmation-required-before-public-benefit-claim,
    :causal-benefits
-   [{:beneficiary :joe
-     :outcome "Joe proceeded with the Mozilla Incubator proposal"
-     :counterfactual "Joe states that he would not have put in the proposal otherwise"
-     :trigger {:speaker :murch :words "let's go for it!" :reported-by :joe}
-     :standing :participant-confirmed-causal-account
-     :formal-fit :action-enabling-benefit-not-yet-capability-gain
+   [{:beneficiary :joe,
+     :outcome "Joe proceeded with the Mozilla Incubator proposal",
+     :counterfactual
+     "Joe states that he would not have put in the proposal otherwise",
+     :trigger
+     {:speaker :murch, :words "let's go for it!", :reported-by :joe},
+     :standing :participant-confirmed-causal-account,
+     :formal-fit :action-enabling-benefit-not-yet-capability-gain,
      :publication-boundary
-     "Joe may state the effect on himself; the quoted encouragement is Joe's report until Murch confirms the wording."}]
+     "Joe may state the effect on himself; the quoted encouragement is Joe's report until Murch confirms the wording."}],
    :capacity-cascade
    {:edges
-    [{:from :murch-encouragement :to :proposal-quick-turnaround
-      :status :participant-confirmed :beneficiaries [:joe]}
-     {:from :proposal-quick-turnaround :to :working-relationship-before-visit
-      :status :operator-report :beneficiaries [:joe :murch]}
-     {:from :working-relationship-before-visit :to :paid-joint-work
-      :status :prospective :beneficiaries [:joe :murch]}
-     {:from :working-relationship-before-visit :to :santa-fe-information-exchange
-      :status :operator-observed :beneficiaries [:joe :murch]}
-     {:from :santa-fe-information-exchange :to :futon-tc-case
-      :status :repository-receipt :beneficiaries [:joe :murch]}
-     {:from :futon-tc-case :to :fellowship-method-example
-      :status :repository-receipt :beneficiaries [:joe :fellowship-communities]}
-     {:from :fellowship-method-example :to :later-community-benefits
-      :status :prospective :beneficiaries [:fellowship-communities]}]
+    [{:from :murch-encouragement,
+      :to :proposal-quick-turnaround,
+      :status :participant-confirmed,
+      :beneficiaries [:joe]}
+     {:from :proposal-quick-turnaround,
+      :to :working-relationship-before-visit,
+      :status :operator-report,
+      :beneficiaries [:joe :murch]}
+     {:from :working-relationship-before-visit,
+      :to :paid-joint-work,
+      :status :prospective,
+      :beneficiaries [:joe :murch]}
+     {:from :working-relationship-before-visit,
+      :to :santa-fe-information-exchange,
+      :status :operator-observed,
+      :beneficiaries [:joe :murch]}
+     {:from :santa-fe-information-exchange,
+      :to :futon-tc-case,
+      :status :repository-receipt,
+      :beneficiaries [:joe :murch]}
+     {:from :futon-tc-case,
+      :to :fellowship-method-example,
+      :status :repository-receipt,
+      :beneficiaries [:joe :fellowship-communities]}
+     {:from :fellowship-method-example,
+      :to :later-community-benefits,
+      :status :prospective,
+      :beneficiaries [:fellowship-communities]}],
     :status-counts
-    {:participant-confirmed 1 :operator-report 1 :prospective 2
-     :operator-observed 1 :repository-receipt 2}}
+    {:participant-confirmed 1,
+     :operator-report 1,
+     :prospective 2,
+     :operator-observed 1,
+     :repository-receipt 2}},
    :parties
    {:joe
-    {:evidence-counts {:strong 3 :bounded 3 :not-public-evidence 2 :total 8}
+    {:evidence-counts
+     {:strong 3, :bounded 3, :not-public-evidence 2, :total 8},
      :publication-blockers
-     {:before {:status :missing :note "no explicit baseline observation"}
-      :harm-check {:status :missing :note "no recorded harm review"}}
-     :mutual-certificate-side-complete? false}
+     {:before
+      {:status :missing, :note "no explicit baseline observation"},
+      :harm-check {:status :missing, :note "no recorded harm review"}},
+     :mutual-certificate-side-complete? false},
     :murch
-    {:evidence-counts {:strong 0 :bounded 2 :not-public-evidence 6 :total 8}
+    {:evidence-counts
+     {:strong 0, :bounded 2, :not-public-evidence 6, :total 8},
      :publication-blockers
-     {:after {:status :reported-approximate :note "approximate recollection only"}
-      :before {:status :reported-approximate :note "approximate recollection only"}
+     {:after
+      {:status :reported-approximate,
+       :note "approximate recollection only"},
+      :before
+      {:status :reported-approximate,
+       :note "approximate recollection only"},
       :capability
-      {:status :reported-approximate
-       :note "coding effectiveness reportedly moved from roughly 85/100 to 90/100 around Joe"}
-      :harm-check {:status :missing :note "no recorded harm review"}
+      {:status :reported-approximate,
+       :note
+       "coding effectiveness reportedly moved from roughly 85/100 to 90/100 around Joe"},
+      :harm-check {:status :missing, :note "no recorded harm review"},
       :participant-confirmation
-      {:status :consent-required :note "exact wording is not in the current record"}
-      :persistence {:status :missing :note "no later observation"}}
-     :mutual-certificate-side-complete? false}}
-   :mutual-benefit-certified? false
+      {:status :consent-required,
+       :note "exact wording is not in the current record"},
+      :persistence {:status :missing, :note "no later observation"}},
+     :mutual-certificate-side-complete? false}},
+   :mutual-benefit-certified? false,
    :diagram-path
    ["Murch brings Triangle Cubed practices and questions"
     "one week of co-located discussion and building"
     "needs, feasibility, viability and desirability enter Joe's models"
     "FUTON / Triangle Cubed causal and compositional prototypes"
-    "candidate improvements to both parties' later work"]
-   :source-count 4}
+    "candidate improvements to both parties' later work"],
+   :source-count 4},
   :rob-dallas
-  {:standing :retrospective-evidence-map
-   :causal-benefits []
+  {:standing :retrospective-evidence-map,
+   :causal-benefits [],
    :capacity-cascade
    {:edges
-    [{:from :rob-transcription-problem :to :dallas-collaboration
-      :status :reported :beneficiaries [:joe :rob]}
-     {:from :dallas-collaboration :to :joe-ir-capacity
-      :status :participant-confirmed :beneficiaries [:joe]}
-     {:from :joe-ir-capacity :to :mfuton-ir-contribution
-      :status :repository-receipt :beneficiaries [:rob :mfuton]}
-     {:from :mfuton-ir-contribution :to :paperprinter-possible
-      :status :repository-receipt :beneficiaries [:joe :mfuton]}
-     {:from :paperprinter-possible :to :readable-ai-proofs
-      :status :prospective :beneficiaries [:proof-readers]}]
+    [{:from :rob-transcription-problem,
+      :to :dallas-collaboration,
+      :status :reported,
+      :beneficiaries [:joe :rob]}
+     {:from :dallas-collaboration,
+      :to :joe-ir-capacity,
+      :status :participant-confirmed,
+      :beneficiaries [:joe]}
+     {:from :joe-ir-capacity,
+      :to :mfuton-ir-contribution,
+      :status :repository-receipt,
+      :beneficiaries [:rob :mfuton]}
+     {:from :mfuton-ir-contribution,
+      :to :paperprinter-possible,
+      :status :repository-receipt,
+      :beneficiaries [:joe :mfuton]}
+     {:from :paperprinter-possible,
+      :to :readable-ai-proofs,
+      :status :prospective,
+      :beneficiaries [:proof-readers]}],
     :status-counts
-    {:reported 1 :participant-confirmed 1 :repository-receipt 2 :prospective 1}}
+    {:reported 1,
+     :participant-confirmed 1,
+     :repository-receipt 2,
+     :prospective 1}},
    :parties
    {:joe
-    {:evidence-counts {:strong 3 :bounded 4 :not-public-evidence 1 :total 8}
+    {:evidence-counts
+     {:strong 3, :bounded 4, :not-public-evidence 1, :total 8},
      :publication-blockers
-     {:harm-check {:status :missing :note "no recorded harm review"}}
-     :mutual-certificate-side-complete? false}
+     {:harm-check {:status :missing, :note "no recorded harm review"}},
+     :mutual-certificate-side-complete? false},
     :rob
-    {:evidence-counts {:strong 2 :bounded 4 :not-public-evidence 2 :total 8}
+    {:evidence-counts
+     {:strong 3, :bounded 4, :not-public-evidence 1, :total 8},
      :publication-blockers
-     {:harm-check {:status :missing :note "no recorded harm review"}
-      :participant-confirmation
-      {:status :missing
-       :note "Rob has not confirmed this benefit statement in the cited record"}}
-     :mutual-certificate-side-complete? false}}
-   :mutual-benefit-certified? false
+     {:harm-check {:status :missing, :note "no recorded harm review"}},
+     :mutual-certificate-side-complete? false}},
+   :mutual-benefit-certified? false,
    :diagram-path
    ["Rob's sustained Lean-to-Python transcription problem"
     "three weeks of co-located collaboration"
     "Joe and agents understand the IR and develop another route"
     "IR interpreter / EmitPython execution artifacts"
-    "later PaperPrinter work can reuse the execution path"]
-   :source-count 3}}
+    "later PaperPrinter work can reuse the execution path"],
+   :source-count 4}},
  :checks
- {:all-certificate-obligations-present true
-  :incomplete-plant-rejected true
-  :known-action-benefit-preserved true
-  :realised-and-prospective-links-distinguished true
-  :collaborator-claims-have-publication-blockers true
-  :no-mutual-certificate-claimed true}
+ {:all-certificate-obligations-present true,
+  :incomplete-plant-rejected true,
+  :known-action-benefit-preserved true,
+  :realised-and-prospective-links-distinguished true,
+  :rob-live-transcription-confirmation-preserved true,
+  :rob-confirmation-reversion-and-generalisation-plants-rejected true,
+  :collaborator-claims-have-publication-blockers true,
+  :no-mutual-certificate-claimed true},
  :interpretation
  "The matrix computes evidence completeness, not probability or magnitude of benefit. It prevents gratitude from becoming an unsupported claim on a collaborator's behalf."}

@@ -20,7 +20,10 @@
   :shared-resource :mfuton-ir
   :joe-benefit :understood-and-worked-with-ir
   :rob-benefit :more-effective-python-refactoring-of-complex-proof
-  :participant-confirmation :not-yet-recorded}
+  :participant-confirmation {:status :participant-confirmed
+                             :source :joe-live-transcription-report
+                             :at "2026-12-16"
+                             :boundary :no-separate-written-confirmation-claimed}}
  :interpretation "A tiny observed slice of an emergent value-creation network: earlier capacities, artifacts and ideas can enter later pairings and propagate further."
  :prospective-boundary "A larger cascade may produce larger or more varied aggregate effects; magnitude and probability are not estimated."
  :certificate-boundary "This operator report does not independently verify mutual benefit or consensus."}

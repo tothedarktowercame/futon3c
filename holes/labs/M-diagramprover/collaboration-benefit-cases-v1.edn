@@ -42,7 +42,7 @@
      :capability [:operator-report "a further Lean-to-Python execution route in shared work"]
      :before [:operator-report "Rob had been working on transcription for weeks or months"]
      :after [:repository-receipt "shared IR / EmitPython artifacts"]
-     :participant-confirmation [:missing "Rob has not confirmed this benefit statement in the cited record"]
+     :participant-confirmation [:participant-confirmed "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16; no separate written confirmation is claimed"]
      :episode-attribution [:operator-report "Joe reports that the approach was useful to Rob's work"]
      :persistence [:repository-receipt "Rob uses substantial parts of mfuton/FUTON"]
      :harm-check [:missing "no recorded harm review"]}}
@@ -51,6 +51,8 @@
      :claim "Joe's account of learning the IR and contributing a new approach."}
     {:kind :operator-turn :id "emacs-b5835f033795c523b31ead1f48777719"
      :claim "Joe's account of Rob's substantial FUTON use."}
+    {:kind :operator-statement :at "2026-12-16"
+     :claim "Joe: Confirmation pending can be checked off; I was transcribing live from a call with Rob this morning."}
     {:kind :repository :path "holes/labs/M-diagramprover/PBLOOM-COLLABORATION-CONTRACT.md"
      :claim "Checked Dallas-to-PaperPrinter causal path and its missing observations."}]}
   :murch-santa-fe

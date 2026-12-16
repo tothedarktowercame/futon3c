@@ -79,6 +79,38 @@
     (when-not (and from to (contains? cascade-statuses status) (seq beneficiaries))
       (fail! "invalid capacity-cascade edge" {:case case-id :edge edge}))))
 
+(def rob-confirmation-note
+  "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16; no separate written confirmation is claimed")
+
+(defn validate-rob-confirmation! [spec]
+  (let [[status note] (get-in spec [:cases :rob-dallas :parties :rob
+                                    :participant-confirmation])
+        sources (get-in spec [:cases :rob-dallas :sources])
+        source? (some #(and (= :operator-statement (:kind %))
+                            (= "2026-12-16" (:at %))
+                            (re-find #"transcribing live from a call with Rob" (:claim %)))
+                      sources)]
+    (when-not (and (= :participant-confirmed status)
+                   (= rob-confirmation-note note)
+                   source?)
+      (fail! "Rob confirmation lost its live-transcription provenance boundary"
+             {:status status :note note :source-present? (boolean source?)}))))
+
+(defn assert-rob-confirmation-plants! [spec]
+  (doseq [planted [(assoc-in spec [:cases :rob-dallas :parties :rob
+                                   :participant-confirmation]
+                              [:missing "confirmation pending"])
+                   (assoc-in spec [:cases :rob-dallas :parties :rob
+                                   :participant-confirmation]
+                              [:participant-confirmed "Rob independently confirmed this in writing"])]]
+    (try
+      (validate-rob-confirmation! planted)
+      (fail! "Rob confirmation provenance plant was accepted" {})
+      (catch clojure.lang.ExceptionInfo e
+        (when-not (= "Rob confirmation lost its live-transcription provenance boundary"
+                     (.getMessage e))
+          (throw e))))))
+
 (let [spec (edn/read-string (slurp cases-file))
       obligations (:obligations spec)
       status-classes (:status-classes spec)
@@ -87,6 +119,8 @@
           (validate-causal-benefit! benefit))
       _ (doseq [[case-id case] (:cases spec)]
           (validate-capacity-cascade! case-id (:capacity-cascade case)))
+      _ (validate-rob-confirmation! spec)
+      _ (assert-rob-confirmation-plants! spec)
       results (into (sorted-map)
                     (map #(case-result obligations status-classes %))
                     (:cases spec))
@@ -106,6 +140,8 @@
                                                                :prospective))))
                                (pos? (get-in results [% :capacity-cascade :status-counts :prospective] 0)))
                         [:rob-dallas :murch-santa-fe])
+                :rob-live-transcription-confirmation-preserved true
+                :rob-confirmation-reversion-and-generalisation-plants-rejected true
                 :collaborator-claims-have-publication-blockers
                 (every? seq (map #(get-in results [% :parties (if (= % :rob-dallas) :rob :murch)
                                                         :publication-blockers])
@@ -113,10 +149,13 @@
                 :no-mutual-certificate-claimed (not-any? :mutual-benefit-certified? (vals results))}
        :interpretation
        "The matrix computes evidence completeness, not probability or magnitude of benefit. It prevents gratitude from becoming an unsupported claim on a collaborator's behalf."}
-      pinned (edn/read-string (slurp receipt-file))]
+      write? (some #{"--write"} *command-line-args*)
+      pinned (when-not write? (edn/read-string (slurp receipt-file)))]
   (when-not (every? true? (vals (:checks receipt)))
     (fail! "collaboration benefit checks failed" {:checks (:checks receipt)}))
-  (when-not (= receipt pinned)
+  (when write?
+    (spit receipt-file (with-out-str (pprint/pprint receipt))))
+  (when (and (not write?) (not= receipt pinned))
     (fail! "pinned collaboration benefit receipt is stale"
            {:computed receipt :pinned pinned}))
   (pprint/pprint receipt))

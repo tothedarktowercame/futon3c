@@ -489,10 +489,10 @@ def build_pbloom(cards, add, index):
         required = [
             ":mutual-benefit-certified? false",
             ":strong 3 :bounded 4 :not-public-evidence 1 :total 8",
-            ":strong 2 :bounded 4 :not-public-evidence 2 :total 8",
+            ":strong 3 :bounded 4 :not-public-evidence 1 :total 8",
             ":strong 3 :bounded 3 :not-public-evidence 2 :total 8",
             ":strong 0 :bounded 2 :not-public-evidence 6 :total 8",
-            "Rob has not confirmed this benefit statement in the cited record",
+            "Joe reports transcribing Rob's confirmation live on a call on 2026-12-16",
             "exact wording is not in the current record",
             ":standing :participant-confirmed-causal-account",
             ":formal-fit :action-enabling-benefit-not-yet-capability-gain",
@@ -526,7 +526,7 @@ def build_pbloom(cards, add, index):
     exhibit.sections.append(("Dallas causal path", [
         (Pre("Rob's Lean-to-Python problem\n  → Dallas collaboration\n  → Joe understands the mfuton IR\n"
              "  → IR interpreter / EmitPython path\n  → later PaperPrinter possibility"), None),
-        ("Blocked: Rob has not confirmed this benefit formulation; no harm review is recorded.", None)]))
+        ("Confirmation source: Joe reports transcribing Rob live on a call on 2026-12-16; no separate written confirmation is claimed. Blocked: no harm review is recorded.", None)]))
     exhibit.sections.append(("Santa Fe causal path", [
         (Pre("Murch's Triangle Cubed practice\n  → Santa Fe collaboration\n  → needs plus feasibility / viability / desirability\n"
              "  → TC causal and compositional prototypes\n  → candidate later-work improvements"), None),
@@ -561,12 +561,12 @@ def build_pbloom(cards, add, index):
              "capability              backed      backed      backed        approximate\n"
              "before                  backed      backed      missing       approximate\n"
              "after                   backed      backed      backed        approximate\n"
-             "participant confirmation backed      missing     backed        consent-gated\n"
+             "participant confirmation backed      backed      backed        consent-gated\n"
              "episode attribution     backed      backed      backed        backed\n"
              "persistence             backed      backed      backed        missing\n"
              "harm check              missing     missing     missing       missing\n"
-             "BACKED / 8              7 / 8       6 / 8       6 / 8         2 / 8\n"
-             "GATED / 8               1 / 8       2 / 8       2 / 8         6 / 8"), None)]))
+             "BACKED / 8              7 / 8       7 / 8       6 / 8         2 / 8\n"
+             "GATED / 8               1 / 8       1 / 8       2 / 8         6 / 8"), None)]))
     exhibit.sections.append(("Certificate standing", [
         ("Dallas mutual-benefit-certified? false", None),
         ("Santa Fe mutual-benefit-certified? false", None)]))
@@ -600,7 +600,8 @@ def build_pbloom(cards, add, index):
                   ":standing :operator-reported-not-independent-mutual-certification",
                   ":kind :operator-framing-not-empirical-conclusion",
                   ":rob-benefit :more-effective-python-refactoring-of-complex-proof",
-                  ":participant-confirmation :not-yet-recorded"):
+                  ":source :joe-live-transcription-report",
+                  ":boundary :no-separate-written-confirmation-claimed"):
         if token not in network_observation:
             raise ValueError("collaboration network observation lost boundary: " + token)
     if not all(token in network_receipt for token in (":temporal-order-preserved true",
@@ -3162,11 +3163,11 @@ def render_capacity_herd(cards):
                        (x, ny, " endpoint" if last else "", x-4 if last else x,
                         label_y, html.escape(words(node))))
         if story == "dallas":
-            # Joe's operator-reported Rob-side effect of the shared IR; not participant-confirmed.
-            out.append('<path class="reported-effect" d="M 400 %d Q 455 %d 520 %d"><title>Joe reports that the shared IR let Rob refactor a complex proof more effectively with Python; Rob confirmation is not yet recorded.</title></path>' %
+            # Joe reports transcribing Rob's confirmation live; no separate written confirmation is claimed.
+            out.append('<path class="reported-effect" d="M 400 %d Q 455 %d 520 %d"><title>Joe reports that the shared IR let Rob refactor a complex proof more effectively with Python, transcribed live from Rob on 2026-12-16; no separate written confirmation is claimed.</title></path>' %
                        (lane_y["Joe"], lane_y["Rob"]-8, lane_y["Rob"]))
             out.append('<circle class="event" cx="520" cy="%d" r="3"/><text class="effect-label" x="520" y="%d">'
-                       '<tspan x="520">Rob: more effective complex-proof refactoring</tspan><tspan x="520" dy="12">with Python · Joe report; confirmation pending</tspan></text>' %
+                       '<tspan x="520">Rob: more effective complex-proof refactoring</tspan><tspan x="520" dy="12">with Python · Joe live-transcription report</tspan></text>' %
                        (lane_y["Rob"], lane_y["Rob"]-18))
         out.append('</g>')
         return "".join(out)

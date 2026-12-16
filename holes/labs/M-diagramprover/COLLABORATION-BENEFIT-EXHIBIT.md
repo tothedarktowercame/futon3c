@@ -18,7 +18,7 @@ flowchart LR
   R3 --> R4[Later PaperPrinter possibility]
   R4 -. prospective .-> R5[Readable AI proofs benefit readers]
   R1 --> RX[Rob-side capability gain]
-  RX -. confirmation still needed .-> RC{mutual certificate}
+  RX -->|Joe reports live transcription of Rob confirmation| RC{mutual certificate}
   R4 --> RC
 ```
 
@@ -45,8 +45,9 @@ completeness only. They are not scores for either person and are not estimates
 of p(bloom).
 
 The current result is intentionally asymmetric. Joe's sides have repository
-artifacts and his own confirmation. Rob's side has evidence of substantial use
-but lacks his confirmation of this particular benefit formulation. Murch's
+artifacts and his own confirmation. Joe reports that he transcribed Rob's
+confirmation of this benefit formulation live on a call on 16 December 2026;
+this is not presented as a separate written confirmation. Murch's
 side currently rests on Joe's explicitly approximate recollection; the
 interview record must be reviewed with Murch before quotation or publication.
 
