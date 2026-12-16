@@ -124,16 +124,17 @@ class SchedulerTest(unittest.TestCase):
         calls = []
         def send(_, item, reviewer):
             calls.append((item["task_id"], reviewer)); return "qc-" + item["task_id"]
-        scheduler.qc_tick(state, "x", "t1", send, reviewers=("codex-18", "codex-19"))
+        scheduler.qc_tick(state, "x", "t1", send, reviewers=("codex-18", "codex-19"),
+                          max_inflight=2)
         self.assertEqual([("one", "codex-18"), ("two", "codex-19")], calls)
         self.assertEqual(2, len(state["qc_inflights"]))
         scheduler.qc_tick(state, "x", "t2", send,
                           lambda _, job: {"job-id": job, "state": "running"},
-                          reviewers=("codex-18", "codex-19"))
+                          reviewers=("codex-18", "codex-19"), max_inflight=2)
         self.assertEqual("one", state["qc_inflight"]["task_id"])
         scheduler.qc_tick(state, "x", "t3", send,
                           lambda _, job: {"job-id": job, "state": "done"},
-                          reviewers=("codex-18", "codex-19"))
+                          reviewers=("codex-18", "codex-19"), max_inflight=2)
         self.assertEqual([], state["qc_pending"])
         self.assertEqual(2, len(state["qc_history"]))
 

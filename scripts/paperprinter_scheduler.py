@@ -204,7 +204,7 @@ Inspect the author job result, artifact/commit, and recorded acceptance contract
 
 
 def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
-            reviewers=QC_AGENTS, max_inflight=6):
+            reviewers=QC_AGENTS, max_inflight=1):
     """Fan independent QC items across bounded reviewer lanes."""
     now = now or utc_now()
     inflights = state.get("qc_inflights")
@@ -316,9 +316,16 @@ def main(argv=None):
             reserved = max(args.reserved_cores, external_live_cores(args.live_status, state))
             queue = load_queue(args.queue)
             queue.extend(discover_pending_tasks(args.pending_manifest, state, queue))
-            state = tick(queue, state, args.base, args.floor,
+            # One QC lane and all page/external lanes share the same core
+            # envelope.  Reserve four cores for QC before filling page work.
+            page_floor = max(0, args.floor - 4)
+            state = tick(queue, state, args.base, page_floor,
                          args.ceiling, reserved_cores=reserved)
-            state = qc_tick(state, args.base)
+            state = qc_tick(state, args.base, max_inflight=1)
+            state["page_cores"] = state["active_cores"]
+            state["qc_cores"] = 4 * len(state.get("qc_inflights", []))
+            state["active_cores"] += state["qc_cores"]
+            state["floor"] = args.floor
             atomic_json(args.state, state)
             print(json.dumps({"ok": True, "active_cores": state["active_cores"],
                               "dispatched": sum(r["status"] == "dispatched" for r in state["tasks"].values()),
