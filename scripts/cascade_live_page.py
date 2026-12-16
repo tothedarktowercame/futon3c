@@ -46,6 +46,7 @@ import futon_guide as G  # noqa: E402
 
 HOME = os.path.expanduser("~")
 OUT = os.environ.get("CASCADE_LIVE_OUT", "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html")
+HERD_OUT = os.environ.get("CAPACITY_HERD_OUT", "/var/www/zone.hyperreal.enterprises/wip/capacity-herd.html")
 AUTHORITY_OUT = os.environ.get(
     "CASCADE_LIVE_AUTHORITY_OUT",
     "/var/www/zone.hyperreal.enterprises/wip/cascade-live-authority.json")
@@ -512,6 +513,9 @@ def build_pbloom(cards, add, index):
     card.contains.append(exhibit.id)
     exhibit.ins = [("checked Rob/Murch collaboration evidence cases", None)]
     exhibit.outs = [("the empirical p(bloom) estimand", card.id)]
+    exhibit.sections.append(("Open the demo", [
+        ("Standalone capacity-herd page (complete without JavaScript)",
+         "https://zone.hyperreal.enterprises/wip/capacity-herd.html")]))
     if not exhibit_readable:
         words = "the collaboration-benefit exhibit receipt could not be read"
         exhibit.notes.append(Gap(words))
@@ -3023,6 +3027,20 @@ def render_page(tab_list, cards, facts):
                 facts["wires"], SCRIPT))
 
 
+def render_capacity_herd(cards):
+    """Standalone, progressively enhanced projection of the same checked card material."""
+    body = cards["pbloom-collaboration-exhibit"].extra_html.replace(" hidden", "")
+    # The complete graph is the no-JS meaning. JS begins from that same complete Both view.
+    script = SCRIPT.replace("var story = 'both', step = 0", "var story = 'both', step = 12")
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
+            'content="width=device-width, initial-scale=1"><title>Reciprocal capacity herd</title>'
+            '<style>:root{--line:#bbc3d2;--dim:#596273}body{max-width:60rem;margin:auto;padding:1rem;font:16px/1.45 system-ui,sans-serif}%s</style>'
+            '</head><body><main><p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certificate detail</a></p>'
+            '<h1>Reciprocal capacity herd</h1><p>This projection is generated from the checked collaboration cases and receipt. '
+            'The full two-cascade diagram is visible without JavaScript; controls progressively enhance it.</p>%s</main><script>%s</script></body></html>\n'
+            % (CSS, body, script))
+
+
 # ---------------------------------------------------------------------------------------------
 # The page's promises about itself (Joe, 2026-11-30: "we have no guarantees *that the page
 # itself* is working ... the page itself is our 'trimtab'").  The generator states the promises
@@ -3321,8 +3339,16 @@ def main(argv):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(render_page(tab_list, cards, facts))
     os.replace(tmp, OUT)
+    herd = render_capacity_herd(cards)
+    if " hidden" in herd or herd.count('class="herd-edge realised"') != 9 or herd.count('class="herd-edge prospective"') != 3:
+        raise ValueError("standalone capacity herd would not be complete without JavaScript")
+    herd_tmp = HERD_OUT + ".tmp"
+    with open(herd_tmp, "w", encoding="utf-8") as f:
+        f.write(herd)
+    os.replace(herd_tmp, HERD_OUT)
     write_dispatch_manifest(cards, built)
     print("wrote " + OUT)
+    print("wrote " + HERD_OUT)
     print("wrote " + AUTHORITY_OUT)
     print("wrote " + DISPATCH_OUT)
     return 0

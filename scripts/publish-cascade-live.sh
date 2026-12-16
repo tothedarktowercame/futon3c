@@ -28,6 +28,8 @@ if "$NODE" js/cascade-live-guarantees/walk.js "$PAGE" > "$FACTS"; then
   "$NODE" js/cascade-live-guarantees/guarantees.js "$FACTS" > "$NAVTMP"; nav=$?
   mv "$NAVTMP" "${PAGE%.html}.nav.json"
 fi
+HERD=${CAPACITY_HERD_OUT:-/var/www/zone.hyperreal.enterprises/wip/capacity-herd.html}
+"$NODE" js/cascade-live-guarantees/herd-check.js "$HERD"; herd=$?
 rm -f "$FACTS"
 python3 scripts/cascade_live_verify.py "$PAGE"; ver=$?
-[ "$gen" -eq 0 ] && [ "$nav" -eq 0 ] && [ "$ver" -eq 0 ]
+[ "$gen" -eq 0 ] && [ "$nav" -eq 0 ] && [ "$herd" -eq 0 ] && [ "$ver" -eq 0 ]
