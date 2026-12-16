@@ -19,6 +19,7 @@ const { Rel, run, eq, conde, succeedo, failo } = require('ramo');
 
 const MAX_CARDS = 1;       // cards shown at one time
 const SCREEN = 768;        // a laptop screen, in px, at the walk's viewport
+const READER_FIELDS = ['question', 'significance', 'completion', 'current', 'source'];
 
 const membero = (value, values) => conde(...values.map(v => eq(value, v)));
 const groundNot = (...goals) => (run(1)(q => [...goals, eq(q, true)]).length ? failo : succeedo);
@@ -111,17 +112,35 @@ const GUARANTEES = {
   'back: the browser\'s back button returns to where you came from': Rel((q, f) => conde(...f.clicks.map(c =>
     [groundNot(eq(c.backTo, c.from), same(c.backCards, f.model.cards.some(x => x.id === c.from) ? [c.from] : [])), eq(q, { from: c.from, href: c.href, back: c.backTo })]))),
 
+  'each Hazel room states the inference a reader can make': Rel((q, f) => conde(...f.model.cards
+    .filter(c => c.kind === 'hazel-room').flatMap(c => [
+      ...READER_FIELDS.map(field => [when(!(c.reader && c.reader[field] && c.reader[field].trim())),
+        eq(q, { card: c.id, reason: `missing ${field}` })]),
+      [when(/\.hz$/i.test(c.title)), eq(q, { card: c.id, reason: 'the filename is still the reader-facing title' })],
+      [when(!/^(Not complete:|No predicate is declared false)/.test((c.reader || {}).current || '')),
+        eq(q, { card: c.id, reason: 'the current reading does not state what the evidence permits' })]
+    ]))),
+
+  'each Hazel room leaves enough screen for reading': Rel((q, f) => conde(...f.model.cards
+    .filter(c => c.kind === 'hazel-room').map(c => {
+      const v = f.views.find(x => x.view === c.id), l = v && v.layout;
+      const m = (f.mobileViews || []).find(x => x.view === c.id), ml = m && m.layout;
+      const bad = !l || l.horizontalOverflow > 0 || l.cardWidth < l.viewportWidth * 0.58 || l.mapWidth > l.viewportWidth * 0.28 ||
+                  !ml || ml.horizontalOverflow > 0 || ml.mapWidth !== 0 || ml.cardWidth > ml.viewportWidth;
+      return [when(bad), eq(q, { card: c.id, desktop: l || null, mobile: ml || null })];
+    }))),
+
   'the collaboration demo preserves filters, causal order, join, counts and standing': Rel((q, f) => {
     const d=f.collaborationDemo||{}, s=d.stories||{}, bad=[];
     if(!d.present) bad.push('demo missing');
-    for(const [name,n] of [['dallas',5],['santa',7],['both',12]]) {
+    for(const [name,n] of [['dallas',5],['santa',8],['both',13]]) {
       const x=s[name]; if(!x){bad.push(name+' filter missing');continue;}
       if(x.initial.visible.length) bad.push(name+' does not start empty');
       if(x.steps.length!==n || x.steps.some((v,i)=>v.visible.length!==i+1)) bad.push(name+' step order/count broken');
     }
     if(s.both && !s.both.steps[s.both.steps.length-1].join) bad.push('both join hidden');
     const last=s.both&&s.both.steps[s.both.steps.length-1];
-    if(!last || JSON.stringify(last.sourceCounts)!==JSON.stringify(['4','1','5','2'])) bad.push('source counts changed');
+    if(!last || JSON.stringify(last.sourceCounts)!==JSON.stringify(['4','1','6','2'])) bad.push('source counts changed');
     if(!last || last.prospective.length!==3 || last.prospective.some(x=>!x.includes('prospective — not accomplished'))) bad.push('prospective standing lost');
     return conde(...(bad.length?bad:['']).map(x=>[when(Boolean(x)),eq(q,{reason:x})]));
   }),

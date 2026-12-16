@@ -10,6 +10,8 @@ const SEE = () => {
   const hash = decodeURIComponent(location.hash.slice(1));
   const target = hash ? document.getElementById(hash) : null;
   const card = [...document.querySelectorAll('article.card')].filter(shown);
+  const map = document.getElementById('map');
+  const box = card.length === 1 ? card[0].getBoundingClientRect() : null;
   return {
     view: hash,
     cards: card.map(el => el.id),
@@ -22,6 +24,8 @@ const SEE = () => {
     pageHeight: document.scrollingElement.scrollHeight,
     links: [...new Set([...document.querySelectorAll('main section a[href^="#"]')].filter(shown).map(a => a.getAttribute('href').slice(1)))],
     height: card.length === 1 ? Math.round(card[0].getBoundingClientRect().height) : null,
+    layout: box ? { cardWidth: Math.round(box.width), mapWidth: map && shown(map) ? Math.round(map.getBoundingClientRect().width) : 0,
+                    viewportWidth: innerWidth, horizontalOverflow: document.scrollingElement.scrollWidth - innerWidth } : null,
   };
 };
 
@@ -35,6 +39,10 @@ async function walk(url) {
     const model = await page.evaluate(() => ({
       cards: [...document.querySelectorAll('article.card')].map(a => ({
         id: a.id, tab: a.closest('section').id,
+        kind: a.querySelector('.tag')?.textContent.trim() || '',
+        title: a.querySelector('h3')?.childNodes[0]?.textContent.trim() || '',
+        reader: Object.fromEntries([...a.querySelectorAll('[data-reader-field]')].map(x =>
+          [x.dataset.readerField, x.querySelector('dd')?.textContent.trim() || ''])),
         up: (a.querySelector('a.up') || { getAttribute: () => '#' }).getAttribute('href').slice(1),
         down: [...a.querySelectorAll('.contains a')].map(x => x.getAttribute('href').slice(1)),
       })),
@@ -90,13 +98,21 @@ async function walk(url) {
       const out={present:true, stories:{}};
       for (const story of ['dallas','santa','both']) {
         root.querySelector(`[data-herd-story="${story}"]`).click(); out.stories[story]={initial:snap(),steps:[]};
-        const n=story==='dallas'?5:story==='santa'?7:12;
+        const n=story==='dallas'?5:story==='santa'?8:13;
         for(let i=0;i<n;i++){ document.getElementById('herd-step').click(); out.stories[story].steps.push(snap()); }
       }
       return out;
     });
+    // Narrow-screen legibility is a separate layout contract: the map must leave and evidence
+    // identifiers must wrap rather than making the whole document scroll sideways.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileViews = [];
+    for (const c of model.cards.filter(c => c.kind === 'hazel-room')) {
+      await go(c.id);
+      mobileViews.push(await page.evaluate(SEE));
+    }
     return { url: path.basename(url), walked_epoch: Math.floor(Date.now() / 1000), viewport: [1366, 768],
-             model, views, clicks, errors, collaborationDemo };
+             model, views, mobileViews, clicks, errors, collaborationDemo };
   } finally { await browser.close(); }
 }
 

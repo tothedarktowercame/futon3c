@@ -8,19 +8,23 @@ const { judge } = require('./guarantees.js');
 
 function good() {
   const view = (v, cards, tab, links, top) => ({ view: v, cards, sections: [tab], tabs: [tab], tops: top ? [tab] : [],
-    targetShown: v === '' ? null : true, targetOpen: null, pageHeight: 500, links, height: cards.length ? 300 : null });
+    targetShown: v === '' ? null : true, targetOpen: null, pageHeight: 500, links, height: cards.length ? 300 : null,
+    layout: cards.length ? {cardWidth:850,mapWidth:300,viewportWidth:1366,horizontalOverflow:0} : null });
   return {
     walked_epoch: 1, errors: [],
     collaborationDemo: {present:true, stories:{
-      dallas:{initial:{visible:[]},steps:Array.from({length:5},(_,i)=>({visible:Array(i+1).fill('d'),join:false,sourceCounts:['4','1','5','2'],prospective:[]}))},
-      santa:{initial:{visible:[]},steps:Array.from({length:7},(_,i)=>({visible:Array(i+1).fill('s'),join:false,sourceCounts:['4','1','5','2'],prospective:[]}))},
-      both:{initial:{visible:[]},steps:Array.from({length:12},(_,i)=>({visible:Array(i+1).fill('b'),join:i===11,sourceCounts:['4','1','5','2'],prospective:i===11?['prospective — not accomplished','prospective — not accomplished','prospective — not accomplished']:[]}))}}},
+      dallas:{initial:{visible:[]},steps:Array.from({length:5},(_,i)=>({visible:Array(i+1).fill('d'),join:false,sourceCounts:['4','1','6','2'],prospective:[]}))},
+      santa:{initial:{visible:[]},steps:Array.from({length:8},(_,i)=>({visible:Array(i+1).fill('s'),join:false,sourceCounts:['4','1','6','2'],prospective:[]}))},
+      both:{initial:{visible:[]},steps:Array.from({length:13},(_,i)=>({visible:Array(i+1).fill('b'),join:i===12,sourceCounts:['4','1','6','2'],prospective:i===12?['prospective — not accomplished','prospective — not accomplished','prospective — not accomplished']:[]}))}}},
     model: { build: '1', sections: ['p-a', 'p-b'], targets: ['root', 'leaf', 'other', 'p-a', 'p-b'], tabOf: { root: 'p-a', leaf: 'p-a', other: 'p-b' },
-      cards: [{ id: 'root', tab: 'p-a', up: 'p-a', down: ['leaf'] }, { id: 'leaf', tab: 'p-a', up: 'root', down: [] },
-              { id: 'other', tab: 'p-b', up: 'p-b', down: [] }] },
+      cards: [{ id: 'root', tab: 'p-a', up: 'p-a', down: ['leaf'], kind:'', title:'Root', reader:{} },
+              { id: 'leaf', tab: 'p-a', up: 'root', down: [], kind:'hazel-room', title:'Cascade scoring',
+                reader:{question:'Does it?',significance:'It selects work.',completion:'All predicates are true.',current:'Not complete: record is still false.',source:'wm-cascade.hz'} },
+              { id: 'other', tab: 'p-b', up: 'p-b', down: [], kind:'', title:'Other', reader:{} }] },
     views: [view('', [], 'p-futon', ['root'], true), view('p-a', [], 'p-a', ['root'], true), view('p-b', [], 'p-b', ['other'], true),
             view('root', ['root'], 'p-a', ['p-a', 'leaf'], false), view('leaf', ['leaf'], 'p-a', ['root'], false),
             view('other', ['other'], 'p-b', ['p-b'], false)],
+    mobileViews: [{view:'leaf',layout:{cardWidth:352,mapWidth:0,viewportWidth:390,horizontalOverflow:0}}],
     clicks: [['leaf', 'up', 'root'], ['root', 'up', 'p-a'], ['other', 'up', 'p-b'], ['root', 'down', 'leaf'], ['root', 'tab', 'p-a'], ['root', 'tab', 'p-b']]
       .map(([from, kind, href]) => ({ from, kind, href, clicked: true, landed: href, targetShown: true, backTo: from, backCards: [from] })),
   };
@@ -57,11 +61,16 @@ const BAD = [
   ['a link down the walk never clicked', f => { f.clicks = f.clicks.filter(k => k.kind !== 'down'); }, 'the walk saw the page'],
   ['a tab link the walk never clicked', f => { f.clicks = f.clicks.filter(k => k.href !== 'p-b' || k.kind !== 'tab'); }, 'the walk saw the page'],
   ['a fold-out that stays shut when linked to', f => { view(f, 'leaf').targetOpen = false; }, 'what a link points at is what is shown'],
+  ['a Hazel room without a completion criterion', f => { f.model.cards[1].reader.completion=''; }, 'each Hazel room states the inference a reader can make'],
+  ['a Hazel room presented as a filename', f => { f.model.cards[1].title='wm-cascade.hz'; }, 'each Hazel room states the inference a reader can make'],
+  ['a Hazel room crowded by the map', f => { view(f, 'leaf').layout.mapWidth=500; }, 'each Hazel room leaves enough screen for reading'],
+  ['a Hazel room with horizontal overflow', f => { view(f, 'leaf').layout.horizontalOverflow=10; }, 'each Hazel room leaves enough screen for reading'],
+  ['a Hazel room overflowing on a phone', f => { f.mobileViews[0].layout.horizontalOverflow=111; }, 'each Hazel room leaves enough screen for reading'],
   ['a collaboration story filter that leaks an edge', f => { f.collaborationDemo.stories.dallas.initial.visible=['santa:1']; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
   ['collaboration steps revealed out of order', f => { f.collaborationDemo.stories.dallas.steps[2].visible=[]; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
-  ['the Both join stays hidden', f => { f.collaborationDemo.stories.both.steps[11].join=false; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
-  ['collaboration source counts drift', f => { f.collaborationDemo.stories.both.steps[11].sourceCounts=['9','0','9','0']; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
-  ['prospective edges look accomplished', f => { f.collaborationDemo.stories.both.steps[11].prospective[0]='accomplished'; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
+  ['the Both join stays hidden', f => { f.collaborationDemo.stories.both.steps[12].join=false; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
+  ['collaboration source counts drift', f => { f.collaborationDemo.stories.both.steps[12].sourceCounts=['9','0','9','0']; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
+  ['prospective edges look accomplished', f => { f.collaborationDemo.stories.both.steps[12].prospective[0]='accomplished'; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
 ];
 for (const [what, damage, guarantee] of BAD) {
   test(`refused: ${what}`, () => assert.ok(failing(edit(damage)).includes(guarantee), `${guarantee} passed a page with ${what}`));
