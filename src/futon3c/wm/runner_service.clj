@@ -11,7 +11,6 @@
             [futon2.data-paths :as data-paths]
             [futon2.aif.meta-injury-store :as injury-store]
             [futon2.aif.load-identity :as load-identity]
-            [futon2.aif.wm.aligned-carrier :as aligned-carrier]
             [futon3c.agency.bg-process :as bg-process]
             [futon3c.agency.registry :as reg]
             [futon3c.test-registry.local-port]
@@ -809,23 +808,22 @@
         bound-opts))))
 
 (defn prepare-aligned-runner-opts!
-  "Construct the source-pinned pre-selection carrier for one worker.
+  "Validate the specification authority envelope for one worker.
 
-  Authority revisions and source pins must come from the qualified-click
-  admission path. The service supplies only the identities it allocated; it
-  never guesses specification revisions or substitutes fixture evidence."
+  Futon2 constructs the carrier after its authoritative observations exist
+  and before task selection. The service supplies identities and authority;
+  it never guesses observation pins or substitutes fixture evidence."
   [click-id opts]
-  (let [carrier (aligned-carrier/produce!
-                 {:run-id (:run-id opts)
-                  :click-id click-id
-                  :authority (:wm/aligned-authority opts)
-                  :layer-types [:task-selection :cascade-construction
-                                :action-selection]
-                  :sources (:wm/aligned-source-pins opts)})]
-    (when-not (aligned-carrier/bound-to-click? carrier (:run-id opts) click-id)
-      (throw (ex-info "WM aligned carrier is not bound to worker identities"
-                      {:status 409 :error :wm-aligned-carrier-binding-mismatch})))
-    (assoc opts :aligned-preselection-carrier carrier)))
+  (let [authority (:wm/aligned-authority opts)]
+    (when-not (and (string? (:run-id opts)) (seq (:run-id opts))
+                   (string? click-id) (seq click-id)
+                   (map? authority)
+                   (every? #(and (string? %) (seq %))
+                           [(:lean-revision authority)
+                            (:hazel-revision authority)]))
+      (throw (ex-info "WM aligned authority envelope is incomplete"
+                      {:status 409 :error :wm-aligned-authority-incomplete})))
+    opts))
 
 (defn meta-self-heal-preflight!
   "Observe self-heal readiness before ordinary click identity allocation.

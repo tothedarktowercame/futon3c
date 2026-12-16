@@ -108,27 +108,21 @@
               (is (not= (:click-id accepted) (:run-id supplied)))))))
       (finally (reset! service/!status saved)))))
 
-(deftest aligned-worker-options-require-exact-authority-and-source-denominator
+(deftest aligned-worker-options-require-authority-before-runtime-observation
   (let [base {:run-id "2026-12-16-12345678-1234-4234-8234-123456789abc"
               :wm/aligned-authority
               {:lean-revision "lean:abc" :hazel-revision "hazel:def"}
-              :wm/aligned-source-pins
-              {:meta-field "sha256:meta"
-               :pattern-corpus "sha256:patterns"
-               :operator-turns "sha256:turns"}}
+              :wm/aligned-source-pins {:not-yet-observed true}}
         prepared (service/prepare-aligned-runner-opts! "wm-click-1" base)]
-    (is (= "wm-click-1"
-           (get-in prepared [:aligned-preselection-carrier :click-id])))
-    (is (= (:run-id base)
-           (get-in prepared [:aligned-preselection-carrier :run-id])))
+    (is (= base prepared))
     (doseq [malformed [(dissoc base :wm/aligned-authority)
-                       (update base :wm/aligned-source-pins dissoc :operator-turns)
-                       (assoc-in base [:wm/aligned-source-pins :other] "sha256:other")]]
+                       (assoc-in base [:wm/aligned-authority :lean-revision] "")
+                       (dissoc base :run-id)]]
       (let [failure (try
                       (service/prepare-aligned-runner-opts! "wm-click-1" malformed)
                       nil
                       (catch clojure.lang.ExceptionInfo e e))]
-        (is (= :wm-aligned-carrier/invalid (:kind (ex-data failure))))))))
+        (is (= :wm-aligned-authority-incomplete (:error (ex-data failure))))))))
 
 (deftest cas-conflict-rechecks-readiness-before-launch
   (let [saved @service/!status checks (atom 0) charges (atom 0)
