@@ -334,6 +334,50 @@ def build_registry_landing(cards, add, index):
         if not cards[cid].outs:
             cards[cid].outs = [("no outgoing registry relation recorded", card.id)]
 
+    # Browse the append-only transaction history as reproducible evidence cuts.
+    history = add(Card("cascade-registry-history", "group", "Registry history and earlier states",
+                       card.id, "history", "One card per immutable ledger event, in transaction order. "
+                       "Each card shows the registry summary immediately after that event.",
+                       G.State("%d immutable events" % len(registry["rows"]), AUTHORITY_LEDGER)))
+    card.contains.insert(0, history.id)
+    history.ins = [("the append-only ledger in file order", None)]
+    history.outs = [("the current registry projection", card.id)]
+    seen_nodes, seen_standings, event_cards = {}, {}, []
+    for number, row in enumerate(registry["rows"], 1):
+        if row.get("kind") == "node-registered" and row.get("node_id"):
+            seen_nodes[row["node_id"]] = row
+        if row.get("kind") == "standing-recorded" and row.get("node_id"):
+            seen_standings[row["node_id"]] = row
+        event_id = str(row.get("event_id") or "event-%d" % number)
+        cid = "registry-history-" + re.sub(r"[^a-z0-9]+", "-", event_id.lower()).strip("-")
+        title = "%02d · %s" % (number, event_id)
+        event = add(Card(cid, "thing", title, history.id, str(row.get("kind") or "event"),
+                         "Immutable registry event; this is evidence at a cut, not the current state.",
+                         G.State(str(row.get("standing") or row.get("kind") or "event"), AUTHORITY_LEDGER)))
+        history.contains.append(cid)
+        event_cards.append(cid)
+        halls_at = sum(n.get("node_kind") == "hall" for n in seen_nodes.values())
+        rooms_at = sum(n.get("node_kind") == "room" for n in seen_nodes.values())
+        open_at = sum(s.get("work") == "open" for s in seen_standings.values())
+        dirty_at = sum(s.get("hygiene") == "dirty" for s in seen_standings.values())
+        event.sections.append(("Evidence cut after this event", [
+            ("%d events · %d halls · %d rooms · %d open · %d dirty" % (
+                number, halls_at, rooms_at, open_at, dirty_at), None),
+            ("kind %s" % row.get("kind", "missing"), None)]))
+        if row.get("node_id") and row.get("node_id") in seen_standings:
+            s = seen_standings[row["node_id"]]
+            event.sections.append(("Node standing at this cut", [
+                ("%s: work %s; hygiene %s; forward %s" % (
+                    row["node_id"], s.get("work"), s.get("hygiene"), s.get("forward")), None)]))
+        if row.get("predecessor_revision"):
+            event.sections.append(("Version transition", [
+                ("%s → %s; standing %s" % (
+                    row.get("predecessor_revision"), row.get("revision"), row.get("standing")), None)]))
+        event.folds.append(("Exact ledger event", json.dumps(row, sort_keys=True, indent=2)))
+    for offset, cid in enumerate(event_cards):
+        cards[cid].ins = [("previous event", event_cards[offset - 1] if offset else history.id)]
+        cards[cid].outs = [("next event", event_cards[offset + 1] if offset + 1 < len(event_cards) else card.id)]
+
 
 def read_wm_hazel_workspace():
     """Inventory the tracked WM Hazel rooms without treating the worktree as authority."""
@@ -811,6 +855,30 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
         room_card.outs = [("bound by the current holder receipt" if exact_bound else
                            "awaits a checked holder observation", current.id)]
         room_card.folds.append(("Exact Hazel source", room["content"]))
+        if not exact_bound:
+            words = "tracked Hazel candidate is not bound by the current holder observation"
+            room_card.notes.append(Gap(words))
+            index["lean"].append((room_card.id, words, "a checked holder transition binding this exact room revision"))
+        elif standing != "conformant":
+            words = "receipt-bound input belongs to a %s holder" % standing
+            room_card.notes.append(Gap(words))
+            index["lean"].append((room_card.id, words, "a conformant holder observation"))
+        declared_false = re.findall(r"let\s+([a-zA-Z0-9_]+)\s*=\s*false\s+in", room["content"])
+        if declared_false:
+            room_card.sections.append(("Outstanding predicates declared by this room", [
+                (name.replace("_", " "), None) for name in declared_false]))
+            words = "%d declared predicate%s remain false" % (
+                len(declared_false), "" if len(declared_false) == 1 else "s")
+            room_card.notes.append(Gap(words))
+            index["lean"].append((room_card.id, words, "the Hazel room's own predicates"))
+        if base == "wm-aligned-build-current-v1.hz":
+            residual = re.search(r"let residual_count = (\d+) in", room["content"])
+            missing = re.search(r"let runtime_missing_count = (\d+) in", room["content"])
+            if residual and missing and (int(residual.group(1)) or int(missing.group(1))):
+                words = "%s residual obligations; %s runtime witnesses missing" % (
+                    residual.group(1), missing.group(1))
+                room_card.notes.append(Gap(words))
+                index["lean"].append((room_card.id, words, "discharge the manifest residuals and runtime witness gap"))
     EXTRA_SOURCES.append(("cascade-live-authority.json", AUTHORITY_OUT, "immutable build projection",
                           "one-revision snapshot of the current Hazel workspace and holder binding"))
     legacy = add(Card(

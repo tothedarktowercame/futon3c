@@ -218,6 +218,9 @@ def authority_recount(page, page_path):
         room_body = card_body(page, cid)
         if not room_body or rel not in text_of(room_body) or digest not in text_of(room_body):
             fails.append("Hazel room card omits exact path/digest for %s" % rel)
+        map_link = re.search(r'<a\b[^>]*\bclass="([^"]*)"[^>]*\bhref="#%s"' % re.escape(cid), page)
+        if row.get("standing") != "conformant" and (not map_link or "hasgap" not in map_link.group(1).split()):
+            fails.append("nonconformant Hazel room is not red: %s" % rel)
     if set(shown) != set(tracked):
         fails.append("public Hazel workspace room set differs from tracked git files")
     workspace_body = card_body(page, "wm-hazel-workspace")
@@ -374,6 +377,36 @@ def registry_landing_recount(page):
         for value in (row.get("revision"), row.get("standing"), row.get("predecessor_revision")):
             if value and str(value) not in registry_words:
                 fails.append("registry omits holder-transition history value %s" % value)
+    history = card_body(page, "cascade-registry-history")
+    if not history:
+        return fails + ["registry history browser is absent"]
+    seen_nodes, seen_standings, event_cards = {}, {}, []
+    for number, row in enumerate(rows, 1):
+        if row.get("kind") == "node-registered" and row.get("node_id"):
+            seen_nodes[row["node_id"]] = row
+        if row.get("kind") == "standing-recorded" and row.get("node_id"):
+            seen_standings[row["node_id"]] = row
+        event_id = str(row.get("event_id") or "event-%d" % number)
+        cid = "registry-history-" + re.sub(r"[^a-z0-9]+", "-", event_id.lower()).strip("-")
+        event_cards.append(cid)
+        body = card_body(page, cid)
+        halls_at = sum(n.get("node_kind") == "hall" for n in seen_nodes.values())
+        rooms_at = sum(n.get("node_kind") == "room" for n in seen_nodes.values())
+        open_at = sum(s.get("work") == "open" for s in seen_standings.values())
+        dirty_at = sum(s.get("hygiene") == "dirty" for s in seen_standings.values())
+        summary_at = "%d events · %d halls · %d rooms · %d open · %d dirty" % (
+            number, halls_at, rooms_at, open_at, dirty_at)
+        words = text_of(body)
+        if not body or event_id not in words or str(row.get("kind")) not in words or summary_at not in words:
+            fails.append("history event or evidence cut differs at %s" % event_id)
+        if ('href="#%s"' % cid) not in history:
+            fails.append("history browser does not expose %s" % event_id)
+    for offset, cid in enumerate(event_cards):
+        body = card_body(page, cid)
+        before = event_cards[offset - 1] if offset else "cascade-registry-history"
+        after = event_cards[offset + 1] if offset + 1 < len(event_cards) else "cascade-registry"
+        if ('href="#%s"' % before) not in body or ('href="#%s"' % after) not in body:
+            fails.append("history event lacks previous/next navigation: %s" % cid)
     return fails
 
 
@@ -1062,7 +1095,7 @@ def _row_is_of(row, paths, mentions, every=True):
         named = set(_repo_path(f) for f in (named if isinstance(named, list) else [named]))
         want = set(_repo_path(p) for p in paths)
         return want <= named if every else bool(want & named)
-    head = re.split(r"\bdiffs?\b|[,(;]", str(row.get("read") or ""), 1)[0]
+    head = re.split(r"\bdiffs?\b|[,(;]", str(row.get("read") or ""), maxsplit=1)[0]
     return all(re.search(m, head) for m in mentions)
 
 
