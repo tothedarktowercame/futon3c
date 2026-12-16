@@ -134,7 +134,8 @@ def _live_artifact(row: dict[str, str], pages: set[str], storage_root: Path,
 
 
 def _validate_live_row(row: dict[str, str], pages: set[str], storage_root: Path,
-                       commit_repo: Path, now: datetime, terminal: bool = False) -> dict:
+                       commit_repo: Path, now: datetime, terminal: bool = False,
+                       require_unexpired: bool = True) -> dict:
     if row["schema"] != "paperprinter-live-work/v1":
         raise PublicationError("live-work schema differs")
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", row["work_id"]):
@@ -160,7 +161,7 @@ def _validate_live_row(row: dict[str, str], pages: set[str], storage_root: Path,
         raise PublicationError("live-work timestamps are reversed")
     if (expires - updated).total_seconds() > 6 * 3600:
         raise PublicationError("live-work lease exceeds six hours")
-    if not terminal and now >= expires:
+    if require_unexpired and not terminal and now >= expires:
         raise PublicationError("live-work lease is expired")
     if row["scope"] == "page":
         if row["page"] not in pages or row["reach_status"] != "measured" or row["reach_count"] != "1":
@@ -190,7 +191,8 @@ def _validate_live_row(row: dict[str, str], pages: set[str], storage_root: Path,
 def load_live_work_attribution(
         pages: list[str], supplier: Path = LIVE_WORK_SUPPLIER, log_path: Path = LIVE_WORK_LOG,
         storage_root: Path = STORAGE_ROOT, commit_repo: Path = LIVE_WORK_COMMIT_REPO,
-        require_git_commit: bool = True, now: datetime | None = None) -> tuple[list[dict], list[dict]]:
+        require_git_commit: bool = True, now: datetime | None = None,
+        require_unexpired: bool = True) -> tuple[list[dict], list[dict]]:
     now = now or datetime.now(timezone.utc)
     canonical = storage_root / "paperprinter-aligned/campaign/publication/paperprinter-live-work.tsv"
     canonical_log = storage_root / "paperprinter-aligned/campaign/publication/paperprinter-live-work-log.tsv"
@@ -212,7 +214,8 @@ def load_live_work_attribution(
             raise PublicationError("live-work log fields differ")
         raw_log = list(reader)
     page_set = set(pages)
-    live = [_validate_live_row(row, page_set, storage_root, commit_repo, now) for row in raw_live]
+    live = [_validate_live_row(row, page_set, storage_root, commit_repo, now,
+                               require_unexpired=require_unexpired) for row in raw_live]
     history = []
     for row in raw_log:
         checked = _validate_live_row(row, page_set, storage_root, commit_repo, now, terminal=True)
@@ -561,7 +564,10 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
 
 def build(args) -> tuple[Path, dict]:
     pages = load_manifest(args.manifest)
-    live_rows, live_history = load_live_work_attribution(pages)
+    # A static evidence release binds the live-work source bytes but does not
+    # claim those leased rows are currently active; live-status.json applies
+    # the expiry gate independently on every refresh.
+    live_rows, live_history = load_live_work_attribution(pages, require_unexpired=False)
     states = load_state(args.state, pages, args.artifact_root)
     log_length, log_hash = validate_log(args.log, args.staging, args.public_root)
     rows = classify(pages, states, args.artifact_root)
