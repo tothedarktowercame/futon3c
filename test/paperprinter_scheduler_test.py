@@ -95,6 +95,13 @@ class SchedulerTest(unittest.TestCase):
             path.write_text('{bad json}\n')
             with self.assertRaises(scheduler.SchedulerError): scheduler.load_queue(path)
 
+    def test_supplier_contract_is_a_supported_pipeline_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "q"
+            task = {**self.task(1), "kind": "supplier", "prompt": "build supplier contract"}
+            path.write_text(json.dumps(task) + "\n")
+            self.assertEqual([task], scheduler.load_queue(path))
+
     def test_pending_manifest_discovery_is_deterministic_and_excludes_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / "release.tsv"
