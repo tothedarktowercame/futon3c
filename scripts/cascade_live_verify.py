@@ -225,10 +225,19 @@ def authority_recount(page, page_path):
         fails.append("public Hazel workspace room set differs from tracked git files")
     workspace_body = card_body(page, "wm-hazel-workspace")
     legacy_body = card_body(page, "wm-legacy-lean-view")
+    history_body = card_body(page, "wm-specification-history")
     if not workspace_body:
         fails.append("current Hazel workspace is not browsable")
     if not legacy_body:
         fails.append("archaeological Lean-join view is not browsable")
+    if not history_body:
+        fails.append("War Machine specification history is not browsable")
+    if ('href="#wm-legacy-lean-view"' not in workspace_body or
+            'href="#wm-hazel-workspace"' not in legacy_body):
+        fails.append("War Machine specification views lack earlier/later navigation")
+    for group in ("requirements", "alignment", "runtime"):
+        if ('id="wm-hazel-group-%s"' % group) not in page:
+            fails.append("current Hazel workspace omits the %s room group" % group)
     for cid in ("wm-imported", "wm-given", "wm-term", "wm-absent", "wm-other", "wm-limits", "wm-terms"):
         if ('href="#%s"' % cid) not in legacy_body:
             fails.append("archaeological view does not retain %s" % cid)
@@ -1381,6 +1390,8 @@ def selftest(page_path):
          page.replace(AUTHORITY_URL, "https://example.invalid/not-the-source", 1)),
         ("the current Hazel workspace removed from the page",
          page.replace('id="wm-hazel-workspace"', 'id="wm-hazel-workspace-removed"', 1)),
+        ("the War Machine specification history removed from the page",
+         page.replace('id="wm-specification-history"', 'id="wm-specification-history-removed"', 1)),
         ("the archaeological Lean view removed from the page",
          page.replace('id="wm-legacy-lean-view"', 'id="wm-legacy-lean-view-removed"', 1)),
     ]

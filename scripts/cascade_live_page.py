@@ -935,15 +935,30 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
     if authority.get("receipt_path"):
         EXTRA_SOURCES.append(("War Machine holder receipt", authority["receipt_path"], "checked holder observation",
                               "the individual checker results behind the current standing"))
+    history_card = add(Card(
+        "wm-specification-history", "wm", "Browse War Machine specification history", WM, "history",
+        "Use Earlier and Later to move between comparable specification views. The append-only registry "
+        "currently contains only one War Machine holder transition, so missing intermediate observations "
+        "are shown as a gap rather than reconstructed.",
+        G.State("2 browsable views; 1 holder transition", AUTHORITY_LEDGER)))
+    wm.contains.append(history_card.id)
+    history_card.ins = [("the archaeological Lean projection", "wm-legacy-lean-view")]
+    history_card.outs = [("the current tracked Hazel candidate", "wm-hazel-workspace")]
+    history_card.notes.append(Gap("intermediate specification states have no holder observations in the registry"))
+    index["lean"].append((history_card.id,
+                          "intermediate specification states have no holder observations in the registry",
+                          "later append-only holder transitions"))
     authority_revision = authority.get("hazel_revision")
     workspace_revision = workspace.get("revision")
     workspace_card = add(Card(
-        "wm-hazel-workspace", "wm", "Current Hazel workspace (candidate)", WM, "hazel-workspace",
+        "wm-hazel-workspace", "wm", "Current Hazel workspace (candidate)", history_card.id, "hazel-workspace",
         "These are the tracked War Machine Hazel rooms in the live Hazel repository. Exact bytes bound "
-        "by the holder receipt are labelled as such; the rest are work in progress, not authority.",
+        "by the holder receipt are labelled as such; the rest are work in progress, not authority. "
+        "Rooms are grouped mechanically by their tracked filenames to make the workspace legible.",
         G.State("%d tracked rooms" % len(workspace.get("rooms") or []), AUTHORITY_OUT)))
-    wm.contains.append(workspace_card.id)
-    workspace_card.ins = [("read from tracked demo/wm-*.hz files at Hazel revision %s" %
+    history_card.contains.append(workspace_card.id)
+    workspace_card.ins = [("← Earlier: archaeological Lean-join view", "wm-legacy-lean-view"),
+                          ("read from tracked demo/wm-*.hz files at Hazel revision %s" %
                            (workspace_revision or "unreadable"), None)]
     workspace_card.outs = [("the current holder observation", current.id)]
     workspace_card.sections.append(("Revision", [
@@ -955,17 +970,49 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
         workspace_card.notes.append(Gap(words))
         index["lean"].append((workspace_card.id, words, "a new checked holder observation"))
     bound = {os.path.basename(r["path"]): r["sha256"] for r in authority.get("authority_rooms") or []}
+    group_specs = collections.OrderedDict([
+        ("requirements", ("Requirement rooms", "Files ending in row-room.hz: one room per named requirement row.")),
+        ("alignment", ("Alignment and conformance", "Tracked manifests, witnesses, crosswalks and wiring-preservation rooms.")),
+        ("runtime", ("Runtime, carriers and stage projection", "Tracked runtime boundaries, adapters, carriers and stage rooms.")),
+        ("model", ("Other model sources", "Tracked model rooms not classified by the three filename rules above.")),
+    ])
+
+    def room_group(filename):
+        if filename.endswith("-row-room.hz"):
+            return "requirements"
+        if any(word in filename for word in ("aligned-", "crosswalk", "wiring-preservation")):
+            return "alignment"
+        if any(word in filename for word in ("runtime", "carrier", "stage-projection", "three-layer")):
+            return "runtime"
+        return "model"
+
+    grouped = collections.OrderedDict((key, []) for key in group_specs)
+    for room in workspace.get("rooms") or []:
+        grouped[room_group(os.path.basename(room["path"]))].append(room)
+    group_cards = {}
+    for key, (title, description) in group_specs.items():
+        if not grouped[key]:
+            continue
+        group_card = add(Card(
+            "wm-hazel-group-" + key, "wm", title, workspace_card.id, "hazel-room-group",
+            description + " This grouping is a reading aid, not an authority or completion claim.",
+            G.State("%d tracked rooms" % len(grouped[key]), AUTHORITY_OUT)))
+        workspace_card.contains.append(group_card.id)
+        group_card.ins = [("classified from the tracked filename at this workspace revision", workspace_card.id)]
+        group_card.outs = [("the current holder observation", current.id)]
+        group_cards[key] = group_card
     for room in workspace.get("rooms") or []:
         rel = room["path"]
         path = os.path.join(HOME, "hazel", rel)
         base = os.path.basename(rel)
         cid = "wm-hazel-room-" + re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
         exact_bound = bound.get(base) == room["sha256"]
-        room_card = add(Card(cid, "wm", base, workspace_card.id, "hazel-room",
+        group_card = group_cards[room_group(base)]
+        room_card = add(Card(cid, "wm", base, group_card.id, "hazel-room",
                              "A tracked Hazel room. This card shows the exact source rather than inferring "
                              "that the room is complete.",
                              G.State("holder-bound input" if exact_bound else "tracked candidate", AUTHORITY_OUT)))
-        workspace_card.contains.append(room_card.id)
+        group_card.contains.append(room_card.id)
         room_card.ins = [("%s at SHA-256 %s" % (rel, room["sha256"]), None)]
         room_card.outs = [("bound by the current holder receipt" if exact_bound else
                            "awaits a checked holder observation", current.id)]
@@ -997,13 +1044,13 @@ def build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, wor
     EXTRA_SOURCES.append(("cascade-live-authority.json", AUTHORITY_OUT, "immutable build projection",
                           "one-revision snapshot of the current Hazel workspace and holder binding"))
     legacy = add(Card(
-        "wm-legacy-lean-view", "wm", "Archaeological Lean-join view (not current)", WM, "legacy",
+        "wm-legacy-lean-view", "wm", "Archaeological Lean-join view (not current)", history_card.id, "legacy",
         "This preserves the earlier all-clear-looking rooms for inspection. They classify joins in an "
         "older Lean-derived diagram; they do not state current War Machine or Hazel conformance.",
         G.State("historical projection", dag_path) if dag_path else G.State(G.NOT_MEASURED, None)))
-    wm.contains.append(legacy.id)
+    history_card.contains.insert(0, legacy.id)
     legacy.ins = [("the older generated Lean join diagram", None)]
-    legacy.outs = [("retained for comparison with the current holder and Hazel workspace", current.id)]
+    legacy.outs = [("Later → current tracked Hazel candidate", workspace_card.id)]
     legacy.notes.append("Empty classes below are historical observations, not an all-clear verdict.")
     wm.notes.append("The authoritative holder currently says %s. Empty categories below describe only the older "
                     "Lean-join classification; they do not establish conformance." % standing)
