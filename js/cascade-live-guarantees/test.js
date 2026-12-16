@@ -63,6 +63,7 @@ const BAD = [
   ['a tab link the walk never clicked', f => { f.clicks = f.clicks.filter(k => k.href !== 'p-b' || k.kind !== 'tab'); }, 'the walk saw the page'],
   ['a fold-out that stays shut when linked to', f => { view(f, 'leaf').targetOpen = false; }, 'what a link points at is what is shown'],
   ['a Hazel room without a completion criterion', f => { f.model.cards[1].reader.completion=''; }, 'each Hazel room states the inference a reader can make'],
+  ['a Hazel room with a vague current reading', f => { f.model.cards[1].reader.current='The source exists.'; }, 'each Hazel room states the inference a reader can make'],
   ['a Hazel room presented as a filename', f => { f.model.cards[1].title='wm-cascade.hz'; }, 'each Hazel room states the inference a reader can make'],
   ['a Hazel room with an untyped gap', f => { f.model.cards[1].looseGaps=['[gap: unclear]']; }, 'each Hazel room states the inference a reader can make'],
   ['a Hazel room hole without a discharge condition', f => { f.model.cards[1].holes[0].discharge=''; }, 'each Hazel room states the inference a reader can make'],
