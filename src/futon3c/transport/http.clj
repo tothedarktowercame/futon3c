@@ -10799,6 +10799,12 @@
                      (contains? payload :run-id)
                      (assoc :run-id (:run-id payload))
 
+                     (contains? payload :aligned-authority)
+                     (assoc :wm/aligned-authority (:aligned-authority payload))
+
+                     (contains? payload :aligned-source-pins)
+                     (assoc :wm/aligned-source-pins (:aligned-source-pins payload))
+
                      (nonblank-string? (:trigger payload))
                      (assoc :trigger (keyword (:trigger payload)))
 
@@ -10863,7 +10869,8 @@
                                                   [:author :reviewer :repair-reviewer
                                                    :task
                                                    :run-id :trigger :measured-acquisition
-                                                   :flight-edn :issuing-caller :g-law :interpretation-seats])))
+                                                   :flight-edn :issuing-caller :g-law :interpretation-seats
+                                                   :aligned-authority :aligned-source-pins])))
                   ;; Ordinary clicks without an explicit cast acquire one
                   ;; from the live Agency roster before their ration is
                   ;; consumed. Keep that exact resolved cast through

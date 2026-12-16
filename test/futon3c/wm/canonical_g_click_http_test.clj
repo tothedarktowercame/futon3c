@@ -46,3 +46,29 @@
       (is (= 200 (:status (handler (request {})))))
       (is (not (contains? (second @calls) :task)))
       (is (not (contains? (:acceptance-payload (second @calls)) :task))))))
+
+(deftest aligned-authority-and-source-pins-cross-http-unchanged
+  (let [handler (http/make-handler {})
+        calls (atom [])
+        authority {:lean-revision "lean:abc" :hazel-revision "hazel:def"}
+        sources {:meta-field "sha256:meta"
+                 :pattern-corpus "sha256:patterns"
+                 :operator-turns "sha256:turns"}
+        body {:run-id "2026-10-22-aab6ddc5-924e-46e5-b28a-c12feccf4ddf"
+              :trigger "duree-click-on-demand"
+              :aligned-authority authority
+              :aligned-source-pins sources}
+        request {:request-method :post :uri "/api/alpha/wm/click" :headers {}
+                 :body (java.io.ByteArrayInputStream.
+                        (.getBytes (json/generate-string body) "UTF-8"))}]
+    (with-redefs [service/click! (fn [opts] (swap! calls conj opts) {:started true})
+                  service/prepare-ordinary-click-opts identity
+                  service/cast-preflight-refusal (constantly nil)
+                  registry/reset-session! (constantly {:ok true})]
+      (is (= 200 (:status (handler request))))
+      (is (= authority (:wm/aligned-authority (first @calls))))
+      (is (= sources (:wm/aligned-source-pins (first @calls))))
+      (is (= authority (get-in (first @calls)
+                               [:acceptance-payload :aligned-authority])))
+      (is (= sources (get-in (first @calls)
+                             [:acceptance-payload :aligned-source-pins]))))))
