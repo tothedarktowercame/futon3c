@@ -16,11 +16,14 @@ async function main(file) {
     if(JSON.stringify(plain)!==JSON.stringify(expected))throw new Error('incomplete no-JS figure: '+JSON.stringify(plain));
     if(JSON.stringify(enhanced)!==JSON.stringify(expected))throw new Error('JS changed primary interpretation: '+JSON.stringify(enhanced));
     const p=await browser.newPage({viewport:{width:1440,height:900}});await p.goto(url);await p.screenshot({path:'/tmp/capacity-herd-review-1440.png',fullPage:true});
-    const narrow=await browser.newPage({viewport:{width:700,height:768}});await narrow.goto(url);await narrow.screenshot({path:'/tmp/capacity-herd-review-narrow.png',fullPage:true});
+    const narrow=await browser.newPage({viewport:{width:700,height:768}});await narrow.goto(url);
+    const legibility=await narrow.evaluate(()=>{const body=parseFloat(getComputedStyle(document.body).fontSize),label=parseFloat(getComputedStyle(document.querySelector('.event-label')).fontSize),note=parseFloat(getComputedStyle(document.querySelector('.panel-note')).fontSize),box=document.querySelector('.figure-scroll'),aff=document.querySelector('.scroll-affordance');return{body,label,note,ratio:label/body,scrollWidth:box.scrollWidth,clientWidth:box.clientWidth,overflows:box.scrollWidth>box.clientWidth,affordance:aff.getClientRects().length>0};});
+    if(!(legibility.label>=12&&legibility.note>=12&&legibility.ratio>=0.75&&legibility.overflows&&legibility.affordance))throw new Error('narrow figure is complete but illegible: '+JSON.stringify(legibility));
+    await narrow.screenshot({path:'/tmp/capacity-herd-review-narrow.png',fullPage:true});
     await p.click('#trace-paths');
     const trace=await p.evaluate(()=>({pressed:document.getElementById('trace-paths').getAttribute('aria-pressed'),tracing:document.querySelector('.capacity-figure').classList.contains('tracing'),edges:[...document.querySelectorAll('.causal')].filter(e=>e.getClientRects().length>0).length}));
     if(JSON.stringify(trace)!==JSON.stringify({pressed:'true',tracing:true,edges:12}))throw new Error('optional trace damaged figure: '+JSON.stringify(trace));
-    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,trace,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
+    console.log(JSON.stringify({ok:true,noJS:plain,JS:enhanced,narrowLegibility:legibility,trace,screenshots:['/tmp/capacity-herd-review-1440.png','/tmp/capacity-herd-review-narrow.png']}));
   } finally {await browser.close();}
 }
 main(process.argv[2]).catch(e=>{console.error(e.message);process.exit(1)});
