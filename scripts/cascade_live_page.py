@@ -3530,14 +3530,49 @@ def render_mashup_examples():
                  title, cascade_html, gap_html, consequence])))
     return (
         '<section id="speculative-mashups" aria-labelledby="mashup-title" data-example-standing="fictional-demo">'
-        '<header class="mashup-header"><p class="section-number">Part 3 · Composition</p>'
-        '<h2 id="mashup-title">What becomes possible when capabilities meet?</h2>'
+        '<header class="mashup-header"><p class="section-number">Part 3 · Prospective composition</p>'
+        '<h2 id="mashup-title">How can representations of capacity reveal new possibilities for collaboration?</h2>'
         '<p class="mashup-dek">These invented profiles show how FUTON could expose a promising team-up and, equally importantly, the capability still missing from it. They are not Apollo Commons members, endorsements, forecasts, or measured outcomes.</p></header>'
         '<blockquote cite="https://www.theapollocommons.com/whitepaper#gap">'
         '<p>“This is not a talent gap. It is a coordination gap and a capital-architecture gap.”</p>'
         '<cite><a href="https://www.theapollocommons.com/whitepaper#gap">Apollo Commons whitepaper · The Gap</a></cite></blockquote>'
         '<div class="profile-strip" aria-label="Five fictional capability profiles"><p>Illustrative profiles across five pillars</p><ul>%s</ul></div>'
         '<div class="mashup-grid">%s</div>'
+        '</section>' % (profile_html, "".join(case_html)))
+
+
+def render_flyaway(number):
+    """One spoken transition, placed where its idea enters the scrollytelling sequence."""
+    copy = {
+        1: ("Why benefit needs an information system",
+            "Benefit can emerge across several interactions, people, artifacts, and moments in time. No participant’s memory or private AI conversation contains the whole route. To understand propagation rather than merely notice an outcome, a group needs a shared representation of who interacted, which capacities appeared, what evidence supports each link, and which effects remain only possible."),
+        2: ("Reverse the machinery, then run it forwards",
+            "Dallas and Santa Fe reverse-engineer value creation: begin with reported outcomes and reconstruct the interactions and capacities that made them possible. Once those capacities have names and relations, the same machinery can run forwards. It can ask which untried combination of people and capabilities might produce a useful next interaction—and which missing input would prevent it."),
+        3: ("A possibility is not yet a collective decision",
+            "A promising composition becomes actionable only when a community can compare it with alternatives, name who may decide and commit resources, expose maintenance and harm obligations, and state what evidence would count as success. Discovery proposes where benefit might emerge; governance decides whether to create those conditions and later tests whether benefit did emerge."),
+    }
+    title, text = copy[number]
+    return ('<aside class="flyaway" data-transition="%d" aria-labelledby="flyaway-%d-title">'
+            '<p class="flyaway-label">Presenter transition · %d of 3</p><h2 id="flyaway-%d-title">%s</h2>'
+            '<p>%s</p></aside>' % (number, number, number, number, html.escape(title), html.escape(text)))
+
+
+def render_catalogue_bridge():
+    return (
+        '<aside id="catalogue-bridge" aria-labelledby="catalogue-bridge-title">'
+        '<p class="flyaway-label">Part 2 hinge · from episode to reusable representation</p>'
+        '<h2 id="catalogue-bridge-title">Why does an interaction history become a capability catalogue?</h2>'
+        '<p>The network records particular episodes: Joe and Rob made reusable IR machinery; Joe and Murch developed organisational understanding and a fellowship case. FUTON abstracts those effects into named capacities and relations. The catalogue is the resulting inventory: not a shop window or ranking, but a way to ask which recorded work builds a desired capacity directly, which reaches it through another capability, and where no path is yet known.</p>'
+        '<p>That abstraction is what makes one history useful beyond its original participants. It turns “what happened here?” into “what kinds of capacity exist, and what else could they enable?”</p></aside>')
+
+
+def render_gap_closing():
+    """Separate demonstrated coordination affordances from the proposed capital extension."""
+    return (
+        '<section id="gap-closing" aria-labelledby="gap-closing-title"><header>'
+        '<p class="section-number">Part 4 · Collective decision and evaluation</p>'
+        '<h2 id="gap-closing-title">How can a community decide which possibilities merit investment—and determine whether they delivered benefit?</h2>'
+        '<p class="decision-dek">FUTON sits between explaining how value emerged and deliberately creating conditions for value to emerge. A proposed collaboration therefore needs both a decision process and a later comparison between its predicted and observed consequences.</p></header>'
         '<aside class="claim-ladder" aria-labelledby="claim-title"><div><p class="section-number">Formal benefit model</p>'
         '<h3 id="claim-title">A better composition is a hypothesis before it is a result</h3>'
         '<p class="estimand">Δ<sub>bloom</sub>(P,K,T,I;E) = Pr(K persists at T | do(I=1), E) − Pr(K persists at T | do(I=0), E)</p></div>'
@@ -3547,31 +3582,7 @@ def render_mashup_examples():
         '<li><strong>Repeated</strong><span>replication across contexts</span></li>'
         '<li><strong>Scale-supported</strong><span>transport and harm evidence</span></li></ol>'
         '<p class="claim-boundary"><strong>Standing now: formalised, not estimated.</strong> The demo makes missing inputs and testable benefit claims inspectable. It does not yet demonstrate improved chances of success at scale.</p></aside>'
-        '</section>' % (profile_html, "".join(case_html)))
-
-
-def render_flyaway(number):
-    """One spoken transition, placed where its idea enters the scrollytelling sequence."""
-    copy = {
-        1: ("From scattered work to visible consequence",
-            "People now do substantial work with AI assistants, but it is scattered across conversations, specifications, missions, and code. Even when the work is visible, its real-world benefits are not. FUTON makes the work—and the question of who benefits—inspectable."),
-        2: ("From evidence to a possible composition",
-            "An interaction can produce understanding or machinery; that capacity can enter a later interaction; a new possibility can appear. Solid paths are realised or reported. Dotted paths stay prospective. The route matters because it lets a benefit claim be supported or defeated."),
-        3: ("From a promising team to a testable claim",
-            "If we can describe what people need and what they can contribute, we can look for useful combinations and name the missing capability before a project fails. These cascades are structured hypotheses, not proof of impact at scale; pilots with independent observations come next."),
-    }
-    title, text = copy[number]
-    return ('<aside class="flyaway" data-transition="%d" aria-labelledby="flyaway-%d-title">'
-            '<p class="flyaway-label">Presenter transition · %d of 3</p><h2 id="flyaway-%d-title">%s</h2>'
-            '<p>%s</p></aside>' % (number, number, number, number, html.escape(title), html.escape(text)))
-
-
-def render_gap_closing():
-    """Separate demonstrated coordination affordances from the proposed capital extension."""
-    return (
-        '<section id="gap-closing" aria-labelledby="gap-closing-title"><header>'
-        '<p class="section-number">Closing note · what the software changes</p>'
-        '<h2 id="gap-closing-title">Two gaps, at two different evidence standings</h2></header>'
+        '<h3 class="two-gaps-title">Two institutional gaps, at two different evidence standings</h3>'
         '<div class="gap-columns"><article data-gap="coordination"><h3>Coordination gap</h3>'
         '<p><strong>Demonstrated here as a software affordance.</strong> The page joins capabilities, work, people, evidence, missing roles, and prospective benefits in one inspectable route. A group can see why a team-up was proposed, which input is absent, who would need to care for the result, and what observation could move the claim.</p>'
         '<ul><li>shared capability vocabulary</li><li>typed missing inputs and refusals</li><li>visible stewardship and care loops</li><li>benefit claims linked to evidence standing</li></ul></article>'
@@ -3796,11 +3807,13 @@ body{max-width:90rem}.capacity-figure{width:1400px}
 .catalogue-pin{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .8rem;font-size:.85rem}.catalogue-pin dt{font-weight:600}.catalogue-pin dd{margin:0;overflow-wrap:anywhere}.catalogue-wheels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.6rem 0}.catalogue-wheel{min-width:0;border:1px solid #cfd7d9;border-radius:12px;background:#f8fbfb;padding:.8rem;box-shadow:0 6px 18px rgba(30,48,55,.06)}.catalogue-wheel>h3{margin:.1rem 0;font:500 1.25rem/1.2 Georgia,serif}.catalogue-wheel>p{min-height:2.8em;margin:.35rem 0;color:#596273;font-size:.85rem}.wheel-scroll{height:20rem;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-color:#7f989e #e5ecee;scrollbar-width:thin;border-top:1px solid #cfd7d9;border-bottom:1px solid #cfd7d9;padding:.15rem .5rem}.wheel-scroll:focus{outline:3px solid #4d8490;outline-offset:2px}.wheel-scroll>li,.wheel-scroll>.alignment-card{scroll-snap-align:start;scroll-margin-top:.15rem}.catalogue-wheel ul,#typed-gaps ul{padding-left:1.2rem}.catalogue-wheel li,#typed-gaps li{margin:0;padding:.6rem .1rem;border-bottom:1px solid #e0e6e8}.relation-path{color:#4e555e}.alignment-card{border-bottom:1px solid #d5dcde;padding:.65rem .15rem;max-width:60rem}.alignment-card h3{margin:.1rem 0;font-size:1rem}.alignment-card p{margin:.25rem 0;font-size:.85rem}#benefit-catalogue select{font:inherit;max-width:100%}
 #speculative-mashups{margin:5rem calc(50% - 50vw) 3rem;padding:5rem max(1.25rem,calc((100vw - 90rem)/2));background:linear-gradient(180deg,#edf7f7,#fffaf3 44%,#f8fbfb);color:#20242a;position:relative;overflow:hidden;border-top:1px solid #cbd9da;border-bottom:1px solid #cbd9da}.mashup-header{position:relative;max-width:58rem}.section-number,.case-kicker{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#9b5608}.mashup-header h2{font:400 clamp(2.4rem,5vw,5.4rem)/.97 Georgia,serif;max-width:15ch;margin:.5rem 0 1.2rem;color:#173f49}.mashup-dek{font:1.12rem/1.55 system-ui,sans-serif;max-width:46rem;color:#4e555e}#speculative-mashups blockquote{position:relative;margin:3.5rem 0;padding:1.4rem 0 1.4rem 2rem;border-left:3px solid #b36b16;max-width:58rem}#speculative-mashups blockquote p{font:400 clamp(1.45rem,3vw,2.4rem)/1.2 Georgia,serif;margin:0;color:#173f49}#speculative-mashups blockquote cite{display:block;margin-top:1rem;font:normal .78rem/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.1em}#speculative-mashups a{color:#174f86}.profile-strip{position:relative;border-top:1px solid #b9c9cc;border-bottom:1px solid #b9c9cc;padding:1rem 0 1.2rem;margin:3rem 0}.profile-strip>p{font-size:.75rem;text-transform:uppercase;letter-spacing:.12em;color:#60767c}.profile-strip ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:1rem}.profile-strip li{display:flex;flex-direction:column;gap:.15rem}.profile-strip li span{font:1.3rem Georgia,serif;color:#173f49}.profile-strip li strong{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:#9b5608}.profile-strip li small{color:#596273}.mashup-grid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}.mashup-card{background:rgba(255,255,255,.88);padding:1.5rem;min-height:42rem;border:1px solid #cbd9da;border-radius:12px;box-shadow:0 10px 24px rgba(30,48,55,.07)}.mashup-card h3{font:400 2rem/1.1 Georgia,serif;margin:.45rem 0;color:#173f49}.case-purpose{color:#596273;min-height:3em}.mashup-card dl{margin:1.2rem 0}.mashup-card dl div{border-top:1px solid #d7e0e1;padding:.55rem 0}.mashup-card dt{font-size:.68rem;text-transform:uppercase;letter-spacing:.09em;color:#60767c}.mashup-card dd{margin:.2rem 0}.standing{color:#9b5608}.mini-cascade{margin:1.2rem 0}.mini-cascade h4,.open-ports h4{margin:0;font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#76551c}.mini-cascade ol{list-style:none;padding:0;margin:.6rem 0}.cascade-node{position:relative;margin:0 0 0 1rem;padding:.45rem .45rem .7rem 1.35rem;border-left:2px solid #247486}.cascade-node:before{content:"";position:absolute;left:-.42rem;top:.55rem;width:.65rem;height:.65rem;border-radius:50%;background:#fff;border:2px solid #247486}.cascade-node:not(:last-child):after{content:"↓";position:absolute;left:-.31rem;bottom:-.45rem;color:#247486;background:#fff;font-size:.7rem}.cascade-node span{display:block;font-weight:600}.cascade-node small{color:#60767c;text-transform:uppercase;letter-spacing:.06em}.cascade-node.blocked-input,.cascade-node.refused-output{border-left-style:dashed;border-left-color:#a33}.cascade-node.blocked-input:before,.cascade-node.refused-output:before{border-color:#a33;background:#fff4f2}.cascade-node.prospective-benefit{border-left-style:dotted;border-left-color:#b36b16}.cascade-node.prospective-benefit:before{border-color:#b36b16;background:#fff8e9}.open-ports{border:1px solid #d9b46a;background:#fffaf0;padding:.8rem;margin:1.1rem 0}.open-ports ul{padding-left:1.1rem;margin:.5rem 0 0}.case-consequence{font-size:.9rem;color:#4e555e}.claim-ladder{position:relative;margin-top:4rem;padding:2rem;border:1px solid #b9c9cc;background:rgba(255,255,255,.72);display:grid;grid-template-columns:minmax(16rem,1fr) minmax(24rem,1.4fr);gap:3rem}.claim-ladder h3{font:400 2rem/1.15 Georgia,serif;margin:.4rem 0;color:#173f49}.estimand{font:1rem/1.5 ui-monospace,monospace;color:#795400;overflow-wrap:anywhere}.claim-ladder ol{list-style:none;padding:0;margin:0}.claim-ladder li{display:grid;grid-template-columns:12rem 1fr;border-top:1px solid #d4dddd;padding:.55rem 0;color:#7a8385}.claim-ladder li.current{color:#20242a;border-top-color:#b36b16}.claim-ladder li span{font-size:.85rem}.claim-boundary{grid-column:1/-1;margin:0;padding-top:1rem;border-top:1px solid #b9c9cc;color:#4e555e}
 .flyaway{max-width:64rem;margin:5rem auto;padding:3rem clamp(1.5rem,6vw,5rem);background:linear-gradient(135deg,#f8fbfb,#fffaf3);border-top:1px solid #b9c9cc;border-bottom:1px solid #b9c9cc;box-shadow:0 14px 36px rgba(30,48,55,.06)}.flyaway-label{font:600 .72rem/1.2 system-ui,sans-serif;letter-spacing:.15em;text-transform:uppercase;color:#9b5608}.flyaway h2{font:400 clamp(1.8rem,4vw,3.4rem)/1.05 Georgia,serif;color:#173f49;max-width:18ch;margin:.5rem 0 1rem}.flyaway>p:last-child{font:1.15rem/1.6 Georgia,serif;max-width:48rem;color:#384b50}.flyaway[data-transition="2"]{transform:translateX(4vw)}.flyaway[data-transition="3"]{transform:translateX(-4vw)}
-#gap-closing{margin:4rem auto;max-width:74rem;padding:2.5rem;border:1px solid #b9c9cc;background:#fff}#gap-closing>header{max-width:48rem}#gap-closing h2{font-size:2.2rem;color:#173f49}.gap-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#b9c9cc;border:1px solid #b9c9cc;margin:2rem 0}.gap-columns article{background:#f8fbfb;padding:1.5rem}.gap-columns article[data-gap="capital"]{background:#fffaf0}.gap-columns h3{font:400 1.65rem/1.15 Georgia,serif;color:#173f49;margin:.1rem 0 .7rem}.gap-columns ul{padding-left:1.2rem}.gap-next{border-left:3px solid #b36b16;padding:.4rem 0 .4rem 1rem;max-width:58rem}.stewardship dd{color:#8a3d32}
+#catalogue-bridge{max-width:62rem;margin:4rem auto 2rem;padding:2rem 2.5rem;border-left:4px solid #247486;background:#f8fbfb}#catalogue-bridge h2{font:400 2rem/1.15 Georgia,serif;color:#173f49;margin:.5rem 0 1rem}#catalogue-bridge>p:not(.flyaway-label){max-width:52rem;color:#384b50}
+#gap-closing{margin:4rem auto;max-width:74rem;padding:2.5rem;border:1px solid #b9c9cc;background:#fff}#gap-closing>header{max-width:62rem}#gap-closing h2{font-size:2.2rem;color:#173f49}.decision-dek{font:1.08rem/1.55 Georgia,serif;color:#384b50}.two-gaps-title{font:400 1.8rem/1.2 Georgia,serif;color:#173f49;margin:3rem 0 1rem}.gap-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#b9c9cc;border:1px solid #b9c9cc;margin:0 0 2rem}.gap-columns article{background:#f8fbfb;padding:1.5rem}.gap-columns article[data-gap="capital"]{background:#fffaf0}.gap-columns h3{font:400 1.65rem/1.15 Georgia,serif;color:#173f49;margin:.1rem 0 .7rem}.gap-columns ul{padding-left:1.2rem}.gap-next{border-left:3px solid #b36b16;padding:.4rem 0 .4rem 1rem;max-width:58rem}.stewardship dd{color:#8a3d32}
 @media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
 @media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid,.gap-columns{grid-template-columns:1fr}.mashup-card{min-height:0}.claim-ladder{grid-template-columns:1fr;gap:1.5rem}.claim-boundary{grid-column:auto}.claim-ladder li{grid-template-columns:1fr}.mashup-header h2{font-size:2.7rem}.flyaway{transform:none!important;margin:3rem 0;padding:2rem 1.25rem}#gap-closing{padding:1.5rem}}
 """
     catalogue_html = render_capacity_catalogue(catalogue)
+    catalogue_bridge = render_catalogue_bridge()
     mashup_html = render_mashup_examples()
     flyaways = [render_flyaway(i) for i in (1, 2, 3)]
     gap_closing = render_gap_closing()
@@ -3809,14 +3822,15 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<title>Value flowing through a small interaction network</title><style>%s</style></head><body><main>'
             '<p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certification detail</a></p>'
             '<article id="chapter-1" aria-labelledby="chapter-title"><header><p>Part 1 · Beneficial cascades</p>'
-            '<h1 id="chapter-title">How can we decide which available task is most likely to create benefit — and for whom?</h1>'
+            '<h1 id="chapter-title">How does benefit arise through interactions?</h1>'
             '<p class="dek">FUTON is an inspectable workbench where groups can see what work is available, what has been done, and who could benefit before deciding what to do next.</p></header>'
             '<section class="art-route" aria-labelledby="route-title"><div class="art-route-copy"><h2 id="route-title">From an artwork to an empirical question</h2>'
             '<p class="chapter-copy"><a href="https://oaggao.ca/visit/arts-corridor/">Rich Loen’s Ottawa public artwork <em>Kindness Cascade</em></a> was the route by which Joe encountered Fowler and Christakis’s study, <a href="https://arxiv.org/abs/0908.3497"><em>Cooperative Behavior Cascades in Human Social Networks</em></a>. The artwork offers a public metaphor; the paper reports an empirical result. Neither, by itself, demonstrates the benefits shown in the worked example below.</p>'
             '<section aria-labelledby="workbench-title"><h2 id="workbench-title">A workbench for beneficial cascades</h2>'
             '<p class="chapter-copy">FUTON asks groups to create, discover, inhabit, and inspect beneficial cascades. It records missions, specifications, evidence, and human–agent interactions. Activity, adoption, and contribution are not automatically benefit: unsupported claims and possible harms stay visible rather than being coloured green.</p></section></div>'
             '<figure id="kindness-cascade-photo"><img src="%s" width="1380" height="1545" loading="eager" decoding="async" alt="Branching black paths connect coloured circular nodes in Rich Loen’s Kindness Cascade artwork."><figcaption>Kindness Cascade 2026, Rich Loen — photograph by Joe Corneli</figcaption></figure></section>%s'
-            '<section aria-labelledby="example-title"><p class="section-number">Part 2 · Evidence in motion</p><h2 id="example-title">Worked example: Dallas, remote conversations, and Santa Fe</h2>'
+            '<section aria-labelledby="example-title"><p class="section-number">Part 2 · Representation</p><h2 id="example-title">How can we represent the capacities that interactions produce?</h2>'
+            '<p class="dek"><strong>Worked example:</strong> Dallas, remote conversations, and Santa Fe.</p>'
             '<p class="dek">A small operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
             '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>'
             '<p class="orientation"><small>Orientation, not an empirical conclusion.</small> This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions.</p>'
@@ -3829,16 +3843,16 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
             '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
             '</div></div><details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details></section>'
-            '%s%s%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
+            '%s%s%s%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
             '</article></main><script>%s</script></body></html>\n' %
-            (style, HERD_ARTWORK, flyaways[0], svg, catalogue_html, flyaways[1], mashup_html,
+            (style, HERD_ARTWORK, flyaways[0], svg, catalogue_bridge, catalogue_html, flyaways[1], mashup_html,
              flyaways[2], gap_closing, script))
 
 
 def check_capacity_herd_chapter(page):
     """Reject an essay that loses a required claim boundary or progressive-enhancement seam."""
     required = [
-        "How can we decide which available task is most likely to create benefit — and for whom?",
+        "How does benefit arise through interactions?",
         'data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"',
         "The artwork offers a public metaphor; the paper reports an empirical result.",
         'href="https://oaggao.ca/visit/arts-corridor/"',
@@ -3866,7 +3880,7 @@ def check_capacity_herd_chapter(page):
         "Both mutual certificates remain false", 'class="capacity-figure"']
     required.extend([
         'id="speculative-mashups"', 'data-example-standing="fictional-demo"',
-        "What becomes possible when capabilities meet?", "Illustrative profiles across five pillars",
+        "How can representations of capacity reveal new possibilities for collaboration?", "Illustrative profiles across five pillars",
         'data-case-id="common-light" data-standing="pilot-reviewable"',
         'data-case-id="civic-future-room" data-standing="blocked-missing-input"',
         'data-case-id="evidence-to-experience" data-standing="concept-reviewable"',
@@ -3874,18 +3888,22 @@ def check_capacity_herd_chapter(page):
         "Standing now: formalised, not estimated.",
         "It does not yet demonstrate improved chances of success at scale.",
         "They are not Apollo Commons members, endorsements, forecasts, or measured outcomes.",
-        "Part 1 · Beneficial cascades", "Part 2 · Evidence in motion", "Part 3 · Composition",
+        "Part 1 · Beneficial cascades", "Part 2 · Representation", "Part 3 · Prospective composition",
+        "Part 4 · Collective decision and evaluation",
         'class="catalogue-wheels"', 'class="wheel-scroll" id="direct-items" tabindex="0"',
         'class="wheel-scroll" id="one-hop-items" tabindex="0"',
         'class="wheel-scroll" id="catalogue-cards" tabindex="0"',
         'class="flyaway" data-transition="1"', 'class="flyaway" data-transition="2"',
-        'class="flyaway" data-transition="3"', "From scattered work to visible consequence",
-        "From evidence to a possible composition", "From a promising team to a testable claim",
-        "These cascades are structured hypotheses, not proof of impact at scale",
+        'class="flyaway" data-transition="3"', "Why benefit needs an information system",
+        "Reverse the machinery, then run it forwards", "A possibility is not yet a collective decision",
+        'id="catalogue-bridge"', "Why does an interaction history become a capability catalogue?",
+        "reverse-engineer value creation", "the same machinery can run forwards",
         'class="mini-cascade" aria-label="Common Light benefit cascade"',
         'class="mini-cascade" aria-label="Civic Future Room benefit cascade"',
         'class="mini-cascade" aria-label="Evidence to Experience benefit cascade"',
-        'id="gap-closing"', "Two gaps, at two different evidence standings",
+        'id="gap-closing"', "How can a community decide which possibilities merit investment",
+        "FUTON sits between explaining how value emerged and deliberately creating conditions for value to emerge",
+        "Two institutional gaps, at two different evidence standings",
         "Demonstrated here as a software affordance.", "Proposed mechanism; not demonstrated financing.",
         "this page neither allocates money nor establishes that a financing arrangement is fair or effective",
         "maintenance owner not yet named", "domain and post-installation stewards not yet named",
@@ -4209,7 +4227,7 @@ def main(argv):
     if chapter_fails or herd.count('causal realised"') != 10 or herd.count('causal prospective"') != 3:
         raise ValueError("standalone capacity herd chapter failed: " + ", ".join(chapter_fails))
     # Exact plants: each contract-bearing string is independently necessary.
-    for token in ("How can we decide which available task is most likely to create benefit — and for whom?",
+    for token in ("How does benefit arise through interactions?",
                   'data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"',
                   '<section class="narrative-step" tabindex="0" data-essay-step="1">',
                   '<section class="narrative-step" tabindex="0" data-essay-step="2">',
