@@ -49,6 +49,7 @@ import futon_guide as G  # noqa: E402
 HOME = os.path.expanduser("~")
 OUT = os.environ.get("CASCADE_LIVE_OUT", "/var/www/zone.hyperreal.enterprises/wip/cascade-live.html")
 HERD_OUT = os.environ.get("CAPACITY_HERD_OUT", "/var/www/zone.hyperreal.enterprises/wip/capacity-herd.html")
+HERD_ARTWORK = "kindness-cascade-joe.png"
 AUTHORITY_OUT = os.environ.get(
     "CASCADE_LIVE_AUTHORITY_OUT",
     "/var/www/zone.hyperreal.enterprises/wip/cascade-live-authority.json")
@@ -3616,6 +3617,8 @@ def render_capacity_herd(cards):
     script = """(function(){
 var root=document.documentElement,body=document.body,steps=[].slice.call(document.querySelectorAll('.narrative-step'));
 var play=document.getElementById('trace-paths'),reset=document.getElementById('trace-reset'),status=document.getElementById('trace-status');
+var figure=document.querySelector('.capacity-figure'),nodes=figure?[].slice.call(figure.querySelectorAll('.semantic-node')):[];
+var edges=figure?[].slice.call(figure.querySelectorAll('.semantic-edge')):[];
 var timer=null,nextStep=1,manualUntil=0,delay=window.matchMedia('(prefers-reduced-motion: reduce)').matches?500:1400;
 root.classList.add('essay-enhanced');
 function activate(step){body.dataset.essayStep=step;steps.forEach(function(s){s.setAttribute('aria-current',String(s.dataset.essayStep===step));});}
@@ -3626,6 +3629,16 @@ function advanceGuided(){
   var current=String(nextStep++);activate(current);status.textContent=describe(current);timer=setTimeout(advanceGuided,delay);
 }
 function startGuided(){if(timer){stopGuided();status.textContent='Guided trace paused at '+describe(body.dataset.essayStep||'1');return;}play.setAttribute('aria-pressed','true');play.textContent='Stop guided trace';advanceGuided();}
+function nodeLabel(id){var label=figure&&figure.querySelector('[data-label-for="'+id+'"]');return label?label.textContent.replace(/\\s+/g,' ').trim():id.replace(/-/g,' ');}
+function clearNodeFocus(){if(!figure)return;figure.classList.remove('has-node-focus');nodes.forEach(function(n){n.classList.remove('is-focused','is-neighbour');n.setAttribute('aria-pressed','false');});edges.forEach(function(e){e.classList.remove('is-connected');});}
+function focusNode(node){
+  if(!figure)return;var id=node.dataset.nodeId,incoming=0,outgoing=0,neighbours=[];
+  clearNodeFocus();figure.classList.add('has-node-focus');node.classList.add('is-focused');node.setAttribute('aria-pressed','true');
+  edges.forEach(function(e){var connected=e.dataset.source===id||e.dataset.target===id;if(!connected)return;e.classList.add('is-connected');if(e.dataset.source===id)outgoing++;if(e.dataset.target===id)incoming++;neighbours.push(e.dataset.source===id?e.dataset.target:e.dataset.source);});
+  nodes.forEach(function(n){if(neighbours.indexOf(n.dataset.nodeId)>=0)n.classList.add('is-neighbour');});
+  status.textContent='Focused on '+nodeLabel(id)+': '+incoming+' incoming and '+outgoing+' outgoing recorded relation'+(incoming+outgoing===1?'':'s')+'. Press Escape or Reset to show the full network.';
+}
+nodes.forEach(function(node){node.setAttribute('tabindex','0');node.setAttribute('role','button');node.setAttribute('aria-label','Inspect '+nodeLabel(node.dataset.nodeId));node.setAttribute('aria-pressed','false');node.addEventListener('click',function(){focusNode(node);});node.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();focusNode(node);}if(e.key==='Escape'){clearNodeFocus();status.textContent='Full network shown.';}});});
 steps.forEach(function(s){
   function choose(){manualUntil=Date.now()+700;activate(s.dataset.essayStep);nextStep=Number(s.dataset.essayStep)+1;status.textContent=describe(s.dataset.essayStep);}
   s.addEventListener('click',choose);s.addEventListener('focus',choose);
@@ -3635,8 +3648,8 @@ if('IntersectionObserver' in window){
   var observer=new IntersectionObserver(function(entries){if(timer||Date.now()<manualUntil)return;var seen=entries.filter(function(e){return e.isIntersecting;});if(seen[0])activate(seen[seen.length-1].target.dataset.essayStep);},{rootMargin:'-45% 0px -45% 0px',threshold:0});
   steps.forEach(function(s){observer.observe(s);});
 }
-play.addEventListener('click',startGuided);
-reset.addEventListener('click',function(){stopGuided('Play guided trace');delete body.dataset.essayStep;nextStep=1;steps.forEach(function(s){s.removeAttribute('aria-current');});status.textContent='Reset: the complete network is shown.';});
+play.addEventListener('click',function(){clearNodeFocus();startGuided();});
+reset.addEventListener('click',function(){stopGuided('Play guided trace');clearNodeFocus();delete body.dataset.essayStep;nextStep=1;steps.forEach(function(s){s.removeAttribute('aria-current');});status.textContent='Reset: the complete network is shown.';});
 })();
 (function(){
 var el=document.getElementById('catalogue-data');if(!el)return;
@@ -3652,14 +3665,16 @@ function renderBenefit(){var b=benefitSelect.value,g=groups(data,b),m=data.benef
 window.capacityCatalogueModel={adjacent:adjacent,pathText:pathText,groups:groups};benefitSelect.addEventListener('change',renderBenefit);itemSelect.addEventListener('change',renderRelated);renderBenefit();
 })();"""
     style = """
-.orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain}.scroll-affordance{display:block;color:#596273;font-size:.85rem;margin:.2rem 0;position:sticky;left:0;width:max-content}.figure-scroll:focus{outline:2px solid #7185a3;outline-offset:2px}
-body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem 0;border-top:1px solid #bbb;outline-offset:4px}.narrative-step[aria-current="true"]{border-top:2px solid #111}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#69717b}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.trace-status{min-height:1.5em;margin:.35rem 0;color:#4e555e;font-size:.9rem}.capacity-figure{width:900px;max-width:none;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:16px system-ui;fill:#69717b}.panel-title{font:600 18px Georgia,serif}.panel-note{font:16px system-ui;fill:#5e6670}.semantic-edge{fill:none;stroke:#333;stroke-width:1.25}.causal{stroke:#222;stroke-width:1.6}.semantic-edge.prospective{stroke:#777;stroke-dasharray:3 5}.reported-effect{fill:none;stroke-width:1.2}.effect-label,.motivation-label,.network-label,.convergence-label{font:16px system-ui;text-anchor:middle}.convergence-label{text-anchor:end}.pairing{stroke:#aaa;stroke-width:1}.event{fill:#222}.event-label{font:16px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity,.convergence{stroke:#444;stroke-width:1.2}.boundary{font:16px system-ui;text-anchor:middle;fill:#666}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}marker path{fill:#333}
+.art-route{display:grid;grid-template-columns:minmax(0,48rem) minmax(14rem,22rem);gap:2rem;align-items:start}.art-route-copy h2{margin-top:0}.art-route figure{margin:0}.art-route img{display:block;width:100%;height:auto}.art-route figcaption{font:14px/1.35 Georgia,serif;color:#555;margin-top:.4rem}
+.orientation{max-width:48rem;color:#555;font:14px/1.45 Georgia,serif;margin:1.1rem 0 .2rem}.orientation small{display:block;color:#777;font:10px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}.orientation + .figure-scroll{margin-top:.35rem}.figure-scroll{overflow-x:auto;overscroll-behavior-inline:contain;border:1px solid #dfe5e7;border-radius:12px;background:linear-gradient(180deg,#f8fbfb 0%,#fff 42%,#fffaf3 100%);box-shadow:0 12px 32px rgba(30,48,55,.08)}.scroll-affordance{display:block;color:#596273;font-size:.85rem;margin:.2rem .75rem;position:sticky;left:.75rem;width:max-content}.figure-scroll:focus{outline:3px solid #4d8490;outline-offset:2px}
+body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}h2{font:500 1.45rem/1.2 Georgia,serif}.dek,.chapter-copy{max-width:48rem;color:#4e555e}.source-boundary{border-left:2px solid #999;padding-left:.8rem;color:#555}.essay-layout{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:2rem;align-items:start}.narrative{display:grid;gap:2rem;align-content:start}.narrative-step{padding:.75rem;border-top:3px solid #d7dfe1;border-radius:0 0 8px 8px;outline-offset:3px;transition:background .2s,border-color .2s,transform .2s}.narrative-step:hover{background:#f4f8f8;transform:translateY(-2px)}.narrative-step[aria-current="true"]{border-top-color:#16697a;background:#edf7f7}.narrative-step .step-no{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:#4f6970}.figure-column{position:sticky;top:.5rem;align-self:start}.trace-controls{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-top:.7rem}.trace-status{min-height:1.5em;margin:.35rem 0;color:#36535a;font-size:.9rem}.capacity-figure{width:900px;max-width:none;height:auto;margin:.5rem 0}.lane{stroke:#dfe6e8;stroke-width:1}.lane-label{font:16px system-ui;fill:#697b80}.panel-title{font:600 19px Georgia,serif;fill:#173f49}.panel-note{font:16px system-ui;fill:#60767c}.semantic-edge{fill:none;stroke:#247486;stroke-width:1.7;pointer-events:none}.causal{stroke:#247486;stroke-width:1.8}.semantic-edge.prospective{stroke:#b36b16;stroke-width:1.8;stroke-dasharray:4 6}.reported-effect{fill:none;stroke:#6f5a9c;stroke-width:1.8}.effect-label,.motivation-label,.network-label,.convergence-label{font:16px system-ui;text-anchor:middle;fill:#23383d}.convergence-label{text-anchor:end}.pairing{stroke:#819398;stroke-width:1;pointer-events:none}.event{fill:#fff;stroke:#16697a;stroke-width:2.5;cursor:pointer;transition:r .15s,fill .15s,opacity .2s}.event:hover,.event:focus{r:7;fill:#dff4f2;outline:none}.event-label{font:16px system-ui;text-anchor:middle;fill:#172f35}.event-label.endpoint{text-anchor:end}.continuity,.convergence{stroke:#536f77;stroke-width:1.6}.boundary{font:16px Georgia,serif;text-anchor:middle;fill:#6a7375}.key{font-size:.9rem}.solid-key{border-top:3px solid #247486;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:3px dotted #b36b16;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:#fff;border:1px solid #71858a;border-radius:5px;padding:.35rem .7rem}button:hover,button:focus{border-color:#16697a;background:#edf7f7}marker path{fill:context-stroke}
+.capacity-figure.has-node-focus .semantic-edge,.capacity-figure.has-node-focus .semantic-node{opacity:.12}.capacity-figure.has-node-focus .semantic-edge.is-connected{opacity:1;stroke-width:3}.capacity-figure.has-node-focus .semantic-node.is-focused,.capacity-figure.has-node-focus .semantic-node.is-neighbour{opacity:1}.semantic-node.is-focused{r:8;fill:#ffe3b5;stroke:#9b5608}.semantic-node.is-neighbour{r:6;fill:#dff4f2}
 .apollo-branch path{fill:none;stroke:#444;stroke-width:1.4}.apollo-branch .apollo-prospective{stroke:#777;stroke-dasharray:3 5}.apollo-label{font:16px system-ui;text-anchor:end}.essay-enhanced body[data-essay-step] .capacity-figure .causal,.essay-enhanced body[data-essay-step] .capacity-figure .pairing,.essay-enhanced body[data-essay-step] .capacity-figure .reported-effect,.essay-enhanced body[data-essay-step] .capacity-figure .murch-attestation,.essay-enhanced body[data-essay-step] .capacity-figure .continuity,.essay-enhanced body[data-essay-step] .capacity-figure .convergence,.essay-enhanced body[data-essay-step] .capacity-figure .apollo-branch{opacity:.18;transition:opacity .25s,stroke-width .25s}.essay-enhanced body[data-essay-step="1"] .capacity-figure .panel .causal.realised,.essay-enhanced body[data-essay-step="1"] .capacity-figure .pairing,.essay-enhanced body[data-essay-step="1"] .capacity-figure .reported-effect{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="2"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="2"] .capacity-figure .convergence,.essay-enhanced body[data-essay-step="2"] .capacity-figure .murch-attestation{opacity:1}.essay-enhanced body[data-essay-step="3"] .capacity-figure .causal.prospective,.essay-enhanced body[data-essay-step="3"] .capacity-figure .continuity,.essay-enhanced body[data-essay-step="3"] .capacity-figure .convergence{opacity:1;stroke-width:2.6}.essay-enhanced body[data-essay-step="4"] .capacity-figure .apollo-branch,.essay-enhanced body[data-essay-step="4"] .capacity-figure .convergence{opacity:1}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 body{max-width:90rem}.capacity-figure{width:1400px}
 .catalogue-pin{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .8rem;font-size:.85rem}.catalogue-pin dt{font-weight:600}.catalogue-pin dd{margin:0;overflow-wrap:anywhere}.aligned-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem}.aligned-groups ul,#typed-gaps ul{padding-left:1.2rem}.aligned-groups li,#typed-gaps li{margin:.35rem 0}.relation-path{color:#4e555e}.alignment-card{border-top:1px solid #bbb;padding:.6rem 0;max-width:60rem}.alignment-card h3{margin:.1rem 0;font-size:1rem}.alignment-card p{margin:.25rem 0}#benefit-catalogue select{font:inherit;max-width:100%}@media(max-width:800px){.aligned-groups{grid-template-columns:1fr}}
 @media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
-@media(max-width:800px){.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}}
+@media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}}
 """
     catalogue_html = render_capacity_catalogue(catalogue)
     return ('<!doctype html><!-- Prose authority: /home/joe/mozilla-fellowship-draft-v3.md; chapter contract: Joe operator turn, 2026-12-16. -->'
@@ -3669,8 +3684,9 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<article id="chapter-1" aria-labelledby="chapter-title"><header><p>Chapter 1 · Beneficial cascades</p>'
             '<h1 id="chapter-title">How can we decide which available task is most likely to create benefit — and for whom?</h1>'
             '<p class="dek">FUTON is an inspectable workbench where groups can see what work is available, what has been done, and who could benefit before deciding what to do next.</p></header>'
-            '<section aria-labelledby="route-title"><h2 id="route-title">From an artwork to an empirical question</h2>'
-            '<p class="chapter-copy"><a href="https://oaggao.ca/visit/arts-corridor/">Rich Loen’s Ottawa public artwork <em>Kindness Cascade</em></a> was the route by which Joe encountered Fowler and Christakis’s study, <a href="https://arxiv.org/abs/0908.3497"><em>Cooperative Behavior Cascades in Human Social Networks</em></a>. The artwork offers a public metaphor; the paper reports an empirical result. Neither, by itself, demonstrates the benefits shown in the worked example below.</p></section>'
+            '<section class="art-route" aria-labelledby="route-title"><div class="art-route-copy"><h2 id="route-title">From an artwork to an empirical question</h2>'
+            '<p class="chapter-copy"><a href="https://oaggao.ca/visit/arts-corridor/">Rich Loen’s Ottawa public artwork <em>Kindness Cascade</em></a> was the route by which Joe encountered Fowler and Christakis’s study, <a href="https://arxiv.org/abs/0908.3497"><em>Cooperative Behavior Cascades in Human Social Networks</em></a>. The artwork offers a public metaphor; the paper reports an empirical result. Neither, by itself, demonstrates the benefits shown in the worked example below.</p></div>'
+            '<figure id="kindness-cascade-photo"><img src="%s" width="2760" height="3090" loading="eager" decoding="async" alt="Branching black paths connect coloured circular nodes in Rich Loen’s Kindness Cascade artwork."><figcaption>Kindness Cascade 2026, Rich Loen — photograph by Joe Corneli</figcaption></figure></section>'
             '<section aria-labelledby="workbench-title"><h2 id="workbench-title">A workbench for beneficial cascades</h2>'
             '<p class="chapter-copy">FUTON asks groups to create, discover, inhabit, and inspect beneficial cascades. It records missions, specifications, evidence, and human–agent interactions. Activity, adoption, and contribution are not automatically benefit: unsupported claims and possible harms stay visible rather than being coloured green.</p></section>'
             '<section aria-labelledby="example-title"><h2 id="example-title">Worked example: Dallas, remote conversations, and Santa Fe</h2>'
@@ -3687,7 +3703,7 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
             '</div></div><details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details></section>'
             '%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
-            '</article></main><script>%s</script></body></html>\n' % (style, svg, catalogue_html, script))
+            '</article></main><script>%s</script></body></html>\n' % (style, HERD_ARTWORK, svg, catalogue_html, script))
 
 
 def check_capacity_herd_chapter(page):
@@ -3698,6 +3714,9 @@ def check_capacity_herd_chapter(page):
         "The artwork offers a public metaphor; the paper reports an empirical result.",
         'href="https://oaggao.ca/visit/arts-corridor/"',
         'href="https://arxiv.org/abs/0908.3497"',
+        'src="kindness-cascade-joe.png"',
+        'alt="Branching black paths connect coloured circular nodes in Rich Loen’s Kindness Cascade artwork."',
+        'Kindness Cascade 2026, Rich Loen — photograph by Joe Corneli',
         '<section class="narrative-step" tabindex="0" data-essay-step="1">',
         '<section class="narrative-step" tabindex="0" data-essay-step="2">',
         '<section class="narrative-step" tabindex="0" data-essay-step="3">',
@@ -3719,6 +3738,11 @@ def check_capacity_herd_chapter(page):
     fails = [token for token in required if token not in page]
     if page.count('class="narrative-step" tabindex="0"') != 4:
         fails.append("four keyboard-focusable narrative steps")
+    for token in ('src="kindness-cascade-joe.png"',
+                  'alt="Branching black paths connect coloured circular nodes in Rich Loen’s Kindness Cascade artwork."',
+                  'Kindness Cascade 2026, Rich Loen — photograph by Joe Corneli'):
+        if page.count(token) != 1:
+            fails.append("exactly one artwork image, description, and credit")
     if " hidden" in page:
         fails.append("hidden initial figure")
     if "reported by Joe · not independently measured" in page:
