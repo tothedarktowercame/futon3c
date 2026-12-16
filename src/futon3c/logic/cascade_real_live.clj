@@ -22,6 +22,7 @@
             [clojure.string :as str]
             [futon3c.agency.clock-store :as clock-store]
             [futon3c.agency.registry :as registry]
+            [futon3c.cascade.mission-benefit-invariant :as mission-benefit]
             [futon3c.logic.cascade-real :as cr]
             [futon3c.substrate.client :as substrate])
   (:import (java.util.concurrent Callable Executors TimeUnit TimeoutException)))
@@ -898,6 +899,67 @@
                           error (assoc :error error))]))
         fetches))
 
+(def ^:dynamic *benefit-certificate-reader*
+  "Authority seam for the mission-benefit certificate. Tests replace this
+  function; production uses the serving JVM's existing cached producer."
+  mission-benefit/cached-produce)
+
+(defn benefit-analytics-section
+  "Project the existing mission-benefit certificate into the graph response.
+  This is deliberately not a second benefit model: it retains only the
+  certificate's paths, counterexample gaps, counts, identity and provenance.
+  Project grouping, evidence, epistemic standing and downstream effects remain
+  absent until an authority supplies explicit relations for them."
+  [certificate snapshot-as-of-ms]
+  (let [refused? (= :refused (:invariant/status certificate))
+        invariant-status (:invariant/status certificate)
+        source (:source certificate)
+        certificate-ref (select-keys certificate
+                                     [:certificate/id :certificate/type :certificate/version
+                                      :invariant/id :invariant/status])
+        relation-gaps [{:relation :project-to-mission
+                        :reason :project-semantics-not-authoritative}]
+        base {:schema/id :cascade/benefit-analytics
+              :schema/version 1
+              :as-of-ms snapshot-as-of-ms
+              :evaluated-at (:evaluated-at source)
+              :provenance source
+              :certificate certificate-ref
+              :paths []
+              :gaps []
+              :relation-gaps relation-gaps}]
+    (if refused?
+      (assoc base
+             :projection/status :refused
+             :refusal (select-keys certificate [:invariant/reason :source/status :message]))
+      (assoc base
+             :projection/status (if (= :satisfied invariant-status) :complete :partial)
+             :counts (:counts certificate)
+             :paths (->> (:reached-items certificate)
+                         (map (fn [row]
+                                (-> (select-keys row [:item/id :result :benefits
+                                                      :path/edges :source])
+                                    (update :path/edges #(vec (sort-by pr-str %))))))
+                         (sort-by (juxt :item/id pr-str))
+                         vec)
+             :gaps (->> (:counterexamples certificate)
+                        (map (fn [row]
+                               (assoc (select-keys row [:item/id :result :benefits :absence])
+                                      :gap/type :mission-benefit-unreached)))
+                        (sort-by :item/id)
+                        vec)))))
+
+(defn- read-benefit-certificate []
+  (try
+    (*benefit-certificate-reader*)
+    (catch Exception e
+      {:certificate/type :futon/invariant
+       :certificate/version 1
+       :invariant/id :missions-reach-benefits
+       :invariant/status :refused
+       :invariant/reason :producer-failed
+       :message (.getMessage e)})))
+
 (defn cascade-real-graph
   "The per-section STRUCTURE (nodes/edges) the pipeline-pattern-cascade BODY renders,
    from live substrate-2 rows — the reconstruction of the cascade itself, not just the
@@ -907,15 +969,18 @@
    landed + queryable (`pattern/library`, `pattern/clause`) but not yet cited into the
    cascade body (O4 enrichment, post-campaign)."
   []
-  (let [{fetches :fetches cache :cache} (graph-sections*)
+  (let [snapshot-as-of-ms (System/currentTimeMillis)
+        {fetches :fetches cache :cache} (graph-sections*)
         lineage  (lineage-section (fetched-edges fetches "clock/clocked-on"))
         clusters (cluster-section (fetched-edges fetches "cascade/cluster-member"))
         holes    (hole-section (fetched-edges fetches "cascade/hole-target"))
         arrows   (arrow-section (fetched-edges fetches "code/v05/mined-move"))
         held     (held-section (fetched-edges fetches "held/on-mission"))
         patterns (mission-pattern-section (fetched-edges fetches "mission-scope/pattern"))
-        tickets  (tickets-section (fetched-edges fetches "clock/clocked-on"))]
-    {:as-of-ms (System/currentTimeMillis)
+        tickets  (tickets-section (fetched-edges fetches "clock/clocked-on"))
+        benefit-analytics (benefit-analytics-section (read-benefit-certificate)
+                                                     snapshot-as-of-ms)]
+    {:as-of-ms snapshot-as-of-ms
      :section-status (fetch-status fetches)
      :cache cache
      :lineage  lineage
@@ -924,6 +989,7 @@
      :arrows   arrows
      :held     held
      :tickets  tickets
+     :benefit-analytics benefit-analytics
      :patterns {:edges patterns
                 ;; NO COUNT TYPED BY HAND (WR-8) — the note is derived from the rows.
                 :note (let [state-of #(some-> (:state %) name)

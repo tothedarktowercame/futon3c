@@ -321,8 +321,11 @@
         (is (= 7 (count @walked)) "first call walks all seven types once")
         (is (= [] (:rewalked (:cache g2))) "second call re-walks nothing")
         (is (= 7 (count (:reused (:cache g2)))) "second call reuses all seven")
-        (is (= (dissoc g1 :as-of-ms :cache) (dissoc g2 :as-of-ms :cache))
-            "identical sections, counts and section-status (only :cache differs)")))))
+        (let [stable #(-> %
+                          (dissoc :as-of-ms :cache)
+                          (update :benefit-analytics dissoc :as-of-ms))]
+          (is (= (stable g1) (stable g2))
+              "identical sections, counts and section-status (only cache/time differ)"))))))
 
 (defn- refresh-in-flight
   "graph-refresh-in-flight derefed; #{} when the var is absent (master), so
@@ -341,10 +344,140 @@
 (use-fixtures :each
   (fn [test-fn]
     (reset-refresh-backoff!)
-    (try
-      (test-fn)
-      (finally
-        (reset-refresh-backoff!)))))
+    (with-redefs [live/*benefit-certificate-reader*
+                  (constantly {:certificate/type :futon/invariant
+                               :certificate/version 1
+                               :certificate/id "test-benefit-certificate"
+                               :invariant/id :missions-reach-benefits
+                               :invariant/status :satisfied
+                               :source {:evaluated-at "test-time"}
+                               :counts {:total 0 :direct 0 :through-one-hop 0
+                                        :reached 0 :unreached 0}
+                               :reached-items [] :counterexamples []})]
+      (try
+        (test-fn)
+        (finally
+          (reset-refresh-backoff!))))))
+
+(def ^:private benefit-certificate
+  {:certificate/type :futon/invariant
+   :certificate/version 1
+   :certificate/id "benefit-cert-1"
+   :invariant/id :missions-reach-benefits
+   :invariant/status :partial
+   :source {:relation/path "relation.json"
+            :evaluated-at "2026-12-16T15:35:07Z"
+            :cascade/counts {:cascade/builds 2}}
+   :counts {:total 2 :direct 1 :through-one-hop 0 :reached 1 :unreached 1}
+   :reached-items [{:item/id "M-direct" :result :direct :benefits ["B01"]
+                    :path/edges [{:via :builds :target "capability:B01"}]
+                    :source {:relation/path "relation.json"}}]
+   :counterexamples [{:item/id "M-gap" :result :unreached :benefits []
+                      :absence {:reason :no-builds-link}}]})
+
+(deftest benefit-analytics-projects-certificate-with-provenance-and-gaps
+  (let [section (live/benefit-analytics-section benefit-certificate 4242)]
+    (is (= :cascade/benefit-analytics (:schema/id section)))
+    (is (= 1 (:schema/version section)))
+    (is (= :partial (:projection/status section)))
+    (is (= 4242 (:as-of-ms section)))
+    (is (= (:source benefit-certificate) (:provenance section)))
+    (is (= {:certificate/id "benefit-cert-1"
+            :certificate/type :futon/invariant
+            :certificate/version 1
+            :invariant/id :missions-reach-benefits
+            :invariant/status :partial}
+           (:certificate section)))
+    (is (= (:counts benefit-certificate) (:counts section)))
+    (is (= [{:item/id "M-direct" :result :direct :benefits ["B01"]
+             :path/edges [{:via :builds :target "capability:B01"}]
+             :source {:relation/path "relation.json"}}]
+           (:paths section)))
+    (is (= [{:item/id "M-gap" :result :unreached :benefits []
+             :absence {:reason :no-builds-link}
+             :gap/type :mission-benefit-unreached}]
+           (:gaps section)))
+    (is (= [{:relation :project-to-mission
+             :reason :project-semantics-not-authoritative}]
+           (:relation-gaps section)))))
+
+(deftest benefit-analytics-refuses-without-projecting-partial-authority
+  (let [section (live/benefit-analytics-section
+                 {:certificate/type :futon/invariant
+                  :certificate/version 1
+                  :invariant/id :missions-reach-benefits
+                  :invariant/status :refused
+                  :invariant/reason :cascade-graph-unavailable
+                  :source/status :incomplete}
+                 99)]
+    (is (= :refused (:projection/status section)))
+    (is (= {:invariant/reason :cascade-graph-unavailable
+            :source/status :incomplete}
+           (:refusal section)))
+    (is (= [] (:paths section)))
+    (is (= [] (:gaps section)))
+    (is (nil? (:counts section)))))
+
+(deftest benefit-analytics-is-deterministic-and-rejects-synthetic-claims
+  (let [planted (-> benefit-certificate
+                    (assoc :project/id "project:not-authoritative")
+                    (assoc-in [:reached-items 0 :epistemic/status] :proved)
+                    (assoc-in [:reached-items 0 :downstream-effects] [:fabricated])
+                    (update :reached-items conj
+                            {:item/id "A-through" :result :through-one-hop
+                             :benefits ["R-K7" "R-K8"]
+                             :path/edges [{:via :enlarges :target "capability:K8"
+                                           :to "capability:R-K8"}
+                                          {:via :enlarges :target "capability:K7"
+                                           :to "capability:R-K7"}]
+                             :source {:relation/path "relation.json"}})
+                    (update :counterexamples conj
+                            {:item/id "A-gap" :result :unreached :benefits []
+                             :absence {:reason :no-builds-link}}))
+        reordered (-> planted
+                      (update :reached-items
+                              #(mapv (fn [row]
+                                       (update row :path/edges (comp vec reverse)))
+                                     (reverse %)))
+                      (update :counterexamples #(vec (reverse %))))
+        a (live/benefit-analytics-section planted 7)
+        b (live/benefit-analytics-section reordered 7)]
+    (is (= a b))
+    (is (= ["A-through" "M-direct"] (mapv :item/id (:paths a))))
+    (is (= ["A-gap" "M-gap"] (mapv :item/id (:gaps a))))
+    (is (nil? (:project/id a)))
+    (is (not-any? #(or (contains? % :epistemic/status)
+                       (contains? % :downstream-effects))
+                  (:paths a)))
+    (is (= :partial (:projection/status a))
+        "a partial invariant must not be promoted to complete")))
+
+(deftest cascade-real-graph-adds-benefits-without-changing-existing-sections
+  (let [clock-edge {:hx/endpoints ["agent:test" "futon3c-d/mission/M-direct"]
+                    :hx/props {:session-id "session-1" :clocked-at-ms 12}}
+        fetches (into {}
+                      (map (fn [type]
+                             [type {:status :ok :hyperedge-type type
+                                    :edges (if (= type "clock/clocked-on")
+                                             [clock-edge] [])}]))
+                      ["clock/clocked-on" "mine/meme" "cascade/cluster-member"
+                       "cascade/hole-target" "code/v05/mined-move"
+                       "held/on-mission" "mission-scope/pattern"])]
+    (with-redefs [live/graph-sections* (constantly {:fetches fetches
+                                                    :cache {:reused [] :rewalked []}})
+                  live/*benefit-certificate-reader* (constantly benefit-certificate)
+                  live/tickets-section (fn [_] {:count-total 0 :items []})]
+      (let [graph (live/cascade-real-graph)]
+        (is (= "futon3c-d/mission/M-direct" (get-in graph [:lineage 0 :target])))
+        (is (= [] (:clusters graph)))
+        (is (= [] (:holes graph)))
+        (is (= [] (:arrows graph)))
+        (is (= [] (:held graph)))
+        (is (= {:count-total 0 :items []} (:tickets graph)))
+        (is (= :partial (get-in graph [:benefit-analytics :projection/status])))
+        (is (= "benefit-cert-1"
+               (get-in graph [:benefit-analytics :certificate :certificate/id])))
+        (is (= (:as-of-ms graph) (get-in graph [:benefit-analytics :as-of-ms])))))))
 
 (defn- wait-for
   "Poll PRED until true or a 5 s deadline; returns PRED's value or nil."
