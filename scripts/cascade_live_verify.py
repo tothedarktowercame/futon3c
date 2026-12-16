@@ -464,6 +464,23 @@ def collaboration_exhibit_recount(page):
     if ":formal-fit :action-enabling-benefit-not-yet-capability-gain" not in receipt or \
             ":known-action-benefit-preserved true" not in receipt:
         fails.append("collaboration receipt collapses action benefit into strict capability gain")
+    for boundary in ("Dallas reciprocal capacity cascade — 4 realised/reported, 1 prospective",
+                     "Santa Fe reciprocal capacity cascade — 5 realised/reported, 2 prospective",
+                     "[prospective — not accomplished] readable AI-produced proofs",
+                     "[prospective — not accomplished] paid joint work",
+                     "[prospective — not accomplished] later community benefits",
+                     "Solid edges are realised/reported evidence relations",
+                     "dotted edges are prospective possibilities, never accomplished benefits"):
+        if boundary not in visible:
+            fails.append("collaboration exhibit loses realised/prospective distinction %s" % boundary)
+    for realised in ("Joe's IR capacity", "mfuton IR contribution", "PaperPrinter enablement",
+                     "Murch encouragement", "quick proposal turnaround", "working relationship before visit",
+                     "Santa Fe information exchange", "FUTON / Triangle Cubed case",
+                     "fellowship method example"):
+        if realised not in visible:
+            fails.append("collaboration exhibit omits capacity-cascade node %s" % realised)
+    if ":realised-and-prospective-links-distinguished true" not in receipt:
+        fails.append("collaboration receipt loses realised/prospective distinction")
     return fails
 
 

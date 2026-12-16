@@ -493,7 +493,10 @@ def build_pbloom(cards, add, index):
             "exact wording is not in the current record",
             ":standing :participant-confirmed-causal-account",
             ":formal-fit :action-enabling-benefit-not-yet-capability-gain",
-            ":known-action-benefit-preserved true"]
+            ":known-action-benefit-preserved true",
+            ":realised-and-prospective-links-distinguished true",
+            "{:reported 1 :participant-confirmed 1 :repository-receipt 2 :prospective 1}",
+            "{:participant-confirmed 1 :operator-report 1 :prospective 2"]
         if any(token not in exhibit_receipt for token in required) or exhibit_receipt.count(
                 ":mutual-benefit-certified? false") != 2:
             raise ValueError("collaboration receipt lacks required boundary")
@@ -530,6 +533,22 @@ def build_pbloom(cards, add, index):
         ("Trigger: Murch reportedly said “let's go for it!”", None),
         ("Attribution boundary: Joe can state the effect on himself; Murch's exact wording remains Joe's report until Murch confirms it.", None),
         ("This action benefit does not alter the 6 / 8 Santa Fe Joe capability-certificate evidence count and is not a strict capability gain.", None)]))
+    exhibit.sections.append(("Dallas reciprocal capacity cascade — 4 realised/reported, 1 prospective", [
+        (Pre("Rob's transcription problem\n"
+             "  ── [reported] Dallas collaboration\n"
+             "  ── [participant-confirmed] Joe's IR capacity\n"
+             "  ── [repository-receipt] mfuton IR contribution\n"
+             "  ── [repository-receipt] PaperPrinter enablement\n"
+             "  ┈┈ [prospective — not accomplished] readable AI-produced proofs"), None)]))
+    exhibit.sections.append(("Santa Fe reciprocal capacity cascade — 5 realised/reported, 2 prospective", [
+        (Pre("Murch encouragement\n"
+             "  ── [participant-confirmed] quick proposal turnaround\n"
+             "  ── [operator-report] working relationship before visit\n"
+             "       ├┈┈ [prospective — not accomplished] paid joint work\n"
+             "       └── [operator-observed] Santa Fe information exchange\n"
+             "            ── [repository-receipt] FUTON / Triangle Cubed case\n"
+             "            ── [repository-receipt] fellowship method example\n"
+             "            ┈┈ [prospective — not accomplished] later community benefits"), None)]))
     exhibit.sections.append(("Eight-obligation evidence matrix", [
         (Pre("obligation              Dallas Joe  Dallas Rob  Santa Fe Joe  Santa Fe Murch\n"
              "beneficiary             backed      backed      backed        backed\n"
@@ -547,6 +566,7 @@ def build_pbloom(cards, add, index):
         ("Santa Fe mutual-benefit-certified? false", None)]))
     exhibit.notes.append("The recalled numeric coding comparison is not quoted as Murch's words.")
     exhibit.notes.append("Evidence counts measure completeness only—not magnitude, probability, or a score for either person.")
+    exhibit.notes.append("Solid edges are realised/reported evidence relations; dotted edges are prospective possibilities, never accomplished benefits.")
     exhibit.folds.append(("Checked exhibit explanation", exhibit_doc))
     exhibit.folds.append(("Typed collaboration cases", exhibit_spec))
     exhibit.folds.append(("Pinned collaboration-case receipt", exhibit_receipt))
