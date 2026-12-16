@@ -3066,29 +3066,48 @@ def render_capacity_herd(cards):
         out = ['<g class="panel %s" aria-label="%s"><text class="panel-title" x="25" y="%d">%s</text>' %
                (story, html.escape(title), y0, html.escape(title)),
                '<text class="panel-note" x="25" y="%d">%s</text>' % (y0 + 20, html.escape(subtitle))]
-        y = y0 + 85
-        # Thin person/population lanes; they locate beneficiaries without encoding magnitude.
-        lanes = ([("Rob", y-30), ("Joe", y), ("readers / communities", y+30)] if story == "dallas"
-                 else [("Murch", y-30), ("Joe", y), ("communities", y+30)])
+        y = y0 + 90
+        # A common four-lane geometry lets the reader recover the network topology across events.
+        lanes = [("Rob", y-45), ("Joe", y-15), ("Murch", y+15), ("readers / communities", y+45)]
+        lane_y = {name: ly for name, ly in lanes}
         for name, ly in lanes:
             out.append('<line class="lane" x1="25" y1="%d" x2="850" y2="%d"/><text class="lane-label" x="25" y="%d">%s</text>' %
                        (ly, ly, ly-4, html.escape(name)))
+        def node_y(node):
+            if node in ("rob-transcription-problem",): return lane_y["Rob"]
+            if node in ("murch-encouragement",): return lane_y["Murch"]
+            if node in ("readable-ai-proofs", "fellowship-method-example", "later-community-benefits"):
+                return lane_y["readers / communities"]
+            if node in ("dallas-collaboration",): return (lane_y["Rob"] + lane_y["Joe"]) // 2
+            if node in ("working-relationship-before-visit", "paid-joint-work", "santa-fe-information-exchange"):
+                return (lane_y["Joe"] + lane_y["Murch"]) // 2
+            if node == "futon-tc-case": return (lane_y["Joe"] + lane_y["readers / communities"]) // 2
+            return lane_y["Joe"]
         for i, (src, dst, status, beneficiaries) in enumerate(es):
             x1, x2 = int(x0 + i*dx), int(x0 + (i+1)*dx)
+            y1, y2 = node_y(src), node_y(dst)
             prospective = status == "prospective"
             out.append('<line class="causal %s" data-story="%s" data-step="%d" x1="%d" y1="%d" x2="%d" y2="%d">'
                        '<title>%s: %s to %s</title></line>' %
-                       ("prospective" if prospective else "realised", story, i+1, x1, y, x2, y,
+                       ("prospective" if prospective else "realised", story, i+1, x1, y1, x2, y2,
                         "prospective — not accomplished" if prospective else "realised/reported", words(src), words(dst)))
             # A pairing/handoff joins the relevant lanes at the event rather than enclosing it.
-            if len(beneficiaries.split()) > 1:
-                out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"/>' % (x2, y-27, x2, y+27))
+            if dst == "dallas-collaboration":
+                out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"><title>Joe + Rob interact</title></line>' % (x2, lane_y["Rob"], x2, lane_y["Joe"]))
+            if dst in ("working-relationship-before-visit", "santa-fe-information-exchange"):
+                out.append('<line class="pairing" x1="%d" y1="%d" x2="%d" y2="%d"><title>Joe + Murch interact</title></line>' % (x2, lane_y["Joe"], x2, lane_y["Murch"]))
         for i, node in enumerate(nodes):
             x = int(x0 + i*dx)
+            ny = node_y(node)
             last = i == len(nodes)-1
+            label_y = ny + (18 if i % 2 else -10)
+            if node in ("proposal-quick-turnaround", "working-relationship-before-visit"):
+                label_y = ny - 10
+            if node in ("paid-joint-work", "futon-tc-case", "later-community-benefits"):
+                label_y = ny + 18
             out.append('<circle class="event" cx="%d" cy="%d" r="3"/><text class="event-label%s" x="%d" y="%d">%s</text>' %
-                       (x, y, " endpoint" if last else "", x-4 if last else x,
-                        y-10 if i%2 == 0 else y+18, html.escape(words(node))))
+                       (x, ny, " endpoint" if last else "", x-4 if last else x,
+                        label_y, html.escape(words(node))))
         out.append('</g>')
         return "".join(out)
     svg = ('<svg class="capacity-figure" viewBox="0 0 900 570" role="img" '
@@ -3096,10 +3115,13 @@ def render_capacity_herd(cards):
            '<desc id="figure-desc">Dallas and Santa Fe small multiples. Horizontal position is causal order. '
            'Solid paths are realised or reported; dotted paths are prospective and not accomplished.</desc>%s%s'
            '<g class="continuity" aria-label="operator-reported cross-event continuity">'
-           '<path d="M 720 130 C 690 185,520 205,450 245"/><circle cx="450" cy="245" r="3"/>'
-           '<text x="450" y="231">later remote AI conversations · Joe + Rob + Murch</text>'
-           '<text class="boundary" x="450" y="262">discussion and reported enrichment; no consensus or mutual certificate claimed</text>'
-           '<path d="M 450 250 C 380 285,210 315,120 370"/></g>'
+           '<path d="M 720 120 C 690 185,520 205,450 235"/>'
+           '<g class="remote-triad" aria-label="Joe, Rob and Murch in remote AI conversations">'
+           '<path d="M 420 245 L 450 220 L 480 245 Z"/><circle cx="420" cy="245" r="3"/><circle cx="450" cy="220" r="3"/><circle cx="480" cy="245" r="3"/>'
+           '<text x="410" y="260">Rob</text><text x="450" y="211">Joe</text><text x="490" y="260">Murch</text></g>'
+           '<text x="450" y="280">later remote AI conversations</text>'
+           '<text class="boundary" x="450" y="296">discussion and reported enrichment; no consensus or mutual certificate claimed</text>'
+           '<path d="M 450 250 C 380 305,210 335,120 390"/></g>'
            '<g class="convergence"><path d="M 720 370 C 790 390,810 475,855 490"/>'
            '<circle cx="855" cy="490" r="4"/><text x="855" y="515">present fellowship method / demo</text></g></svg>' %
            (panel("dallas", "Dallas · Joe + Rob", "technical machinery continues into later proof work", 45),
@@ -3111,9 +3133,9 @@ if(!b||!f)return;b.addEventListener('click',function(){f.classList.toggle('traci
 body{max-width:70rem;margin:auto;padding:1rem 1.25rem;font:16px/1.45 system-ui,sans-serif;color:#20242a}a{color:#174f86}h1{font:500 2rem/1.1 Georgia,serif;margin:.7rem 0}.dek{max-width:48rem;color:#4e555e}.capacity-figure{width:100%;height:auto;margin:1.2rem 0}.lane{stroke:#d9dde1;stroke-width:1}.lane-label{font:10px system-ui;fill:#69717b}.panel-title{font:600 16px Georgia,serif}.panel-note{font:11px system-ui;fill:#5e6670}.causal{stroke:#222;stroke-width:1.6}.causal.prospective{stroke:#777;stroke-dasharray:3 5}.pairing{stroke:#777;stroke-width:1}.event{fill:#222}.event-label{font:10px system-ui;text-anchor:middle}.event-label.endpoint{text-anchor:end}.continuity path,.convergence path{fill:none;stroke:#444;stroke-width:1.2}.continuity text{font:600 10px system-ui;text-anchor:middle}.continuity text.boundary{font-weight:400;fill:#666}.convergence text{font:600 11px system-ui;text-anchor:end}.key{font-size:.9rem}.solid-key{border-top:2px solid #222;display:inline-block;width:2.5rem;margin:0 .4rem}.dot-key{border-top:2px dotted #777;display:inline-block;width:2.5rem;margin:0 .4rem}.qualifications{max-width:48rem;border-top:1px solid #bbb;padding-top:.6rem}button{font:inherit;background:none;border:1px solid #777;padding:.25rem .55rem}.tracing .causal,.tracing .continuity path,.tracing .convergence path{animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{stroke-width:3;opacity:.55}}@media(max-width:700px){.event-label{font-size:9px}}
 """
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>How pairings produce capacities</title><style>%s</style></head><body><main>'
+            '<title>Value flowing through a small interaction network</title><style>%s</style></head><body><main>'
             '<p><a href="cascade-live.html#pbloom-collaboration-exhibit">← Evidence and certification detail</a></p>'
-            '<h1>How did these two interpersonal pairings produce capacities and artifacts that continued into the world?</h1>'
+            '<h1>How did value flow through this small observed network of people and interactions?</h1>'
             '<p class="dek">A tiny operator-reported slice of an emergent value-creation network: Dallas happened first; later remote AI conversations connected Joe, Rob and Murch; Santa Fe followed. Earlier capacities, artifacts and ideas can enter later pairings. No consensus or independently verified mutual benefit is claimed. Position means order only; no width or colour represents benefit magnitude or probability.</p>'
             '<p class="key"><span class="solid-key"></span>realised / reported &nbsp; <span class="dot-key"></span>prospective — not accomplished</p>'
             '<p class="orientation"><small>Orientation, not an empirical conclusion.</small> This is a small example of one way to look at the benefits created through different kinds of interaction. The participants could be people or systems. We want to understand how value is created, carried, and changed as it flows through these interactions.</p>%s'
