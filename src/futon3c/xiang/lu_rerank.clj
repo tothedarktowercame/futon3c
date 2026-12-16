@@ -299,12 +299,13 @@
               picks (check-picks source-text pool rows (:keep opts))]
           (if (seq picks)
             (cond-> {:ranked picks :source "驴" :ms ms
-                     :pool-n (count pool)}
+                     :pool-n (count pool) :candidate_ids (vec pool)}
               (seq rejections) (assoc :rejections_shown (mapv :pattern rejections)))
             {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                        (embedding-top source-text (:keep opts))))
              :source "embedding-fallback" :ms ms
-             :reason "zero-surviving-picks" :pool-n (count pool)}))
+             :reason "zero-surviving-picks" :pool-n (count pool)
+             :candidate_ids (vec pool)}))
         (let [outcome (cond
                         (map? reply) reply
                         (and (seq pool) (:ask opts))
@@ -312,6 +313,7 @@
           (cond-> {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                               (embedding-top source-text (:keep opts))))
                    :source "embedding-fallback" :ms ms
+                   :candidate_ids (vec (or pool []))
                    :reason (cond
                              (not (seq pool)) "empty-pool"
                              (nil? (:ask opts)) "no-reader"
@@ -323,10 +325,11 @@
               source-text (str (or (:source_text record) ""))]
           {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                      (embedding-top source-text (:keep (merge defaults opts)))))
+           :candidate_ids []
            :source "embedding-fallback"
            :ms (:ms (ex-data t) 0)
            :reason (str "ask-error: " (or (.getMessage t) (class t)))})
-        (catch Throwable _ {:ranked [] :source "embedding-fallback" :ms 0
+        (catch Throwable _ {:ranked [] :candidate_ids [] :source "embedding-fallback" :ms 0
                             :reason "error"})))))
 
 ;; ------------------------------------------------------------ live wiring
@@ -419,13 +422,14 @@
                    (not (str/blank? (str (or (:source_text record) ""))))
                    (not (:lu_ranked record)))
           (reset! stage :rerank)
-          (let [{:keys [ranked source ms reason model_outcome rejections_shown]}
+          (let [{:keys [ranked source ms reason model_outcome rejections_shown candidate_ids]}
                 (rerank opts store (str id))
                 lu (cond-> {:version 1
                     :at (str (java.time.Instant/now))
                     :ms (long (or ms 0)) :source (str source) :reason reason
                     :ranked (mapv (fn [r] (select-keys r [:id :rank :quote]))
-                                  (or ranked []))}
+                                  (or ranked []))
+                    :candidate_ids (vec (or candidate_ids []))}
                      model_outcome (assoc :model_outcome model_outcome)
                      (seq rejections_shown) (assoc :rejections_shown rejections_shown))]
             (reset! stage :store-ranked)
