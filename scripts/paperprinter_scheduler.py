@@ -22,6 +22,7 @@ SCHEMA = "paperprinter-scheduler/v1"
 EXCLUDED_AGENTS = {"codex-17", "codex-23", "codex-24", "codex-25"}
 AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
 QC_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22", "codex-26")
+RECORD_RUNS = ("R5-2c375a1", "R5-2c375a1-memo34", "R5-2c375a1-alignment-unblock")
 LIVE_STATES = {"queued", "running", "in-progress", "pending", "delivering"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
 
@@ -88,6 +89,12 @@ def load_queue(path):
     return tasks
 
 
+def records_path(page):
+    root = Path("/home/joe/storage/paperprinter-corpus/runs")
+    return next((root / run / "rows" / f"{page}.records.jsonl" for run in RECORD_RUNS
+                 if (root / run / "rows" / f"{page}.records.jsonl").is_file()), None)
+
+
 def discover_pending_tasks(manifest, state, existing):
     """Derive durable author candidates from pending publication rows."""
     if not manifest.is_file():
@@ -101,17 +108,18 @@ def discover_pending_tasks(manifest, state, existing):
         page = row.get("page")
         if row.get("evidence") != "pending" or not page or page in known_pages:
             continue
+        record_path = records_path(page)
         inputs = [Path(f"/home/joe/code/apm-lean/problems/{page}/lean/Main.lean"),
-                  Path(f"/home/joe/storage/paperprinter-corpus/decls/{page}.decls.tsv"),
-                  Path(f"/home/joe/storage/paperprinter-corpus/runs/R5-2c375a1/rows/{page}.records.jsonl")]
-        if not all(path.is_file() for path in inputs):
+                  Path(f"/home/joe/storage/paperprinter-corpus/decls/{page}.decls.tsv")]
+        if not all(path.is_file() for path in inputs) or record_path is None:
             continue
         task_id = f"aligned-page-{page}-scheduler-auto-v1"
         if task_id in known_ids:
             continue
         agent = AUTO_AGENTS[len(tasks) % len(AUTO_AGENTS)]
         tasks.append({"task_id": task_id, "page": page, "agent": agent,
-                      "core_limit": 4, "kind": "author", "source": "pending-manifest"})
+                      "core_limit": 4, "kind": "author", "source": "pending-manifest",
+                      "records_path": str(record_path)})
     return tasks
 
 
@@ -122,11 +130,13 @@ def prompt_for(task):
     if task["kind"] != "author":
         raise SchedulerError("validation", "render-prompt", "non-author task requires explicit prompt",
                              task["task_id"], task["agent"])
+    record_path = (task.get("records_path") or records_path(page) or
+                   Path(f"/home/joe/storage/paperprinter-corpus/runs/R5-2c375a1/rows/{page}.records.jsonl"))
     return f"""HANDOFF_ID: {task['task_id']}
 Produce the aligned-LaTeX page for {page} from:
 - Lean: /home/joe/code/apm-lean/problems/{page}/lean/Main.lean
 - declarations: /home/joe/storage/paperprinter-corpus/decls/{page}.decls.tsv
-- records: /home/joe/storage/paperprinter-corpus/runs/R5-2c375a1/rows/{page}.records.jsonl
+- records: {record_path}
 Use an isolated page worktree. Hard envelope <={task['core_limit']} cores and 30 minutes wall. Commit the best faithful page packet with Mission: paperprinter-alignment-second-half. Return PAGE PACKET READY FOR INDEPENDENT REVIEW or DEADLINE MISS with exact remaining declarations. Do not edit state, epoch, authority, pins, publication, dashboard, or other pages; do not claim acceptance.
 This task was admitted by Codex-33's durable QC queue and dispatched programmatically by the PaperPrinter scheduler."""
 

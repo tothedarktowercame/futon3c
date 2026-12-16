@@ -103,6 +103,11 @@ class SchedulerTest(unittest.TestCase):
             self.assertEqual("codex-20", tasks[0]["agent"])
             self.assertNotIn(tasks[0]["agent"], scheduler.EXCLUDED_AGENTS)
 
+    def test_records_resolver_accepts_approved_supplement(self):
+        with mock.patch.object(scheduler, "RECORD_RUNS", ("missing", "R5-2c375a1-memo34")):
+            path = scheduler.records_path("t03J04")
+        self.assertEqual("R5-2c375a1-memo34", path.parents[1].name)
+
     def test_external_live_cores_excludes_scheduler_owned_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "live.json"
