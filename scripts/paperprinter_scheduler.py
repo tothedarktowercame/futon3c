@@ -20,7 +20,7 @@ from urllib.request import Request, urlopen
 
 SCHEMA = "paperprinter-scheduler/v1"
 EXCLUDED_AGENTS = {"codex-23", "codex-24"}
-AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-25", "codex-26", "codex-27")
+AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
 LIVE_STATES = {"queued", "running", "in-progress", "pending"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
 
