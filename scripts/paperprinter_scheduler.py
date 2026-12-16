@@ -22,6 +22,8 @@ SCHEMA = "paperprinter-scheduler/v1"
 EXCLUDED_AGENTS = {"codex-17", "codex-23", "codex-24", "codex-25"}
 AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
 QC_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22", "codex-26")
+QC_TARGET_LANES = 3
+LANE_CORES = 4
 RECORD_RUNS = (
     "R5-2c375a1",
     "R5-2c375a1-memo34",
@@ -331,14 +333,19 @@ def main(argv=None):
             reserved = max(args.reserved_cores, external_live_cores(args.live_status, state))
             queue = load_queue(args.queue)
             queue.extend(discover_pending_tasks(args.pending_manifest, state, queue))
-            # One QC lane and all page/external lanes share the same core
-            # envelope.  Reserve four cores for QC before filling page work.
-            page_floor = max(0, args.floor - 4)
+            # The measured backlog is review-heavy.  Hold three scheduler QC
+            # lanes and use the remaining floor for author/external work.  The
+            # available-lane calculation makes transitions gradual: existing
+            # author work drains before additional QC can enter the envelope.
+            page_floor = max(0, args.floor - QC_TARGET_LANES * LANE_CORES)
             state = tick(queue, state, args.base, page_floor,
                          args.ceiling, reserved_cores=reserved)
-            state = qc_tick(state, args.base, max_inflight=1)
+            available_qc_lanes = max(0, (args.ceiling - state["active_cores"]) // LANE_CORES)
+            qc_limit = min(QC_TARGET_LANES, available_qc_lanes)
+            qc_limit = max(qc_limit, len(state.get("qc_inflights", [])))
+            state = qc_tick(state, args.base, max_inflight=qc_limit)
             state["page_cores"] = state["active_cores"]
-            state["qc_cores"] = 4 * len(state.get("qc_inflights", []))
+            state["qc_cores"] = LANE_CORES * len(state.get("qc_inflights", []))
             state["active_cores"] += state["qc_cores"]
             state["floor"] = args.floor
             atomic_json(args.state, state)

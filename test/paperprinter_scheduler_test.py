@@ -20,6 +20,10 @@ class SchedulerTest(unittest.TestCase):
         source = (ROOT / "scripts/paperprinter_scheduler.py").read_text()
         self.assertIn('parser.add_argument("--floor", type=int, default=24)', source)
 
+    def test_review_heavy_allocation_reserves_three_qc_lanes(self):
+        self.assertEqual(3, scheduler.QC_TARGET_LANES)
+        self.assertEqual(12, 24 - scheduler.QC_TARGET_LANES * scheduler.LANE_CORES)
+
     def test_replenishes_to_floor_without_exceeding_ceiling(self):
         jobs = {}
         def dispatch(_base, task):
