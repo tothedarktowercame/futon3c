@@ -3387,19 +3387,32 @@ def render_capacity_herd(cards):
             ny = node_y(node)
             last = i == len(nodes)-1
             label_y = ny + (30 if i % 2 else -18)
+            label_x = x
+            if story == "dallas":
+                dallas_label_y = {
+                    "rob-transcription-problem": 60,
+                    "mfuton-ir-contribution": 190,
+                    "paperprinter-possible": 75,
+                }
+                label_y = dallas_label_y.get(node, label_y)
             if story == "santa":
                 santa_label_y = {
                     "murch-encouragement": 477,
                     "proposal-quick-turnaround": 540,
-                    "working-relationship-before-visit": 477,
-                    "santa-fe-information-exchange": 558,
+                    "working-relationship-before-visit": 420,
+                    "santa-fe-information-exchange": 600,
                     "paid-joint-work": 477,
                     "murch-self-assessed-ability-plus-5-percent": 650,
-                    "futon-tc-case": 548,
-                    "fellowship-method-example": 625,
+                    "futon-tc-case": 495,
+                    "fellowship-method-example": 620,
                     "later-community-benefits": 525,
                 }
                 label_y = santa_label_y.get(node, label_y)
+                santa_label_x = {
+                    "working-relationship-before-visit": 800,
+                    "fellowship-method-example": x - 77,
+                }
+                label_x = santa_label_x.get(node, x)
             if node in ("proposal-quick-turnaround", "working-relationship-before-visit"):
                 label_y = santa_label_y.get(node, ny - 18) if story == "santa" else ny - 18
             if story != "santa" and node in ("paid-joint-work", "later-community-benefits"):
@@ -3413,7 +3426,7 @@ def render_capacity_herd(cards):
                 lines = [" ".join(label_words[:cut]), " ".join(label_words[cut:])]
             else:
                 lines = [" ".join(label_words)]
-            tx = x
+            tx = label_x
             tspans = "".join('<tspan x="%d"%s>%s</tspan>' %
                              (tx, ' dy="18"' if j else "", html.escape(line))
                              for j, line in enumerate(lines))
@@ -3438,22 +3451,28 @@ def render_capacity_herd(cards):
         return '<path class="semantic-edge %s %s" data-source="%s" data-target="%s" marker-end="url(#arrow)" d="%s"/>' % (
             cls, status, source, target, d)
     remote = ('<g class="remote-triad" aria-label="Joe, Rob and Murch in remote AI conversations">' +
-              node("remote-rob", 1020, 280, "Rob") + node("remote-joe", 1100, 255, "Joe") +
-              node("remote-murch", 1180, 280, "Murch") + node("remote-ai-conversation", 1100, 330, "later remote AI conversations") +
-              path("remote-rob", "remote-ai-conversation", "M 1020 280 L 1100 330") +
-              path("remote-joe", "remote-ai-conversation", "M 1100 255 L 1100 330") +
-              path("remote-murch", "remote-ai-conversation", "M 1180 280 L 1100 330") + '</g>' +
-              path("dallas-paperprinter-possible", "remote-ai-conversation", "M %d %d C 900 180,900 300,1100 330" % dallas_pos["paperprinter-possible"], cls="continuity") +
-              path("remote-ai-conversation", "santa-working-relationship-before-visit", "M 1100 330 C 980 385,760 430,%d %d" % santa_pos["working-relationship-before-visit"], cls="continuity") +
-              '<text class="boundary" x="1000" y="370">discussion and reported enrichment; no consensus or mutual certificate claimed</text>')
+              node("remote-rob", 850, 270, "Rob") + node("remote-joe", 930, 245, "Joe") +
+              '<circle class="semantic-node event" data-node-id="remote-murch" cx="1010" cy="270" r="3"/>' +
+              '<text class="network-label" data-label-for="remote-murch" x="1010" y="235">Murch</text>' +
+              '<circle class="semantic-node event" data-node-id="remote-ai-conversation" cx="930" cy="320" r="3"/>' +
+              '<text class="network-label" data-label-for="remote-ai-conversation" x="1170" y="325">later remote AI conversations</text>' +
+              path("remote-rob", "remote-ai-conversation", "M 850 270 L 930 320") +
+              path("remote-joe", "remote-ai-conversation", "M 930 245 L 930 320") +
+              path("remote-murch", "remote-ai-conversation", "M 1010 270 L 930 320") + '</g>' +
+              path("dallas-paperprinter-possible", "remote-ai-conversation", "M %d %d C 1120 190,1030 275,930 320" % dallas_pos["paperprinter-possible"], cls="continuity") +
+              path("remote-ai-conversation", "santa-working-relationship-before-visit", "M 930 320 C 650 300,350 520,%d %d" % santa_pos["working-relationship-before-visit"], cls="continuity") +
+              '<text class="boundary" x="1030" y="385">discussion and reported enrichment; no consensus or mutual certificate claimed</text>')
     fellowship_x, fellowship_y = santa_pos["fellowship-method-example"]
-    downstream = (node("present-fellowship-method", 1300, 720, "present fellowship method / demo", "convergence-label") +
+    downstream = ('<circle class="semantic-node event" data-node-id="present-fellowship-method" cx="1300" cy="720" r="3"/>' +
+                  '<text class="network-label convergence-label" data-label-for="present-fellowship-method" x="1195" y="700">present fellowship method / demo</text>' +
                   path("santa-fellowship-method-example", "present-fellowship-method", "M %d %d C 1250 630,1290 680,1300 720" % (fellowship_x, fellowship_y), cls="convergence") +
                   '<g class="apollo-branch" aria-label="Joe-reported Apollo networking call and prospective team-ups">' +
-                  node("apollo-call", 1100, 790, "Joe + Murch + Judy · completed call") +
+                  '<circle class="semantic-node event" data-node-id="apollo-call" cx="1100" cy="790" r="3"/>' +
+                  '<text class="network-label" data-label-for="apollo-call" x="900" y="770">Joe + Murch + Judy · completed call</text>' +
                   path("present-fellowship-method", "apollo-call", "M 1300 720 C 1280 755,1190 770,1100 790", cls="apollo-call") +
                   node("apollo-team-up", 720, 860, "prospective Apollo team-up demo / adoption / results", "apollo-label") +
-                  node("apollo-fee-example", 1350, 860, "Apollo example: newcomer tours ↔ reduced fees", "apollo-label") +
+                  '<circle class="semantic-node event" data-node-id="apollo-fee-example" cx="1350" cy="860" r="3"/>' +
+                  '<text class="apollo-label" data-label-for="apollo-fee-example" x="1250" y="890">Apollo example: newcomer tours ↔ reduced fees</text>' +
                   path("apollo-call", "apollo-team-up", "M 1100 790 C 990 815,850 840,720 860", "prospective", "apollo-prospective") +
                   path("apollo-call", "apollo-fee-example", "M 1100 790 C 1190 820,1270 840,1350 860", "prospective", "apollo-prospective") + '</g>')
     svg = ('<svg class="capacity-figure" viewBox="0 0 1400 900" role="img" '
