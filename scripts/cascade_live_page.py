@@ -161,6 +161,9 @@ PBLOOM_RECEIPT = os.path.join(PBLOOM_DIR, "pbloom-collaboration-receipt-v1.edn")
 PBLOOM_MARKOV_DOC = os.path.join(PBLOOM_DIR, "PBLOOM-MARKOV-SCENARIOS.md")
 PBLOOM_MARKOV_SPEC = os.path.join(PBLOOM_DIR, "pbloom-markov-scenarios-v1.edn")
 PBLOOM_MARKOV_RECEIPT = os.path.join(PBLOOM_DIR, "pbloom-markov-scenario-receipt-v1.edn")
+COLLAB_EXHIBIT_DOC = os.path.join(PBLOOM_DIR, "COLLABORATION-BENEFIT-EXHIBIT.md")
+COLLAB_EXHIBIT_SPEC = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-v1.edn")
+COLLAB_EXHIBIT_RECEIPT = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-receipt-v1.edn")
 
 
 def read_wm_authority():
@@ -426,6 +429,79 @@ def build_pbloom(cards, add, index):
              "the variables, arrows, intervention, sensors and missing observations"),
             ("p(bloom) DiagramProver receipt", PBLOOM_RECEIPT, "pinned checker result",
              "canonicality, identification, Lean bindings and refusal to estimate")):
+        EXTRA_SOURCES.append((label, path, authority, says))
+
+    # Real collaboration traces: evidence-completeness display, not a benefit score.
+    try:
+        with open(COLLAB_EXHIBIT_DOC, encoding="utf-8") as f:
+            exhibit_doc = f.read()
+        with open(COLLAB_EXHIBIT_SPEC, encoding="utf-8") as f:
+            exhibit_spec = f.read()
+        with open(COLLAB_EXHIBIT_RECEIPT, encoding="utf-8") as f:
+            exhibit_receipt = f.read()
+        required = [
+            ":mutual-benefit-certified? false",
+            ":strong 3 :bounded 4 :not-public-evidence 1 :total 8",
+            ":strong 2 :bounded 4 :not-public-evidence 2 :total 8",
+            ":strong 3 :bounded 3 :not-public-evidence 2 :total 8",
+            ":strong 0 :bounded 2 :not-public-evidence 6 :total 8",
+            "Rob has not confirmed this benefit statement in the cited record",
+            "exact wording is not in the current record"]
+        if any(token not in exhibit_receipt for token in required) or exhibit_receipt.count(
+                ":mutual-benefit-certified? false") != 2:
+            raise ValueError("collaboration receipt lacks required boundary")
+        exhibit_readable = True
+    except (OSError, ValueError):
+        exhibit_doc, exhibit_spec, exhibit_receipt, exhibit_readable = "", "", "", False
+    exhibit = add(Card(
+        "pbloom-collaboration-exhibit", "benefit", "Collaboration benefit evidence: Dallas and Santa Fe",
+        card.id, "collaboration-evidence", "Two causal paths and their certificate obligations. "
+        "Counts describe evidence completeness, never benefit magnitude or probability.",
+        G.State("both mutual certificates incomplete" if exhibit_readable else G.NOT_MEASURED,
+                COLLAB_EXHIBIT_RECEIPT if exhibit_readable else None)))
+    card.contains.append(exhibit.id)
+    exhibit.ins = [("checked Rob/Murch collaboration evidence cases", None)]
+    exhibit.outs = [("the empirical p(bloom) estimand", card.id)]
+    if not exhibit_readable:
+        words = "the collaboration-benefit exhibit receipt could not be read"
+        exhibit.notes.append(Gap(words))
+        index["named"].append((exhibit.id, words, COLLAB_EXHIBIT_RECEIPT.replace(HOME, "~")))
+        return
+    exhibit.sections.append(("Dallas causal path", [
+        (Pre("Rob's Lean-to-Python problem\n  → Dallas collaboration\n  → Joe understands the mfuton IR\n"
+             "  → IR interpreter / EmitPython path\n  → later PaperPrinter possibility"), None),
+        ("Blocked: Rob has not confirmed this benefit formulation; no harm review is recorded.", None)]))
+    exhibit.sections.append(("Santa Fe causal path", [
+        (Pre("Murch's Triangle Cubed practice\n  → Santa Fe collaboration\n  → needs plus feasibility / viability / desirability\n"
+             "  → TC causal and compositional prototypes\n  → candidate later-work improvements"), None),
+        ("Blocked: Murch-side wording is approximate and consent-gated; persistence and harm review are missing.", None)]))
+    exhibit.sections.append(("Eight-obligation evidence matrix", [
+        (Pre("obligation              Dallas Joe  Dallas Rob  Santa Fe Joe  Santa Fe Murch\n"
+             "beneficiary             backed      backed      backed        backed\n"
+             "capability              backed      backed      backed        approximate\n"
+             "before                  backed      backed      missing       approximate\n"
+             "after                   backed      backed      backed        approximate\n"
+             "participant confirmation backed      missing     backed        consent-gated\n"
+             "episode attribution     backed      backed      backed        backed\n"
+             "persistence             backed      backed      backed        missing\n"
+             "harm check              missing     missing     missing       missing\n"
+             "BACKED / 8              7 / 8       6 / 8       6 / 8         2 / 8\n"
+             "GATED / 8               1 / 8       2 / 8       2 / 8         6 / 8"), None)]))
+    exhibit.sections.append(("Certificate standing", [
+        ("Dallas mutual-benefit-certified? false", None),
+        ("Santa Fe mutual-benefit-certified? false", None)]))
+    exhibit.notes.append("The recalled numeric coding comparison is not quoted as Murch's words.")
+    exhibit.notes.append("Evidence counts measure completeness only—not magnitude, probability, or a score for either person.")
+    exhibit.folds.append(("Checked exhibit explanation", exhibit_doc))
+    exhibit.folds.append(("Typed collaboration cases", exhibit_spec))
+    exhibit.folds.append(("Pinned collaboration-case receipt", exhibit_receipt))
+    for label, path, authority, says in (
+            ("collaboration benefit exhibit", COLLAB_EXHIBIT_DOC, "evidence-display contract",
+             "the causal paths, attribution limits and application interpretation"),
+            ("collaboration benefit cases", COLLAB_EXHIBIT_SPEC, "typed case input",
+             "the eight obligations and their evidence status for each party"),
+            ("collaboration benefit receipt", COLLAB_EXHIBIT_RECEIPT, "pinned checker result",
+             "evidence completeness, blockers and failed mutual certificates")):
         EXTRA_SOURCES.append((label, path, authority, says))
 
     # A separate layer: calculated consequences of illustrative kernels, never an empirical update.

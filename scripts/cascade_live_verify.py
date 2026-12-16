@@ -377,6 +377,51 @@ def registry_landing_recount(page):
     return fails
 
 
+def collaboration_exhibit_recount(page):
+    """Require both causal paths, all eight obligations, and both failed certificates."""
+    fails = []
+    paths = [_source(page, name) for name in (
+        "COLLABORATION-BENEFIT-EXHIBIT.md", "collaboration-benefit-cases-v1.edn",
+        "collaboration-benefit-cases-receipt-v1.edn")]
+    if not all(paths):
+        return ["collaboration-benefit exhibit source bundle is incomplete"]
+    try:
+        with open(paths[2], encoding="utf-8") as f:
+            receipt = f.read()
+    except OSError as e:
+        return ["collaboration-benefit receipt unreadable: %s" % e]
+    body = card_body(page, "pbloom-collaboration-exhibit")
+    visible = text_of(re.sub(r"<details\b.*?</details>", "", body, flags=re.S))
+    if "both mutual certificates incomplete" not in [label for label, _title in states_of(body)]:
+        fails.append("collaboration exhibit falsely promotes or omits certificate standing")
+    for step in ("Rob's Lean-to-Python problem", "Dallas collaboration", "Joe understands the mfuton IR",
+                 "IR interpreter / EmitPython path", "later PaperPrinter possibility",
+                 "Murch's Triangle Cubed practice", "Santa Fe collaboration",
+                 "needs plus feasibility / viability / desirability", "TC causal and compositional prototypes"):
+        if step not in visible:
+            fails.append("collaboration exhibit omits causal-path step %s" % step)
+    for obligation in ("beneficiary", "capability", "before", "after", "participant confirmation",
+                       "episode attribution", "persistence", "harm check"):
+        if obligation not in visible:
+            fails.append("collaboration exhibit omits obligation %s" % obligation)
+    for count in ("7 / 8", "6 / 8", "2 / 8"):
+        if count not in visible:
+            fails.append("collaboration exhibit omits evidence count %s" % count)
+    for blocker in ("Rob has not confirmed this benefit formulation", "no harm review is recorded",
+                    "approximate and consent-gated", "persistence and harm review are missing"):
+        if blocker not in visible:
+            fails.append("collaboration exhibit omits blocker %s" % blocker)
+    if visible.count("mutual-benefit-certified? false") != 2:
+        fails.append("collaboration exhibit does not show two failed mutual certificates")
+    if receipt.count(":mutual-benefit-certified? false") != 2:
+        fails.append("collaboration receipt does not bind two failed mutual certificates")
+    if "completeness only" not in visible or "magnitude, probability" not in visible:
+        fails.append("collaboration exhibit confuses evidence completeness with benefit size")
+    if "85/100" in visible or "90/100" in visible or "not quoted as Murch's words" not in visible:
+        fails.append("collaboration exhibit publishes the recalled numeric wording as Murch's quote")
+    return fails
+
+
 def states_of(fragment):
     """[(label, title)] for every element whose class list has 'state', in any attribute order."""
     out = []
@@ -1147,6 +1192,10 @@ def verdict(page_path, reviews_path=None):
     res.append(("sources", "the #futon landing card exposes every authoritative registry hall, room and standing",
                 not registry_fails, "; ".join(registry_fails[:4]) +
                 (" (+%d more)" % (len(registry_fails) - 4) if len(registry_fails) > 4 else "")))
+    collaboration_fails = collaboration_exhibit_recount(page)
+    res.append(("sources", "the collaboration exhibit shows both causal paths and keeps both mutual certificates false",
+                not collaboration_fails, "; ".join(collaboration_fails[:4]) +
+                (" (+%d more)" % (len(collaboration_fails) - 4) if len(collaboration_fails) > 4 else "")))
     build = re.search(r'data-build="([^"]+)"', page)
     promises = {}
     for key in ("sources", "checkable", "outside"):
