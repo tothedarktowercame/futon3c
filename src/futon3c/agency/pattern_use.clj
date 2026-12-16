@@ -82,10 +82,16 @@
      :source (:shown_source render)}))
 
 (defn choice-for
-  "The agent's candidate choice, kept separate from the usefulness ruling."
+  "The agent's candidate choice. A candidate verdict identifies its choice;
+   the explicit choice line remains only for `none` and legacy two-line replies."
   [record]
   (when-let [render (last (filter #(seq (:patterns %)) (:proposed_patterns record)))]
-    (let [line (parse-choice-line (:reply_text record))
+    (let [explicit (parse-choice-line (:reply_text record))
+          verdict (parse-line (:reply_text record))
+          line (or explicit
+                   (when verdict {:choice "pattern" :pattern (:pattern verdict)
+                                  :text (:text verdict)}))
+          line-source (if explicit "line" "verdict")
           candidate-ids (vec (keep #(some-> % :pattern plain-id)
                                    (:shown_candidates render)))
           base {:at (observation-at record) :candidate_ids candidate-ids
@@ -96,7 +102,7 @@
              (not (some #{(:pattern line)} candidate-ids)))
         (assoc base :source "not-candidate" :choice "pattern"
                :pattern (:pattern line) :text (:text line))
-        :else (merge base line {:source "line"})))))
+        :else (merge base line {:source line-source})))))
 
 (defn use-for
   "The Use for settled RECORD, or nil when its header carried no pattern."
@@ -104,7 +110,7 @@
   (let [choice (choice-for record)]
     (when-not (and (= "line" (:source choice)) (= "none" (:choice choice)))
       (when-let [{primary :pattern :as pick} (shown-pick record)]
-        (let [pattern (if (and (= "line" (:source choice))
+        (let [pattern (if (and (#{"line" "verdict"} (:source choice))
                                (= "pattern" (:choice choice)))
                         (:pattern choice) primary)
               render (last (filter #(seq (:patterns %)) (:proposed_patterns record)))

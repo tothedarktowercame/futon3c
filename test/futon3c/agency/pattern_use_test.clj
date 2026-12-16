@@ -118,17 +118,16 @@
         (is (= "s1" (get-in a [:shown_text :sha256])))
         (is (nil? (:shown_text b)))))))
 
-(deftest candidate-choice-is-separate-from-usefulness
+(deftest verdict-identifies-the-choice-without-a-duplicate-line
   (let [base (assoc-in (record "x/one" nil) [:proposed_patterns 0 :shown_candidates]
                        [{:pattern "x/one" :sha256 "one"}
                         {:pattern "x/two" :sha256 "two"}])]
-    (testing "an alternate candidate can be chosen and then judged"
+    (testing "an alternate candidate verdict is also its choice"
       (let [r (assoc base :reply_text
-                     (str "Pattern choice: x/two — title fits the operator turn\n"
-                          "Pattern x/two: adapted — used with a narrower scope"))]
+                     "Pattern x/two: adapted — used with a narrower scope")]
         (is (= "x/two" (:pattern (pattern-use/choice-for r))))
         (is (= "2026-12-07T00:01:00Z" (:at (pattern-use/choice-for r))))
-        (is (= "line" (:source (pattern-use/choice-for r))))
+        (is (= "verdict" (:source (pattern-use/choice-for r))))
         (is (= "x/two" (:pattern (pattern-use/use-for r))))
         (is (= "adapted" (:outcome (pattern-use/use-for r))))))
     (testing "none records preference without manufacturing a use verdict"
@@ -136,5 +135,14 @@
         (is (= "none" (:choice (pattern-use/choice-for r))))
         (is (nil? (pattern-use/use-for r)))))
     (testing "an id outside the cards is a typed invalid choice"
-      (let [r (assoc base :reply_text "Pattern choice: x/other — tempting but unoffered")]
+      (let [r (assoc base :reply_text "Pattern x/other: applied — tempting but unoffered")]
         (is (= "not-candidate" (:source (pattern-use/choice-for r))))))))
+
+(deftest legacy-two-line-positive-choice-remains-readable
+  (let [r (assoc-in (record "x/one"
+                            (str "Pattern choice: x/two — title fits\n"
+                                 "Pattern x/two: applied — used it"))
+                    [:proposed_patterns 0 :shown_candidates]
+                    [{:pattern "x/one"} {:pattern "x/two"}])]
+    (is (= "line" (:source (pattern-use/choice-for r))))
+    (is (= "x/two" (:pattern (pattern-use/use-for r))))))

@@ -5736,11 +5736,10 @@
                         (when-not (str/blank? conclusion) (str " — " conclusion)) "\n"))
                  cards))
          "  none — no candidate fits this turn\n"
-         "Before acting, choose one. End your reply with these fixed-form lines"
-         " (omit the second line when choosing none):\n"
-         "  Pattern choice: <candidate-id> | none — <why>\n"
-         "  Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
-         " — <what it changed, or why you rejected it>\n")))
+         "Before acting, choose one. End your reply with exactly one fixed-form line:\n"
+         "  candidate: Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
+         " — <what it changed, or why you rejected it>\n"
+         "  none: Pattern choice: none — <why no candidate fits>\n")))
 
 (defn- pattern-read-block
   "The header block for a :pattern segment: the pattern's conclusion, IF and THEN
