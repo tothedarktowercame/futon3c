@@ -22,7 +22,12 @@ SCHEMA = "paperprinter-scheduler/v1"
 EXCLUDED_AGENTS = {"codex-17", "codex-23", "codex-24", "codex-25"}
 AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
 QC_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22", "codex-26")
-RECORD_RUNS = ("R5-2c375a1", "R5-2c375a1-memo34", "R5-2c375a1-alignment-unblock")
+RECORD_RUNS = (
+    "R5-2c375a1",
+    "R5-2c375a1-memo34",
+    "R5-2c375a1-alignment-unblock",
+    "R5-2c375a1-alignment-traced-retry",
+)
 LIVE_STATES = {"queued", "running", "in-progress", "pending", "delivering"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
 
