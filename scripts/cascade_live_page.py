@@ -694,6 +694,7 @@ def build_pbloom(cards, add, index):
     exhibit.notes.append("The recalled numeric coding comparison is not quoted as Murch's words.")
     exhibit.notes.append("Evidence counts measure completeness only—not magnitude, probability, or a score for either person.")
     exhibit.notes.append("Solid edges are realised/reported evidence relations; dotted edges are prospective possibilities, never accomplished benefits.")
+    exhibit.notes.append("The paid-work possibility helped motivate the Santa Fe visit; actual paid joint work remains a separate later possibility, not an accomplished outcome.")
     # Interactive projection derived from the typed EDN edges above.  Labels are mechanical
     # renderings of ids; no second, unchecked story representation is maintained here.
     def cascade_edges(case_id, next_case=None):

@@ -476,12 +476,15 @@ def collaboration_exhibit_recount(page):
     for boundary in ("Dallas reciprocal capacity cascade — 4 realised/reported, 1 prospective",
                      "Santa Fe reciprocal capacity cascade — 5 realised/reported, 2 prospective",
                      "[prospective — not accomplished] readable AI-produced proofs",
-                     "[prospective — not accomplished] paid joint work",
+                     "[prospective — not accomplished] later paid joint work",
                      "[prospective — not accomplished] later community benefits",
                      "Solid edges are realised/reported evidence relations",
                      "dotted edges are prospective possibilities, never accomplished benefits"):
         if boundary not in visible:
             fails.append("collaboration exhibit loses realised/prospective distinction %s" % boundary)
+    if "paid-work possibility helped motivate the Santa Fe visit" not in visible or \
+            "actual paid joint work remains a separate later possibility" not in visible:
+        fails.append("collaboration exhibit collapses visit motivation into accomplished paid work")
     for realised in ("Joe's IR capacity", "mfuton IR contribution", "PaperPrinter enablement",
                      "Murch encouragement", "quick proposal turnaround", "working relationship before visit",
                      "Santa Fe information exchange", "FUTON / Triangle Cubed case",
