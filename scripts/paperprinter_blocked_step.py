@@ -76,7 +76,7 @@ def prepare(state_path):
     batch_pages = (continuation.get("assessment_pages")
                    if continuation.get("after_current") == "batch-assessment-wave" else None)
     is_batch = bool(batch_pages and page == batch_pages[0])
-    run = (f"R5-2c375a1-blocked-batch-v1" if is_batch
+    run = (f"R5-2c375a1-blocked-batch-v{retry + 1}" if is_batch
            else f"R5-2c375a1-blocked-{page}-v{retry + 1}")
     page_list = state_path.parent / "blocked-render-page.txt"
     page_list.write_text("\n".join(batch_pages if is_batch else [page]) + "\n")
@@ -261,13 +261,79 @@ def reconcile(state_path, outcome, reason=None):
                       "retry": state["retry"], "measurements": measurements}, indent=2))
 
 
+def reconcile_batch(state_path, reason=None):
+    state = json.loads(state_path.read_text())
+    intent = state.get("intent") or {}
+    params = intent.get("dispatch/parameters") or {}
+    pages = params.get("pages") or []
+    if intent.get("status") != "dispatched" or len(pages) < 2:
+        raise SystemExit("refusing: no dispatched batch intent to reconcile")
+    run = params["run"]
+    run_dir = CORPUS / "runs" / run
+    results = run_dir / "results.tsv"
+    result_lines = results.read_text().splitlines() if results.exists() else []
+    affected = []
+    batch_measurements = {}
+    for page in pages:
+        records = run_dir / "rows" / f"{page}.records.jsonl"
+        timing = run_dir / "rows" / f"{page}.rule-timing.jsonl"
+        line = next((row for row in result_lines if f"\t{page}\t" in row), None)
+        measurement = {
+            "records_bytes": records.stat().st_size if records.exists() else 0,
+            "rule_timing_bytes": timing.stat().st_size if timing.exists() else 0,
+            "result": line,
+        }
+        if timing.exists():
+            totals = {}
+            finished = []
+            for raw in timing.read_text().splitlines():
+                event = json.loads(raw)
+                if event.get("event") == "finish":
+                    finished.append(event)
+                    totals[event["rule"]] = totals.get(event["rule"], 0) + event.get("elapsed_seconds", 0)
+            measurement["rule_finished"] = len(finished)
+            measurement["rule_seconds"] = {key: round(value, 3) for key, value in sorted(totals.items())}
+        batch_measurements[page] = measurement
+        if records.is_file() and records.stat().st_size:
+            state.setdefault("completed", {})[page] = {
+                "run": run, "measurements": measurement, "postcondition": "records-retained"}
+        else:
+            affected.append(page)
+    state.setdefault("history", []).append({
+        "pages": pages, "run": run, "outcome": "partial" if affected else "success",
+        "reason": reason, "measurements": batch_measurements, "intent": intent,
+        "reconciled_at": now(),
+    })
+    if affected:
+        if state.get("retry", {}).get("count", 0) >= 2:
+            raise SystemExit("refusing: batch retry limit reached")
+        state["current"] = affected[0]
+        state["retry"] = {"count": state.get("retry", {}).get("count", 0) + 1,
+                          "reason": reason}
+        state.setdefault("continuation", {})["assessment_pages"] = affected
+        state["continuation"]["after_current"] = "batch-assessment-wave"
+        state["continuation"]["assessment_concurrency"] = len(affected)
+    else:
+        state["current"] = None
+        state["retry"] = {"count": 0, "reason": None}
+    state["intent"] = None
+    state["version"] += 1
+    state["updated_at"] = now()
+    atomic_json(state_path, state)
+    print(json.dumps({"run": run, "completed": [p for p in pages if p not in affected],
+                      "affected": affected, "retry": state["retry"]}, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("prepare", "dispatch", "park", "retry", "advance"))
+    parser.add_argument("action", choices=("prepare", "dispatch", "park", "retry", "advance",
+                                           "reconcile-batch"))
     parser.add_argument("--state", type=Path, default=STATE)
     parser.add_argument("--reason")
     args = parser.parse_args()
-    if args.action in ("retry", "advance"):
+    if args.action == "reconcile-batch":
+        reconcile_batch(args.state, args.reason)
+    elif args.action in ("retry", "advance"):
         reconcile(args.state, "retry" if args.action == "retry" else "success", args.reason)
     else:
         {"prepare": prepare, "dispatch": dispatch, "park": park}[args.action](args.state)
