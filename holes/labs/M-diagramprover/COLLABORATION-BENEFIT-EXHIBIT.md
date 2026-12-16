@@ -5,12 +5,18 @@ the p(bloom) scenario calculation. It is also an expression of gratitude: it
 shows how Rob's and Murch's ideas entered later work. It does not publish a
 benefit claim on either collaborator's behalf without their confirmation.
 
+Each arrow has an evidence state. Solid realised or reported arrows describe
+what the current record supports; dotted prospective arrows describe capacity
+that the collaboration has opened but has not yet realised. This prevents a
+possible downstream benefit from being retold as an accomplished result.
+
 ```mermaid
 flowchart LR
   R0[Rob's Lean-to-Python problem] --> R1[Dallas collaboration]
   R1 --> R2[Joe understands mfuton IR]
   R2 --> R3[IR interpreter / EmitPython path]
   R3 --> R4[Later PaperPrinter possibility]
+  R4 -. prospective .-> R5[Readable AI proofs benefit readers]
   R1 --> RX[Rob-side capability gain]
   RX -. confirmation still needed .-> RC{mutual certificate}
   R4 --> RC
@@ -24,6 +30,12 @@ flowchart LR
   M1 --> MX[Murch-side capability gain]
   MX -. exact wording + persistence needed .-> MC{mutual certificate}
   M3 --> MC
+  M1 --> MP[Quick proposal turnaround]
+  MP --> MR[Working relationship before visit]
+  MR --> MI[Useful FUTON / TC information exchange]
+  MR -. prospective .-> MW[Paid joint work]
+  MI --> ME[Thought-through fellowship case]
+  ME -. prospective .-> MB[Later community benefits]
 ```
 
 The checker evaluates eight obligations for each person: named beneficiary,

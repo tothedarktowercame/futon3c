@@ -10,6 +10,17 @@
  {:rob-dallas
   {:title "Joe + Rob — Dallas collaboration"
    :episode-standing :retrospective-evidence-map
+   :capacity-cascade
+   [{:from :rob-transcription-problem :to :dallas-collaboration
+     :status :reported :beneficiaries [:joe :rob]}
+    {:from :dallas-collaboration :to :joe-ir-capacity
+     :status :participant-confirmed :beneficiaries [:joe]}
+    {:from :joe-ir-capacity :to :mfuton-ir-contribution
+     :status :repository-receipt :beneficiaries [:rob :mfuton]}
+    {:from :mfuton-ir-contribution :to :paperprinter-possible
+     :status :repository-receipt :beneficiaries [:joe :mfuton]}
+    {:from :paperprinter-possible :to :readable-ai-proofs
+     :status :prospective :beneficiaries [:proof-readers]}]
    :path
    ["Rob's sustained Lean-to-Python transcription problem"
     "three weeks of co-located collaboration"
@@ -45,6 +56,21 @@
   :murch-santa-fe
   {:title "Joe + Murch — Santa Fe collaboration"
    :episode-standing :confirmation-required-before-public-benefit-claim
+   :capacity-cascade
+   [{:from :murch-encouragement :to :proposal-quick-turnaround
+     :status :participant-confirmed :beneficiaries [:joe]}
+    {:from :proposal-quick-turnaround :to :working-relationship-before-visit
+     :status :operator-report :beneficiaries [:joe :murch]}
+    {:from :working-relationship-before-visit :to :paid-joint-work
+     :status :prospective :beneficiaries [:joe :murch]}
+    {:from :working-relationship-before-visit :to :santa-fe-information-exchange
+     :status :operator-observed :beneficiaries [:joe :murch]}
+    {:from :santa-fe-information-exchange :to :futon-tc-case
+     :status :repository-receipt :beneficiaries [:joe :murch]}
+    {:from :futon-tc-case :to :fellowship-method-example
+     :status :repository-receipt :beneficiaries [:joe :fellowship-communities]}
+    {:from :fellowship-method-example :to :later-community-benefits
+     :status :prospective :beneficiaries [:fellowship-communities]}]
    :causal-benefits
    [{:beneficiary :joe
      :outcome "Joe proceeded with the Mozilla Incubator proposal"

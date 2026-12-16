@@ -39,10 +39,14 @@
                       (map (fn [[party-id party]]
                              [party-id (party-result obligations status-classes party)]))
                       (:parties case))
-        complete? (every? :mutual-certificate-side-complete? (vals parties))]
+        complete? (every? :mutual-certificate-side-complete? (vals parties))
+        cascade (:capacity-cascade case)
+        cascade-counts (frequencies (map :status cascade))]
     [case-id
      {:standing (:episode-standing case)
       :causal-benefits (vec (:causal-benefits case))
+      :capacity-cascade {:edges (vec cascade)
+                         :status-counts cascade-counts}
       :parties parties
       :mutual-benefit-certified? complete?
       :diagram-path (:path case)
@@ -64,12 +68,25 @@
                  (seq (get-in benefit [:trigger :words])))
     (fail! "causal benefit lost its known-behaviour boundary" {:benefit benefit})))
 
+(def cascade-statuses
+  #{:reported :operator-report :operator-observed :participant-confirmed
+    :repository-receipt :prospective})
+
+(defn validate-capacity-cascade! [case-id cascade]
+  (when-not (seq cascade)
+    (fail! "capacity cascade is empty" {:case case-id}))
+  (doseq [{:keys [from to status beneficiaries] :as edge} cascade]
+    (when-not (and from to (contains? cascade-statuses status) (seq beneficiaries))
+      (fail! "invalid capacity-cascade edge" {:case case-id :edge edge}))))
+
 (let [spec (edn/read-string (slurp cases-file))
       obligations (:obligations spec)
       status-classes (:status-classes spec)
       _ (assert-planted-control! obligations status-classes)
       _ (doseq [benefit (mapcat :causal-benefits (vals (:cases spec)))]
           (validate-causal-benefit! benefit))
+      _ (doseq [[case-id case] (:cases spec)]
+          (validate-capacity-cascade! case-id (:capacity-cascade case)))
       results (into (sorted-map)
                     (map #(case-result obligations status-classes %))
                     (:cases spec))
@@ -84,6 +101,11 @@
                 :known-action-benefit-preserved
                 (= :action-enabling-benefit-not-yet-capability-gain
                    (get-in results [:murch-santa-fe :causal-benefits 0 :formal-fit]))
+                :realised-and-prospective-links-distinguished
+                (every? #(and (pos? (reduce + 0 (vals (dissoc (get-in results [% :capacity-cascade :status-counts])
+                                                               :prospective))))
+                               (pos? (get-in results [% :capacity-cascade :status-counts :prospective] 0)))
+                        [:rob-dallas :murch-santa-fe])
                 :collaborator-claims-have-publication-blockers
                 (every? seq (map #(get-in results [% :parties (if (= % :rob-dallas) :rob :murch)
                                                         :publication-blockers])
