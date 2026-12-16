@@ -297,6 +297,23 @@
                   {:role :turn :endpoint/kinds #{:external-ref}
                    :endpoint/semantic-kinds #{:turn}}]
                  [:window :proposal])
+   (clusion-type :pattern/feedback 1
+                 [{:role :focus :endpoint/kinds #{:clusion}
+                   :endpoint/semantic-kinds #{:focus}}
+                  {:role :turn :endpoint/kinds #{:external-ref}
+                   :endpoint/semantic-kinds #{:turn}}
+                  {:role :pattern :endpoint/kinds #{:external-ref}
+                   :endpoint/semantic-kinds #{:pattern}}]
+                 [:outcome :rejection-kind :text :shown-source :candidate-ids])
+   (clusion-type :pattern/feedback 2
+                 [{:role :focus :endpoint/kinds #{:clusion}
+                   :endpoint/semantic-kinds #{:focus}}
+                  {:role :turn :endpoint/kinds #{:external-ref}
+                   :endpoint/semantic-kinds #{:turn}}
+                  {:role :pattern :endpoint/kinds #{:external-ref}
+                   :endpoint/semantic-kinds #{:pattern}}]
+                 [:pattern-id :outcome :rejection-kind :text :shown-source
+                  :candidate-ids :shown-rank :shown-score :at])
    (clusion-type :ma/strand 1
                  [{:role :turn :endpoint/kinds #{:external-ref}
                    :endpoint/semantic-kinds #{:turn}}

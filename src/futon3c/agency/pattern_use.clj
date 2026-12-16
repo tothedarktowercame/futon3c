@@ -15,6 +15,8 @@
    field is the lighter record that a later step may promote."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
+            [futon3c.agency.pattern-maintenance :as maintenance]
+            [futon3c.arxana.pattern-feedback :as pattern-feedback]
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as turn-store])
   (:import [java.time Instant]))
@@ -103,12 +105,38 @@
       (turn-store/update-record! store (str id) #(assoc % :pattern_use use))
       use)))
 
+(def feedback-retry-delays
+  "猴 focus publication and use parsing are asynchronous siblings. Retry the
+   linked feedback write when focus has not landed yet; never guess its id."
+  [0 5 30 120])
+
+(defn- write-feedback!
+  [opts store id delays]
+  (when-let [writer (:feedback-writer opts)]
+    (let [record (some-> (turn-store/read-record store (str id)) (assoc :id (str id)))
+          configured (:feedback-config opts)
+          config (if (fn? configured) (configured) configured)
+          result (when record (writer config record))]
+      (when result
+        (turn-store/update-record! store (str id) #(assoc % :pattern_feedback result)))
+      (when (and (:written result) (:maintenance-writer opts))
+        (let [receipt ((:maintenance-writer opts)
+                       (:pattern-library opts) record)]
+          (turn-store/update-record! store (str id)
+                                     #(assoc % :pattern_maintenance receipt))))
+      (when (and (:pending result) (seq (next delays)) (:schedule! opts))
+        ((:schedule! opts) (second delays)
+         #(write-feedback! opts store id (next delays))))
+      result)))
+
 (defn handle-event
   "Turn-service listener body: on :settled, unless the mode is off. Never throws."
   [opts {:keys [event id]}]
   (when (and (= :settled event) id (not (off?)))
     (try
-      (settle! (let [s (:store opts)] (if (fn? s) (s) s)) id)
+      (let [store (let [s (:store opts)] (if (fn? s) (s) s))]
+        (when (settle! store id)
+          (write-feedback! opts store id feedback-retry-delays)))
       (catch Throwable t
         (println (str "[pattern-use] failed for " id ": " (.getMessage t)))
         nil))))
@@ -122,7 +150,18 @@
   nil)
 
 (defn start-live! []
-  (start! {:store (fn []
-                    (try (some-> (requiring-resolve 'futon3c.transport.http/xiang-bell-service)
-                                 deref (apply []) :config :store)
-                         (catch Throwable _ nil)))}))
+  (let [service (fn []
+                  (try (some-> (requiring-resolve 'futon3c.transport.http/xiang-bell-service)
+                               deref (apply []))
+                       (catch Throwable _ nil)))]
+    (start! {:store #(get-in (service) [:config :store])
+             :schedule! (fn [delay thunk]
+                          (when-let [schedule (get-in (service) [:config :schedule!])]
+                            (schedule delay thunk)))
+             :feedback-writer pattern-feedback/write!
+             :maintenance-writer maintenance/adapt!
+             :pattern-library "/home/joe/code/futon3/library"
+             :feedback-config (fn []
+                                (assoc (pattern-feedback/default-config)
+                                       :turn-store
+                                       (get-in (service) [:config :store])))})))
