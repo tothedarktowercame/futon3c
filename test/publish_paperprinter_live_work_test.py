@@ -251,6 +251,21 @@ class LiveWorkTest(unittest.TestCase):
         result = feed.build_feed(rows, jobs.__getitem__, {}, NOW)
         self.assertEqual((0, 0), (result["active_page_count"], result["bounded_cores"]))
 
+    def test_blocked_render_batch_decomposes_into_page_core_allocations(self):
+        state = self.root / "blocked-render.json"
+        state.write_text(json.dumps({
+            "schema": "paperprinter-blocked-render-step/v1",
+            "intent": {"status": "dispatched", "dispatch/id": "blocked-render-batch-r0",
+                       "agency_job_id": "bg-batch", "process_pid": os.getpid(),
+                       "dispatched_at": "2026-12-15T17:20:00Z",
+                       "dispatch/parameters": {"page": "p1", "pages": ["p1", "p2", "p3", "p4"],
+                                               "cores": list(range(16, 24))}}}))
+        rows, jobs = feed.blocked_render_rows(state)
+        result = feed.build_feed(rows, jobs.__getitem__, {}, NOW)
+        self.assertEqual((4, 8, [2, 2, 2, 2]),
+                         (result["active_page_count"], result["bounded_cores"],
+                          [row["core_limit"] for row in result["page_rows"]]))
+
     def test_expired_legacy_lease_defers_to_valid_empty_scheduler_state(self):
         expired = self.row()
         expired["lease_expires_at_utc"] = "2026-12-15T18:24:00Z"

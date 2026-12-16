@@ -129,18 +129,25 @@ def blocked_render_rows(path):
         return [], {}
     params = intent.get("dispatch/parameters") or {}
     page, job_id, pid = params.get("page"), intent.get("agency_job_id"), intent.get("process_pid")
+    pages = params.get("pages") or ([page] if page else [])
     cores = params.get("cores")
-    if not page or not job_id or not isinstance(pid, int) or not isinstance(cores, list) or not cores:
+    if not pages or not job_id or not isinstance(pid, int) or not isinstance(cores, list) or not cores:
         raise FeedError("blocked-render dispatched intent is incomplete")
     alive = Path(f"/proc/{pid}").exists()
-    row = {"work_id": intent.get("dispatch/id", job_id), "unit": page.lower(),
-           "batch": "blocked-render", "page": page, "scope": "page",
-           "activity": "diagnostic render", "stage": "render/rule timing",
-           "lifecycle": "running", "agency_job_id": job_id,
-           "reach_status": "measured", "reach_count": 1, "core_limit": len(cores)}
     job = {"state": "running" if alive else "exited",
            "started-at": intent.get("dispatched_at"), "events": []}
-    return [row], {job_id: job}
+    per_page = len(cores) // len(pages)
+    rows, jobs = [], {}
+    for item in pages:
+        row_job_id = job_id if len(pages) == 1 else f"{job_id}:{item}"
+        rows.append({"work_id": f"{intent.get('dispatch/id', job_id)}:{item}",
+                     "unit": item.lower(), "batch": "blocked-render", "page": item,
+                     "scope": "page", "activity": "diagnostic render",
+                     "stage": "render/rule timing", "lifecycle": "running",
+                     "agency_job_id": row_job_id, "reach_status": "measured",
+                     "reach_count": 1, "core_limit": per_page})
+        jobs[row_job_id] = job
+    return rows, jobs
 
 
 def scheduler_progress(path, now, pending_pages=226):
