@@ -89,7 +89,9 @@
     {:path path :source :direct-hazel-clock}
     (let [{:keys [excursions work-items]} (current-bindings)]
       (or (when-let [excursion (:excursion-id clock)]
-            (get excursions (str/replace excursion #"^E-" "")))
+            (let [binding (merge (get excursions (str/replace excursion #"^E-" ""))
+                                 (get work-items excursion))]
+              (when (seq binding) binding)))
           (when-let [mission (:mission-id clock)]
             (get work-items mission))))))
 
