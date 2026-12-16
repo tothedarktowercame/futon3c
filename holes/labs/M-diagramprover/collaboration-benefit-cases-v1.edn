@@ -45,6 +45,14 @@
   :murch-santa-fe
   {:title "Joe + Murch — Santa Fe collaboration"
    :episode-standing :confirmation-required-before-public-benefit-claim
+   :causal-benefits
+   [{:beneficiary :joe
+     :outcome "Joe proceeded with the Mozilla Incubator proposal"
+     :counterfactual "Joe states that he would not have put in the proposal otherwise"
+     :trigger {:speaker :murch :words "let's go for it!" :reported-by :joe}
+     :standing :participant-confirmed-causal-account
+     :formal-fit :action-enabling-benefit-not-yet-capability-gain
+     :publication-boundary "Joe may state the effect on himself; the quoted encouragement is Joe's report until Murch confirms the wording."}]
    :path
    ["Murch brings Triangle Cubed practices and questions"
     "one week of co-located discussion and building"
@@ -71,7 +79,9 @@
      :persistence [:missing "no later observation"]
      :harm-check [:missing "no recorded harm review"]}}
    :sources
-   [{:kind :operator-turn :id "emacs-5fcfe339ac11637e50cd13c201d6efaa"
+   [{:kind :operator-statement :at "2026-12-16"
+     :claim "Joe: I wouldn't have put in the Mozilla Incubator proposal unless [Murch] had said 'let's go for it!'"}
+    {:kind :operator-turn :id "emacs-5fcfe339ac11637e50cd13c201d6efaa"
      :claim "Joe marks the 85/100 to 90/100 wording as approximate and possibly absent from the record."}
     {:kind :operator-turn :id "emacs-cb47017a8ec7951c630c2123f75aa148"
      :claim "Recorded interview discussion of uncertainty-reducing questions; mixed voices require review before quotation."}

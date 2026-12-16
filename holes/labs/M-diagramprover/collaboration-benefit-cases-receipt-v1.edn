@@ -5,6 +5,15 @@
  :results
  {:murch-santa-fe
   {:standing :confirmation-required-before-public-benefit-claim
+   :causal-benefits
+   [{:beneficiary :joe
+     :outcome "Joe proceeded with the Mozilla Incubator proposal"
+     :counterfactual "Joe states that he would not have put in the proposal otherwise"
+     :trigger {:speaker :murch :words "let's go for it!" :reported-by :joe}
+     :standing :participant-confirmed-causal-account
+     :formal-fit :action-enabling-benefit-not-yet-capability-gain
+     :publication-boundary
+     "Joe may state the effect on himself; the quoted encouragement is Joe's report until Murch confirms the wording."}]
    :parties
    {:joe
     {:evidence-counts {:strong 3 :bounded 3 :not-public-evidence 2 :total 8}
@@ -32,9 +41,10 @@
     "needs, feasibility, viability and desirability enter Joe's models"
     "FUTON / Triangle Cubed causal and compositional prototypes"
     "candidate improvements to both parties' later work"]
-   :source-count 3}
+   :source-count 4}
   :rob-dallas
   {:standing :retrospective-evidence-map
+   :causal-benefits []
    :parties
    {:joe
     {:evidence-counts {:strong 3 :bounded 4 :not-public-evidence 1 :total 8}
@@ -60,6 +70,7 @@
  :checks
  {:all-certificate-obligations-present true
   :incomplete-plant-rejected true
+  :known-action-benefit-preserved true
   :collaborator-claims-have-publication-blockers true
   :no-mutual-certificate-claimed true}
  :interpretation

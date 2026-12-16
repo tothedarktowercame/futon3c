@@ -38,6 +38,15 @@ but lacks his confirmation of this particular benefit formulation. Murch's
 side currently rests on Joe's explicitly approximate recollection; the
 interview record must be reviewed with Murch before quotation or publication.
 
+There is now one stronger, separately typed causal benefit on Joe's side. Joe
+states that he would not have put in the Mozilla Incubator proposal unless
+Murch had said “let's go for it!” This supplies a named outcome, a
+counterfactual baseline, and Joe's attribution to Murch. It is recorded as an
+`action-enabling-benefit-not-yet-capability-gain`: the known behaviour tests the
+formal vocabulary rather than being squeezed into a strict capability-growth
+claim. Joe can state what changed for him; Murch's exact wording remains Joe's
+report until Murch confirms it.
+
 That distinction follows the existing Lean rule:
 `CooperativeCascade.MutualBenefitCertificate` requires a strict capability
 gain and participant-confirmed episode attribution for each named party.

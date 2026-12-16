@@ -42,6 +42,7 @@
         complete? (every? :mutual-certificate-side-complete? (vals parties))]
     [case-id
      {:standing (:episode-standing case)
+      :causal-benefits (vec (:causal-benefits case))
       :parties parties
       :mutual-benefit-certified? complete?
       :diagram-path (:path case)
@@ -56,10 +57,19 @@
       (when-not (= "party record omits certificate obligations" (.getMessage e))
         (throw e)))))
 
+(defn validate-causal-benefit! [benefit]
+  (when-not (and (= :participant-confirmed-causal-account (:standing benefit))
+                 (= :action-enabling-benefit-not-yet-capability-gain (:formal-fit benefit))
+                 (seq (:counterfactual benefit))
+                 (seq (get-in benefit [:trigger :words])))
+    (fail! "causal benefit lost its known-behaviour boundary" {:benefit benefit})))
+
 (let [spec (edn/read-string (slurp cases-file))
       obligations (:obligations spec)
       status-classes (:status-classes spec)
       _ (assert-planted-control! obligations status-classes)
+      _ (doseq [benefit (mapcat :causal-benefits (vals (:cases spec)))]
+          (validate-causal-benefit! benefit))
       results (into (sorted-map)
                     (map #(case-result obligations status-classes %))
                     (:cases spec))
@@ -71,6 +81,9 @@
        :results results
        :checks {:all-certificate-obligations-present true
                 :incomplete-plant-rejected true
+                :known-action-benefit-preserved
+                (= :action-enabling-benefit-not-yet-capability-gain
+                   (get-in results [:murch-santa-fe :causal-benefits 0 :formal-fit]))
                 :collaborator-claims-have-publication-blockers
                 (every? seq (map #(get-in results [% :parties (if (= % :rob-dallas) :rob :murch)
                                                         :publication-blockers])
