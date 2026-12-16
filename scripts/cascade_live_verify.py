@@ -498,10 +498,10 @@ def collaboration_exhibit_recount(page):
     for token in ('id="capacity-herd"', 'data-herd-story="dallas"', 'data-herd-story="santa"',
                   'data-herd-story="both"', 'id="herd-step"', 'id="herd-play"',
                   'data-dallas-realised="4"', 'data-dallas-prospective="1"',
-                  'data-santa-realised="5"', 'data-santa-prospective="2"'):
+                  'data-santa-realised="6"', 'data-santa-prospective="2"'):
         if token not in body:
             fails.append("collaboration interactive demo omits %s" % token)
-    if body.count('class="herd-edge realised"') != 9 or body.count('class="herd-edge prospective"') != 3:
+    if body.count('class="herd-edge realised"') != 10 or body.count('class="herd-edge prospective"') != 3:
         fails.append("collaboration interactive demo edge classes disagree with checked cascades")
     if "this demo does not optimise matching or aggregate benefit" not in visible:
         fails.append("collaboration demo omits its optimisation boundary")
@@ -1210,6 +1210,8 @@ NAV_GUARANTEES = {
     "clicking a link lands on what it names",
     "back: the browser's back button returns to where you came from",
     "the collaboration demo preserves filters, causal order, join, counts and standing",
+    "each Hazel room states the inference a reader can make",
+    "each Hazel room leaves enough screen for reading",
 }
 
 
