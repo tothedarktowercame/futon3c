@@ -154,6 +154,10 @@ def _all_wires_read(wires, dag_path):
 WM_LIMITS = os.path.join(HOME, "storage/cascade-live/wm-joins/open-limits.json")
 AUTHORITY_LEDGER = os.path.join(
     HOME, "code/futon4/holes/missions/M-formal-cascade-live/registry-ledger-v1.jsonl")
+PBLOOM_DIR = os.path.join(HOME, "code/futon3c/holes/labs/M-diagramprover")
+PBLOOM_CONTRACT = os.path.join(PBLOOM_DIR, "PBLOOM-COLLABORATION-CONTRACT.md")
+PBLOOM_SPEC = os.path.join(PBLOOM_DIR, "pbloom-collaboration-causal-spec.json")
+PBLOOM_RECEIPT = os.path.join(PBLOOM_DIR, "pbloom-collaboration-receipt-v1.edn")
 
 
 def read_wm_authority():
@@ -263,6 +267,57 @@ def write_authority_projection(authority, workspace):
                    "current_hazel_workspace": workspace}, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.replace(tmp, AUTHORITY_OUT)
+
+
+def build_pbloom(cards, add, index):
+    """Expose the checked day-zero causal estimand without upgrading it to a measured benefit."""
+    try:
+        with open(PBLOOM_SPEC, encoding="utf-8") as f:
+            spec = json.load(f)
+        with open(PBLOOM_CONTRACT, encoding="utf-8") as f:
+            contract = f.read()
+        with open(PBLOOM_RECEIPT, encoding="utf-8") as f:
+            receipt = f.read()
+        estimand = spec["meta"]["pbloom_estimand"]
+        case = spec["meta"]["day0_case"]
+        readable = True
+    except (OSError, ValueError, KeyError, TypeError):
+        estimand, case, contract, receipt, readable = {}, {}, "", "", False
+    card = add(Card(
+        "pbloom-collaboration", "benefit", "p(bloom): collaboration contribution", "step-EVALUATE",
+        "p-bloom", "A checked causal contrast for asking whether collaboration produces a lasting "
+        "capability in a named population. Structural identification is not a probability estimate.",
+        G.State("identified; not estimated" if readable else G.NOT_MEASURED,
+                PBLOOM_RECEIPT if readable else None)))
+    cards["step-EVALUATE"].contains.append(card.id)
+    card.ins = [("DiagramProver causal specification and pinned checker receipt", None)]
+    card.outs = [("a bounded benefit component, once beneficiary and counterfactual observations exist",
+                  "step-EVALUATE")]
+    if not readable:
+        words = "the p(bloom) causal bundle could not be read"
+        card.notes.append(Gap(words))
+        index["named"].append((card.id, words, PBLOOM_SPEC.replace(HOME, "~")))
+        return
+    card.sections.append(("Estimand", [
+        (str(estimand.get("contrast")), None),
+        (str(estimand.get("meaning")), None),
+        ("identification: backdoor adjustment on C0 (selection and project context)", None)]))
+    card.sections.append(("Day-zero evidence boundary", [
+        ("known: " + str(case.get("known")), None),
+        ("unknown: " + str(case.get("unknown")), None)]))
+    card.notes.append(Gap("no numerical p(bloom) contribution: beneficiary persistence, harm, and counterfactual observations are absent"))
+    index["named"].append((card.id, "p(bloom) estimand identified but not numerically estimable",
+                           "named reader, persistence, harm and counterfactual observations"))
+    card.folds.append(("The checked collaboration contract", contract))
+    card.folds.append(("The pinned DiagramProver receipt", receipt))
+    for label, path, authority, says in (
+            ("p(bloom) collaboration contract", PBLOOM_CONTRACT, "checked causal contract",
+             "the interpretation and evidence boundary of the contribution"),
+            ("p(bloom) causal specification", PBLOOM_SPEC, "DiagramProver input",
+             "the variables, arrows, intervention, sensors and missing observations"),
+            ("p(bloom) DiagramProver receipt", PBLOOM_RECEIPT, "pinned checker result",
+             "canonicality, identification, Lean bindings and refusal to estimate")):
+        EXTRA_SOURCES.append((label, path, authority, says))
 
 
 def build_wm_limits(cards, add, index, wm, nodes):
@@ -1387,6 +1442,7 @@ def build():
     if "part-R1" in cards:
         cards["part-R1"].notes.append(Gap("not yet guaranteed: that this is a current set of beliefs, used when the War Machine runs"))
     build_wm(cards, add, index, wires, nodes, plumbing, dag_path, authority, workspace)
+    build_pbloom(cards, add, index)
     build_wm_checklist(cards, add, index)
     build_org(cards, add, index)
     build_r1(cards, add, index)

@@ -244,6 +244,41 @@ def authority_recount(page, page_path):
     return fails
 
 
+def pbloom_recount(page):
+    """Independently require the displayed p(bloom) claim to remain a day-zero estimand."""
+    fails = []
+    spec_path = _source(page, "pbloom-collaboration-causal-spec.json")
+    contract_path = _source(page, "PBLOOM-COLLABORATION-CONTRACT.md")
+    receipt_path = _source(page, "pbloom-collaboration-receipt-v1.edn")
+    if not all((spec_path, contract_path, receipt_path)):
+        return ["p(bloom) source bundle is incomplete"]
+    try:
+        with open(spec_path, encoding="utf-8") as f:
+            spec = json.load(f)
+        with open(receipt_path, encoding="utf-8") as f:
+            receipt = f.read()
+    except (OSError, ValueError) as e:
+        return ["p(bloom) source bundle unreadable: %s" % e]
+    estimand = spec.get("meta", {}).get("pbloom_estimand", {})
+    case = spec.get("meta", {}).get("day0_case", {})
+    body = card_body(page, "pbloom-collaboration")
+    words = text_of(body)
+    if not body:
+        fails.append("p(bloom) drill-down is absent")
+    for value, label in ((estimand.get("contrast"), "causal contrast"),
+                         (case.get("known"), "known evidence"),
+                         (case.get("unknown"), "unknown evidence")):
+        if not value or str(value) not in words:
+            fails.append("p(bloom) drill-down omits %s" % label)
+    if estimand.get("numeric_status") != "not-estimable-day-0":
+        fails.append("p(bloom) source claims a day-zero numerical status")
+    if "not-estimable-day-0" not in receipt or "No probability or p(bloom) delta is emitted" not in receipt:
+        fails.append("p(bloom) receipt lacks its numerical refusal")
+    if "no numerical p(bloom) contribution" not in words:
+        fails.append("p(bloom) drill-down hides the missing numerical estimate")
+    return fails
+
+
 def states_of(fragment):
     """[(label, title)] for every element whose class list has 'state', in any attribute order."""
     out = []
@@ -1007,6 +1042,9 @@ def verdict(page_path, reviews_path=None):
     res.append(("sources", "the War Machine authoritative card and public projection agree with the latest holder transition",
                 not authority_fails, "; ".join(authority_fails[:4]) +
                 (" (+%d more)" % (len(authority_fails) - 4) if len(authority_fails) > 4 else "")))
+    pbloom_fails = pbloom_recount(page)
+    res.append(("sources", "the p(bloom) drill-down states the checked causal contrast and refuses an unobserved number",
+                not pbloom_fails, "; ".join(pbloom_fails)))
     build = re.search(r'data-build="([^"]+)"', page)
     promises = {}
     for key in ("sources", "checkable", "outside"):
