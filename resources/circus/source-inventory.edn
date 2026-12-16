@@ -35,7 +35,7 @@
 
   {:source/id :circus-gcc
    :store "http://localhost:7073/api/alpha/arxana/query"
-   :schema/version {:clusion/type-revisions [[:pattern/proposal 1] [:interpretation 1] [:pattern/occurrence 1] [:memory/recall 1] [:memory/use 1] [:memory/burial 1] [:memory/repetition 1] [:workplan/mention 2] [:hou/focus 1] [:hou/focus-relation 1] [:needs 1] [:supersedes 1]]}
+   :schema/version {:clusion/type-revisions [[:pattern/proposal 1] [:interpretation 1] [:pattern/occurrence 1] [:pattern/feedback 1] [:memory/recall 1] [:memory/use 1] [:memory/burial 1] [:memory/repetition 1] [:workplan/mention 2] [:hou/focus 1] [:hou/focus-relation 1] [:needs 1] [:supersedes 1]]}
    :pin/method :clusion-id
    :retention :durable
    :rebuild/role #{:derived}
