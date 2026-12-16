@@ -2768,6 +2768,7 @@ main { max-width:52rem; }
 .herd-controls button[aria-pressed="true"] { background:#243b64; color:white; }.herd-lanes { display:grid; grid-template-columns:repeat(4,1fr); gap:.25rem; font-size:.78rem; text-align:center; margin:.45rem 0; }
 .herd-lanes span { border:1px solid #bbc3d2; border-radius:4px; padding:.2rem; }.herd-story { list-style:none; padding:0; margin:.2rem 0; }
 .herd-edge { display:flex; gap:.55rem; margin:.3rem 0; align-items:flex-start; }.herd-edge .edge-mark { font-weight:700; min-width:2rem; }
+.herd-edge[hidden] { display:none !important; }
 .herd-edge.prospective { border-left:2px dotted #555; padding-left:.4rem; }.herd-edge small { display:block; color:var(--dim); }
 .herd-join { border:2px double #526b94; padding:.35rem; }.herd-summary { font-size:.88rem; }
 .pagepromises { margin-top:2rem; border:1px solid var(--line); border-radius:8px; background:#f6f8fb; padding:.3rem .9rem .5rem; font-size:.92rem; }

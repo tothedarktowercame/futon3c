@@ -81,7 +81,7 @@ async function walk(url) {
     const collaborationDemo = await page.evaluate(async () => {
       const root = document.getElementById('capacity-herd'); if (!root) return { present:false };
       const snap = () => ({
-        visible:[...root.querySelectorAll('.herd-edge')].filter(e => !e.hidden).map(e => `${e.dataset.story}:${e.dataset.step}:${e.dataset.status}`),
+        visible:[...root.querySelectorAll('.herd-edge')].filter(e => e.getClientRects().length > 0).map(e => `${e.dataset.story}:${e.dataset.step}:${e.dataset.status}`),
         join:!document.getElementById('herd-join').hidden,
         summary:root.querySelector('.herd-summary').textContent,
         sourceCounts:[root.dataset.dallasRealised,root.dataset.dallasProspective,root.dataset.santaRealised,root.dataset.santaProspective],

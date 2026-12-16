@@ -10,24 +10,31 @@ async function main(file) {
     await plain.goto(url);
     const staticState = await plain.evaluate(() => ({
       edges: document.querySelectorAll('.herd-edge').length,
-      visible: [...document.querySelectorAll('.herd-edge')].filter(e => !e.hidden).length,
+      visible: [...document.querySelectorAll('.herd-edge')].filter(e => e.getClientRects().length > 0).length,
       prospective: document.querySelectorAll('.herd-edge.prospective').length,
       labelled: [...document.querySelectorAll('.herd-edge.prospective')].every(e => e.textContent.includes('prospective — not accomplished'))
     }));
     if (JSON.stringify(staticState) !== JSON.stringify({edges:12,visible:12,prospective:3,labelled:true}))
       throw new Error('all-hidden or incomplete no-JS state: ' + JSON.stringify(staticState));
     const page = await browser.newPage(); await page.goto(url);
-    const result = await page.evaluate(() => {
-      const root=document.getElementById('capacity-herd'), shown=()=>[...root.querySelectorAll('.herd-edge')].filter(e=>!e.hidden);
-      const out={initial:shown().length};
-      root.querySelector('[data-herd-story="dallas"]').click(); out.dallas0=shown().length;
-      for(let i=0;i<5;i++) document.getElementById('herd-step').click(); out.dallas5=shown().length;
-      root.querySelector('[data-herd-story="santa"]').click(); for(let i=0;i<7;i++) document.getElementById('herd-step').click(); out.santa7=shown().length;
-      root.querySelector('[data-herd-story="both"]').click(); for(let i=0;i<12;i++) document.getElementById('herd-step').click();
-      out.both12=shown().length; out.join=!document.getElementById('herd-join').hidden;
-      return out;
+    const result = await page.evaluate(async () => {
+      const root=document.getElementById('capacity-herd');
+      const shown=()=>[...root.querySelectorAll('.herd-edge')].filter(e=>e.getClientRects().length>0).length;
+      const joinShown=()=>document.getElementById('herd-join').getClientRects().length>0;
+      const play=async(story,n)=>{
+        root.querySelector(`[data-herd-story="${story}"]`).click();
+        const seq=[shown()], joins=[joinShown()]; document.getElementById('herd-play').click();
+        const end=Date.now()+n*600+1000;
+        while(Date.now()<end && seq[seq.length-1]<n){await new Promise(r=>setTimeout(r,40));const v=shown();if(v!==seq[seq.length-1]){seq.push(v);joins.push(joinShown());}}
+        return {seq,joins};
+      };
+      return {initial:shown(),dallas:await play('dallas',5),santa:await play('santa',7),both:await play('both',12)};
     });
-    if (JSON.stringify(result)!==JSON.stringify({initial:12,dallas0:0,dallas5:5,santa7:7,both12:12,join:true}))
+    const range=n=>Array.from({length:n+1},(_,i)=>i);
+    const good = result.initial===12 && JSON.stringify(result.dallas.seq)===JSON.stringify(range(5)) &&
+      JSON.stringify(result.santa.seq)===JSON.stringify(range(7)) && JSON.stringify(result.both.seq)===JSON.stringify(range(12)) &&
+      result.both.joins.slice(0,-1).every(x=>!x) && result.both.joins[result.both.joins.length-1]===true;
+    if (!good)
       throw new Error('enhanced interaction failed: '+JSON.stringify(result));
     console.log(JSON.stringify({ok:true,static:staticState,enhanced:result}));
   } finally { await browser.close(); }
