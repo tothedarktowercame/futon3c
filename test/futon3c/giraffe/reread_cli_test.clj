@@ -50,6 +50,23 @@
       (is (= :giraffe-reread/reader-seat-required
              (:kind (ex-data error)))))))
 
+(deftest oneshot-field-backstop-refreshes-only-stale-input
+  (let [mints (atom 0)
+        mint! #(do (swap! mints inc) {:status :minted :run-id "field-2"})]
+    (is (= :current
+           (:status (cli/ensure-current-field!
+                     {:field-freshness-fn (constantly {:fresh? true})
+                      :mint-fn mint!}))))
+    (is (zero? @mints))
+    (let [result (cli/ensure-current-field!
+                  {:field-freshness-fn (constantly {:fresh? false
+                                                    :newest-run-id "field-1"})
+                   :mint-fn mint!})]
+      (is (= :refreshed (:status result)))
+      (is (= "field-1" (get-in result [:before :newest-run-id])))
+      (is (= "field-2" (get-in result [:mint :run-id])))
+      (is (= 1 @mints)))))
+
 (deftest landed-worker-result-requests-and-awaits-mint
   (let [calls (atom 0)]
     (with-redefs [queue/reconcile! (fn [& _] {:requests []})
