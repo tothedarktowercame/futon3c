@@ -164,6 +164,13 @@ const GUARANTEES = {
     if(!last || last.prospective.length!==3 || last.prospective.some(x=>!x.includes('prospective — not accomplished'))) bad.push('prospective standing lost');
     return conde(...(bad.length?bad:['']).map(x=>[when(Boolean(x)),eq(q,{reason:x})]));
   }),
+
+  'the fitted double square keeps theory, data, reading and action visible': Rel((q, f) => {
+    const d=f.cascadeFit||{}, expected=['THEORY','REALITY-DATA','READING','FITTED RESULT','IF','HOWEVER','BECAUSE','THEN'];
+    const bad=!d.present||!d.visible||d.transformations!==8||d.rows!==8||d.theoryCount<2||d.events<1||
+      JSON.stringify(d.corners)!==JSON.stringify(expected)||d.fitBottom>d.actTop+10||d.horizontalOverflow>0;
+    return conde([when(bad),eq(q,{doubleSquare:d})]);
+  }),
 };
 
 // Measured and reported, not yet a guarantee: cards taller than one laptop screen.

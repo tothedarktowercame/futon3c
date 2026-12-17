@@ -174,6 +174,22 @@ COLLAB_EXHIBIT_SPEC = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-v1.e
 COLLAB_EXHIBIT_RECEIPT = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-receipt-v1.edn")
 COLLAB_NETWORK_OBSERVATION = os.path.join(PBLOOM_DIR, "collaboration-network-observation-v1.edn")
 COLLAB_NETWORK_RECEIPT = os.path.join(PBLOOM_DIR, "collaboration-network-observation-receipt-v1.edn")
+CASCADE_PATTERN_DIR = os.path.join(HOME, "code/futon3/library/cascade-live")
+CASCADE_CAMPUS_PATTERN = os.path.join(
+    CASCADE_PATTERN_DIR, "generate-the-campus-with-a-small-cascade.flexiarg")
+CASCADE_CAUSAL_PATTERN = os.path.join(
+    CASCADE_PATTERN_DIR, "declare-the-causal-reading-separately.flexiarg")
+
+CASCADE_FIT_ROWS = [
+    ("ESTABLISH-THE-WHOLE", "Authoritative specification registry", "cascade-registry"),
+    ("GIVE-THE-WHOLE-CONTINUITY", "Registry history and earlier states", "cascade-registry-history"),
+    ("ESTABLISH-JURISDICTION", "Typed holder and specification transformations", "cascade-specification-transformations"),
+    ("DIFFERENTIATE-HALLS-AND-ROOMS", "Benefits, capabilities and addressed rooms", "cascade-registry-benefits"),
+    ("FIND-OUT-BEFORE-BUILDING", "What nobody can do yet", "gaps"),
+    ("JOIN-WORK-TO-WHAT-IT-IS-FOR", "The benefit-aligned backlog", "backlog"),
+    ("MAKE-CIRCULATION-VISIBLE", "Recorded work moving through Notice, Weigh, Choose and Act", "step-PERCEIVE"),
+    ("REPAIR-THE-CAMPUS-CONTINUOUSLY", "Visible, counted gaps and changing priorities", "gap-index"),
+]
 
 
 def read_wm_authority():
@@ -3246,6 +3262,20 @@ main { max-width:52rem; }
 .gapindex td, .gapindex th { border-top:1px solid var(--line); padding:.2rem .4rem; text-align:left; vertical-align:top; }
 .gapindex td:last-child { color:var(--dim); width:42%; }
 .card a { color:#234a7a; } .k-entry { border-width:2px; }
+.cascade-fit { margin:1.6rem 0 2rem; padding:1rem; border:1px solid var(--line); border-radius:10px; background:#fbfaf6; }
+.cascade-fit h2 { margin:.1rem 0 .35rem; font:650 1.35rem/1.2 system-ui,sans-serif; }
+.cascade-fit .eyebrow { margin:0; color:var(--accent); font:600 11px/1.3 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.09em; }
+.cascade-fit .lead { max-width:46rem; }.double-square { position:relative; min-height:35rem; margin:1.2rem 0 .8rem; }
+.square-layer { position:absolute; width:min(35rem,calc(100% - 2.4rem)); border:2px solid #26384a; background:#fff; box-shadow:0 3px 12px #25394c20; }
+.square-layer h3 { margin:0; padding:.45rem .65rem; font:650 .88rem/1.2 system-ui,sans-serif; letter-spacing:.04em; text-transform:uppercase; }
+.fit-square { top:0; left:0; border-color:#8b6c3e; background:#fffaf0; }.act-square { top:17rem; right:0; border-color:#345d71; background:#f6fbfd; }
+.square-corners { display:grid; grid-template-columns:1fr 1fr; }.square-corners > div { min-height:6.2rem; padding:.65rem; border-top:1px solid currentColor; }
+.square-corners > div:nth-child(odd) { border-right:1px solid currentColor; }.square-corners b { display:block; font:650 12px/1.2 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.08em; }
+.square-corners span { display:block; margin-top:.3rem; font-size:.92rem; line-height:1.35; }.fit-rows { display:grid; grid-template-columns:1fr 1fr; gap:.3rem .8rem; padding:0; list-style:none; }
+.fit-rows li { margin:0; }.fit-rows a { display:block; padding:.4rem .5rem; border-left:3px solid #b69a69; background:#fff; text-decoration:none; }
+.fit-rows b { display:block; font:650 11px/1.2 ui-monospace,monospace; color:#5f4825; }.fit-rows span { display:block; margin-top:.12rem; color:var(--fg); font-size:.88rem; }
+.source-pin,.causal-boundary { font-size:.82rem; color:var(--dim); overflow-wrap:anywhere; }.source-pin code { font-size:.78rem; }
+@media(max-width:700px) { .double-square { min-height:auto; }.square-layer { position:relative; inset:auto; width:auto; margin:.7rem 0; }.square-corners { grid-template-columns:1fr; }.square-corners > div:nth-child(odd) { border-right:0; }.fit-rows { grid-template-columns:1fr; } }
 /* One thing at a time. A tab is shown when it, or something in it, is what the address points at;
    FUTON when the address points at nothing. Inside a tab: its top screen (and FUTON's index) by
    default; one card alone when a card is pointed at; the index alone when the index is. */
@@ -3388,6 +3418,97 @@ def render_detail(cards, facts):
     return '<div class="detail">%s</div>' % "".join(render_card(c, cards) for c in order)
 
 
+def cascade_fit_authority():
+    """The two declared patterns behind the fitted-square drawing, pinned by content."""
+    sources = []
+    for path in (CASCADE_CAMPUS_PATTERN, CASCADE_CAUSAL_PATTERN):
+        with open(path, "rb") as source_file:
+            raw = source_file.read()
+        text = raw.decode("utf-8")
+        identity = re.search(r"^@flexiarg\s+(\S+)\s*$", text, flags=re.M)
+        if not identity:
+            raise ValueError("Cascade Live fit source has no @flexiarg identity: " + path)
+        sources.append({"path": path, "id": identity.group(1),
+                        "sha256": hashlib.sha256(raw).hexdigest()})
+    with open(CASCADE_CAMPUS_PATTERN, encoding="utf-8") as source_file:
+        campus = source_file.read()
+    transformations = re.findall(r"^\s+\d+\.\s+([A-Z][A-Z-]+)\s+—", campus, flags=re.M)
+    expected = [row[0] for row in CASCADE_FIT_ROWS]
+    if transformations != expected:
+        raise ValueError("Cascade Live fit transformations differ from the declared pattern: %r" % transformations)
+    return {"sources": sources, "transformations": transformations}
+
+
+def render_cascade_fit_square(cards, registry=None, authority=None):
+    """The pattern language fitted to the current FUTON registry, as a double square."""
+    registry = read_cascade_registry() if registry is None else registry
+    authority = cascade_fit_authority() if authority is None else authority
+    missing = [anchor for _move, _reading, anchor in CASCADE_FIT_ROWS
+               if anchor != "gap-index" and anchor not in cards]
+    if missing:
+        raise ValueError("Cascade Live fit points to missing page cards: " + ", ".join(missing))
+    nodes = registry.get("nodes") or {}
+    halls = sum(node.get("node_kind") == "hall" for node in nodes.values())
+    rooms = sum(node.get("node_kind") == "room" for node in nodes.values())
+    events = len(registry.get("rows") or [])
+    patterns = sorted(name for name in os.listdir(CASCADE_PATTERN_DIR) if name.endswith(".flexiarg"))
+    pins = " · ".join('%s <code>%s</code>' % (
+        html.escape(source["id"]), source["sha256"][:12]) for source in authority["sources"])
+    rows = "".join(
+        '<li><a href="#%s"><b>%s</b><span>%s</span></a></li>' %
+        (anchor, html.escape(move), html.escape(reading))
+        for move, reading, anchor in CASCADE_FIT_ROWS)
+    return '''<div class="cascade-fit" id="cascade-pattern-fit"
+      data-theory-count="%d" data-transformation-count="%d" data-registry-events="%d">
+      <p class="eyebrow">A double square · theory fitted to data</p>
+      <h2>Cascade Live patterns fitted to building a FUTON system</h2>
+      <p class="lead">The rear square fits the Cascade Live pattern language to the running FUTON record.
+      The front square uses that fitted reading to generate a navigable campus. This is a structural
+      interpretation, not evidence that a predicted benefit occurred.</p>
+      <div class="double-square" role="img" aria-label="A rear fit square maps the Cascade Live pattern
+      language and the current FUTON registry through a declared reading. A front action square uses the
+      fitted reading as the ground for generating halls, rooms, circulation and repair.">
+        <div class="fit-square square-layer">
+          <h3>Rear square · fit</h3>
+          <div class="square-corners">
+            <div><b>Theory</b><span>%d Cascade Live patterns; eight ordered transformations</span></div>
+            <div><b>Reality-data</b><span>%d immutable events · %d halls · %d rooms in the current FUTON registry</span></div>
+            <div><b>Reading</b><span>Each transformation is matched to a named, inspectable part of this page</span></div>
+            <div><b>Fitted result</b><span>The patterns as they presently stand in FUTON, including holes and refusals</span></div>
+          </div>
+        </div>
+        <div class="act-square square-layer">
+          <h3>Front square · act</h3>
+          <div class="square-corners">
+            <div><b>IF</b><span>FUTON needs one readable, navigable account of its work</span></div>
+            <div><b>HOWEVER</b><span>Promoting every event to a design node makes the whole illegible</span></div>
+            <div><b>BECAUSE</b><span>The fitted reading identifies a small sequence that generates the larger structure</span></div>
+            <div><b>THEN</b><span>Use the cascade to generate halls, rooms, circulation and continuous repair</span></div>
+          </div>
+        </div>
+      </div>
+      <ol class="fit-rows">%s</ol>
+      <p class="source-pin"><b>Pattern pins</b> %s · registry <code>%s</code></p>
+      <p class="causal-boundary"><a href="#cascade-registry">Open the fitted registry</a>. A causal
+      projection is a later, separately declared DiagramProver interpretation; structural fit alone does
+      not license a causal arrow.</p>
+    </div>''' % (len(patterns), len(authority["transformations"]), events,
+                     len(patterns), events, halls, rooms, rows, pins,
+                     html.escape(AUTHORITY_LEDGER.replace(HOME, "~")))
+
+
+def check_cascade_fit_square(panel):
+    flat = re.sub(r"\s+", " ", panel)
+    required = [
+        'id="cascade-pattern-fit"', "Cascade Live patterns fitted to building a FUTON system",
+        "Rear square · fit", "Front square · act", "Theory", "Reality-data", "Reading",
+        "Fitted result", "structural interpretation, not evidence that a predicted benefit occurred",
+        "does not license a causal arrow", 'data-transformation-count="8"',
+    ] + [move for move, _reading, _anchor in CASCADE_FIT_ROWS] + [
+        'href="#%s"' % anchor for _move, _reading, anchor in CASCADE_FIT_ROWS]
+    return ["fitted double square is missing: " + token for token in required if token not in flat]
+
+
 def gap_count(card):
     """Marked gaps on one card: in its rows, its notes, and its folds."""
     return (sum(1 for r in card.ins + card.outs + card.notes if isinstance(r, Gap))
@@ -3483,7 +3604,7 @@ def render_page(tab_list, cards, facts):
     for t in tab_list:
         body = '<div class="top">%s</div>' % G.render_tab(t, detail_ids=ids)
         if t["key"] == "futon":
-            body += render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
+            body += facts["cascade_fit_panel"] + render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
         elif t["key"] == "tc":
             body += render_org(cards)
         elif t["key"] == "wm":
@@ -4571,9 +4692,10 @@ def tabs_for_page():
 def main(argv):
     tab_list = tabs_for_page()
     cards, facts = build()
+    facts["cascade_fit_panel"] = render_cascade_fit_square(cards)
     source = G.tc_text()
     fails = G.run_checks(tab_list, source) + check_links(cards) + check_reachable(cards) + check_io(cards) \
-        + check_index(cards, facts["index"])
+        + check_index(cards, facts["index"]) + check_cascade_fit_square(facts["cascade_fit_panel"])
     caught, missed = bad_cases(cards, facts["index"])
     g_caught, g_missed = G.bad_cases(tab_list, source)
     for line in fails:
@@ -4590,6 +4712,10 @@ def main(argv):
     for line in caught:
         print("bad case refused: " + line[:140])
     print("checks pass; %d + %d bad cases refused" % (len(caught), len(g_caught)))
+    for token in ("Rear square · fit", "Front square · act", "Reality-data",
+                  "predicted benefit occurred", "causal arrow", 'data-transformation-count="8"'):
+        if not check_cascade_fit_square(facts["cascade_fit_panel"].replace(token, "", 1)):
+            raise ValueError("fitted double-square plant was not rejected: " + token)
     if len(argv) == 2 and argv[1] == "--check":
         return 0
     facts["history"] = gap_history(facts["index"])

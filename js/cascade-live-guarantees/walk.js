@@ -130,6 +130,19 @@ async function walk(url) {
       }
       return out;
     });
+    await go('');
+    const cascadeFit = await page.evaluate(() => {
+      const root=document.getElementById('cascade-pattern-fit');
+      if(!root) return {present:false};
+      const shown=el=>el.getClientRects().length>0, fit=root.querySelector('.fit-square'), act=root.querySelector('.act-square');
+      const fb=fit.getBoundingClientRect(), ab=act.getBoundingClientRect();
+      return {present:true,visible:shown(root),theoryCount:Number(root.dataset.theoryCount),
+        transformations:Number(root.dataset.transformationCount),events:Number(root.dataset.registryEvents),
+        rows:root.querySelectorAll('.fit-rows li').length,
+        corners:[...root.querySelectorAll('.square-corners b')].map(x=>x.textContent.trim()),
+        fitBottom:Math.round(fb.bottom),actTop:Math.round(ab.top),
+        horizontalOverflow:document.scrollingElement.scrollWidth-innerWidth};
+    });
     // Narrow-screen legibility is a separate layout contract: the map must leave and evidence
     // identifiers must wrap rather than making the whole document scroll sideways.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -139,7 +152,7 @@ async function walk(url) {
       mobileViews.push(await page.evaluate(SEE));
     }
     return { url: path.basename(url), walked_epoch: Math.floor(Date.now() / 1000), viewport: [1366, 768],
-             model, views, mobileViews, clicks, errors, collaborationDemo, addressAliases, registryMap };
+             model, views, mobileViews, clicks, errors, collaborationDemo, cascadeFit, addressAliases, registryMap };
   } finally { await browser.close(); }
 }
 

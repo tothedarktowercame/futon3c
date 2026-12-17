@@ -13,6 +13,27 @@ SPEC.loader.exec_module(PAGE)
 
 
 class TransformationClaimsTest(unittest.TestCase):
+    def test_cascade_fit_authority_pins_two_patterns_and_eight_moves(self):
+        authority = PAGE.cascade_fit_authority()
+        self.assertEqual(2, len(authority["sources"]))
+        self.assertEqual([row[0] for row in PAGE.CASCADE_FIT_ROWS], authority["transformations"])
+        self.assertTrue(all(len(source["sha256"]) == 64 for source in authority["sources"]))
+
+    def test_cascade_fit_panel_names_theory_data_reading_and_causal_boundary(self):
+        cards = {anchor: object() for _move, _reading, anchor in PAGE.CASCADE_FIT_ROWS
+                 if anchor != "gap-index"}
+        registry = {"rows": [{"event_id": "one"}],
+                    "nodes": {"hall/a": {"node_kind": "hall"},
+                              "room/a": {"node_kind": "room"}}}
+        authority = {"sources": [
+            {"id": "cascade-live/generate-the-campus-with-a-small-cascade", "sha256": "a" * 64},
+            {"id": "cascade-live/declare-the-causal-reading-separately", "sha256": "b" * 64}],
+            "transformations": [row[0] for row in PAGE.CASCADE_FIT_ROWS]}
+        panel = PAGE.render_cascade_fit_square(cards, registry=registry, authority=authority)
+        self.assertEqual([], PAGE.check_cascade_fit_square(panel))
+        self.assertIn("1 immutable events · 1 halls · 1 rooms", panel)
+        self.assertTrue(PAGE.check_cascade_fit_square(panel.replace("Reality-data", "", 1)))
+
     def test_spatial_address_has_compact_fragment_alias(self):
         self.assertEqual("F2.13", PAGE.spatial_address_alias("F 2.13"))
         self.assertIsNone(PAGE.spatial_address_alias(None))
