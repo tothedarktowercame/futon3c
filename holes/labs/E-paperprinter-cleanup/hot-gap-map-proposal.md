@@ -50,3 +50,14 @@ typed exception.
 The record evidence is enough to support fast rule discovery over representative
 proofs. It is not yet enough to claim a safe in-memory population for current
 neutral PythonEmit objects; that claim remains gated on the pilot measurement.
+
+## Pilot capacity gate — passed 2026-12-17
+
+The current neutral surface was emitted and retained for three representative
+marker-family pages (`a03J01`, `a01A05`, `a92J01`): 74 declarations in 14.41 s.
+Retained traced allocation was 19.73 MiB; transient traced peak was 206.11 MiB;
+process peak RSS was 436.21 MiB. All three surface artifacts carry SHA-256
+digests in `campaign/hot-gap-map-pilot/state.json`. This passes the 8 GiB
+per-instance memory gate and the 13-core aggregate gate (the capacity phase used
+one core). The next gate is a reversible marker-family rule and cold/hot output
+equivalence on these three pages; no canonical artifact has been changed.

@@ -90,7 +90,7 @@ def elapsed_seconds(task, now):
         return None
 
 
-def build(state, queue, now=None):
+def build(state, queue, now=None, pilot=None):
     now = now or datetime.now(timezone.utc)
     tasks = state.get("tasks", {})
     known = set(tasks)
@@ -122,6 +122,7 @@ def build(state, queue, now=None):
             "target_cores": 13, "active_cores": sum(row["cores"] or 0 for row in active),
             "counts": counts, "active": active, "queue": queue_rows, "recent": recent,
             "batch_opportunities": batch_opportunities(queued),
+            "hot_gap_map_pilot": pilot,
             "scheduler_updated_at": state.get("updated_at")}
 
 
@@ -141,7 +142,7 @@ def page():
 body{font:15px system-ui;margin:2rem;max-width:1500px;color:#17221a}h1{margin-bottom:.2rem}
 .sub{color:#526158}.cards{display:flex;gap:1rem;flex-wrap:wrap;margin:1.2rem 0}.card{padding:.8rem 1rem;background:#edf8ef;border-left:5px solid #22863a;min-width:145px}.n{font-size:1.65rem;font-weight:700}
 table{border-collapse:collapse;width:100%;margin:1rem 0 2rem}th,td{text-align:left;padding:.45rem;border-bottom:1px solid #dfe6e0;vertical-align:top}th{position:sticky;top:0;background:#f4f7f4}.active{background:#e8f6ea}.validated_closed{background:#dcecff}.changes_required,.failed{background:#fff0ee}.candidate_awaiting_validation{background:#fff8df}code{font-size:12px}a{color:#175b2b}
-</style><h1>PaperPrinter gap-filling operations</h1><p class=sub id=stamp>Loading live state…</p><div class=cards id=cards></div><h2>Shared-producer batch opportunities</h2><p class=sub>These are candidates, not closure claims. Load retained formal structures once, map the shared repair across the affected nodes, serialize only those results, then require an independent PASS for every affected page—not the whole corpus.</p><table id=batches></table><h2>Active work</h2><table id=active></table><h2>Queued work</h2><table id=queue></table><h2>Recent outcomes and validation state</h2><p class=sub>A completed worker is only a candidate closure. Blue means an independent QC PASS validated the closure.</p><table id=recent></table>
+</style><h1>PaperPrinter gap-filling operations</h1><p class=sub id=stamp>Loading live state…</p><div class=cards id=cards></div><h2>Hot-gap-map pilot</h2><table id=pilot></table><h2>Shared-producer batch opportunities</h2><p class=sub>These are candidates, not closure claims. Load retained formal structures once, map the shared repair across the affected nodes, serialize only those results, then require an independent PASS for every affected page—not the whole corpus.</p><table id=batches></table><h2>Active work</h2><table id=active></table><h2>Queued work</h2><table id=queue></table><h2>Recent outcomes and validation state</h2><p class=sub>A completed worker is only a candidate closure. Blue means an independent QC PASS validated the closure.</p><table id=recent></table>
 <script>
 const esc=x=>String(x??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));
 const dur=x=>x==null?'—':Math.floor(x/60)+'m '+x%60+'s';
@@ -150,6 +151,7 @@ async function load(){let d=await (await fetch('state.json?'+Date.now(),{cache:'
 document.getElementById('cards').innerHTML=[['Gap cores',d.active_cores+' / '+d.target_cores],['Active',d.counts.active],['Queued',d.queue.length],['Awaiting validation',d.counts.candidate_awaiting_validation],['Validated closed',d.counts.validated_closed],['Changes required',d.counts.changes_required],['Failed',d.counts.failed]].map(x=>'<div class=card><div>'+x[0]+'</div><div class=n>'+x[1]+'</div></div>').join('');
 table('batches',[['gap family',r=>r.family],['affected pages',r=>r.page_count],['queued tasks',r=>r.tasks],['serial core demand',r=>r.serial_core_demand],['pages',r=>r.pages.join(', ')],['validation gate',r=>r.gate]],d.batch_opportunities);
 let common=[['page',r=>r.page],['task / exact gap',r=>r.task_id],['family',r=>r.family],['kind',r=>r.kind],['acting worker',r=>r.agent],['cores',r=>r.cores]];
+let p=d.hot_gap_map_pilot;table('pilot',[['status',r=>r.status],['family',r=>r.family],['sample pages',r=>r.pages.join(', ')],['retained declarations',r=>r.declarations_retained],['peak traced MiB',r=>r.traced_peak_mib],['elapsed',r=>dur(Math.round(r.elapsed_seconds))],['next gate',r=>r.next_gate]],p?[p]:[]);
 table('active',common.concat([['elapsed / 30m deadline',r=>dur(r.elapsed_seconds)+' / 30m'],['Agency job',r=>r.job_id]]),d.active);
 table('queue',[['position',r=>r.position]].concat(common),d.queue.slice(0,100));
 table('recent',common.concat([['state',r=>r.state.replaceAll('_',' ')],['elapsed',r=>dur(r.elapsed_seconds)],['QC disposition',r=>r.qc_disposition]]),d.recent)}load();setInterval(load,7000);
@@ -161,8 +163,11 @@ def main(argv=None):
     parser.add_argument("--state", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/campaign/scheduler/state.json"))
     parser.add_argument("--queue", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl"))
     parser.add_argument("--output", type=Path, default=Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-board"))
+    parser.add_argument("--pilot-state", type=Path, default=Path(
+        "/home/joe/storage/paperprinter-aligned/campaign/hot-gap-map-pilot/state.json"))
     args = parser.parse_args(argv)
-    value = build(json.loads(args.state.read_text()), read_jsonl(args.queue))
+    pilot = json.loads(args.pilot_state.read_text()) if args.pilot_state.is_file() else None
+    value = build(json.loads(args.state.read_text()), read_jsonl(args.queue), pilot=pilot)
     atomic_write(args.output / "state.json", json.dumps(value, indent=2, sort_keys=True) + "\n")
     atomic_write(args.output / "index.html", page())
     return 0

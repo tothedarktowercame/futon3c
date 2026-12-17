@@ -482,6 +482,8 @@ def main(argv=None):
     parser.add_argument("--pending-manifest", type=Path, default=Path(
         "/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current/release-manifest.tsv"))
     parser.add_argument("--floor", type=int, default=24); parser.add_argument("--ceiling", type=int, default=26)
+    parser.add_argument("--page-target-cores", type=int, default=PAGE_TARGET_CORES,
+                        help="gap/page lane target; zero reconciles existing jobs without replenishing")
     args = parser.parse_args(argv)
     args.lock.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -497,7 +499,7 @@ def main(argv=None):
             # Two explicit 13-core portfolios.  Four-core jobs fill each lane
             # 4+4+4+1, so the final core is real attributed work rather than an
             # unreported rounding remainder.
-            page_budget = max(0, PAGE_TARGET_CORES - reserved)
+            page_budget = max(0, args.page_target_cores - reserved)
             state = tick(queue, state, args.base, page_budget, page_budget,
                          reserved_cores=reserved)
             qc_limit = max(4, len(state.get("qc_inflights", [])))
