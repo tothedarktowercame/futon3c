@@ -1,0 +1,45 @@
+{
+  "lean_sha256": "e08ccb353a9dfca4d7429bbdd5626fff0a44988a349ceda26d4856271781cf1d",
+  "rows": [
+    [
+      23,
+      39,
+      "Define h(x) as the volume integral of f(x−y)g(y). For continuity, write P and Q for the finite extended exponents corresponding to p and q. Hölder conjugacy supplies P,Q ≥ 1, and P is not infinite."
+    ],
+    [
+      40,
+      51,
+      "For each x, let τₓ(y)=x−y. This family of continuous maps depends continuously on x because subtraction is jointly continuous. Each τₓ preserves Lebesgue measure. Form the Lᵖ and Lᑫ classes F and G of f and g. Composition of F with τₓ is continuous as a function of x in Lᵖ, using finiteness of P."
+    ],
+    [
+      52,
+      68,
+      "Apply the continuous bilinear pairing from complex multiplication to the translated class and G. To identify this continuous scalar function with h, express the pairing as an integral and replace both factors almost everywhere. For f, transport its almost-everywhere representative equality through the measure-preserving τₓ before substitution; the corresponding equality for g is already on the integration space."
+    ],
+    [
+      72,
+      105,
+      "For decay, build the same measure-preserving maps, pairing and classes, now recording that both exponents are finite. The auxiliary identity applies to any two functions in the appropriate Lᵖ and Lᑫ spaces: the pairing after translation equals their convolution integral. As in the continuity argument, equality is proved almost everywhere in the integration variable."
+    ],
+    [
+      106,
+      133,
+      "Fix ε>0. Approximate f by a continuous compactly supported φ in Lᵖ with error at most δf=ε/[4(‖pairing‖+1)(‖G‖+1)]. Convert the density lemma's extended norm estimate to the norm in Lᵖ. Next approximate g by a continuous compactly supported ψ in Lᑫ with error at most δg=ε/[4(‖pairing‖+1)(‖Φ‖+1)], where Φ is the class of φ. The second tolerance depends on the approximant already chosen, not on F."
+    ],
+    [
+      134,
+      156,
+      "Pair the translate of Φ with the class Ψ of ψ. Using the integral identity and the swap formula for convolution, this is the convolution of φ and ψ, hence is compactly supported and eventually zero along the cocompact filter. There subtract this zero core, then expand the difference as the sum of the pairings of translated F−Φ with G and translated Φ with G−Ψ."
+    ],
+    [
+      157,
+      199,
+      "The norm of the difference is bounded by the sum of the two norms. The pairing's operator norm bounds each product; measure preservation makes translation an isometry. Thus the bound is ‖pairing‖δf‖G‖ + ‖pairing‖‖Φ‖δg. Dividing by the positive denominators in δf and δg gives at most ε/4 per term, since each numerator is bounded by its denominator without the factor 4. Their sum is at most ε/2 < ε."
+    ],
+    [
+      201,
+      220,
+      "Turn the reciprocal-sum condition and p>1 into Hölder conjugacy. The first auxiliary result gives continuity of h, and the second gives convergence to zero along the cocompact filter. Both real tails refine that filter, so restricting convergence gives the two one-sided limits."
+    ]
+  ]
+}

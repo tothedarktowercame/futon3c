@@ -128,7 +128,7 @@ DISPLAY_ACTIONS = ACTIONS | {
     'ready': 'Waiting for dispatch', 'missing-successor': 'Trace missing handoff',
     'expected-review': 'Check review history', 'review-copy': 'Review the draft',
     'repair': 'Identify the needed fix', 'verify-pass': 'Confirm what passed',
-    'resume': 'Finish the partial draft', 'trace': 'Check last checkpoint',
+    'resume': 'Finish the partial draft', 'author-recovered': 'Author from recovered records', 'trace': 'Check last checkpoint',
 }
 
 

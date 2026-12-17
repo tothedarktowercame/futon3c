@@ -47,6 +47,12 @@ printer TeX as a fallback when conversion does not retain all record headings.
 A safely recoverable partial fragment can be shown separately, never spliced
 into the printer text. Pages without approved records keep their Lean link.
 
+The four recoveries pinned in `config/paperprinter-recovered-renders.json` are
+exceptions to the approved-run lookup for reading only. Their complete record
+sets match the declaration inventory exactly; failed downstream rule checks do
+not erase the record files. The `a97J03` and `m99J04` line-range drafts bind to
+the exact published Lean source hash; they are not site-complete review packets.
+
 The release receipt binds the source and served bytes of each reading copy.
 Unchanged manifest and inventory may carry forward the verified browse layer;
 when changing either, refresh the inventory and explicitly rebuild previews.

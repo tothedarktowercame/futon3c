@@ -133,7 +133,7 @@ def conversion(executable, tex):
     return None
 
 
-def machine(page, path, lean_url, executable, fragment=None):
+def machine(page, path, lean_url, executable, fragment=None, recovery=None, aligned=None):
     raw = path.read_bytes()
     records = [json.loads(line) for line in raw.splitlines() if line.strip()]
     chunks, usable = [], 0
@@ -169,9 +169,18 @@ def machine(page, path, lean_url, executable, fragment=None):
         partial = ('<details><summary>Read the separately retained partial author draft</summary>'
                    '<p>This fragment is unfinished; it is not merged into the machine output. Source commit '
                    f'<code>{ref["commit"]}</code>.</p>{fragment_html}</details>')
-    return doc(page, 'Printer-only preview', note, partial + body + unavailable, lean_url), {
-        'kind': 'printer', 'mode': mode, 'run': path.parent.parent.name, 'source_sha256': sha(raw),
-        'usable': usable, 'records': len(records)} | ({'partial': fragment[0]} if fragment else {})
+    label = 'Printer-only preview'
+    kind = 'printer'
+    if recovery:
+        note = (f'{escape(recovery["note"])} Usable saved records: {usable}/{len(records)}. '
+                'Recovered for reading; this is not acceptance evidence.')
+    if aligned:
+        label, kind = 'Authored draft · unreviewed', 'draft'
+        note += ' The explanation is aligned by Lean source range, not checked for per-site coverage or full scholia.'
+        body = aligned + '<details><summary>Recovered PaperPrinter record output</summary>' + body + '</details>'
+    return doc(page, label, note, partial + body + unavailable, lean_url), {
+        'kind': kind, 'mode': mode, 'run': path.parent.parent.name, 'source_sha256': sha(raw),
+        'usable': usable, 'records': len(records)} | ({'partial': fragment[0]} if fragment else {}) | ({'recovered': recovery} if recovery else {})
 
 
 def partial_blob(repo, blobs, page, ref):
@@ -225,6 +234,50 @@ def build(target, inventory, lean_url, repo, executable):
         for job, result in zip(jobs, pool.map(lambda args: machine(*args), jobs)):
             save(job[0], result)
     return supplied
+
+
+def materialize_recovered(target, existing, inventory, storage, lean_repo, lean_rev, lean_url, executable):
+    """Use only the explicitly witnessed render records; never admit them to scheduler inputs."""
+    config = Path(__file__).resolve().parents[1] / 'config'
+    pins = json.loads((config / 'paperprinter-recovered-renders.json').read_bytes())
+    for page, pin in pins.items():
+        row = inventory['rows'].get(page)
+        if row is None or row.get('approved_records_run') or row['evidence'].get('packet') or page in existing:
+            continue  # a canonical input or a newer retained draft takes precedence
+        path = storage / pin['records']
+        raw = path.read_bytes()
+        decls = (storage / f'paperprinter-corpus/decls/{page}.decls.tsv').read_bytes()
+        expected = {tuple(line.split('\t')[:2]) for line in decls.decode().splitlines() if line}
+        records = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        declared = {(r['module'], r['declaration']) for r in records}
+        if (sha(raw) != pin['records_sha256'] or sha(decls) != pin['declarations_sha256']
+                or declared != expected or len(records) != len(expected)
+                or any(not r.get('proof') or any(r.get(k) for k in ('error', 'proof_error', 'walk_exhausted')) for r in records)):
+            raise ValueError(f'{page}: recovery evidence does not cover the exact pinned declarations')
+        draft = config / f'paperprinter-{page}-aligned-draft.json'
+        aligned = None
+        if draft.is_file():
+            lean = subprocess.check_output(['git', '-C', str(lean_repo), 'show', f'{lean_rev}:problems/{page}/lean/Main.lean'])
+            # Bind authored ranges to one exact Lean source, not whatever HEAD contains.
+            content = json.loads(draft.read_bytes())
+            if sha(lean) != content['lean_sha256']:
+                raise ValueError(f'{page}: aligned draft Lean source changed')
+            lines = lean.decode().splitlines()
+            cells = []
+            for lo, hi, prose in content['rows']:
+                if not 1 <= lo <= hi <= len(lines):
+                    raise ValueError(f'{page}: invalid aligned source range')
+                cells.append(f'<tr><td><a href="{escape(lean_url(page), quote=True)}#L{lo}-L{hi}">Lean {lo}–{hi}</a>'
+                             f'<pre>{escape(chr(10).join(lines[lo-1:hi]))}</pre></td><td>{escape(prose)}</td></tr>')
+            aligned = ('<h2>Informal proof following Lean</h2><table class="al"><tbody>'
+                       '<tr><th>Lean source</th><th>Explanation</th></tr>' + ''.join(cells) + '</tbody></table>')
+            pin = pin | {'alignment_sha256': sha(draft.read_bytes()), 'lean_sha256': sha(lean)}
+        text, witness = machine(page, path, lean_url(page), executable, recovery=pin, aligned=aligned)
+        if witness['source_sha256'] != pin['records_sha256']:
+            raise ValueError(f'{page}: render records changed while building the preview')
+        data = text.encode('utf-8')
+        (target / f'{page}.html').write_bytes(data)
+        existing[page] = witness | {'html_sha256': sha(data)}
 
 
 def verify(directory, rows, pages):

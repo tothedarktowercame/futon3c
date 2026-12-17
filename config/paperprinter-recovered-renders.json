@@ -1,0 +1,26 @@
+{
+  "a97J03": {
+    "records": "paperprinter-aligned/campaign/census-7-8947dcc9b/records/a97J03.records.jsonl",
+    "records_sha256": "6afe421e46fb4421dabfbef89fa197e943ec0f5db39b495e5146535450c65de7",
+    "declarations_sha256": "b4b3ea8b5e9b6eaf1507c01924d1746ceecc0a0220bcebb972e40f86fdd5a785",
+    "note": "Census 7 retained records; the later diagnostic ledger also records a completed render."
+  },
+  "m99J04": {
+    "records": "paperprinter-corpus/runs/R5-2c375a1-blocked-batch-v3/rows/m99J04.records.jsonl",
+    "records_sha256": "fec4260d302672385f9ef6e76f7eedbf25499ff2a84c47876d9c26951057679a",
+    "declarations_sha256": "d55489eda51480af914cb8e64928f375e0e95640dee9a8f51ee8883225a3b466",
+    "note": "Blocked-render batch v3 retained this successful render."
+  },
+  "m03J01": {
+    "records": "paperprinter-corpus/runs/R5-930a3d3-rule-cache-exp-v1/fail/m03J01/replay/records.jsonl",
+    "records_sha256": "6ee0d5f3389ed628725be2853c8f0f78161b01704e0ca50ec3ace8f72e9189ca",
+    "declarations_sha256": "6f11feccc6541c79b3c93fa4eeb868a6186334cadd1589c10ed899bd15c8aeff",
+    "note": "All render records survived in the replay bundle even though downstream rule checking timed out."
+  },
+  "t00A04": {
+    "records": "paperprinter-corpus/runs/R5-930a3d3-rule-cache-exp-v1/fail/t00A04/replay/records.jsonl",
+    "records_sha256": "3d301b80c3fb6c2253dad67841d152f54702b27276d1f701994762d206223396",
+    "declarations_sha256": "23d9bff293138bba11824bad386ce67bc0af953f1a700228577acd69afb75592",
+    "note": "All render records survived in the replay bundle even though downstream rule checking timed out."
+  }
+}

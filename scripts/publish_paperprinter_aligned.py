@@ -589,6 +589,11 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
         fallback = {'accepted': 'Machine qualification recorded', 'legacy-completed': 'Qualification not recorded',
                     'preview': 'Qualification not recorded', 'pending': 'Next step not recorded'}[status]
         next_step = action.get('label', fallback)
+        if browse and browse.get('recovered') and action.get('key') == 'inputs':
+            action = action | {'key': 'review-copy' if category == 'draft' else 'author-recovered'}
+            next_step = 'Review the aligned draft' if category == 'draft' else 'Author from recovered printer records'
+            actions[page] = action
+
         qc = (qc_snapshot or {}).get('dispositions', {}).get(page)
         task = esc(action.get('task') or '')
         notes = [f'<span class="task-id">{task}</span>' if task else '<span class="task-id"></span>']
@@ -608,7 +613,9 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             css = 'metric zero' if value == 0 else 'metric'
             return f'<td class="{css}">{value}</td>'
 
-        if author:
+        if browse and browse.get('recovered'):
+            notes.append('Saved printer records recovered outside the author-run lookup.')
+        elif author:
             notes.append(esc(AUTHOR_LABELS[author['category']]))
         notes.append(f'<span class="page-qc">{esc(action.get("qc") or ("Scheduler QC: " + QC_LABELS[qc] if qc else ""))}</span>')
         quality_cells = number(gaps, 'Not in census 7') + number(defects, 'No canonical HTML to count')
@@ -616,7 +623,7 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
         defect_attr = '' if defects is None else str(defects)
         workflow = esc(row['workflow'])
         entries.append(
-            f'<tr data-status="{status}" data-page="{esc(page)}" data-copy="{category}" '
+            f'<tr data-status="{status}" data-page="{esc(page)}" data-copy="{category}" data-recovered="{int(bool(browse and browse.get("recovered")))}" '
             f'data-gaps="{gap_attr}" data-defects="{defect_attr}" data-action="{esc(action.get("key", ""))}" data-manifest-ordinal="{row["ordinal"]}" id="page-{esc(page)}">'
             f'<td>{row["ordinal"]}</td><td>{link}</td>'
             f'<td>{esc(reading)}<span hidden class="proof-claim">{esc(EVIDENCE_LABELS[status])}</span></td>'
@@ -669,7 +676,7 @@ function render(feed){{document.querySelectorAll(".working-now-badge").forEach(e
 id("working-now").textContent=fresh?feed.active_page_count+" pages active · "+feed.bounded_cores+"/26 bounded cores":"Live activity unavailable";
 if(fresh)for(const item of feed.page_rows||[]){{const row=pages.get(item.page);if(row){{const badge=document.createElement("span");badge.className="working-now-badge";badge.textContent="Active now";badge.title=item.activity+" / "+item.stage;row.cells[1].append(badge);}}}}
 const board=feed.work_board;if(!manifest||!board?.rows||board.manifest_sha256!==manifest||board.inventory_sha256!==inventory||!(Date.parse(board.as_of)>=Date.parse(asOf))||(board.state_sha256===state&&board.ready_sha256===ready))return;
-for(const [page,item] of Object.entries(board.rows)){{const row=pages.get(page);if(!row||row.dataset.status!=="pending")continue;row.dataset.action=item.key;row.querySelector(".next-step").textContent=item.label;row.querySelector(".task-id").textContent=item.task||"";row.querySelector(".page-qc").textContent=item.qc||"";}}
+for(const [page,item] of Object.entries(board.rows)){{const row=pages.get(page);if(!row||row.dataset.status!=="pending"||(row.dataset.recovered==="1"&&item.key==="inputs"))continue;row.dataset.action=item.key;row.querySelector(".next-step").textContent=item.label;row.querySelector(".task-id").textContent=item.task||"";row.querySelector(".page-qc").textContent=item.qc||"";}}
 [asOf,state,ready]=[board.as_of,board.state_sha256,board.ready_sha256];id("scheduler-at").textContent=asOf;
 const totals=new Map();for(const row of rows)totals.set(row.dataset.action,(totals.get(row.dataset.action)||0)+1);
 for(const opt of action.options)if(opt.value)opt.textContent=opt.dataset.label+" ("+(totals.get(opt.value)||0)+")";filter();}}
@@ -786,6 +793,10 @@ def build(args) -> tuple[Path, dict]:
             shutil.copytree(prior / "browse", browse_path)
     if (prior / "browse").is_dir() and browse is None:
         raise PublicationError("refresh reading copies with --browse-previews before replacing their release")
+    if browse is not None:
+        paperprinter_browse.materialize_recovered(browse_path, browse, inventory, STORAGE_ROOT,
+                                                 LEAN_REPO, LEAN_BROWSE_REV, lean_browse_url,
+                                                 args.preview_converter.resolve(strict=True))
     for row in rows:
         if browse and row["page"] in browse:
             row["browse"] = browse[row["page"]]
