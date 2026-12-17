@@ -56,7 +56,8 @@ def batch_opportunities(queued):
         result.append({"family": family, "tasks": len(items), "pages": pages,
                        "page_count": len(pages),
                        "serial_core_demand": sum(item.get("core_limit") or 0 for item in items),
-                       "gate": "shared repair; rerender all pages; independent PASS per page"})
+                       "gate": ("load retained formal structures once; map shared repair; "
+                                "serialize affected nodes; independent PASS per affected page")})
     return sorted(result, key=lambda row: (-row["page_count"], row["family"]))
 
 
@@ -140,7 +141,7 @@ def page():
 body{font:15px system-ui;margin:2rem;max-width:1500px;color:#17221a}h1{margin-bottom:.2rem}
 .sub{color:#526158}.cards{display:flex;gap:1rem;flex-wrap:wrap;margin:1.2rem 0}.card{padding:.8rem 1rem;background:#edf8ef;border-left:5px solid #22863a;min-width:145px}.n{font-size:1.65rem;font-weight:700}
 table{border-collapse:collapse;width:100%;margin:1rem 0 2rem}th,td{text-align:left;padding:.45rem;border-bottom:1px solid #dfe6e0;vertical-align:top}th{position:sticky;top:0;background:#f4f7f4}.active{background:#e8f6ea}.validated_closed{background:#dcecff}.changes_required,.failed{background:#fff0ee}.candidate_awaiting_validation{background:#fff8df}code{font-size:12px}a{color:#175b2b}
-</style><h1>PaperPrinter gap-filling operations</h1><p class=sub id=stamp>Loading live state…</p><div class=cards id=cards></div><h2>Shared-producer batch opportunities</h2><p class=sub>These are candidates, not closure claims. Repair the shared mechanism once, rerender every listed page, then require an independent PASS for every page.</p><table id=batches></table><h2>Active work</h2><table id=active></table><h2>Queued work</h2><table id=queue></table><h2>Recent outcomes and validation state</h2><p class=sub>A completed worker is only a candidate closure. Blue means an independent QC PASS validated the closure.</p><table id=recent></table>
+</style><h1>PaperPrinter gap-filling operations</h1><p class=sub id=stamp>Loading live state…</p><div class=cards id=cards></div><h2>Shared-producer batch opportunities</h2><p class=sub>These are candidates, not closure claims. Load retained formal structures once, map the shared repair across the affected nodes, serialize only those results, then require an independent PASS for every affected page—not the whole corpus.</p><table id=batches></table><h2>Active work</h2><table id=active></table><h2>Queued work</h2><table id=queue></table><h2>Recent outcomes and validation state</h2><p class=sub>A completed worker is only a candidate closure. Blue means an independent QC PASS validated the closure.</p><table id=recent></table>
 <script>
 const esc=x=>String(x??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));
 const dur=x=>x==null?'—':Math.floor(x/60)+'m '+x%60+'s';

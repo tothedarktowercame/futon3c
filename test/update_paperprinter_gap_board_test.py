@@ -39,5 +39,6 @@ def test_shared_repairs_form_batch_opportunity_but_reviews_do_not():
     assert result["batch_opportunities"] == [{
         "family": "html-whitespace-producer", "tasks": 2, "pages": ["a", "b"],
         "page_count": 2, "serial_core_demand": 8,
-        "gate": "shared repair; rerender all pages; independent PASS per page",
+        "gate": ("load retained formal structures once; map shared repair; "
+                 "serialize affected nodes; independent PASS per affected page"),
     }]
