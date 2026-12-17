@@ -10881,6 +10881,9 @@
                      (contains? payload :aligned-source-pins)
                      (assoc :wm/aligned-source-pins (:aligned-source-pins payload))
 
+                     (true? (:replay-recording payload))
+                     (assoc :replay-recording? true)
+
                      (nonblank-string? (:trigger payload))
                      (assoc :trigger (keyword (:trigger payload)))
 

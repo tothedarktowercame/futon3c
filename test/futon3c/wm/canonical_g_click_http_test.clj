@@ -56,6 +56,7 @@
                  :operator-turns "sha256:turns"}
         body {:run-id "2026-10-22-aab6ddc5-924e-46e5-b28a-c12feccf4ddf"
               :trigger "duree-click-on-demand"
+              :replay-recording true
               :aligned-authority authority
               :aligned-source-pins sources}
         request {:request-method :post :uri "/api/alpha/wm/click" :headers {}
@@ -68,6 +69,7 @@
       (is (= 200 (:status (handler request))))
       (is (= authority (:wm/aligned-authority (first @calls))))
       (is (= sources (:wm/aligned-source-pins (first @calls))))
+      (is (true? (:replay-recording? (first @calls))))
       (is (= authority (get-in (first @calls)
                                [:acceptance-payload :aligned-authority])))
       (is (= sources (get-in (first @calls)
