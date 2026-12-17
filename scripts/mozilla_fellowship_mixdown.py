@@ -15,6 +15,24 @@ from pathlib import Path
 PROMPT = re.compile(r"^####(?:\s+.*)?$")
 HEADING = re.compile(r"^(#{1,4})\s+")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+WORD = re.compile(r"\b[\w’'-]+\b")
+LIMITS = {
+    "Proposed Project Title": 10,
+    "Your One-Liner": 30,
+    "Project Summary": 200,
+    "Target Users": 50,
+    "Traction to Date": 50,
+    "Project Impact": 150,
+    "Disruption": 50,
+    "Project Milestones": 150,
+    "Public Benefit": 150,
+    "Most Relevant Professional Experience": 150,
+    "Technical Expertise": 100,
+    "Your Role in the Field": 150,
+    "What's Next?": 150,
+    "External Support": 100,
+}
+COUNT_COMMENT = re.compile(r"\n?<!-- words: \d+/(?:\d+|—) -->\n*")
 
 
 def mixdown(text: str) -> str:
@@ -70,12 +88,49 @@ def mixdown(text: str) -> str:
     return cleaned
 
 
+def section_counts(text: str) -> dict[str, tuple[int, int | None]]:
+    """Count mixed answer words under each level-three application heading."""
+    lines = mixdown(text).splitlines()
+    counts: dict[str, tuple[int, int | None]] = {}
+    for index, line in enumerate(lines):
+        if not line.startswith("### ") or line.startswith("#### "):
+            continue
+        title = line[4:].strip()
+        end = index + 1
+        while end < len(lines) and not re.match(r"^#{1,3}\s", lines[end]):
+            end += 1
+        body = "\n".join(lines[index + 1:end])
+        body = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", body)
+        counts[title] = (len(WORD.findall(body)), LIMITS.get(title))
+    return counts
+
+
+def annotate_source(text: str) -> str:
+    """Put visible raw-Markdown used/limit receipts under answer headings."""
+    text = COUNT_COMMENT.sub("\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    counts = section_counts(text)
+    output: list[str] = []
+    for line in text.splitlines():
+        output.append(line)
+        if line.startswith("### ") and not line.startswith("#### "):
+            title = line[4:].strip()
+            used, limit = counts.get(title, (0, LIMITS.get(title)))
+            output.extend(["", f"<!-- words: {used}/{limit if limit is not None else '—'} -->", ""])
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(output)).rstrip() + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--annotate-source", action="store_true",
+                        help="update used/limit receipts in the worksheet")
     args = parser.parse_args()
     source = args.source.read_text(encoding="utf-8")
+    if args.annotate_source:
+        source = annotate_source(source)
+        args.source.write_text(source, encoding="utf-8")
     result = mixdown(source)
     args.output.write_text(result, encoding="utf-8")
     return 0
