@@ -67,6 +67,26 @@ class BrowseTest(unittest.TestCase):
             self.assertIn('Not rendered: <code>test3</code>', text)
             self.assertNotIn('<script>', text)
 
+    def test_recovered_preview_splits_conversion_without_losing_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'records.jsonl'
+            path.write_text('\n'.join(json.dumps({'declaration': f'd{i}', 'proof': 'text'}) for i in range(1, 6)))
+
+            def bounded(executable, tex, **kwargs):
+                import re
+                numbers = re.findall(r'Printer record (\d+)', tex)
+                if len(numbers) > 2:
+                    return None
+                return ''.join(f'<h2>Printer record {i}</h2>' for i in numbers)
+
+            with mock.patch.object(browse, 'conversion', side_effect=bounded):
+                text, witness = browse.machine('t00A04', path, 'https://example.org', 'converter',
+                                               recovery={'note': 'saved', 'preview_batch_records': 2})
+            self.assertEqual('mathml', witness['mode'])
+            self.assertEqual([2, 2, 1], witness['conversion_batches'])
+            self.assertEqual(5, text.count('<h2>Printer record '))
+            self.assertIn('Original printer TeX', text)
+
     def test_reading_copy_does_not_change_index_proof_claim(self):
         rows = [{'page': 'a00J05', 'ordinal': 1, 'evidence': 'pending', 'workflow': '-',
                  'html': None, 'note': '', 'lean_browse': True, 'browse': {'kind': 'draft'}}]

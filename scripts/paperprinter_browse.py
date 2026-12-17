@@ -81,8 +81,9 @@ table.al>colgroup>col:nth-child(3),table.al>colgroup>col:nth-child(4){width:25%}
 
 
 class InertHTML(HTMLParser):
-    def __init__(self):
+    def __init__(self, id_prefix=""):
         super().__init__(convert_charrefs=True)
+        self.id_prefix = id_prefix
         self.out = []
         self.drop = []
         self.stack = []
@@ -98,6 +99,12 @@ class InertHTML(HTMLParser):
             safe = []
             for k, v in attrs:
                 if k in ATTRS or (tag == 'a' and k == 'href' and v and re.fullmatch(r'#[A-Za-z0-9_.:\-]+', v)):
+                    if v and k == 'id':
+                        v = self.id_prefix + v
+                    elif v and k == 'href':
+                        v = '#' + self.id_prefix + v[1:]
+                    elif v and k == 'headers' and self.id_prefix:
+                        v = ' '.join(self.id_prefix + token for token in v.split())
                     safe.append(f' {k}="{escape(v or "", quote=True)}"')
             self.out.append('<' + tag + ''.join(safe) + '>')
             if tag not in VOID:
@@ -124,8 +131,8 @@ class InertHTML(HTMLParser):
             self.out.append(escape(data))
 
 
-def inert(data):
-    parser = InertHTML()
+def inert(data, id_prefix=""):
+    parser = InertHTML(id_prefix)
     parser.feed(data)
     parser.close()
     return ''.join(parser.out + ['</' + tag + '>' for tag in reversed(parser.stack)])
@@ -157,7 +164,7 @@ def retained(blobs, page, packet, lean_url, later_note=False):
         'kind': 'draft', 'commit': rev, 'source_sha256': sha(raw)}
 
 
-def conversion(executable, tex):
+def conversion(executable, tex, *, id_prefix="", diagnostics=None):
     with tempfile.TemporaryDirectory(prefix='paperprinter-preview-') as temp:
         source, output = Path(temp) / 'preview.tex', Path(temp) / 'preview.html'
         source.write_text(PRE + tex + '\n\\end{document}\n', encoding='utf-8')
@@ -165,11 +172,15 @@ def conversion(executable, tex):
             try:
                 result = subprocess.run([str(executable), '--whatsout', 'fragment', '--format', 'html5',
                                          '--nodefaultresources', '--dest', output.name, source.name],
-                                        cwd=temp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+                                        cwd=temp, stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.PIPE if diagnostics is not None else subprocess.DEVNULL,
+                                         timeout=20)
             except subprocess.TimeoutExpired:
                 return None
             if result.returncode == 0 and output.is_file() and output.stat().st_size:
-                return inert(output.read_text(encoding='utf-8'))
+                if diagnostics is not None:
+                    diagnostics.extend(re.findall(rb'^Error:([^ \r\n]+)', result.stderr, re.M))
+                return inert(output.read_text(encoding='utf-8'), id_prefix)
             if result.returncode >= 0:
                 break
     return None
@@ -185,11 +196,31 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
             continue
         usable += 1
         chunks.append((i, str(row['declaration']), tex))
-    # Numeric headings let us detect a converter silently dropping any record.
-    packet = '\n'.join(f'\\subsection*{{Printer record {i}}}\n{tex}\n' for i, _, tex in chunks)
-    converted = conversion(executable, packet) if packet else None
-    if converted and not all(re.search(rf'>\s*Printer record {i}\s*<', converted) for i, _, _ in chunks):
-        converted = None
+    # Keep the exact, ordered declaration headings across all fragments.
+    # The explicit recovery batch limit avoids aggregating otherwise nonfatal
+    # TeX diagnostics into LaTeXML's fatal per-document error threshold.
+    batch_limit = (recovery or {}).get('preview_batch_records')
+    batches = []
+    diagnostics = []
+    def packet(batch):
+        return '\n'.join(f'\\subsection*{{Printer record {i}}}\n{tex}\n' for i, _, tex in batch)
+
+    if batch_limit is not None:
+        if type(batch_limit) is not int or batch_limit < 1:
+            raise ValueError(f'{page}: invalid preview batch limit')
+        parts = []
+        for offset in range(0, len(chunks), batch_limit):
+            batch = chunks[offset:offset + batch_limit]
+            part = conversion(executable, packet(batch), id_prefix=f'pp-{page}-{offset}-', diagnostics=diagnostics)
+            if not part or re.findall(r'>\s*Printer record (\d+)\s*<', part) != [str(i) for i, _, _ in batch]:
+                raise ValueError(f'{page}: incomplete HTML math conversion for records {batch[0][0]}–{batch[-1][0]}')
+            parts.append(part)
+            batches.append(len(batch))
+        converted = ''.join(parts)
+    else:
+        converted = conversion(executable, packet(chunks)) if chunks else None
+        if converted and not all(re.search(rf'>\s*Printer record {i}\s*<', converted) for i, _, _ in chunks):
+            converted = None
     if not usable:
         raise ValueError(f'{page}: approved records contain no usable proof text')
     mode = 'mathml' if converted else 'tex'
@@ -200,6 +231,9 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     else:
         body += '<p>Math conversion did not produce a complete page; showing the original printer TeX instead.</p>'
         body += ''.join(f'<h2>Record {i}: {escape(name)}</h2><pre>{escape(tex)}</pre>' for i, name, tex in chunks)
+    if batches:
+        original = ''.join(f'<h3>Record {i}: {escape(name)}</h3><pre>{escape(tex)}</pre>' for i, name, tex in chunks)
+        body += '<details><summary>Original printer TeX</summary>' + original + '</details>'
     unavailable = ('<p>Not rendered: ' + ', '.join(f'<code>{escape(str(row["declaration"]))}</code>'
                    for i, row in enumerate(records, 1) if i not in {n for n, _, _ in chunks}) + '.</p>') if usable < len(records) else ''
     note = ('Automatically generated PaperPrinter output from the recorded proof text. No full agent-written '
@@ -216,13 +250,17 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     if recovery:
         note = (f'{escape(recovery["note"])} Usable saved records: {usable}/{len(records)}. '
                 'Recovered for reading; this is not acceptance evidence.')
+    if diagnostics:
+        note += (f' The converter reported {len(diagnostics)} recoverable TeX errors. '
+                 'Compare suspect formulas with the original printer TeX or Lean.')
     if aligned:
         label, kind = 'Authored draft · unreviewed', 'draft'
         note += ' The explanation is aligned by Lean source range, not checked for per-site coverage or full scholia.'
         body = aligned + '<details><summary>Recovered PaperPrinter record output</summary>' + body + '</details>'
     return doc(page, label, note, partial + body + unavailable, lean_url), {
         'kind': kind, 'mode': mode, 'run': path.parent.parent.name, 'source_sha256': sha(raw),
-        'usable': usable, 'records': len(records)} | ({'partial': fragment[0]} if fragment else {}) | ({'recovered': recovery} if recovery else {})
+        'usable': usable, 'records': len(records)} | ({'conversion_batches': batches, 'conversion_errors': len(diagnostics)}
+                                                   if batches else {}) | ({'partial': fragment[0]} if fragment else {}) | ({'recovered': recovery} if recovery else {})
 
 
 def partial_blob(repo, blobs, page, ref):
@@ -284,8 +322,11 @@ def materialize_recovered(target, existing, inventory, storage, lean_repo, lean_
     pins = json.loads((config / 'paperprinter-recovered-renders.json').read_bytes())
     for page, pin in pins.items():
         row = inventory['rows'].get(page)
-        if row is None or row.get('approved_records_run') or row['evidence'].get('packet') or page in existing:
+        if row is None or row.get('approved_records_run') or row['evidence'].get('packet'):
             continue  # a canonical input or a newer retained draft takes precedence
+        prior = existing.get(page)
+        if prior and not (prior.get('recovered') and prior['mode'] == 'tex' and pin.get('preview_batch_records')):
+            continue
         path = storage / pin['records']
         raw = path.read_bytes()
         decls = (storage / f'paperprinter-corpus/decls/{page}.decls.tsv').read_bytes()
