@@ -4452,7 +4452,9 @@ SCRIPT = """
   // The map also follows scrolling: the card nearest the top of the screen is where you are,
   // so reading down a room (e.g. the terms) moves the marker without any clicking.
   function current() {
-    var els = document.querySelectorAll('main article.card, main section');
+    var els = [].filter.call(document.querySelectorAll('main article.card, main section'), function (el) {
+      return el.getClientRects().length > 0;
+    });
     var best = null, bestTop = -Infinity;
     for (var i = 0; i < els.length; i++) {
       var top = els[i].getBoundingClientRect().top;
