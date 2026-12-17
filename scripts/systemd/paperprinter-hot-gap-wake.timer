@@ -1,0 +1,12 @@
+[Unit]
+Description=Check PaperPrinter hot-gap progress every 30 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30min
+AccuracySec=30s
+Persistent=true
+Unit=paperprinter-hot-gap-wake.service
+
+[Install]
+WantedBy=timers.target

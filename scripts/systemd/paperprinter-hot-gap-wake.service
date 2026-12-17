@@ -1,0 +1,9 @@
+[Unit]
+Description=Wake PaperPrinter hot-gap coordinator for evidence-backed progress
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/joe/code/futon3c/scripts
+ExecStart=/home/joe/.venvs/mfuton314/bin/python -W error /home/joe/code/futon3c/scripts/paperprinter_hot_gap_wake.py
+Nice=10
+CPUQuota=100%
