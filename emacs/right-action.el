@@ -66,6 +66,140 @@
 This is a client vocabulary derived from the v0 design object, not a canonical
 schema and not evidence that a constructed sentence has been checked.")
 
+(defconst right-action-construction-primitives-v0
+  '(("work-events" :provides (work-events) :requires ()
+     :vector ((composability . 1) (concretization . 0) (evidence . 0) (maintenance . 0)))
+    ("trace" :provides (audit-trail) :requires (work-events)
+     :vector ((composability . 1) (concretization . 0) (evidence . 1) (maintenance . 0)))
+    ("public-evidence" :provides (public-evidence) :requires (audit-trail)
+     :vector ((composability . 1) (concretization . 0) (evidence . 2) (maintenance . 0)))
+    ("community-authority" :provides (authority) :requires ()
+     :vector ((composability . 1) (concretization . 0) (evidence . 0) (maintenance . 0)))
+    ("funded-care" :provides (maintenance) :requires (authority)
+     :vector ((composability . 1) (concretization . 1) (evidence . 0) (maintenance . 2)))
+    ("shock-buffer" :provides (resilience) :requires (maintenance)
+     :vector ((composability . 1) (concretization . 1) (evidence . 0) (maintenance . 1))))
+  "Finite exploratory primitives for the first nested-construction demo.
+
+The vectors order and explain a synthetic search; they are not probabilities,
+empirical measurements, benefit magnitudes, or certificates of right action.")
+
+(defconst right-action--diagnostic-axes
+  '(composability concretization evidence maintenance))
+
+(defun right-action--primitive (name)
+  "Return the declared construction primitive NAME or refuse it."
+  (or (assoc name right-action-construction-primitives-v0)
+      (user-error "Undeclared construction primitive: %s" name)))
+
+(defun right-action--combine (left right)
+  "Create a nested, ordered recombination of LEFT and RIGHT."
+  `(:combine ,left ,right))
+
+(defun right-action--construction-leaves (term)
+  "Return primitive names in nested construction TERM."
+  (cond ((stringp term) (right-action--primitive term) (list term))
+        ((and (listp term) (eq (car term) :combine) (= (length term) 3))
+         (append (right-action--construction-leaves (cadr term))
+                 (right-action--construction-leaves (caddr term))))
+        (t (user-error "Malformed right-action construction: %S" term))))
+
+(defun right-action--nested-construction (names)
+  "Turn non-empty primitive NAMES into a left-associated construction."
+  (unless names (user-error "A construction needs at least one primitive"))
+  (seq-reduce #'right-action--combine (cdr names) (car names)))
+
+(defun right-action--sum-vector (leaves)
+  "Return the non-scalar diagnostic vector for LEAVES."
+  (mapcar
+   (lambda (axis)
+     (cons axis
+           (apply #'+
+                  (mapcar (lambda (leaf)
+                            (or (alist-get axis
+                                           (plist-get (cdr (right-action--primitive leaf))
+                                                      :vector))
+                                0))
+                          leaves))))
+   right-action--diagnostic-axes))
+
+(defun right-action--construction-account (term)
+  "Synthesize an exploratory account for nested construction TERM."
+  (let* ((leaves (right-action--construction-leaves term))
+         (provided (delete-dups
+                    (apply #'append
+                           (mapcar (lambda (leaf)
+                                     (copy-sequence
+                                      (plist-get (cdr (right-action--primitive leaf))
+                                                 :provides)))
+                                   leaves))))
+         (required (delete-dups
+                    (apply #'append
+                           (mapcar (lambda (leaf)
+                                     (copy-sequence
+                                      (plist-get (cdr (right-action--primitive leaf))
+                                                 :requires)))
+                                   leaves))))
+         (holes (seq-remove (lambda (requirement) (memq requirement provided)) required))
+         (synergies
+          (delq nil
+                (list (when (and (memq 'audit-trail provided)
+                                 (memq 'public-evidence provided))
+                        'inspectable-work)
+                      (when (and (memq 'authority provided)
+                                 (memq 'maintenance provided))
+                        'authorized-care)
+                      (when (and (memq 'maintenance provided)
+                                 (memq 'resilience provided))
+                        'maintained-resilience)))))
+    `((schema . "right-action-construction-account/v0")
+      (term . ,term) (leaves . ,leaves) (provides . ,provided)
+      (holes . ,holes) (concretizations . ,synergies)
+      (diagnostic-vector . ,(right-action--sum-vector leaves))
+      (standing . "synthetic-exploration-not-certified"))))
+
+(defun right-action--render-term (term)
+  "Render nested construction TERM without erasing its structure."
+  (if (stringp term) term
+    (format "(%s ⊕ %s)" (right-action--render-term (cadr term))
+            (right-action--render-term (caddr term)))))
+
+(define-derived-mode right-action-construction-mode special-mode
+  "Right-Action-Construction"
+  "Mode for inspecting a nested exploratory construction account.")
+
+;;;###autoload
+(defun right-action-compose-construction (names)
+  "Compose primitive NAMES and display holes, synergies, and diagnostics."
+  (interactive
+   (list (completing-read-multiple
+          "Primitives (in construction order): "
+          (mapcar #'car right-action-construction-primitives-v0) nil t)))
+  (let* ((term (right-action--nested-construction names))
+         (account (right-action--construction-account term)))
+    (with-current-buffer (get-buffer-create "*Right action construction*")
+      (right-action-construction-mode)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (right-action--render-term term) "\n\n")
+        (insert "Standing: synthetic-exploration-not-certified\n")
+        (insert "Diagnostic vector (not a scalar score):\n")
+        (dolist (entry (alist-get 'diagnostic-vector account))
+          (insert (format "  %-16s %d\n" (car entry) (cdr entry))))
+        (insert (format "\nTyped holes: %s\n"
+                        (if (alist-get 'holes account)
+                            (mapconcat #'symbol-name (alist-get 'holes account) ", ")
+                          "none")))
+        (insert (format "Concretizations: %s\n"
+                        (if (alist-get 'concretizations account)
+                            (mapconcat #'symbol-name
+                                       (alist-get 'concretizations account) ", ")
+                          "none")))
+        (insert "\nThese declared synergies are exploratory rewrite results, not observed outcomes.\n"))
+      (goto-char (point-min))
+      (display-buffer (current-buffer)))
+    account))
+
 (defun right-action--grammar-options (slot)
   "Return the declared options for grammar SLOT."
   (or (alist-get slot right-action-grammar-v0)
@@ -268,9 +402,10 @@ a complete line beginning and ending with braces."
 (defun right-action--completion-dispatch ()
   "Fallback dispatcher when Transient is unavailable."
   (pcase (completing-read "Right action: "
-                          '("Compose sentence" "Browse grammar"
+                          '("Compose construction" "Compose sentence" "Browse grammar"
                             "Inspect benefitPath" "Open type theory")
                           nil t)
+    ("Compose construction" (call-interactively #'right-action-compose-construction))
     ("Compose sentence" (call-interactively #'right-action-compose-sentence))
     ("Browse grammar" (right-action-browse-grammar))
     ("Inspect benefitPath" (right-action-run-benefit-path))
@@ -285,7 +420,8 @@ a complete line beginning and ending with braces."
           "Inspect right-action theory through checked projections."
           [["Sentence grammar"
             ("c" "Compose sentence" right-action-compose-sentence)
-            ("g" "Browse vocabulary" right-action-browse-grammar)]
+            ("g" "Browse vocabulary" right-action-browse-grammar)
+            ("n" "Nested construction" right-action-compose-construction)]
            ["Checked accounts"
             ("b" "Run benefitPath" right-action-run-benefit-path)]
            ["Design objects"

@@ -90,4 +90,43 @@
                                      right-action-grammar-v0))
                  (length tabulated-list-entries))))))
 
+(ert-deftest right-action-nested-recombination-preserves-order-and-structure ()
+  (let ((term (right-action--nested-construction
+               '("work-events" "trace" "public-evidence"))))
+    (should (equal '(:combine (:combine "work-events" "trace") "public-evidence")
+                   term))
+    (should (equal "((work-events ⊕ trace) ⊕ public-evidence)"
+                   (right-action--render-term term)))))
+
+(ert-deftest right-action-construction-exposes-missing-authority ()
+  (let* ((term (right-action--nested-construction '("funded-care" "shock-buffer")))
+         (account (right-action--construction-account term)))
+    (should (equal '(authority) (alist-get 'holes account)))
+    (should (member 'maintained-resilience (alist-get 'concretizations account)))
+    (should (equal "synthetic-exploration-not-certified"
+                   (alist-get 'standing account)))))
+
+(ert-deftest right-action-concretization-requires-both-components ()
+  (let ((only-trace (right-action--construction-account "trace"))
+        (combined (right-action--construction-account
+                   (right-action--combine "trace" "public-evidence"))))
+    (should-not (member 'inspectable-work (alist-get 'concretizations only-trace)))
+    (should (member 'inspectable-work (alist-get 'concretizations combined)))))
+
+(ert-deftest right-action-construction-refuses-unknown-leaf ()
+  (should-error (right-action--construction-account "magic-bloom-machine")
+                :type 'user-error))
+
+(ert-deftest right-action-construction-display-refuses-scalar-certification ()
+  (cl-letf (((symbol-function 'display-buffer) #'ignore))
+    (right-action-compose-construction
+     '("work-events" "trace" "public-evidence" "community-authority"
+       "funded-care" "shock-buffer"))
+    (with-current-buffer "*Right action construction*"
+      (should (string-match-p "Diagnostic vector (not a scalar score)"
+                              (buffer-string)))
+      (should (string-match-p "synthetic-exploration-not-certified"
+                              (buffer-string)))
+      (should-not (string-match-p "right action certified" (buffer-string))))))
+
 ;;; right-action-test.el ends here
