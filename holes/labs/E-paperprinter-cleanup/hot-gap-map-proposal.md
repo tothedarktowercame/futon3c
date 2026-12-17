@@ -27,3 +27,26 @@ Report affected pages, hot versus cold wall time and core-seconds, exact output
 digests, candidate closures, independent PASS count, and any page-local
 exceptions. A family is closed only when every affected page has a PASS or a
 typed exception.
+
+## Capacity observation — 2026-12-17
+
+- Host memory at observation: 251 GiB total, 137–138 GiB available.
+- Existing serialized PythonEmit corpus: 471 modules, 1.2 GiB.
+- Retained record sample, marker family: 20 pages / 328 declarations / 2.40 MB
+  serialized; 7.46 MB peak expanded Python allocation; 0.05 seconds to load.
+- Retained record sample, render-determinism family: 5 pages / 102 declarations /
+  0.69 MB serialized; 2.18 MB peak expanded Python allocation; 0.014 seconds.
+- The Python renderer already keeps DAG sharing, loads changed dependencies by
+  need, and installs a 16 GiB process-tree guard. Its source records that a full
+  corpus load took about seven minutes, which is an argument for sampled/by-need
+  exploration rather than preloading everything.
+- Honest hole: the available 1.2 GiB PythonEmit snapshot predates the neutral
+  `const_surface` payload. Attempting to measure it through the current neutral
+  loader parsed five modules with a 936 MB traced peak / 1.60 GiB process RSS but
+  returned zero neutral declarations. That is not admissible proof-object
+  capacity evidence. The pilot must emit or locate a current `const_surface`
+  sample before choosing its batch-size ceiling.
+
+The record evidence is enough to support fast rule discovery over representative
+proofs. It is not yet enough to claim a safe in-memory population for current
+neutral PythonEmit objects; that claim remains gated on the pilot measurement.
