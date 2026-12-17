@@ -91,7 +91,7 @@
         "t96J05"
       ],
       "worker": "codex-31",
-      "state": "dispatched-inline-serializer-repair",
+      "state": "validated-fixed",
       "job_id": "invoke-1797487039031-61129-2de3bbb9",
       "dispatched_at": "2026-12-17T05:57:22Z",
       "verdict": "CHANGES_REQUIRED",
@@ -118,6 +118,12 @@
       "successor2_worker": "codex-31",
       "successor2_dispatched_at": "2026-12-17T06:27:55Z",
       "repair2_scope": "inline-text serializer space before structural newline in apm_a99J04_mu2_eq_ac21",
+      "final_verdict": "VALIDATED_FIXED",
+      "closed_at": "2026-12-17T06:58:09Z",
+      "closure_commit": "aa81f50e09c6425044b0d00a702a89e172ca7069",
+      "canonical_binary_sha256": "559a10add7c510a169f8d5411af1429fb00bf9bbcd92cce5cb5b5129bb3b167b",
+      "closure_receipt_sha256": "6fa38bcfd961c776e260388db23855f49f9391284821df44aab9f27a7945955b",
+      "closure_summary": "a99J04, b03J02, t96J05 and a93J03 byte-identical with zero trailing whitespace; cold parsed/unparsed counts stable; producer and shared suites pass",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "shared symptom; run STRICT_COLD_RENDER traces before repair",
       "next_gate": "run STRICT_COLD_RENDER with retained trace on each listed page; decide whether one producer defect explains the family or issue page-local repair tasks",
@@ -145,6 +151,8 @@
       "closed_at": "2026-12-17T06:24:10Z",
       "closure_commit": "3781d79955001302113802b97c4f29cf6493387f",
       "canonical_binary_sha256": "76111dcca3c19ef088254a2520450a12f80f3165472b44d3f00ee521af3c502e",
+      "canonical_binary_superseded_by": "559a10add7c510a169f8d5411af1429fb00bf9bbcd92cce5cb5b5129bb3b167b",
+      "superseding_commit": "aa81f50e09c6425044b0d00a702a89e172ca7069",
       "superseded_binary_sha256": "3511ec191cf6bbccadb50cb110dbfb575c1099eba9a7e9f2d97be3b6621a12fe",
       "closure_summary": "a95J05 and a97J04 twice byte-identical from empty caches with zero trailing whitespace; semantic accounting unchanged; non-list regression byte-identical",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
@@ -193,5 +201,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:28:10Z"
+  "reconciled_at": "2026-12-17T06:58:27Z"
 }
