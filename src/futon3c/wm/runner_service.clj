@@ -804,7 +804,14 @@
                                #(or % {:dir run-record-dir
                                        :cache-file
                                        (str (io/file run-record-dir
-                                                     "want-selection-census-cache.edn"))}))
+                                                     "want-selection-census-cache.edn"))
+                                       ;; A cache file without an explicit
+                                       ;; cold-read bound is a typed census
+                                       ;; refusal, not a configured census.
+                                       ;; The live producer must be able to
+                                       ;; establish its first durable cache;
+                                       ;; later runs then read only misses.
+                                       :max-uncached-bytes Long/MAX_VALUE}))
                        machinery-cohort/apply-binding
                        configure-self-heal-ports)]
     (try
