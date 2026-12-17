@@ -777,6 +777,7 @@ def build(args) -> tuple[Path, dict]:
     os.replace(temp, final_stage)
     attach_lean_browse(rows)
     browse = None
+    indexed_browse = None
     browse_path = final_stage / "browse"
     prior = (args.public_root / "current").resolve()
     if getattr(args, "browse_previews", False):
@@ -789,11 +790,11 @@ def build(args) -> tuple[Path, dict]:
         if (prior_receipt.get("manifest_sha256") == manifest_hash
                 and prior_receipt.get("author_inventory_sha256") == hashlib.sha256(inventory_bytes).hexdigest()):
             browse = prior_receipt["browse"]
+            indexed_browse = prior_receipt.get('indexed_browse_supplier')
             paperprinter_browse.verify(prior / "browse", browse, inventory["rows"])
             shutil.copytree(prior / "browse", browse_path)
     if (prior / "browse").is_dir() and browse is None:
         raise PublicationError("refresh reading copies with --browse-previews before replacing their release")
-    indexed_browse = None
     if browse is not None:
         paperprinter_browse.materialize_recovered(browse_path, browse, inventory, STORAGE_ROOT,
                                                  LEAN_REPO, LEAN_BROWSE_REV, lean_browse_url,

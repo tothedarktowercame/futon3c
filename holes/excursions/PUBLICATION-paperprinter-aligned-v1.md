@@ -168,6 +168,19 @@ join stay separately labelled in Details; they are not spliced into the
 standard proof columns. Fresh machine records in a reading view do not promote
 that page or replace scheduler inputs.
 
+Staged `20261217T201347Z-ca817d947f0947bf` under
+`~/storage/paperprinter-aligned/openai-21-unified-four-column/release-staging/`.
+The independent `stage-verification.json` checks all 449 primary links and
+headers, unchanged manifest and canonical bytes, 2,678 exact declaration rows
+in the 118 updated views, all 17 retained source notes and eight separate
+partial fragments. Raw producer TeX passes on the five regenerated pages
+(`a95A07`, `aunk04`, `aunk05`, `b90A01`, `m95J02`), including all 131 records for
+`m95J02`. The archived import environment used to index 26 byte-exact public
+Lean modules is recorded as range evidence, not a fresh build of the dependency
+closure. The supplier digest is
+`4b2496fad9a6a4b5a1a3a2d20534c1f17f7ce20c86230ea70bc09f698aa0b4e1`.
+The public `current` pointer is unchanged.
+
 ## The index is one page list
 
 Each row puts the best available copy and its next recorded step together. Click
