@@ -50,6 +50,9 @@ async function walk(url) {
         down: [...a.querySelectorAll('.contains a')].map(x => x.getAttribute('href').slice(1)),
       })),
       sections: [...document.querySelectorAll('main section')].map(s => s.id),
+      addressAliases: [...document.querySelectorAll('.address-alias[id]')].map(a => ({
+        alias: a.id, card: a.closest('article.card')?.id || null
+      })),
       build: (document.getElementById('page-promises') || { getAttribute: () => null }).getAttribute('data-build'),
       targets: [...new Set([...document.querySelectorAll('main section a[href^="#"]')].map(a => a.getAttribute('href').slice(1)))],
       tabOf: Object.fromEntries([...document.querySelectorAll('main section [id]')].map(el => [el.id, el.closest('section').id])),
@@ -59,6 +62,12 @@ async function walk(url) {
     for (const v of [...new Set([...model.sections, ...model.targets, ...model.cards.map(c => c.id)])]) {
       await go(v);
       views.push(await page.evaluate(SEE));
+    }
+    const addressAliases = [];
+    for (const alias of model.addressAliases) {
+      await go(alias.alias);
+      const seen = await page.evaluate(SEE);
+      addressAliases.push({ ...alias, targetShown: seen.targetShown, cards: seen.cards });
     }
     // Real clicks, each followed by the browser's back button: every card's Up link and every
     // link down; and the three tab links, from the opening view.
@@ -115,7 +124,7 @@ async function walk(url) {
       mobileViews.push(await page.evaluate(SEE));
     }
     return { url: path.basename(url), walked_epoch: Math.floor(Date.now() / 1000), viewport: [1366, 768],
-             model, views, mobileViews, clicks, errors, collaborationDemo };
+             model, views, mobileViews, clicks, errors, collaborationDemo, addressAliases };
   } finally { await browser.close(); }
 }
 

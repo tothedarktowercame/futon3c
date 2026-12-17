@@ -361,6 +361,14 @@ def registry_landing_recount(page):
         fails.append("#futon omits or changes registry summary %s" % summary)
     if 'href="#cascade-registry"' not in landing:
         fails.append("#futon does not link directly to the authoritative registry")
+    registry_reachable, frontier = {"cascade-registry"}, ["cascade-registry"]
+    while frontier:
+        parent = frontier.pop()
+        for target in re.findall(r'href="#([^"]+)"', card_body(page, parent)):
+            if (target.startswith("registry-") or target.startswith("cascade-registry-")) \
+                    and target not in registry_reachable:
+                registry_reachable.add(target)
+                frontier.append(target)
     for node_id, node in nodes.items():
         cid = "registry-" + re.sub(r"[^a-z0-9]+", "-", node_id.lower()).strip("-")
         body = card_body(page, cid)
@@ -378,7 +386,7 @@ def registry_landing_recount(page):
                          standing.get("forward") not in ("current", "complete"))
         if should_be_red and 'class="gapmark"' not in body:
             fails.append("registry node incorrectly renders clear: %s" % node_id)
-        if ('href="#%s"' % cid) not in registry:
+        if cid not in registry_reachable:
             fails.append("authoritative registry does not expose %s" % node_id)
     transitions = [r for r in rows if r.get("kind") == "holder-transition"]
     registry_words = text_of(registry)

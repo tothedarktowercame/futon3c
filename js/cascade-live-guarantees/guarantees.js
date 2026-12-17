@@ -83,6 +83,12 @@ const GUARANTEES = {
     [when(f.model.cards.some(c => c.id === v.view) && !(v.cards.length === 1 && v.cards[0] === v.view)),
       eq(q, { view: v.view, reason: 'a card other than the one pointed at is shown', shown: v.cards })]]))),
 
+  'every spatial address alias shows its addressed card': Rel((q, f) => conde(
+    ...((f.addressAliases || []).length ? (f.addressAliases || []).map(a =>
+      [groundNot(eq(a.targetShown, true), same(a.cards, [a.card])),
+       eq(q, { alias: a.alias, card: a.card, shown: a.cards })]) :
+      [[eq(q, { reason: 'the page exposes no spatial address aliases' })]]))),
+
   'one tab is shown, and it is the tab the target is in': Rel((q, f) => conde(...f.views.map(v => {
     const want = v.view === '' ? 'p-futon' : f.model.sections.includes(v.view) ? v.view : f.model.tabOf[v.view];
     return [groundNot(same(v.sections, [want]), same(v.tabs, [want])), eq(q, { view: v.view, want, sections: v.sections, tabs: v.tabs })];

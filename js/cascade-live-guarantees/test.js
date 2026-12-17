@@ -12,6 +12,7 @@ function good() {
     layout: cards.length ? {cardWidth:850,mapWidth:300,viewportWidth:1366,horizontalOverflow:0} : null });
   return {
     walked_epoch: 1, errors: [],
+    addressAliases: [{alias:'F2.13',card:'leaf',targetShown:true,cards:['leaf']}],
     collaborationDemo: {present:true, stories:{
       dallas:{initial:{visible:[]},steps:Array.from({length:5},(_,i)=>({visible:Array(i+1).fill('d'),join:false,sourceCounts:['4','1','6','2'],prospective:[]}))},
       santa:{initial:{visible:[]},steps:Array.from({length:8},(_,i)=>({visible:Array(i+1).fill('s'),join:false,sourceCounts:['4','1','6','2'],prospective:[]}))},
@@ -48,6 +49,7 @@ const BAD = [
   ['two cards shown at once', f => { view(f, 'leaf').cards = ['leaf', 'root']; }, 'at most 1 card is shown at a time'],
   ['a link whose target stays hidden', f => { view(f, 'leaf').targetShown = false; }, 'what a link points at is what is shown'],
   ['a link that shows a different card', f => { view(f, 'leaf').cards = ['root']; }, 'what a link points at is what is shown'],
+  ['a spatial address alias that shows the wrong card', f => { f.addressAliases[0].cards = ['root']; }, 'every spatial address alias shows its addressed card'],
   ['a card shown under the wrong tab', f => { view(f, 'other').tabs = ['p-a']; }, 'one tab is shown, and it is the tab the target is in'],
   ['two tabs shown at once', f => { view(f, 'other').sections = ['p-a', 'p-b']; }, 'one tab is shown, and it is the tab the target is in'],
   ['a card whose Up link is hidden', f => { view(f, 'leaf').links = []; }, 'up: every card shows a link to its parent, and going up always ends at a tab'],

@@ -291,6 +291,11 @@ def transformation_claims(row):
     return preserved, changed, invalidated
 
 
+def spatial_address_alias(address):
+    """The compact fragment form printed spatial addresses use in URLs."""
+    return re.sub(r"\s+", "", str(address or "")) or None
+
+
 def build_registry_landing(cards, add, index):
     """Make the authoritative registry visible from the exact #futon landing card."""
     registry = read_cascade_registry()
@@ -331,19 +336,55 @@ def build_registry_landing(cards, add, index):
         card.notes.append(Gap(words))
         index["named"].append((card.id, words, AUTHORITY_LEDGER.replace(HOME, "~")))
         return
-    ids = {}
-    for node_id, node in sorted(nodes.items()):
-        cid = "registry-" + re.sub(r"[^a-z0-9]+", "-", node_id.lower()).strip("-")
-        ids[node_id] = cid
+    ids = {node_id: "registry-" + re.sub(r"[^a-z0-9]+", "-", node_id.lower()).strip("-")
+           for node_id in nodes}
+    mission_capability = {}
+    for relation in registry["relations"]:
+        if relation.get("relation_type") != "offers-mission":
+            continue
+        for source in relation.get("sources") or []:
+            for target in relation.get("targets") or []:
+                if target in mission_capability and mission_capability[target] != source:
+                    raise SystemExit("registry mission %s is offered by more than one capability room" % target)
+                mission_capability[target] = source
+
+    benefits_group = add(Card("cascade-registry-benefits", "group", "Benefits (B)", card.id,
+                              "benefit rooms", "Benefit rooms from the live capability store. Each points to "
+                              "the recorded K rooms that enlarge it.",
+                              G.State("%d recorded benefits" % sum(k.startswith("B") for k in CASCADE_CAPS),
+                                      os.path.join(G.GRAMMAR, "relation.json"))))
+    capabilities_group = add(Card("cascade-registry-capabilities", "group", "Capabilities (K)", card.id,
+                                  "capability rooms", "Capability rooms from the registry. Each contains the "
+                                  "missions it is recorded as offering.",
+                                  G.State("%d registered capability rooms" % sum(
+                                      n.startswith("room/capability-k") for n in nodes), AUTHORITY_LEDGER)))
+    card.contains.extend([benefits_group.id, capabilities_group.id])
+    benefits_group.ins = [("recorded B capabilities in the live store", None)]
+    benefits_group.outs = [("the benefit rooms below", None)]
+    capabilities_group.ins = [("registered K rooms and offers-mission relations", None)]
+    capabilities_group.outs = [("the capability rooms below", None)]
+
+    def registry_node_order(item):
+        node_id = item[0]
+        return (0 if node_id.startswith("room/capability-k") else
+                2 if node_id.startswith("mission/") else 1, node_id)
+
+    for node_id, node in sorted(nodes.items(), key=registry_node_order):
+        cid = ids[node_id]
         standing = standings.get(node_id)
         state = ("%s · %s · %s" % (standing.get("work"), standing.get("hygiene"), standing.get("forward"))
                  if standing else "registered; standing not recorded")
         address = addresses.get(node_id, {}).get("address")
         title = ((address + " · ") if address else "") + str(node.get("title") or node_id)
-        node_card = add(Card(cid, "thing", title, card.id,
+        parent = (capabilities_group.id if node_id.startswith("room/capability-k") else
+                  (ids.get(mission_capability.get(node_id)) or card.id)
+                  if node_id.startswith("mission/") else card.id)
+        node_card = add(Card(cid, "thing", title, parent,
                              str(node.get("node_kind") or "node"), str(node.get("retention_basis") or ""),
                              G.State(state, AUTHORITY_LEDGER)))
-        card.contains.append(cid)
+        cards[parent].contains.append(cid)
+        if address:
+            node_card.aliases.append(spatial_address_alias(address))
         node_card.ins = [("registered as %s" % node_id, None)]
         if node.get("node_kind") == "room" and not address:
             node_card.notes.append(Gap("the room has no immutable spatial address assignment"))
@@ -368,6 +409,27 @@ def build_registry_landing(cards, add, index):
             words = "the registered node has no standing observation"
             node_card.notes.append(Gap(words))
             index["named"].append((node_card.id, words, "a versioned standing event"))
+
+    k_room_for = {node_id.rsplit("-", 1)[-1].upper(): ids[node_id]
+                  for node_id in nodes if node_id.startswith("room/capability-k")}
+    benefit_to_k = collections.defaultdict(list)
+    for relation in CASCADE_LINKS.get("enlarges") or []:
+        source, target = str(relation.get("from", "")), str(relation.get("to", ""))
+        if source in k_room_for and target.startswith("B"):
+            benefit_to_k[target].append(source)
+    for benefit_id in sorted(k for k in CASCADE_CAPS if k.startswith("B")):
+        row = CASCADE_CAPS[benefit_id]
+        portal_id = "registry-benefit-" + benefit_id.lower()
+        portal = add(Card(portal_id, "thing", "%s · %s" % (
+            benefit_id, str(row.get("card-title") or row.get("title") or benefit_id)), benefits_group.id,
+            "benefit room", "A directory view of the recorded capabilities that enlarge this benefit.",
+            G.State("recorded benefit", os.path.join(G.GRAMMAR, "relation.json"))))
+        benefits_group.contains.append(portal.id)
+        canonical = "ben-" + benefit_id
+        portal.ins = [("full benefit account", canonical if canonical in cards else benefits_group.id)]
+        portal.outs = [("enlarged by %s" % k, k_room_for[k]) for k in sorted(set(benefit_to_k[benefit_id]))]
+        if not portal.outs:
+            portal.outs = [("no enlarging K capability is recorded", benefits_group.id)]
     for relation in registry["relations"]:
         for source in relation.get("sources") or []:
             if source not in ids:
@@ -1640,6 +1702,7 @@ class Card:
         self.improvements = []  # bounded additions underway; amber on the map, never a baseline gap
         self.extra_html = ""  # checked, source-derived interactive material owned by this card
         self.reader_contract = None  # question, significance, completion, current reading, source
+        self.aliases = []  # alternate fragment targets, e.g. compact spatial address F2.13
 
     def links(self):
         """Every card id this card links to."""
@@ -3079,7 +3142,10 @@ def render_card(card, cards):
         prevl = ('<a class="pn" href="#%s">\u2190 %s</a>' % (sibs[here - 1].id, html.escape(sibs[here - 1].title))) if here > 0 else ""
         nextl = ('<a class="pn" href="#%s">%s \u2192</a>' % (sibs[here + 1].id, html.escape(sibs[here + 1].title))) if here < len(sibs) - 1 else ""
         way += ' <span class="siblings">%s%s%s</span>' % (prevl, " \u00b7 " if prevl and nextl else "", nextl)
-    parts = ['<article class="card k-%s" id="%s">' % (card.kind, card.id),
+    parts = ['<article class="card k-%s" id="%s">%s' % (
+                 card.kind, card.id,
+                 "".join('<span class="address-alias" id="%s"></span>' % html.escape(alias, quote=True)
+                         for alias in card.aliases)),
              '<p class="way">%s <span class="hint">Back: your browser\'s back button.%s</span></p>' % (
                  way, " Down: the links under Inside." if card.contains else ""),
              '<p class="crumb">%s <span class="kind">%s</span></p>' % (_crumb(card, cards), KIND_WORD[card.kind]),
@@ -4357,6 +4423,7 @@ SCRIPT = """
   function mark(id) {
     [].forEach.call(map.querySelectorAll('.here'), function (el) { if (!el.closest('.mkey')) el.classList.remove('here'); });
     var el = document.getElementById(id), sec = el && el.closest('section'), name = '';
+    if (el && el.classList.contains('address-alias')) { el = el.closest('.card'); id = el.id; }
     var a = null;
     [].forEach.call(map.querySelectorAll('a[href]'), function (x) { if (x.getAttribute('href') === '#' + id) a = x; });
     if (a) { a.classList.add('here'); name = a.getAttribute('data-t') || a.getAttribute('aria-label'); var room = a.closest('.mroom'); if (room) room.classList.add('here'); }

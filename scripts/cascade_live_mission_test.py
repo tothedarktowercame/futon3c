@@ -13,6 +13,10 @@ SPEC.loader.exec_module(PAGE)
 
 
 class TransformationClaimsTest(unittest.TestCase):
+    def test_spatial_address_has_compact_fragment_alias(self):
+        self.assertEqual("F2.13", PAGE.spatial_address_alias("F 2.13"))
+        self.assertIsNone(PAGE.spatial_address_alias(None))
+
     def test_holder_transition_keeps_passes_and_exposes_failed_residual(self):
         row = {
             "kind": "holder-transition", "predecessor_revision": "r1", "revision": "r2",
