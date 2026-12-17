@@ -24,3 +24,20 @@ def test_board_distinguishes_candidate_from_validated_closure():
     assert value["counts"]["candidate_awaiting_validation"] == 1
     assert value["counts"]["validated_closed"] == 1
     assert value["queue"][0]["position"] == 1
+
+
+def test_shared_repairs_form_batch_opportunity_but_reviews_do_not():
+    queue = [
+        {"task_id": "a-html-whitespace-repair", "page": "a", "kind": "repair",
+         "prompt": "fix trailing-space producer", "agent": "c1", "core_limit": 4},
+        {"task_id": "b-html-whitespace-repair", "page": "b", "kind": "repair",
+         "prompt": "fix trailing-space producer", "agent": "c2", "core_limit": 4},
+        {"task_id": "c-html-whitespace-review", "page": "c", "kind": "review",
+         "prompt": "review trailing-space producer", "agent": "c3", "core_limit": 4},
+    ]
+    result = board.build({"tasks": {}}, queue)
+    assert result["batch_opportunities"] == [{
+        "family": "html-whitespace-producer", "tasks": 2, "pages": ["a", "b"],
+        "page_count": 2, "serial_core_demand": 8,
+        "gate": "shared repair; rerender all pages; independent PASS per page",
+    }]
