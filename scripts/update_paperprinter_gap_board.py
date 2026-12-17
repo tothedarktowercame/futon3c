@@ -128,9 +128,24 @@ def build(state, queue, now=None, pilot=None, hot_queue=None):
     counts = {name: sum(row["state"] == name for row in rows) for name in
               ("active", "candidate_awaiting_validation", "validated_closed",
                "changes_required", "blocked", "failed")}
+    latest_by_page = {}
+    for index, row in enumerate(rows):
+        page_name = row.get("page")
+        if not page_name:
+            continue
+        task = tasks[row["task_id"]]
+        ordering = (task.get("finished_at") or task.get("dispatched_at") or "", index)
+        if page_name not in latest_by_page or ordering > latest_by_page[page_name][0]:
+            latest_by_page[page_name] = (ordering, row)
+    latest_page_counts = {name: sum(value[1]["state"] == name
+                                    for value in latest_by_page.values())
+                          for name in ("active", "candidate_awaiting_validation",
+                                       "validated_closed", "changes_required",
+                                       "blocked", "failed")}
     return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "target_cores": 13, "active_cores": sum(row["cores"] or 0 for row in active),
-            "counts": counts, "active": active, "queue": queue_rows, "recent": recent,
+            "counts": counts, "latest_page_counts": latest_page_counts,
+            "active": active, "queue": queue_rows, "recent": recent,
             "batch_opportunities": batch_opportunities(queued),
             "hot_gap_map_pilot": pilot,
             "hot_gap_map_queue": hot_queue,
@@ -159,7 +174,7 @@ const esc=x=>String(x??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const dur=x=>x==null?'—':Math.floor(x/60)+'m '+x%60+'s';
 function table(id, cols, rows){document.getElementById(id).innerHTML='<tr>'+cols.map(c=>'<th>'+esc(c[0])+'</th>').join('')+'</tr>'+rows.map(r=>'<tr class="'+esc(r.state||'')+'">'+cols.map(c=>'<td>'+esc(c[1](r))+'</td>').join('')+'</tr>').join('')}
 async function load(){let d=await (await fetch('state.json?'+Date.now(),{cache:'no-store'})).json();document.getElementById('stamp').textContent='Live as of '+d.generated_at+' · scheduler '+d.scheduler_updated_at;
-document.getElementById('cards').innerHTML=[['Gap cores',d.active_cores+' / '+d.target_cores],['Active',d.counts.active],['Queued',d.queue.length],['Awaiting validation',d.counts.candidate_awaiting_validation],['Validated closed',d.counts.validated_closed],['Changes required',d.counts.changes_required],['Blocked',d.counts.blocked],['Failed',d.counts.failed]].map(x=>'<div class=card><div>'+x[0]+'</div><div class=n>'+x[1]+'</div></div>').join('');
+document.getElementById('cards').innerHTML=[['Gap cores',d.active_cores+' / '+d.target_cores],['Active task attempts',d.counts.active],['Queued task attempts',d.queue.length],['Latest pages awaiting validation',d.latest_page_counts.candidate_awaiting_validation],['Latest pages validated',d.latest_page_counts.validated_closed],['Latest pages changes required',d.latest_page_counts.changes_required],['Latest pages blocked',d.latest_page_counts.blocked],['Latest pages failed',d.latest_page_counts.failed],['Historical blocked attempts',d.counts.blocked],['Historical failed attempts',d.counts.failed]].map(x=>'<div class=card><div>'+x[0]+'</div><div class=n>'+x[1]+'</div></div>').join('');
 table('batches',[['gap family',r=>r.family],['affected pages',r=>r.page_count],['queued tasks',r=>r.tasks],['serial core demand',r=>r.serial_core_demand],['pages',r=>r.pages.join(', ')],['validation gate',r=>r.gate]],d.batch_opportunities);
 let common=[['page',r=>r.page],['task / exact gap',r=>r.task_id],['family',r=>r.family],['kind',r=>r.kind],['acting worker',r=>r.agent],['cores',r=>r.cores]];
 let p=d.hot_gap_map_pilot;table('pilot',[['status',r=>r.status],['family',r=>r.family],['sample pages',r=>r.pages.join(', ')],['retained declarations',r=>r.declarations_retained],['peak traced MiB',r=>r.traced_peak_mib],['elapsed',r=>dur(Math.round(r.elapsed_seconds))],['next gate',r=>r.next_gate]],p?[p]:[]);

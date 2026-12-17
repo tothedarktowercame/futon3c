@@ -61,3 +61,22 @@ def test_blocked_and_failure_qc_outcomes_are_not_awaiting_validation():
     assert value["counts"]["blocked"] == 1
     assert value["counts"]["failed"] == 1
     assert value["counts"]["candidate_awaiting_validation"] == 0
+
+
+def test_latest_page_counts_do_not_confuse_retries_with_current_pages():
+    state = {"tasks": {
+        "p-repair-1": {"page": "p", "status": "terminal", "terminal_state": "done",
+                       "finished_at": "2026-12-17T01:00:00Z",
+                       "qc_outcome": {"disposition": "FAILURE"}},
+        "p-repair-2": {"page": "p", "status": "terminal", "terminal_state": "done",
+                       "finished_at": "2026-12-17T02:00:00Z",
+                       "qc_outcome": {"disposition": "PASS"}},
+        "q-review": {"page": "q", "status": "terminal", "terminal_state": "done",
+                     "finished_at": "2026-12-17T03:00:00Z",
+                     "qc_outcome": {"disposition": "BLOCKED"}},
+    }}
+    value = board.build(state, [])
+    assert value["counts"]["failed"] == 1
+    assert value["latest_page_counts"]["failed"] == 0
+    assert value["latest_page_counts"]["validated_closed"] == 1
+    assert value["latest_page_counts"]["blocked"] == 1
