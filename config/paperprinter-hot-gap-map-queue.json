@@ -16,9 +16,16 @@
         "tunk03"
       ],
       "worker": "codex-29",
-      "state": "dispatched-sample-application",
+      "state": "dispatched-structure-repair",
       "job_id": "invoke-1797487038656-61126-5a2faade",
       "dispatched_at": "2026-12-17T05:57:22Z",
+      "verdict": "CHANGES_REQUIRED",
+      "verdict_at": "2026-12-17T06:03:23Z",
+      "evidence_commit": "9f80b2ae81d7ad48d012db76096b03a8f72df366",
+      "successor_job_id": "invoke-1797487400990-61142-4376fcd8",
+      "successor_worker": "codex-29",
+      "successor_dispatched_at": "2026-12-17T06:03:23Z",
+      "repair_scope": "sole formal proof-site marker ownership plus exactly one disposition and scholium per occurrence",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive canonical marker ledger and exactly-one rendered owner; dispositions remain page-local",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -123,5 +130,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:02:57Z"
+  "reconciled_at": "2026-12-17T06:03:37Z"
 }
