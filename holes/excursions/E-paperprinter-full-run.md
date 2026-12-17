@@ -67,6 +67,12 @@ Use `~/storage/paperprinter-aligned/pilot10/source/PAGE-PACKET.md`, the packet a
 
 The historical packet, checks, and examples are in `~/storage/paperprinter-aligned/pilot10/source/`. See [the pilot job log](E-paperprinter-recovery.md#ten-page-pilot-aligned-pages-p5-cost-from-2026-12-10) for why the row-alignment listing became mandatory.
 
+For subsequent independent content reviews of aligned HTML, use the [rendered-proof
+review packet](PACKET-paperprinter-rendered-proof-review.md) in addition to these
+mechanical checks. Record a mechanical verification as such if no content read
+was done. This does not change the A1–A7 machine qualification contract or make
+scheduler QC an A8 verdict.
+
 Pages too large for one author turn may be split into declaration batches of roughly 200--300
 printer steps. A batch is an explicitly marked WIP fragment, covers every step of its named
 declarations exactly once, and runs its own control/range/red-note checks. It is not a page, does
@@ -221,6 +227,21 @@ declarations, 1,308 steps, 1,723 Lean lines).
   warning-free, is present in `completed-449.txt` and absent from the 19 exclusions, has no control
   characters or nonmonotone ranges, reports `COVERAGE OK`, and builds 163,203-byte HTML with zero
   failed cells.
+  **2026-12-17 audit:** Author dispatch `invoke-1797049207556-51007-0b7f3c74`
+  asked for Lean-local prose, all then-stated gates, and exact artifact/count/timing
+  evidence. The author reported reading the rowcheck. The codex-17 acceptance
+  transcript (`01a267f6-79bf-7be1-a1b7-eab62894ad27`, 04:22:38–04:23:04Z)
+  independently checked import, saved check outputs, manifest eligibility, and
+  red-note counts/text; it did not record an HTML-to-Lean content read. The
+  author's saved rowcheck truncates both opening sentences before the repeated
+  formula or rationale, so it is a range witness, not a content witness. The
+  contract at the time did not yet ask for a visible-marker inventory (compare
+  the parent and result of `32e04e741450e6b60f631efeb279708ad5f55d29`).
+  The original HTML's opening row (`t97J06Map_on_cover`, sites 2–3, Lean
+  45–50) collapses the goal to a self-equality and leaves R2.1.1 unaccounted
+  for. Under the new review packet the original artifact requires changes even
+  if all historical checks pass. The two row-local annotations in release
+  `20261217T170428Z-ca817d947f0947bf` disclose the defects, not printer clearance.
 - **t93J06 accepted (codex-18, 2026-12-12).** Two explicit semantic rows cover the sole
   declaration's 15 steps, with no red defects. The first row derives the contradiction on
   `S²`; the second derives the corresponding `S⁴` contradiction and closes the stated conjunction.

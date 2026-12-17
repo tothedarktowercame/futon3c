@@ -314,6 +314,8 @@ def dispatch(base, task):
 
 def dispatch_qc(base, item, reviewer="codex-33"):
     core_limit = item.get("qc_core_limit", LANE_CORES)
+    packet = Path(__file__).resolve().parents[1] / "holes/excursions/PACKET-paperprinter-rendered-proof-review.md"
+    instructions = packet.read_text(encoding="utf-8").strip()
     prompt = f"""HANDOFF_ID: paperprinter-qc-{item['task_id']}
 SCHEDULER CORE ALLOCATION: hard envelope <= {core_limit} cores.
 QC exactly one completed PaperPrinter scheduler handoff:
@@ -322,6 +324,9 @@ QC exactly one completed PaperPrinter scheduler handoff:
 - author job: {item['job_id']}
 - terminal state: {item['terminal_state']}
 Inspect the author job result, artifact/commit, and recorded acceptance contract. Record a PASS, CHANGES REQUIRED, failure disposition, or exact blocker. If a distinct review/repair/gate task is warranted, append exactly one fully specified successor to /home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl; do not dispatch it manually. Preserve author/reviewer separation and Mission: paperprinter-alignment-second-half trailers. Consume no other qc_pending item in this turn.
+
+{instructions}
+
 End the result with exactly one single-line machine record:
 QC_DISPOSITION_JSON:{{"disposition":"PASS|CHANGES_REQUIRED|FAILURE|BLOCKED","defect_classes":["coverage|semantic-fidelity|checker-trust|render-determinism|provenance|marker-disposition|artifact-integrity|process"],"successor_task_id":null,"successor_kind":null,"evidence":"one concise reproducible observation"}}
 Use an empty defect_classes list only for PASS. successor_kind is null or one of review, repair, gate. The successor id must name the one task actually appended, or null. Return the human-readable disposition and admitted successor id as well."""

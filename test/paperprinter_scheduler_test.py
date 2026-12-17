@@ -299,6 +299,21 @@ class SchedulerTest(unittest.TestCase):
                           reviewers=("codex-18", "codex-25", "codex-19"))
         self.assertEqual(["codex-19"], calls)
 
+    def test_qc_dispatch_sends_rendered_proof_review_packet(self):
+        item = {"task_id": "test-page", "page": "t97J06", "job_id": "author-1",
+                "terminal_state": "done", "qc_core_limit": 4}
+        packet = ROOT / "holes/excursions/PACKET-paperprinter-rendered-proof-review.md"
+        with mock.patch.object(scheduler, "request_json", return_value={"job-id": "qc-1"}) as request:
+            self.assertEqual("qc-1", scheduler.dispatch_qc("mock", item, "codex-19"))
+        _base, _path, body, _operation, _task = request.call_args.args
+        self.assertEqual("codex-19", body["agent-id"])
+        prompt = body["prompt"]
+        self.assertIn(packet.read_text(encoding="utf-8").strip(), prompt)
+        self.assertIn("printed self-equality", prompt)
+        self.assertIn("without* a marker", prompt)
+        self.assertIn("[gap …]", prompt)
+        self.assertIn("QC_DISPOSITION_JSON:", prompt)
+
     def test_typed_qc_result_is_persisted_with_cost_and_successor(self):
         state = scheduler.initial_state()
         state["tasks"]["one"] = {"agent": "codex-20", "page": "p1"}
