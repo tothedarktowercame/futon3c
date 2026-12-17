@@ -75,6 +75,29 @@
 
 (defonce usage-pauses (atom {}))
 
+(defn ensure-current-field!
+  "Mint one verified field when the current missions field is stale.
+
+   This is the oneshot/systemd counterpart of reread-service's backstop.  It
+   deliberately bypasses the reread mint batch window: logical input drift is
+   a freshness obligation even when no reader request landed in this round."
+  [{:keys [giraffe-root pointer edges field-freshness-fn mint-fn]
+    :or {giraffe-root default-root pointer default-pointer edges default-edges}}]
+  (let [freshness ((or field-freshness-fn
+                       #(giraffe-run/current-missions-freshness giraffe-root)))]
+    (if (true? (:fresh? freshness))
+      {:status :current :freshness freshness}
+      (let [minted ((or mint-fn
+                        #(mint/supported-mint!
+                          {:readings-root pointer
+                           :giraffe-root giraffe-root
+                           :edges edges})))]
+        {:status (if (= :minted (:status minted))
+                   :refreshed
+                   :refresh-failed)
+         :before freshness
+         :mint minted}))))
+
 (defn usage-health
   "Process-local, reload-safe seat cooldowns. Expired seats can claim again."
   [pauses now-ms]
