@@ -16,7 +16,7 @@
         "tunk03"
       ],
       "worker": "codex-29",
-      "state": "dispatched-structure-repair",
+      "state": "blocked-authority-decision",
       "job_id": "invoke-1797487038656-61126-5a2faade",
       "dispatched_at": "2026-12-17T05:57:22Z",
       "verdict": "CHANGES_REQUIRED",
@@ -26,6 +26,11 @@
       "successor_worker": "codex-29",
       "successor_dispatched_at": "2026-12-17T06:03:23Z",
       "repair_scope": "sole formal proof-site marker ownership plus exactly one disposition and scholium per occurrence",
+      "successor_verdict": "TYPED_BLOCKER",
+      "successor_finished_at": "2026-12-17T06:04:28Z",
+      "blocker_commit": "0c209275b92aa2137562a40542000528d69f0b7d",
+      "blocker": "m93J02 has 86 canonical markers but no page-local disposition authority",
+      "decision_required": "admit an independently reviewed 86-entry disposition ledger, or authorize each exact frozen printer reason as the complete page-local disposition",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive canonical marker ledger and exactly-one rendered owner; dispositions remain page-local",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -73,9 +78,17 @@
         "t96J05"
       ],
       "worker": "codex-31",
-      "state": "dispatched-cold-assessment",
+      "state": "dispatched-determinism-repair",
       "job_id": "invoke-1797487039031-61129-2de3bbb9",
       "dispatched_at": "2026-12-17T05:57:22Z",
+      "verdict": "CHANGES_REQUIRED",
+      "verdict_at": "2026-12-17T06:04:57Z",
+      "evidence_commit": "b31740795b180d76fda98f08860c36242e699ffb",
+      "successor_job_id": "invoke-1797487494299-61149-f7a20f9a",
+      "successor_worker": "codex-31",
+      "successor_dispatched_at": "2026-12-17T06:04:57Z",
+      "dependency_job_id": "invoke-1797487349320-61139-725bf065",
+      "repair_scope": "stable-order latexml conversion plus cold parsed/unparsed and raw identity gates",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "shared symptom; run STRICT_COLD_RENDER traces before repair",
       "next_gate": "run STRICT_COLD_RENDER with retained trace on each listed page; decide whether one producer defect explains the family or issue page-local repair tasks",
@@ -145,5 +158,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:04:17Z"
+  "reconciled_at": "2026-12-17T06:05:16Z"
 }
