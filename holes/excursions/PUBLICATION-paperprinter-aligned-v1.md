@@ -94,6 +94,21 @@ Use the following rules for those exceptions:
   Do not substitute the 131-proof candidate: independent review `b36f4fa5`
   required deterministic audit serialization before promotion.
 
+Follow-up preflight at the same Lean pin: the scratch run
+`~/storage/paperprinter-aligned/openai-21-pinned-render-bcdbf583/` has fresh Lean
+objects, typed exports, proof records, and current-source tables for `a95A07`
+(35 declarations), `aunk04` (5), `aunk05` (1), and `b90A01` (24). These supersede
+the four archived-source staging copies. Its `fresh-render-receipt.json` binds
+the source, record, index and output hashes; the original files and release
+are unchanged.
+For `m95J02`, storage commit `901ef38307cb3e6183c8eb42cd4a74f8a3f4f385` supplies audit
+v2 with checkout-independent artifact IDs. In two clean worktrees it reproduced
+SHA-256 `92cb3b881d00caf6e1be99b7095936b7d78d62ebac5a43b7ddb1d478fe550296`.
+A new render with the repaired producer reproduced all 131 candidate records
+exactly except for timing measurements; its local table is complete and rendered
+without errors. Keep this as preflight evidence, not an automatic canonical
+supplier or acceptance change.
+
 The release receipt binds the source and served bytes of each reading copy.
 Unchanged manifest and inventory may carry forward the verified browse layer;
 when changing either, refresh the inventory and explicitly rebuild previews.
