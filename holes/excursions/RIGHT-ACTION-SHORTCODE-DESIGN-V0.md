@@ -229,3 +229,95 @@ split a root when:
 The first implementation should be a describer/normalizer over fixtures, not a
 dispatcher that changes live state.
 
+## 8. Typed combiners, not a grammar tree
+
+The PaperPrinter hierarchy is useful for naming and inspecting rules, but its
+tree shape is not an invariant of the right-action grammar.  A right-action
+record may participate simultaneously in containment, dependency, exchange,
+governance, evidence, and benefit relations.  These form a typed hypergraph;
+the visual tree is at most one projection chosen for a question.
+
+Take Hazel's bidirectional distinction as the interface of a combiner:
+
+```text
+construct inputs  ├── combiner ──⇒ synthesized contribution
+expected context  └── combiner ──⇐ checked obligations
+```
+
+- **Synthesis:** given its input action records, a combiner calculates the
+  contribution it can honestly expose: new capability, resource, relation,
+  evidence, constraint, open port, or refusal.  This answers, "what does this
+  composition provide?"
+- **Analysis/checking:** a context supplies an expected type such as
+  `Maintained`, `ParticipantConfirmed`, `Equitable`, or
+  `BenefitFor(holder-id)`.  The combiner checks which obligations are met and
+  returns typed residuals for the rest.  This answers, "what would this
+  composition have to provide here?"
+
+Successful synthesis must not discharge contextual obligations by name
+similarity.  For example, combining an artifact with a user does not synthesize
+`BenefitFor(user)`; it may synthesize a proposed benefit path, while checking
+against `BenefitFor(user)` exposes confirmation, persistence, and harm-review
+residuals.
+
+### Initial combiner signatures
+
+```text
+sequence    : Action × Action -> Action + [Residual]
+parallel    : Action × Action -> JointContribution + [Residual]
+contain     : Place × Action -> LocatedAction + [AuthorityResidual]
+exchange    : Contribution[A] × Contribution[B]
+              -> ReciprocalRelation + [ConsentResidual, EquityResidual]
+federate    : Place[A] × Place[B]
+              -> Federation + [JurisdictionResidual]
+evidence    : Claim × Source -> SupportedClaim + [ProvenanceResidual]
+benefitPath : Capability × Holder -> ProposedBenefit
+              + [ConfirmationResidual, HarmReviewResidual]
+supersede   : Revision × Revision -> CurrentBinding + [HistoryResidual]
+```
+
+`+ [Residual]` means that partial construction remains inhabitable: Hazel can
+represent and inspect the incomplete term instead of forcing either rejection
+or an unjustified success.  A residual is a typed hole with an owner and source
+boundary, not a free-text warning.
+
+### Multiple projections of one typed object
+
+The same checked hypergraph can project as:
+
+- a containment tree for browsing Places;
+- a causal DAG for a benefit question;
+- a timeline for enacted and superseded revisions;
+- a bipartite view of holders and obligations;
+- a cascade slice for the current decision;
+- a lattice slice showing which fragments explain a synthesized or expected
+  type.
+
+No projection becomes the storage authority.  Projection controls should
+retain node, edge, combiner, source, and residual IDs so movement between views
+does not silently change the claim.
+
+### Grounding inspected for this amendment
+
+The retained Hazel experiment
+`storage/cascade-live/hazel-harness/paperprinter/d31-survey/room.hz` defines a
+typed `SplitCase` and distinguishes a conforming typed-or split from an
+outside-the-rule case and an announcement-form gap.  It is a small example of
+typed construction plus named residuals, not evidence that the full
+right-action combiner grammar exists.
+
+The retained paper `storage/cascade-live/literature/bidirectional-type-slicing/
+2607.12197v1.txt` distinguishes synthesis slices (what causes a term to have a
+type) from analysis slices (what surrounding context requires).  Its slice
+lattices motivate inspectable question-relative projections; this design does
+not yet implement those algorithms in Hazel.
+
+### First falsifier for combiners
+
+Encode one real collaboration episode twice: once as a fixed containment tree
+and once using `exchange`, `evidence`, and `benefitPath`.  Query both for (a)
+the capability synthesized and (b) `BenefitFor(each participant)`.  The
+combiner form earns promotion only if it preserves shared facts once, exposes
+the participant-specific missing obligations separately, and round-trips
+between the causal and holder-obligation projections without changing IDs.
+
