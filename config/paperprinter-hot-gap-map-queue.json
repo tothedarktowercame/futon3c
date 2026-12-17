@@ -101,6 +101,10 @@
       "successor_worker": "codex-31",
       "successor_dispatched_at": "2026-12-17T06:04:57Z",
       "dependency_job_id": "invoke-1797487349320-61139-725bf065",
+      "dependency_state": "validated-fixed",
+      "dependency_commit": "3781d79955001302113802b97c4f29cf6493387f",
+      "dependency_binary_sha256": "76111dcca3c19ef088254a2520450a12f80f3165472b44d3f00ee521af3c502e",
+      "dependency_notified_at": "2026-12-17T06:24:10Z",
       "repair_scope": "stable-order latexml conversion plus cold parsed/unparsed and raw identity gates",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "shared symptom; run STRICT_COLD_RENDER traces before repair",
@@ -116,7 +120,7 @@
         "a97J04"
       ],
       "worker": "codex-35",
-      "state": "dispatched-producer-repair",
+      "state": "validated-fixed",
       "job_id": "invoke-1797487038895-61128-91048934",
       "dispatched_at": "2026-12-17T05:57:22Z",
       "verdict": "CHANGES_REQUIRED",
@@ -125,6 +129,12 @@
       "successor_worker": "codex-35",
       "successor_dispatched_at": "2026-12-17T06:02:33Z",
       "repair_scope": "latexml_oxide HTML5 list-item serialization trailing whitespace",
+      "final_verdict": "VALIDATED_FIXED",
+      "closed_at": "2026-12-17T06:24:10Z",
+      "closure_commit": "3781d79955001302113802b97c4f29cf6493387f",
+      "canonical_binary_sha256": "76111dcca3c19ef088254a2520450a12f80f3165472b44d3f00ee521af3c502e",
+      "superseded_binary_sha256": "3511ec191cf6bbccadb50cb110dbfb575c1099eba9a7e9f2d97be3b6621a12fe",
+      "closure_summary": "a95J05 and a97J04 twice byte-identical from empty caches with zero trailing whitespace; semantic accounting unchanged; non-list regression byte-identical",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "hot-map/no-shared-defect",
       "next_gate": "inspect each listed page cold against its recorded acceptance contract; close as not-a-problem only with page-specific evidence, otherwise reclassify and repair",
@@ -171,5 +181,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:16:26Z"
+  "reconciled_at": "2026-12-17T06:24:31Z"
 }
