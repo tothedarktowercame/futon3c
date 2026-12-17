@@ -13,6 +13,9 @@ function good() {
   return {
     walked_epoch: 1, errors: [],
     addressAliases: [{alias:'F2.13',card:'leaf',targetShown:true,cards:['leaf']}],
+    registryMap: {
+      'cascade-registry': {rooms:['cascade-registry-benefits','cascade-registry-capabilities','registry-room-capability-k7'],visibleCells:12,totalCells:456},
+      'F2.13': {rooms:['cascade-registry-benefits','cascade-registry-capabilities','registry-room-capability-k7'],visibleCells:31,totalCells:456}},
     collaborationDemo: {present:true, stories:{
       dallas:{initial:{visible:[]},steps:Array.from({length:5},(_,i)=>({visible:Array(i+1).fill('d'),join:false,sourceCounts:['4','1','6','2'],prospective:[]}))},
       santa:{initial:{visible:[]},steps:Array.from({length:8},(_,i)=>({visible:Array(i+1).fill('s'),join:false,sourceCounts:['4','1','6','2'],prospective:[]}))},
@@ -50,6 +53,7 @@ const BAD = [
   ['a link whose target stays hidden', f => { view(f, 'leaf').targetShown = false; }, 'what a link points at is what is shown'],
   ['a link that shows a different card', f => { view(f, 'leaf').cards = ['root']; }, 'what a link points at is what is shown'],
   ['a spatial address alias that shows the wrong card', f => { f.addressAliases[0].cards = ['root']; }, 'every spatial address alias shows its addressed card'],
+  ['a registry map that flattens every event into one room', f => { f.registryMap['cascade-registry'].visibleCells = 456; }, 'the registry map follows its B and K room hierarchy'],
   ['a card shown under the wrong tab', f => { view(f, 'other').tabs = ['p-a']; }, 'one tab is shown, and it is the tab the target is in'],
   ['two tabs shown at once', f => { view(f, 'other').sections = ['p-a', 'p-b']; }, 'one tab is shown, and it is the tab the target is in'],
   ['a card whose Up link is hidden', f => { view(f, 'leaf').links = []; }, 'up: every card shows a link to its parent, and going up always ends at a tab'],

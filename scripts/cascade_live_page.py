@@ -3297,6 +3297,8 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 .mtab { flex:0 0 100%; } .mtab a { color:var(--dim); text-decoration:none; } .mtab > a:first-child { font-weight:600; color:var(--fg); margin-right:.4rem; }
 .mroom { border:1px solid var(--line); border-radius:4px; padding:.15rem .25rem .25rem; width:5.6rem; background:var(--bg); }
 .mroom.here { border-color:var(--accent); background:#fbf1e2; }
+.mroom.registry-branch .mcells { display:none; }
+.mroom.registry-branch.here .mcells { display:flex; }
 .mr { display:block; color:var(--fg); text-decoration:none; overflow:hidden; }
 .mcells { display:flex; flex-wrap:wrap; gap:3px; margin-top:.15rem; }
 .mc { display:inline-block; width:10px; height:10px; border:1px solid #b9b3a6; border-radius:2px; background:#fff; box-sizing:border-box; }
@@ -3431,6 +3433,17 @@ def render_map(tab_list, cards, index):
             out.extend(below(k))
         return out
 
+    def registry_rooms(root):
+        """Draw the registry at its recorded hierarchy instead of one flattened room."""
+        nonlocal placed
+        children = kids.get(root.id, [])
+        branches = [c for c in children if kids.get(c.id)]
+        leaves = [c for c in children if not kids.get(c.id)]
+        placed += 1 + len(leaves)
+        out = '<div class="mroom registry-branch">%s<div class="mcells">%s</div></div>' % (
+            cell(root, "mr"), "".join(cell(c, "mc") for c in leaves))
+        return out + "".join(registry_rooms(branch) for branch in branches)
+
     regions, placed = "", 0
     for t in tab_list:
         root = roots.get(t["key"])
@@ -3438,6 +3451,9 @@ def render_map(tab_list, cards, index):
             continue
         rooms = ""
         for room in kids.get(root.id, []):
+            if room.id == "cascade-registry":
+                rooms += registry_rooms(room)
+                continue
             inside = below(room)
             placed += 1 + len(inside)
             rooms += '<div class="mroom">%s<div class="mcells">%s</div></div>' % (

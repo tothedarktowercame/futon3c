@@ -1213,6 +1213,7 @@ NAV_GUARANTEES = {
     "at most 1 card is shown at a time",
     "what a link points at is what is shown",
     "every spatial address alias shows its addressed card",
+    "the registry map follows its B and K room hierarchy",
     "one tab is shown, and it is the tab the target is in",
     "up: every card shows a link to its parent, and going up always ends at a tab",
     "down: every card shows links to what is inside it, and every card is reached from a tab by shown links",

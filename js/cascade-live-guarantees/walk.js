@@ -69,6 +69,21 @@ async function walk(url) {
       const seen = await page.evaluate(SEE);
       addressAliases.push({ ...alias, targetShown: seen.targetShown, cards: seen.cards });
     }
+    const registryMap = {};
+    for (const target of ['cascade-registry', 'F2.13']) {
+      await go(target);
+      registryMap[target] = await page.evaluate(() => {
+        const shown = el => el.getClientRects().length > 0;
+        const map = document.getElementById('map');
+        const branches = [...map.querySelectorAll('.registry-branch')];
+        const branchCells = branches.flatMap(r => [...r.querySelectorAll(':scope > .mcells > .mc')]);
+        return {
+          rooms: branches.filter(shown).map(r => r.querySelector('.mr')?.getAttribute('href')?.slice(1)),
+          visibleCells: branchCells.filter(shown).length,
+          totalCells: branchCells.length,
+        };
+      });
+    }
     // Real clicks, each followed by the browser's back button: every card's Up link and every
     // link down; and the three tab links, from the opening view.
     const clicks = [];
@@ -124,7 +139,7 @@ async function walk(url) {
       mobileViews.push(await page.evaluate(SEE));
     }
     return { url: path.basename(url), walked_epoch: Math.floor(Date.now() / 1000), viewport: [1366, 768],
-             model, views, mobileViews, clicks, errors, collaborationDemo, addressAliases };
+             model, views, mobileViews, clicks, errors, collaborationDemo, addressAliases, registryMap };
   } finally { await browser.close(); }
 }
 

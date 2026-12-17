@@ -89,6 +89,17 @@ const GUARANTEES = {
        eq(q, { alias: a.alias, card: a.card, shown: a.cards })]) :
       [[eq(q, { reason: 'the page exposes no spatial address aliases' })]]))),
 
+  'the registry map follows its B and K room hierarchy': Rel((q, f) => {
+    const root = (f.registryMap || {})['cascade-registry'] || {};
+    const k7 = (f.registryMap || {})['F2.13'] || {};
+    const bad = !((root.rooms || []).includes('cascade-registry-benefits')) ||
+      !((root.rooms || []).includes('cascade-registry-capabilities')) ||
+      !((root.rooms || []).includes('registry-room-capability-k7')) ||
+      !(root.visibleCells < root.totalCells) || !(root.visibleCells <= 30) ||
+      !((k7.rooms || []).includes('registry-room-capability-k7')) || !(k7.visibleCells > root.visibleCells);
+    return conde([when(bad), eq(q, { root, k7 })]);
+  }),
+
   'one tab is shown, and it is the tab the target is in': Rel((q, f) => conde(...f.views.map(v => {
     const want = v.view === '' ? 'p-futon' : f.model.sections.includes(v.view) ? v.view : f.model.tabOf[v.view];
     return [groundNot(same(v.sections, [want]), same(v.tabs, [want])), eq(q, { view: v.view, want, sections: v.sections, tabs: v.tabs })];
