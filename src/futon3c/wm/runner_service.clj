@@ -793,7 +793,19 @@
 
 (defn- configured-runner-opts
   [opts]
-  (let [bound-opts (-> opts machinery-cohort/apply-binding
+  (let [run-record-dir (:run-record-dir configured-serving-paths)
+        ;; The want precision producer deliberately has no local fallback:
+        ;; certified zero history requires a census over the serving run
+        ;; records.  The service is the natural owner of those production
+        ;; paths, so every live click supplies the census and its durable
+        ;; cache unless a commissioned caller provides an isolated one.
+        bound-opts (-> opts
+                       (update :want-selection-census
+                               #(or % {:dir run-record-dir
+                                       :cache-file
+                                       (str (io/file run-record-dir
+                                                     "want-selection-census-cache.edn"))}))
+                       machinery-cohort/apply-binding
                        configure-self-heal-ports)]
     (try
       ;; Do not load a missing runner while preparing a request: that would
