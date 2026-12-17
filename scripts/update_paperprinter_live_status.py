@@ -261,7 +261,7 @@ def refresh_work_board(manifest, scheduler, queue):
     # Resolve current once so a concurrent release switch cannot mix suppliers.
     import csv
     import hashlib
-    from paperprinter_workflow import snapshot, render
+    from paperprinter_workflow import snapshot, row_labels
 
     manifest = manifest.resolve(strict=True)
     data = manifest.read_bytes()
@@ -275,7 +275,7 @@ def refresh_work_board(manifest, scheduler, queue):
     board = snapshot(scheduler, queue, inventory, publication)
     return {key: board[key] for key in ('as_of', 'state_sha256', 'ready_sha256')} | {
         'manifest_sha256': digest, 'inventory_sha256': hashlib.sha256(inventory_bytes).hexdigest(),
-        'html': render(board)}
+        'rows': row_labels(board)}
 
 
 def refresh(args):

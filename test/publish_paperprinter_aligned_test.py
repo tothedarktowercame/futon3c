@@ -103,10 +103,11 @@ class PublisherTest(unittest.TestCase):
                   for key in ("accepted", "legacy-completed", "preview", "pending")}
         index = publisher.render_index(rows, "fixture", counts)
         self.assertIn("Published page defects", index)
-        self.assertIn("zero there is not a claim of zero current defects", index)
+        self.assertIn("not an A7 or A8 verdict on the linked artifact", index)
         page = index.index('<a href="pages/t94A03.html"')
         row = index[index.rfind("<tr", 0, page):index.index("</tr>", page)]
-        self.assertIn("<td>1</td><td>Printer census: zero markers", row)
+        self.assertIn("Published page defects: 1 literal matches", row)
+        self.assertIn("Historical printer census: 0 markers (not qualification)", row)
 
     def test_pending_pages_link_to_pinned_lean_without_changing_evidence(self):
         pages = self.pages()
@@ -134,8 +135,7 @@ class PublisherTest(unittest.TestCase):
         self.assertEqual(publisher.sha256_path(path), snapshot["source_sha256"])
         rows = publisher.classify(["a01J06"], {}, self.artifacts)
         index = publisher.render_index(rows, "fixture", publisher.Counter(pending=1), qc_snapshot=snapshot)
-        self.assertIn("Scheduler QC snapshot (snapshot-time)", index)
-        self.assertIn("<td>Failure</td>", index)
+        self.assertIn("Scheduler QC: Failure", index)
         self.assertEqual({"a01J06": ("pending", "-")}, publisher.parse_index_claims(index)[1])
 
     def test_all_three_accepted_receipts_are_required(self):
@@ -310,18 +310,15 @@ class PublisherTest(unittest.TestCase):
         receipt["counts"]["legacy-completed"] -= 1
         receipt["counts"]["pending"] += 1
         receipt["claims"][page][0] = "pending"
-        text = text.replace('Legacy aligned HTML: <strong>220</strong>',
-                            'Legacy aligned HTML: <strong>219</strong>')
-        text = text.replace('No canonical proof published: <strong>226</strong>', 'No canonical proof published: <strong>227</strong>')
         row_match = re.search(
             rf'<tr data-status="legacy-completed"[^>]*><td>\d+</td><td>'
             rf'(?:<a [^>]+>)?{page}(?:</a>)?</td>.*?</tr>', text)
         self.assertIsNotNone(row_match)
         changed_row = row_match.group(0).replace(
             'data-status="legacy-completed"', 'data-status="pending"', 1).replace(
-                '<td>Legacy aligned HTML</td>',
-                '<td>No canonical proof published</td>', 1)
-        self.assertIn('<td>cleanup</td>', changed_row)
+                '<span hidden class="proof-claim">Legacy aligned HTML</span>',
+                '<span hidden class="proof-claim">No canonical proof published</span>', 1)
+        self.assertIn('<div class="release-workflow">cleanup</div>', changed_row)
         text = text[:row_match.start()] + changed_row + text[row_match.end():]
         publisher.verify_index_claims(text, receipt)
 

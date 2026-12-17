@@ -58,8 +58,9 @@ class AuthorInventoryTest(unittest.TestCase):
                  'html': None, 'note': '', 'lean_browse': True}]
         output = publisher.render_index(rows, 'release', {'pending': 1, 'accepted': 0,
                                         'preview': 0, 'legacy-completed': 0}, author_inventory=checked)
-        self.assertIn('Rendered packet candidate: <strong>1</strong>', output)
-        self.assertIn('Rendered packet candidate · later blocker receipt', output)
-        self.assertIn('No canonical proof published: <strong>1</strong>', output)
+        self.assertIn('Rendered packet candidate', output)
+        self.assertIn('Lean source only · later review note', output)
+        self.assertIn('No canonical proof published', output)
+        self.assertEqual(1, output.count('<table'))
         self.assertIn('href="author-inventory.json"', output)
         self.assertNotIn('href="pages/t03J04.html"', output)

@@ -558,166 +558,100 @@ def has_later_blocker(row):
     return bool(packet and blocker and datetime.fromisoformat(blocker["at"]) > datetime.fromisoformat(packet["at"]))
 
 
-def author_panel(inventory):
-    if not inventory:
-        return ""
-    totals = Counter(row["category"] for row in inventory["rows"].values())
-    later_blockers = sum(has_later_blocker(row) for row in inventory["rows"].values())
-    counts = "".join(f'<li>{label}: <strong>{totals[key]}</strong></li>'
-                     for key, label in AUTHOR_LABELS.items())
-    return (f'<section id="author-inventory"><h2>Authoring inventory: {len(inventory["rows"])} pages without a canonical proof release</h2>'
-            f'<p>Snapshot {html.escape(inventory["as_of"])}. <a href="{AUTHOR_INVENTORY_NAME}">Download the page-by-page evidence (JSON)</a>.</p>'
-            f'<ul>{counts}</ul>'
-            '<p>A <strong>rendered packet candidate</strong> has a committed author readiness receipt and HTML matching '
-            'the receipt’s hash. It is recoverable for review, not necessarily current, independently validated, or ready to publish. '
-            f'{later_blockers} candidates also have a later blocker receipt. '
-            'Other checkpoints need triage; a checkpoint is not a completed page.</p>'
-            '<p>This is the strongest evidence located in retained storage Git history since '
-            f'{html.escape(inventory["git_since"])} plus an approved-records lookup. '
-            'It does not cover uncommitted files or prove that nothing else exists. '
-            'Scheduler job completion and QC queue admission are not authoring completion.</p></section>')
-
-
 def render_index(rows, release_id: str, counts: Counter, census_only: dict | None = None,
                  qc_snapshot: dict | None = None, author_inventory: dict | None = None,
-                 work_snapshot: dict | None = None) -> str:
-    qc_counts = Counter()
-    body = []
-    browse_counts = Counter()
-    author_rows = (author_inventory or {}).get("rows", {})
-    author_panel_html = author_panel(author_inventory)
-    author_filter = ('<label for="author-filter">Authoring</label> <select id="author-filter">'
-                     '<option value="">All authoring states</option>' + ''.join(
-                         f'<option value="{key}">{label}</option>' for key, label in AUTHOR_LABELS.items())
-                     + '</select>' if author_inventory else '')
+                 work_snapshot: dict | None = None, board_binding=None) -> str:
+    esc = html.escape
+    entries = []
+    reading_counts = Counter()
+    actions = paperprinter_workflow.row_labels(work_snapshot)
+    author_rows = (author_inventory or {}).get('rows', {})
+    labels = {'accepted': 'Machine-qualified proof', 'legacy-completed': 'Legacy aligned proof',
+              'preview': 'Generated preview', 'draft': 'Authored draft',
+              'printer': 'Printer-only preview', 'lean': 'Lean source only'}
     for row in rows:
-        page = html.escape(row["page"])
-        link = f'<a href="pages/{page}.html">{page}</a>' if row["html"] else page
-        if row.get("lean_browse"):
-            link = f'<a href="{lean_browse_url(page)}">{page}</a>'
-        browse = row.get("browse")
-        if browse:
-            browse_counts[browse["kind"]] += 1
-        artifact = {"accepted": "Aligned proof", "legacy-completed": "Aligned proof",
-                    "preview": "Preview", "pending": "Lean source only" if row.get("lean_browse") else "—"}
-        artifact_text = artifact[row["evidence"]]
-        if browse:
-            label = "Read authored draft" if browse["kind"] == "draft" else "Read printer-only preview"
-            detail = (" · unreviewed" if browse["kind"] == "draft" else
-                      " · partial author draft also available" if "partial" in browse else "")
-            artifact_text = f'<a href="browse/{page}.html">{label}</a>{detail}'
-        qc = (qc_snapshot or {}).get("dispositions", {}).get(row["page"])
-        qc_label = QC_LABELS.get(qc, "Not recorded") if qc_snapshot else "Unavailable"
-        qc_counts[qc_label] += 1
-        census = row.get("printer_census")
-        if census is None:
-            census_text = "not in this printer census"
-            census_value = ""
-        elif census["marker_count"] == 0:
-            census_text = "Printer census: zero markers at census 7 — not A1–A7 machine qualification"
-            census_value = "0"
-        else:
-            census_text = (f"Printer census: {census['marker_count']} markers at census 7 "
-                           "— not A1–A7 machine qualification")
-            census_value = str(census["marker_count"])
-        author = author_rows.get(row["page"], {})
-        author_key = author.get("category", "")
-        author_cell = ""
-        author_attr = f' data-author="{author_key}"' if author_inventory else ""
-        if author_inventory:
-            author_text = AUTHOR_LABELS.get(author_key, "—")
-            blocker = author.get("evidence", {}).get("blocked")
-            if has_later_blocker(author):
-                author_text += " · later blocker receipt"
-            elif author_key == "partial" and blocker:
-                author_text += " · blocker receipt also located"
-            author_cell = f'<td>{html.escape(author_text)}</td>'
-        classes = (['printer-census-zero'] if census_value == "0" else []) + (['qc-pass'] if qc == "PASS" else [])
-        row_class = f' class="{" ".join(classes)}"' if classes else ""
-        anchor = f' id="page-{page}"' if work_snapshot or browse else ""
-        body.append(
-            f'<tr data-status="{row["evidence"]}" data-page="{page}"{row_class} data-census-marker="{census_value}" '
-            f'data-manifest-ordinal="{row["ordinal"]}"{author_attr}{anchor}><td>{row["ordinal"]}</td><td>{link}</td>'
-            f'<td>{html.escape(EVIDENCE_LABELS[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
-            f'<td>{artifact_text}</td><td>{qc_label}</td><td>{html.escape(row["note"])}</td>'
-            f'<td>{row.get("page_defect_count") if row.get("page_defect_count") is not None else "-"}</td>'
-            f'<td>{html.escape(census_text)}</td>{author_cell}</tr>'
-        )
-    summary = ("".join(f"<li>{html.escape(EVIDENCE_LABELS[k])}: <strong>{counts[k]}</strong></li>" for k in EVIDENCE_LABELS))
-    qc_summary = "No scheduler QC snapshot available for this release."
-    if qc_snapshot:
-        totals = " · ".join(f"{qc_counts[label]} {label.lower()}" for label in (*QC_LABELS.values(), "Not recorded"))
-        qc_summary = f'Scheduler QC snapshot ({html.escape(qc_snapshot["as_of"])}): {totals}.'
-    census_only_html = ""
-    if census_only is not None:
-        if set(census_only) != set(CENSUS_FIELDS) or census_only["page"] != EXPECTED_CENSUS_ONLY:
-            raise PublicationError("invalid census-only entry")
-        marker_count = census_only["marker_count"]
-        marker_text = ("zero markers" if marker_count == 0 else
-                       "1 marker" if marker_count == 1 else f"{marker_count} markers")
-        census_only_style = (' class="printer-census-zero" '
-                             'style="box-shadow:inset .15rem 0 #aaa;padding:.1rem .75rem"'
-                             if marker_count == 0 else "")
-        census_only_html = (
-            f'<section id="printer-census-only"{census_only_style}><h2>Printer census only</h2>'
-            f'<p><strong>{html.escape(census_only["page"])}</strong>: {marker_text} at census 7; '
-            'outside the 449-page publication manifest (listed incomplete); '
-            'no Alignment evidence class.</p></section>')
-    browse_panel = ""
-    if browse_counts:
-        browse_panel = (f'<section id="reading-copies"><h2>Read the unpublished work</h2><p>'
-                        f'<strong>{browse_counts["draft"]}</strong> recovered authored drafts and '
-                        f'<strong>{browse_counts["printer"]}</strong> printer-only previews are available in the table. '
-                        'They are reading copies, not accepted proofs. The page ID still opens the pinned Lean source '
-                        'for unpublished pages. Where no preview is listed, use that Lean link.</p>'
-                        '<p><a href="#browse-pages">Find a page and open its reading copy</a>.</p></section>')
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}#working-now{{background:#e7f2ff;border-left:.4rem solid #2368a2;border-radius:.35rem;padding:1rem;margin:1.25rem 0}}#working-now h2{{margin-top:0}}#working-pages{{display:block;font-size:clamp(1.7rem,5vw,3rem);color:#164d7a}}.working-metrics,.working-cards{{display:flex;gap:.8rem;flex-wrap:wrap}}.working-card{{background:#fff;border:1px solid #9bbbd5;border-radius:.3rem;padding:.65rem;min-width:15rem;flex:1}}.working-now-badge{{display:inline-block;margin-left:.4rem;padding:.1rem .35rem;border-radius:.3rem;background:#2368a2;color:#fff;font-size:.75rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr.qc-pass{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}tr[data-status=accepted]{{background:#e8f7e8;box-shadow:inset .3rem 0 #2f7d32}}tr.printer-census-zero{{box-shadow:inset .15rem 0 #aaa}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}.table-scroll{{overflow-x:auto;margin-top:.6rem}}#working-now summary{{cursor:pointer;font-weight:700}}.qc-pass td:nth-child(6){{font-weight:700;color:#164d7a}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><p><a href="#browse-pages">Browse proofs and Lean source</a> · <a href="#working-now">Live scheduler activity</a></p>
-{browse_panel}{paperprinter_workflow.render(work_snapshot)}<details aria-labelledby="catalog-summary"><summary id="catalog-summary">Release contents (not work queues)</summary><ul>{summary}</ul><p>Aligned proof links open the rendered comparison. <strong>Lean source only</strong> opens the underlying <code>Main.lean</code> on GitHub at commit <code>{LEAN_BROWSE_REV[:10]}</code>, not an aligned proof or a review record.</p></details>
-{author_panel_html}<section aria-labelledby="read-quality"><h2 id="read-quality">How to read the quality signals</h2><ul>
-<li><strong>Publication:</strong> A1–A7 checks the pinned inputs, render record, site coverage and order, Lean ranges and accounting, marker and old-note dispositions, and HTML integrity. A7 binds the evidence to the exact HTML. Legacy HTML and previews do not have that acceptance evidence in this release.</li>
-<li><strong>Human review (A8):</strong> a separate non-author reading against Lean. This index does not report A8 verdicts.</li>
-<li><strong>Scheduler QC:</strong> latest recorded outcome at release time for the page’s scheduled work, not an A7 or A8 verdict on the linked artifact. Failure may mean the QC job did not complete. No recorded outcome does not mean pass.</li>
-<li><strong>Published page defects:</strong> count of literal “page defect” occurrences in the released HTML. No HTML means not applicable, not zero.</li>
-<li><strong>Historical printer census:</strong> <code>\\grammargap</code> counts at census 7; zero there is not a claim of zero current defects.</li></ul></section>
-<details id="working-now"><summary>Live scheduler activity</summary><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></details><h2 id="browse-pages">Browse all pages</h2><p id="qc-summary">{qc_summary}</p><label for="page-search">Find a page ID</label> <input id="page-search" type="search"> <label for="evidence-filter">Publication</label> <select id="evidence-filter"><option value="">All pages</option>{''.join(f'<option value="{key}">{html.escape(label)}</option>' for key, label in EVIDENCE_LABELS.items())}</select> {author_filter} <output id="result-count" aria-live="polite"></output><div class="table-scroll"><table><thead><tr><th>#</th><th>Page</th><th>Publication</th><th>Release workflow</th><th>Reading copy</th><th>Scheduler QC</th><th>Release note</th><th>Published page defects</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Historical printer census</button></th>{"<th>Authoring evidence</th>" if author_inventory else ""}</tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table></div>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}const publicationRows=Array.from(body.rows);
-document.addEventListener("click",event=>{{const link=event.target.closest('#work-board a[href^="#page-"]');if(!link)return;search.value=link.hash.slice(6);evidenceFilter.value="";if(authorFilter)authorFilter.value="";filterRows();}});
-const search=document.getElementById("page-search"), evidenceFilter=document.getElementById("evidence-filter"), authorFilter=document.getElementById("author-filter");
-function filterRows(){{let visible=0;const query=search.value.trim().toLowerCase();for(const row of publicationRows){{row.hidden=!(row.dataset.page.toLowerCase().includes(query)&&(!evidenceFilter.value||row.dataset.status===evidenceFilter.value)&&(!authorFilter||!authorFilter.value||row.dataset.author===authorFilter.value));if(!row.hidden)visible++;}}text("result-count",visible+" of "+publicationRows.length+" pages");}}
-search.addEventListener("input",filterRows);evidenceFilter.addEventListener("change",filterRows);authorFilter?.addEventListener("change",filterRows);filterRows();
-function fresh(feed){{const age=Date.now()-Date.parse(feed.generated_at);return !feed.stale&&age>=-10000&&age<60000;}}
-function render(feed){{document.querySelectorAll(".working-now-badge").forEach(n=>n.remove());if(feed.health!=="ok"||!fresh(feed)){{text("working-pages","Working now unavailable");text("working-health",feed.error||"The live feed is stale or unavailable; counts are not reported as zero.");text("working-age",feed.generated_at?"Last feed: "+feed.generated_at:"");text("working-global","");text("working-cores","");cards.replaceChildren();return}}text("working-pages",feed.active_page_count+" pages processing now");text("working-health","Live attributed Agency work only; no publication or A1–A7 claim.");text("working-global",feed.global_activity_count+" global activities");text("working-cores",feed.bounded_cores+"/26 bounded cores"+(feed.unknown_core_activities?"; "+feed.unknown_core_activities+" unknown":""));text("working-age","Feed: "+feed.generated_at);cards.replaceChildren(...feed.page_rows.concat(feed.global_rows).map(card));feed.page_rows.forEach(item=>{{const row=document.querySelector('tr[data-page="'+CSS.escape(item.page)+'"] td:nth-child(2)');if(row){{const badge=document.createElement("span");badge.className="working-now-badge";badge.textContent="Working now";row.appendChild(badge)}}}})}}async function refresh(){{try{{const response=await fetch("live-status.json",{{cache:"no-store"}});if(!response.ok)throw new Error("HTTP "+response.status);render(await response.json())}}catch(error){{render({{health:"unavailable",error:"Live feed unavailable: "+error.message}})}}}}refresh();setInterval(refresh,7000);}})();</script></body></html>"""
-
-
-def add_work_board_refresh(index, manifest_hash, inventory_hash, snapshot):
-    # Only accept the same release manifest and non-older queue state. HTML is
-    # rendered by our same-origin feed writer using the same escaping as staging.
-    source = json.dumps([manifest_hash, inventory_hash, snapshot['as_of'], snapshot['state_sha256'], snapshot['ready_sha256']])
-    script = """<script>(()=>{let [manifest,inventory,asOf,state,ready]=SOURCE;
-async function refreshBoard(){try{
-const response=await fetch("live-status.json",{cache:"no-store"});if(!response.ok)return;
-const {work_board: board}=await response.json();
-if(!board||board.manifest_sha256!==manifest||board.inventory_sha256!==inventory||!(Date.parse(board.as_of)>=Date.parse(asOf))||
-   (board.state_sha256===state&&board.ready_sha256===ready))return;
-const replacement=new DOMParser().parseFromString(board.html,"text/html").getElementById("work-board");
-const current=document.getElementById("work-board");if(!replacement||!current)return;
-const open=new Set([...current.querySelectorAll("details[open] summary[id]")].map(node=>node.id));
-replacement.querySelectorAll("details summary[id]").forEach(node=>{node.parentElement.open=open.has(node.id)});
-current.replaceWith(replacement);[asOf,state,ready]=[board.as_of,board.state_sha256,board.ready_sha256];
-}catch(error){/* The dated release snapshot remains useful. */}}refreshBoard();setInterval(refreshBoard,7000);
-})();</script>"""
-    return index.replace("</body>", script.replace("SOURCE", source) + "</body>", 1)
-
-
-def add_lane_trackers(page):
-    """Add honest, independently refreshed QC and gap-filling lane panels."""
-    css = """.lane-trackers{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:1rem;margin:.9rem 0}.lane-tracker{background:#fff;border-radius:.35rem;padding:.8rem;border-left:.45rem solid}.lane-tracker.qc{border-color:#2368a2;background:#e7f2ff}.lane-tracker.gap{border-color:#2f7d32;background:#e8f7e8}.lane-tracker h3{margin:0 0 .35rem}.lane-number{font-size:1.45rem;font-weight:700}.lane-health{font-weight:700}.lane-health.bad{color:#9b1c1c}"""
-    panels = """<div class="lane-trackers"><article class="lane-tracker qc"><h3>QC lane</h3><div id="qc-lane-number" class="lane-number">— / 13 cores live</div><div id="qc-lane-queue">— queued</div><div id="qc-lane-health" class="lane-health">Checking replenishment…</div></article><article class="lane-tracker gap"><h3>Authoring / gap-work lane</h3><div id="gap-lane-number" class="lane-number">— / 13 cores live</div><div id="gap-lane-queue">— queued</div><div id="gap-lane-health" class="lane-health">Checking replenishment…</div></article></div>"""
-    script = """<script>(()=>{function show(prefix,lane){const number=document.getElementById(prefix+'-lane-number');const queue=document.getElementById(prefix+'-lane-queue');const health=document.getElementById(prefix+'-lane-health');if(!lane){number.textContent='unavailable';queue.textContent='queue unavailable';health.textContent='live feed unavailable';health.classList.add('bad');return}number.textContent=lane.live_cores+' / '+lane.target_cores+' cores live';queue.textContent=lane.queued_items+' queued · '+lane.live_items+' active';const ok=lane.alive&&lane.replenishing;health.textContent=ok?'alive and replenished':(lane.queued_items?'Below target — queue contains tasks':'No queued tasks in feed');health.classList.toggle('bad',!ok)}async function refreshLanes(){try{const response=await fetch('live-status.json',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const feed=await response.json();const age=Date.now()-Date.parse(feed.generated_at);const lanes=feed.health==='ok'&&!feed.stale&&age>=-10000&&age<60000&&feed.pipeline&&feed.pipeline.lanes;show('qc',lanes&&lanes.qc);show('gap',lanes&&lanes.gap_filling)}catch(_){show('qc',null);show('gap',null)}}refreshLanes();setInterval(refreshLanes,7000)})();</script>"""
-    if '<div class="working-metrics">' not in page:
-        raise PublicationError("working metrics insertion point missing")
-    page = page.replace("</style>", css + "</style>", 1)
-    page = page.replace('<div class="working-metrics">', panels + '<div class="working-metrics">', 1)
-    return page.replace("</body>", script + "</body>", 1)
+        page = row['page']
+        status = row['evidence']
+        browse = row.get('browse')
+        category = browse['kind'] if browse else 'lean' if status == 'pending' else status
+        reading_counts[category] += 1
+        lean = lean_browse_url(page) if row.get('lean_browse') else None
+        primary = f'browse/{page}.html' if browse else f'pages/{page}.html' if row['html'] else lean
+        link = f'<a href="{esc(primary)}">{esc(page)}</a>' if primary else esc(page)
+        reading = labels[category]
+        if browse and 'partial' in browse:
+            reading += ' + partial author draft'
+        author = author_rows.get(page, {})
+        if has_later_blocker(author):
+            reading += ' · later review note'
+        action = actions.get(page, {})
+        fallback = {'accepted': 'Machine qualification recorded', 'legacy-completed': 'Qualification not recorded',
+                    'preview': 'Qualification not recorded', 'pending': 'Next step not recorded'}[status]
+        next_step = action.get('label', fallback)
+        qc = (qc_snapshot or {}).get('dispositions', {}).get(page)
+        task = esc(action.get('task') or '')
+        notes = [f'<span class="task-id">{task}</span>' if task else '<span class="task-id"></span>']
+        if lean and lean != primary:
+            notes.append(f'<a href="{esc(lean)}">Pinned Lean source</a>')
+        if row['note']:
+            notes.append(esc(row['note']))
+        if row.get('page_defect_count') is not None:
+            notes.append(f'Published page defects: {row["page_defect_count"]} literal matches')
+        if row.get('printer_census'):
+            markers = row['printer_census']['marker_count']
+            notes.append(f'Historical printer census: {markers} markers (not qualification)')
+        if author:
+            notes.append(esc(AUTHOR_LABELS[author['category']]))
+        notes.append(f'<span class="page-qc">{esc(action.get("qc") or ("Scheduler QC: " + QC_LABELS[qc] if qc else ""))}</span>')
+        workflow = esc(row['workflow'])
+        entries.append(
+            f'<tr data-status="{status}" data-page="{esc(page)}" data-copy="{category}" '
+            f'data-action="{esc(action.get("key", ""))}" data-manifest-ordinal="{row["ordinal"]}" id="page-{esc(page)}">'
+            f'<td>{row["ordinal"]}</td><td>{link}</td>'
+            f'<td>{esc(reading)}<span hidden class="proof-claim">{esc(EVIDENCE_LABELS[status])}</span></td>'
+            f'<td><span class="next-step">{esc(next_step)}</span> '
+            '<details class="row-notes"><summary>Details</summary>'
+            f'<div class="release-workflow">{workflow}</div>'
+            + ''.join(f'<div>{note}</div>' for note in notes) + '</details></td></tr>')
+    numbers = (f'{counts["accepted"] + counts["legacy-completed"]} aligned proofs '
+               f'({counts["accepted"]} machine-qualified) · {reading_counts["draft"]} authored drafts · '
+               f'{reading_counts["printer"]} printer previews · {reading_counts["lean"]} Lean only')
+    if reading_counts['preview']:
+        numbers += f' · {reading_counts["preview"]} legacy previews'
+    action_counts = Counter(item["key"] for item in actions.values())
+    action_options = ''.join(f'<option value="{key}" data-label="{esc(label)}">{esc(label)} ({action_counts[key]})</option>'
+                             for key, label in paperprinter_workflow.DISPLAY_ACTIONS.items())
+    copy_options = ''.join(f'<option value="{key}">{esc(label)}</option>' for key, label in labels.items())
+    inventory_link = (f' · <a href="{AUTHOR_INVENTORY_NAME}">Source evidence (JSON)</a>' if author_inventory else '')
+    census_note = ''
+    if census_only:
+        if set(census_only) != set(CENSUS_FIELDS) or census_only['page'] != EXPECTED_CENSUS_ONLY:
+            raise PublicationError('invalid census-only entry')
+        census_note = f' Historical census also includes {EXPECTED_CENSUS_ONLY} ({census_only["marker_count"]} markers), outside this list.'
+    scheduler_at = (work_snapshot or {}).get('as_of', 'unavailable')
+    binding = json.dumps(board_binding or [])
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter</title>
+<style>body{{font:16px/1.4 system-ui;color:#192635;max-width:1050px;margin:1.7rem auto;padding:0 1rem}}h1{{margin:0}}p{{margin:.55rem 0}}.summary{{font-weight:600}}.muted,small{{color:#506074}}.controls{{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:1.25rem 0 .5rem}}input,select{{font:inherit;max-width:100%}}table{{width:100%;border-collapse:collapse}}th,td{{border-bottom:1px solid #dce4ed;text-align:left;padding:.55rem .45rem;vertical-align:top}}th{{background:#f2f5f8}}td:nth-child(1){{color:#506074;font-size:.85rem}}td:nth-child(2){{font-weight:650}}summary{{cursor:pointer}}.row-notes{{font-size:.85rem;color:#506074;display:inline}}.row-notes summary{{display:inline-block;text-decoration:underline}}.row-notes div{{overflow-wrap:anywhere}}.release-workflow::before{{content:'Release workflow: '}}.working-now-badge{{display:block;font-size:.72rem;color:#005184}}tr:target{{outline:2px solid #286a9e}}footer{{font-size:.86rem;color:#506074;margin:1rem 0}}@media(max-width:550px){{body{{padding:0 .6rem}}th,td{{padding:.4rem .28rem}}th:first-child,td:first-child{{display:none}}table{{font-size:.88rem}}.controls label{{display:flex;align-items:center;gap:.4rem}}}}</style></head><body>
+<h1>PaperPrinter</h1><p class="summary">{numbers}</p>
+<p class="muted">Select a page ID to open its best available copy. Drafts and printer previews are not accepted proofs.</p>
+<p class="muted"><small>Work record: <time id="scheduler-at">{esc(scheduler_at)}</time> · <span id="working-now" role="status">Live activity unavailable</span></small></p>
+<div class="controls"><label>Find page <input id="page-search" type="search"></label><label>Copy <select id="copy-filter"><option value="">All copies</option>{copy_options}</select></label><label>Next step <select id="action-filter"><option value="">All steps</option>{action_options}</select></label><output id="result-count" aria-live="polite"></output></div>
+<table aria-label="PaperPrinter pages"><thead><tr><th>#</th><th>Page</th><th>Available copy</th><th>Next step</th></tr></thead><tbody id="publication-rows">{''.join(entries)}</tbody></table>
+<footer>Release <code>{release_id}</code>{inventory_link}. Scheduler QC is about a task, not an A7 or A8 verdict on the linked artifact.{census_note}</footer>
+<script>(()=>{{const id=x=>document.getElementById(x), rows=Array.from(id("publication-rows").rows), pages=new Map(rows.map(r=>[r.dataset.page,r]));
+const search=id("page-search"), copy=id("copy-filter"), action=id("action-filter");
+function filter(){{let n=0;const q=search.value.trim().toLowerCase();for(const row of rows){{row.hidden=!(row.dataset.page.toLowerCase().includes(q)&&(!copy.value||copy.value===row.dataset.copy)&&(!action.value||action.value===row.dataset.action));if(!row.hidden)n++;}}id("result-count").textContent=n+" of "+rows.length+" pages";}}
+[search,copy,action].forEach(e=>e.addEventListener("input",filter));function fromAnchor(){{const page=location.hash.slice(6);if(location.hash.startsWith("#page-")&&pages.has(page)){{search.value=page;copy.value="";action.value="";}}filter();}}window.addEventListener("hashchange",fromAnchor);fromAnchor();
+let [manifest,inventory,asOf,state,ready]={binding};
+function render(feed){{document.querySelectorAll(".working-now-badge").forEach(e=>e.remove());const age=Date.now()-Date.parse(feed.generated_at), fresh=feed.health==="ok"&&!feed.stale&&age>=-10000&&age<60000;
+id("working-now").textContent=fresh?feed.active_page_count+" pages active · "+feed.bounded_cores+"/26 bounded cores":"Live activity unavailable";
+if(fresh)for(const item of feed.page_rows||[]){{const row=pages.get(item.page);if(row){{const badge=document.createElement("span");badge.className="working-now-badge";badge.textContent="Active now";badge.title=item.activity+" / "+item.stage;row.cells[1].append(badge);}}}}
+const board=feed.work_board;if(!manifest||!board?.rows||board.manifest_sha256!==manifest||board.inventory_sha256!==inventory||!(Date.parse(board.as_of)>=Date.parse(asOf))||(board.state_sha256===state&&board.ready_sha256===ready))return;
+for(const [page,item] of Object.entries(board.rows)){{const row=pages.get(page);if(!row||row.dataset.status!=="pending")continue;row.dataset.action=item.key;row.querySelector(".next-step").textContent=item.label;row.querySelector(".task-id").textContent=item.task||"";row.querySelector(".page-qc").textContent=item.qc||"";}}
+[asOf,state,ready]=[board.as_of,board.state_sha256,board.ready_sha256];id("scheduler-at").textContent=asOf;
+const totals=new Map();for(const row of rows)totals.set(row.dataset.action,(totals.get(row.dataset.action)||0)+1);
+for(const opt of action.options)if(opt.value)opt.textContent=opt.dataset.label+" ("+(totals.get(opt.value)||0)+")";filter();}}
+async function refresh(){{try{{const r=await fetch("live-status.json",{{cache:"no-store"}});if(!r.ok)throw Error();render(await r.json());}}catch(_){{render({{health:"unavailable"}});}}}}refresh();setInterval(refresh,7000);}})();</script></body></html>"""
 
 
 def attach_lean_browse(rows) -> None:
@@ -842,9 +776,9 @@ def build(args) -> tuple[Path, dict]:
                                                           {row['page']: row['evidence'] for row in rows})
         except FileNotFoundError:
             pass  # No queue snapshot is not an empty queue.
-    index = add_lane_trackers(render_index(rows, release_id, counts, census_only, qc_snapshot, inventory, work_snapshot))
-    if work_snapshot:
-        index = add_work_board_refresh(index, manifest_hash, hashlib.sha256(inventory_bytes).hexdigest(), work_snapshot)
+    board_binding = ([manifest_hash, hashlib.sha256(inventory_bytes).hexdigest(), work_snapshot['as_of'],
+                      work_snapshot['state_sha256'], work_snapshot['ready_sha256']] if work_snapshot else None)
+    index = render_index(rows, release_id, counts, census_only, qc_snapshot, inventory, work_snapshot, board_binding)
     (final_stage / "index.html").write_text(index)
     initial_live = {
         "schema": "paperprinter-live-status/v1", "generated_at": None,
@@ -1005,42 +939,33 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
             != "paperprinter-aligned/full-run-ea428664a/incomplete-19-from-apm-lean-README.txt"
             or census_receipt.get("incomplete_list_sha256") != INCOMPLETE_LIST_SHA256):
         raise PublicationError("release receipt census-only authority differs")
-    census_only_marker_text = ("zero markers" if census_only_marker_count == 0 else
-                               "1 marker" if census_only_marker_count == 1
-                               else f"{census_only_marker_count} markers")
-    census_only_text = (f"<strong>{EXPECTED_CENSUS_ONLY}</strong>: {census_only_marker_text} at census 7; "
-                        "outside the 449-page publication manifest (listed incomplete); "
-                        "no Alignment evidence class.")
+    census_only_text = (f"Historical census also includes {EXPECTED_CENSUS_ONLY} "
+                        f"({census_only_marker_count} markers), outside this list.")
     if census_only_text not in index:
         raise PublicationError("index omits or changes census-only entry")
     verify_index_claims(index, receipt)
 
 
 def parse_index_claims(text: str) -> tuple[dict[str, int], dict[str, tuple[str, str]]]:
-    counts = {}
-    for key, label in EVIDENCE_LABELS.items():
-        match = re.search(rf"<li>{re.escape(label)}: <strong>(\d+)</strong></li>", text)
-        if not match:
-            raise PublicationError(f"index omits labelled count: {label}")
-        counts[key] = int(match.group(1))
     rows = {}
-    pattern = re.compile(
-        r'<tr data-status="([^"]+)"[^>]*><td>\d+</td><td>(?:<a [^>]+>)?([^<]+)(?:</a>)?</td>'
-        r'<td>[^<]*</td><td>([^<]*)</td>'
-    )
-    for status, page, workflow in pattern.findall(text):
+    counts = dict.fromkeys(EVIDENCE_LABELS, 0)
+    pattern = re.compile(r'<tr data-status="([^"]+)" data-page="([^"]+)"[^>]*>(.*?)</tr>', re.S)
+    for status, page, body in pattern.findall(text):
         page = html.unescape(page)
         if page in rows:
             raise PublicationError(f"index contains duplicate page row: {page}")
-        rows[page] = (status, html.unescape(workflow))
+        claim = re.search(r'<span hidden class="proof-claim">([^<]*)</span>', body)
+        workflow = re.search(r'<div class="release-workflow">([^<]*)</div>', body)
+        if status not in EVIDENCE_LABELS or not claim or html.unescape(claim[1]) != EVIDENCE_LABELS[status] or not workflow:
+            raise PublicationError(f"index claim differs for {page}")
+        counts[status] += 1
+        rows[page] = (status, html.unescape(workflow[1]))
     return counts, rows
 
 
 def verify_index_claims(text: str, receipt: dict) -> None:
     counts, rows = parse_index_claims(text)
-    if counts != receipt["counts"]:
-        raise PublicationError(f"index counts differ: {counts} != {receipt['counts']}")
-    claims = {page: tuple(claim) for page, claim in receipt["claims"].items()}
+    claims = {page: tuple(claim) for page, claim in receipt.get("claims", {}).items()}
     if len(claims) != EXPECTED_PAGES:
         raise PublicationError(f"receipt has {len(claims)} page claims, expected {EXPECTED_PAGES}")
     if rows.keys() != claims.keys():
@@ -1050,6 +975,8 @@ def verify_index_claims(text: str, receipt: dict) -> None:
     for page, claim in claims.items():
         if rows[page] != claim:
             raise PublicationError(f"index claim differs for {page}: {rows[page]} != {claim}")
+    if counts != receipt["counts"]:
+        raise PublicationError(f"index counts differ: {counts} != {receipt['counts']}")
 
 
 def append_log(path: Path, receipt: dict, result: str) -> None:

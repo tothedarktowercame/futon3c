@@ -63,7 +63,7 @@ class WorkBoardTest(unittest.TestCase):
         self.write()
         value = self.snap()
         self.assertEqual('Repeat repair recovery', value['rows']['a00J05']['kind'])
-        self.assertIn('1 repeat repair recovery', workflow.render(value))
+        self.assertEqual('Waiting for QC · repeat repair recovery', workflow.row_labels(value)['a00J05']['label'])
 
     def test_feed_fragment_is_manifest_and_inventory_bound(self):
         manifest = self.root / 'release-manifest.tsv'
@@ -76,6 +76,6 @@ class WorkBoardTest(unittest.TestCase):
         result = updater.refresh_work_board(manifest, self.state_path, self.queue_path)
         self.assertEqual(digest, result['manifest_sha256'])
         self.assertEqual(hashlib.sha256(inv.read_bytes()).hexdigest(), result['inventory_sha256'])
-        self.assertIn('&lt;review&gt;', result['html'])
-        self.assertNotIn('<review>', result['html'])
-        self.assertIn('href="#page-a00J05"', result['html'])
+        self.assertEqual('Waiting for dispatch · independent review', result['rows']['a00J05']['label'])
+        self.assertEqual('<review>', result['rows']['a00J05']['task'])
+        self.assertNotIn('html', result)

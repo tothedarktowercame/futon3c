@@ -1,8 +1,7 @@
 """Read-only reconciliation of PaperPrinter inventory and scheduler handoffs."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timedelta
 import hashlib
-import html
 import json
 
 from paperprinter_scheduler import QC_DISPOSITIONS, SCHEMA
@@ -123,55 +122,24 @@ def snapshot(state_path, queue_path, inventory, publication):
             'accepted': sum(value == 'accepted' for value in publication.values())}
 
 
-def render(value):
-    if not value:
-        return ''
-    esc = html.escape
-    rows = value['rows']
-    counts = Counter(r['action'] for r in rows.values())
-    packets = sum(bool(r['packet']) for r in rows.values())
-    grouped = []
-    for key, label in ACTIONS.items():
-        if key not in counts:
-            continue
-        entries = []
-        kinds = Counter()
-        for page, row in sorted(rows.items()):
-            if row['action'] != key:
-                continue
-            if row['kind']:
-                kinds[row['kind']] += 1
-            task = f'<br><small>{esc(row["task_id"])}</small>' if row['task_id'] else ''
-            packet = row['packet']
-            artifact = (f'<code>{esc(packet["html_sha256"][:12])}</code>' if packet
-                        else esc(row['category'].replace('-', ' ')))
-            if row['later_receipt']:
-                artifact += ' · later note to reconcile'
-            qc = f'{row["qc_kind"]}: {row["qc"].replace("_", " ").lower()}' if row['qc'] else 'Not recorded'
-            entries.append(f'<tr><td><a href="#page-{esc(page)}">{esc(page)}</a></td><td>{esc(row["kind"] or label)}{task}</td>'
-                           f'<td>{artifact}</td><td>{esc(qc)}</td></tr>')
-        kind_summary = ', '.join(f'{count} {name.lower()}' for name, count in sorted(kinds.items()))
-        breakdown = f' <small>({esc(kind_summary)})</small>' if kind_summary else ''
-        grouped.append(f'<details><summary id="action-{key}"><strong>{counts[key]}</strong> {label}{breakdown}</summary>'
-                       '<div class="table-scroll"><table><thead><tr><th>Page</th><th>Work / task</th><th>Retained evidence</th>'
-                       f'<th>Last scheduler QC (not an HTML verdict)</th></tr></thead><tbody>{"".join(entries)}</tbody></table></div></details>')
-    recent = ''.join(f'<li>{esc(row["kind"])} — {esc(row["disposition"].replace("_", " ").lower())}: '
-                     f'{row["pages"]} distinct pages</li>' for row in value['recent'])
-    return ('<section id="work-board"><h2>What has been done, and what happens next</h2>'
-            f'<p><strong>{value["published"]}</strong> pages have canonical proof HTML in this release, '
-            f'including <strong>{value["accepted"]}</strong> machine-qualified. '
-            f'Of the <strong>{len(rows)}</strong> without a canonical proof release, '
-            f'<strong>{packets}</strong> have a recoverable render with an author receipt. '
-            'A recoverable render is not an independent review or a publication decision. '
-            '<a href="#author-inventory">See retained artifact evidence</a>.</p>'
-            f'<p>Scheduler tick: <time>{esc(value["as_of"])}</time>. Retained author inventory: '
-            f'<time>{esc(value["inventory_as_of"])}</time>. These are dated records, not live cores or proof clearance.</p>'
-            '<h3>Next action for each page without a canonical proof release</h3>'
-            '<p>One row per page. The board gives recorded scheduler work precedence; the remaining groups are '
-            'triage suggestions, not extra queues. “Ready file” means persisted and not dispatched; it is not '
-            'a forecast of auto-generated work. “Repeat repair recovery” is a retry of an earlier recovery task, '
-            'not new authoring. A later note is not proof of a current blocker.</p>'
-            + ''.join(grouped) + '<details><summary>What QC recorded in the 24 hours up to this scheduler tick</summary>'
-            '<p>Distinct pages per task kind and outcome (groups can overlap). A pass on a repair or intake is not '
-            'a page qualified, a failure is not necessarily a proof defect, and job exits do not count as work achieved.</p>'
-            + (f'<ul>{recent}</ul>' if recent else '<p>No dated QC outcomes in that window.</p>') + '</details></section>')
+
+DISPLAY_ACTIONS = ACTIONS | {
+    'dispatched': 'Dispatched', 'qc-active': 'QC dispatched', 'qc-wait': 'Waiting for QC',
+    'ready': 'Waiting for dispatch', 'missing-successor': 'Trace missing handoff',
+    'expected-review': 'Check review history', 'review-copy': 'Review the draft',
+    'repair': 'Identify the needed fix', 'verify-pass': 'Confirm what passed',
+    'resume': 'Finish the partial draft', 'trace': 'Check last checkpoint',
+}
+
+
+def row_labels(value):
+    result = {}
+    for page, row in (value or {}).get('rows', {}).items():
+        key = row['action']
+        label = DISPLAY_ACTIONS[key]
+        if row['kind']:
+            label += ' · ' + row['kind'].lower()
+        qc = ('Scheduler QC (' + row['qc_kind'].lower() + '): ' + row['qc'].replace('_', ' ').lower()
+              if row['qc'] else None)
+        result[page] = {'key': key, 'label': label, 'task': row['task_id'], 'qc': qc}
+    return result

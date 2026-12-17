@@ -53,31 +53,26 @@ when changing either, refresh the inventory and explicitly rebuild previews.
 `pages/`, acceptance artifacts, and the scheduler's `pending` classification
 are unchanged by adding reading-copy links.
 
-## Work board: progress and next action
+## The index is one page list
 
-The index leads with evidence of work achieved (published HTML, machine-qualified
-HTML, and recoverable author renders) and one next action per page without
-published HTML. Published artifact counts are now under **Release contents**;
-those counts are not workflow queues. The board reconciles the retained inventory
-with both scheduler `state.json` and persisted `ready.jsonl`. In particular, a
-named review in `ready.jsonl` is waiting for dispatch even if absent from the
-scheduler's dispatched/terminal task map. A missing successor is a trace action,
-not a defect or an automatic retry instruction. If multiple tasks exist for a
-page the order is dispatched work, QC dispatched, QC waiting, then persisted
-ready work. The latter does not count work that a future tick might synthesize.
-Group memberships are pages, not jobs; QC outcome groups show distinct pages
-per task kind and outcome across the prior day and may overlap. QC passes are
-never used to change publication classes or to assert clearance of a specific
-HTML hash.
+Each row puts the best available copy and its next recorded step together. Click
+its page ID for the canonical proof, recovered draft, printer preview, or Lean
+source, in that order. Row details preserve evidence without maintaining a
+parallel review board or authoring area. Filters narrow this same list by page,
+copy type, or next step. Historic QC and printer counts are not proof acceptance.
 
-The staged index always has a dated fallback when these suppliers are available.
-The existing live-status updater also supplies the board from the same model,
-independent of whether its Agency-job probe succeeds. The browser only uses
-updates bound to the same manifest and author inventory, from a scheduler tick
-at least as recent as the board displayed. The board's scheduler and inventory
-dates remain visible when the timers are off. It does not refresh the Git
-inventory; refresh that separately using the command below when new retained
-artifacts need to be reflected. The board does not dispatch or modify work.
+The row actions reconcile scheduler `state.json` and `ready.jsonl` with the
+retained inventory. A successor in the ready file is waiting for dispatch; a
+named successor missing from both suppliers is a trace action, not a claim of
+proof failure. For multiple entries on a page, precedence is dispatched work,
+QC dispatched, QC waiting, then persisted ready work. Repeat repair recovery
+means a retry of a recovery task, not new authoring. The index does not dispatch.
+
+The dated stage is readable without the live feed. The same row fields can
+refresh in place from the live-status updater when the manifest and inventory
+hashes match and the scheduler tick is not older. Refreshing job status never
+changes what opens or publication status. Refresh the retained Git inventory
+separately as documented below.
 
 ## Authoring inventory for pages without published HTML
 

@@ -63,6 +63,6 @@ class BrowseTest(unittest.TestCase):
                  'html': None, 'note': '', 'lean_browse': True, 'browse': {'kind': 'draft'}}]
         text = publisher.render_index(rows, 'fixture', publisher.Counter(pending=1))
         self.assertEqual({'a00J05': ('pending', '-')}, publisher.parse_index_claims(text)[1])
-        self.assertIn('href="browse/a00J05.html">Read authored draft', text)
+        self.assertIn('href="browse/a00J05.html">a00J05', text)
         self.assertIn(publisher.lean_browse_url('a00J05'), text)
         self.assertNotIn('href="pages/a00J05.html"', text)

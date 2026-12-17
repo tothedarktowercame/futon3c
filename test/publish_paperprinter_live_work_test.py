@@ -184,10 +184,10 @@ class LiveWorkTest(unittest.TestCase):
               "page_defect_count": None}
              for n, p in enumerate(self.pages)], "fixture", Counter({"pending": 449}))
         self.assertNotIn("projected_pending_hours", html)
-        self.assertIn('id="qc-summary"', html)
-        self.assertIn("No scheduler QC snapshot available", html)
-        self.assertIn('text("working-cores","")', html)
-        self.assertIn("cards.replaceChildren();return", html)
+        self.assertIn('Live activity unavailable', html)
+        self.assertIn('id="action-filter"', html)
+        self.assertNotIn('id="work-board"', html)
+        self.assertEqual(1, html.count('<table'))
 
     def test_pipeline_separates_publication_evidence_from_workflow(self):
         release = self.root / "release.tsv"
