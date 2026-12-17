@@ -46,7 +46,7 @@
         "m96J04"
       ],
       "worker": "codex-30",
-      "state": "dispatched-record-migration-repair",
+      "state": "validated-fixed",
       "job_id": "invoke-1797487038754-61127-c2f4c04e",
       "dispatched_at": "2026-12-17T05:57:22Z",
       "verdict": "CHANGES_REQUIRED",
@@ -72,6 +72,11 @@
       "successor2_worker": "codex-30",
       "successor2_dispatched_at": "2026-12-17T06:14:11Z",
       "repair2_scope": "migrate ROWS.steps to typed p_sites identities, resolve multiple contributors, and close proposition coverage",
+      "final_verdict": "VALIDATED_FIXED",
+      "closed_at": "2026-12-17T06:16:11Z",
+      "closure_commit": "8ff6e83bcd5904f39b4d327a9f5d2f8d7828be69",
+      "closure_evidence_sha256": "0e00c370687ac90fc05f3c2ba7f240142b3a0d75cfba36f3ff2f83e6b8597e03",
+      "closure_summary": "b00J01 340/340 and b01A04 125/125 propositions typed-owned; all multiple contributors explicitly resolved; b94J04 and m96J04 unchanged and passing",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive_occurrence_ledger(records, authority)",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -166,5 +171,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:14:25Z"
+  "reconciled_at": "2026-12-17T06:16:26Z"
 }
