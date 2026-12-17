@@ -1,11 +1,5 @@
 (Digesting c...
-(Processing content /tmp/tmpprbgfl9u/c.tex...
-Info:latex_dump:embedded using embedded TL2023 dump (no on-disk dump found)
-	at c; line 1 col 15 - line 1 col 15
-	In /home/runner/work/latexml-oxide/latexml-oxide/target/maxperf/build/latexml_engine-b3ce02687ac103b1/out/latex_dump_loader.rs:65:5
-Info:dump_reader:loaded Loaded 19153 entries from <embedded TL2023> (531 skipped, 0 errors)
-	at c; line 1 col 15 - line 1 col 15
-	In latexml_core/src/dump_reader.rs:181:3
+(Processing content /home/joe/worktrees/storage/fixed-traces/t96J05/2/tmp/tmpkkcalkez/c.tex...
 (Processing definitions /usr/share/texlive/texmf-dist/tex/latex/base/ts1enc.dfu... )
 (Loading textcomp_sty.rs... )
 (Loading LaTeX.pool... )
@@ -17,66 +11,50 @@ Info:dump_reader:loaded Loaded 19153 entries from <embedded TL2023> (531 skipped
 (Loading amsmath_sty.rs... )
 (Loading amsfonts_sty.rs... )
 (Loading amssymb_sty.rs... )
-Error:unexpected:_ Script _ can only appear in math mode
-	at c; line 9 col 715 - line 9 col 715
-	
-	In latexml_engine/src/tex_math.rs:258:5
-Error:unexpected:_ Script _ can only appear in math mode
-	at c; line 9 col 715 - line 9 col 715
-	
-	In latexml_engine/src/tex_math.rs:258:5
 Error:unexpected:\end{itemize} Can't close environment itemize;
-	at c; line 12 col 1 - line 12 col 14
+	at c; line 8 col 1 - line 8 col 14
 	Current are: document
 	In latexml_core/src/binding/def/dialect.rs:1317:7
 Error:unexpected:\end{itemize} Attempt to end mode internal_vertical
-	at c; line 12 col 1 - line 12 col 14
+	at c; line 8 col 1 - line 8 col 14
 	
 	In latexml_core/src/stomach.rs:1071:9
 Error:unexpected:\end{itemize} Can't close environment itemize;
-	at c; line 13 col 1 - line 13 col 14
+	at c; line 10 col 1 - line 10 col 14
 	Current are: document
 	In latexml_core/src/binding/def/dialect.rs:1317:7
 Error:unexpected:\end{itemize} Attempt to end mode internal_vertical
-	at c; line 13 col 1 - line 13 col 14
+	at c; line 10 col 1 - line 10 col 14
 	
 	In latexml_core/src/stomach.rs:1071:9
 Error:unexpected:\end{itemize} Can't close environment itemize;
-	at c; line 15 col 1 - line 15 col 14
+	at c; line 20 col 1 - line 20 col 14
 	Current are: document
 	In latexml_core/src/binding/def/dialect.rs:1317:7
 Error:unexpected:\end{itemize} Attempt to end mode internal_vertical
-	at c; line 15 col 1 - line 15 col 14
+	at c; line 20 col 1 - line 20 col 14
 	
 	In latexml_core/src/stomach.rs:1071:9
 Error:unexpected:\end{itemize} Can't close environment itemize;
-	at c; line 16 col 1 - line 16 col 14
+	at c; line 21 col 1 - line 21 col 14
 	Current are: document
 	In latexml_core/src/binding/def/dialect.rs:1317:7
 Error:unexpected:\end{itemize} Attempt to end mode internal_vertical
-	at c; line 16 col 1 - line 16 col 14
-	
-	In latexml_core/src/stomach.rs:1071:9
-Error:unexpected:\end{itemize} Can't close environment itemize;
-	at c; line 17 col 1 - line 17 col 14
-	Current are: document
-	In latexml_core/src/binding/def/dialect.rs:1317:7
-Error:unexpected:\end{itemize} Attempt to end mode internal_vertical
-	at c; line 17 col 1 - line 17 col 14
+	at c; line 21 col 1 - line 21 col 14
 	
 	In latexml_core/src/stomach.rs:1071:9
  ) )
 (Building... )
 (Rewriting... )
-(Math Parsing...4 formulae ...[1][2][3]
-Warning:ambiguous_math:BIGOP_UNKNOWN_RELOP_UNKNOWN_start_POSTSUBSCRIPT_NUMBER_end_POSTSUBSCRIPT_OPEN_NUMBER_CLOSE_PUNCT_UNKNOWN_OPEN_UNKNOWN_CLOSE_ADDOP_UNKNOWN_RELOP_OPFUNCTION_OPEN_UNKNOWN_CLOSE Ambiguous math: 22 enumerated (14 semantic, 8 pruned, 6 deduped→2 unique) in 1.782238ms for: BIGOP:for-all:1 UNKNOWN:z:2 RELOP:element-of:3 UNKNOWN:B:4 start_POSTSUBSCRIPT:start:5 NUMBER:1:6 end_POSTSUBSCRIPT:end:7 OPEN:(:8 NUMBER:0:9 CLOSE:):10 PUNCT:,:11 UNKNOWN:F:12 OPEN:(:13 UNKNOWN:z:14 CLOSE:):15 ADDOP:plus:16 UNKNOWN:z:17 RELOP:equals:18 OPFUNCTION:⁢lacunaryseries:19 OPEN:(:20 UNKNOWN:z:21 CLOSE:):22
-[4]
+(Math Parsing...12 formulae ...[1]
+Warning:ambiguous_math:BIGOP_BIGOP_UNKNOWN_METARELOP_UNKNOWN_PUNCT_UNKNOWN_RELOP_NUMBER_ADDOP_BIGOP_UNKNOWN_METARELOP_UNKNOWN_PUNCT_OTHER_OPEN_UNKNOWN_OTHER_CLOSE_RELOP_UNKNOWN Ambiguous math: 19 enumerated (4 semantic, 15 pruned, 1 deduped→2 unique) in 4.831123ms for: BIGOP:not:1 BIGOP:exists:2 UNKNOWN:r:3 METARELOP:colon:4 UNKNOWN:R:5 PUNCT:,:6 UNKNOWN:r:7 RELOP:greater-than:8 NUMBER:0:9 ADDOP:and:10 BIGOP:for-all:11 UNKNOWN:x:12 METARELOP:colon:13 UNKNOWN:X:14 PUNCT:,:15 OTHER_OPEN:||:16 UNKNOWN:x:17 OTHER_CLOSE:||:18 RELOP:equals:19 UNKNOWN:r:20
+[2][3][4][5][6][7][8][9][10][11][12]
 Info:cleanup:xmref LOSTNODES cleanup: 0 map entries — skipped
 	at Anonymous String
 	In latexml_math_parser/src/parser.rs:943:9
  )
 (Finalizing... )
-Info:scan:db_status Scan: DBStatus: 14 objects
-Info:math:converted converted 4 Maths
+Info:scan:db_status Scan: DBStatus: 31 objects
+Info:math:converted converted 12 Maths
 Info:xslt:stylesheet Applying XSLT stylesheet: embed:///LaTeXML-html5.xsl
 Status:conversion:2
