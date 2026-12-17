@@ -15,8 +15,10 @@
         "t01J03",
         "tunk03"
       ],
-      "worker": "codex-33",
-      "state": "ready-sample-application",
+      "worker": "codex-29",
+      "state": "dispatched-sample-application",
+      "job_id": "invoke-1797487038656-61126-5a2faade",
+      "dispatched_at": "2026-12-17T05:57:22Z",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive canonical marker ledger and exactly-one rendered owner; dispositions remain page-local",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -31,8 +33,10 @@
         "b94J04",
         "m96J04"
       ],
-      "worker": "hot_inventory",
-      "state": "ready-sample-application",
+      "worker": "codex-30",
+      "state": "dispatched-sample-application",
+      "job_id": "invoke-1797487038754-61127-c2f4c04e",
+      "dispatched_at": "2026-12-17T05:57:22Z",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive_occurrence_ledger(records, authority)",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -46,8 +50,10 @@
         "b03J02",
         "t96J05"
       ],
-      "worker": "hot_render",
-      "state": "ready-cold-assessment",
+      "worker": "codex-31",
+      "state": "dispatched-cold-assessment",
+      "job_id": "invoke-1797487039031-61129-2de3bbb9",
+      "dispatched_at": "2026-12-17T05:57:22Z",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "shared symptom; run STRICT_COLD_RENDER traces before repair",
       "next_gate": "run STRICT_COLD_RENDER with retained trace on each listed page; decide whether one producer defect explains the family or issue page-local repair tasks",
@@ -61,8 +67,10 @@
         "a95J05",
         "a97J04"
       ],
-      "worker": "hot_html",
-      "state": "ready-cold-assessment",
+      "worker": "codex-35",
+      "state": "dispatched-cold-assessment",
+      "job_id": "invoke-1797487038895-61128-91048934",
+      "dispatched_at": "2026-12-17T05:57:22Z",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "hot-map/no-shared-defect",
       "next_gate": "inspect each listed page cold against its recorded acceptance contract; close as not-a-problem only with page-specific evidence, otherwise reclassify and repair",
@@ -109,5 +117,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T03:38:39Z"
+  "reconciled_at": "2026-12-17T05:57:35Z"
 }
