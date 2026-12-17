@@ -53,4 +53,41 @@
       (right-action--completion-dispatch)
       (should opened))))
 
+(ert-deftest right-action-grammar-has-all-ten-question-modules ()
+  (should (= 10 (length (right-action--grammar-options :question))))
+  (should (right-action--grammar-value-p :question "concretizes-as"))
+  (should (right-action--grammar-value-p :question "contributes-to-benefit")))
+
+(ert-deftest right-action-sentence-is-deterministic-and-explicitly-unchecked ()
+  (let ((sentence (right-action--sentence
+                   "composition" "concretizes-as" "check" "residuals")))
+    (should (equal "right-action-sentence/v0" (alist-get 'schema sentence)))
+    (should (equal "constructed-not-checked" (alist-get 'standing sentence)))
+    (should (equal "Γ ; concretizes-as ⊢ composition ⇒ check ▹ residuals"
+                   (right-action--render-sentence sentence)))))
+
+(ert-deftest right-action-sentence-refuses-undeclared-token ()
+  (should-error
+   (right-action--sentence "composition" "certifies-right-action"
+                           "check" "residuals")
+   :type 'user-error))
+
+(ert-deftest right-action-composer-displays-meaning-and-standing ()
+  (cl-letf (((symbol-function 'display-buffer) #'ignore))
+    (right-action-compose-sentence
+     "place" "governs" "synthesize" "sources")
+    (with-current-buffer "*Right action sentence*"
+      (should (derived-mode-p 'right-action-sentence-mode))
+      (should (string-match-p "constructed-not-checked" (buffer-string)))
+      (should (string-match-p "Ostrom: situated and nested governance"
+                              (buffer-string))))))
+
+(ert-deftest right-action-browser-enumerates-every-declared-token ()
+  (cl-letf (((symbol-function 'display-buffer) #'ignore))
+    (right-action-browse-grammar)
+    (with-current-buffer "*Right action grammar*"
+      (should (= (apply #'+ (mapcar (lambda (entry) (length (cdr entry)))
+                                     right-action-grammar-v0))
+                 (length tabulated-list-entries))))))
+
 ;;; right-action-test.el ends here

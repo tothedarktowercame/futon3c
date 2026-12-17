@@ -36,6 +36,127 @@
 (defconst right-action--residual-names
   '("path-observation" "participant-confirmation" "harm-review"))
 
+(defconst right-action-grammar-v0
+  '((:subject
+     ("action" . "an action or proposed intervention")
+     ("place" . "a recursive social or technical place")
+     ("composition" . "a combination of components or practices")
+     ("relation" . "a relation among holders, resources, or effects"))
+    (:question
+     ("combines-as" . "Arthur: recursive technical composition")
+     ("concretizes-as" . "Simondon: coherence and associated milieu")
+     ("coordinates-as" . "Cybersyn: viable recursive coordination")
+     ("affords-conviviality" . "Illich: access, control, and dependency")
+     ("governs" . "Ostrom: situated and nested governance")
+     ("affects-need" . "Max-Neef: holder-specific satisfier effects")
+     ("uses-participant-knowledge" . "Lucas: participation in useful alternatives")
+     ("participates-in-federation" . "Mondragon: education, enterprise, solidarity")
+     ("moves-phase" . "AIF/Xiaoxiang: inference and action transition")
+     ("contributes-to-benefit" . "causal benefit and harm account"))
+    (:expectation
+     ("synthesize" . "ask what account the sources support")
+     ("check" . "check a supplied expectation and expose residuals"))
+    (:projection
+     ("account" . "show the warranted typed account")
+     ("residuals" . "show missing or conflicting obligations")
+     ("sources" . "show the pinned sources and provenance")
+     ("history" . "show recorded observations across revisions")))
+  "Browsable vocabulary for right-action sentence construction.
+
+This is a client vocabulary derived from the v0 design object, not a canonical
+schema and not evidence that a constructed sentence has been checked.")
+
+(defun right-action--grammar-options (slot)
+  "Return the declared options for grammar SLOT."
+  (or (alist-get slot right-action-grammar-v0)
+      (error "Unknown right-action grammar slot: %S" slot)))
+
+(defun right-action--grammar-value-p (slot value)
+  "Return non-nil when VALUE is declared for grammar SLOT."
+  (assoc value (right-action--grammar-options slot)))
+
+(defun right-action--sentence (subject question expectation projection)
+  "Construct a typed client sentence from four declared grammar values."
+  (dolist (pair `((:subject . ,subject) (:question . ,question)
+                  (:expectation . ,expectation) (:projection . ,projection)))
+    (unless (right-action--grammar-value-p (car pair) (cdr pair))
+      (user-error "Undeclared %s value: %s" (car pair) (cdr pair))))
+  `((schema . "right-action-sentence/v0")
+    (subject . ,subject)
+    (question . ,question)
+    (expectation . ,expectation)
+    (projection . ,projection)
+    (standing . "constructed-not-checked")))
+
+(defun right-action--render-sentence (sentence)
+  "Render SENTENCE in the shared judgment notation."
+  (format "Γ ; %s ⊢ %s ⇒ %s ▹ %s"
+          (alist-get 'question sentence)
+          (alist-get 'subject sentence)
+          (alist-get 'expectation sentence)
+          (alist-get 'projection sentence)))
+
+(defun right-action--read-grammar-value (slot prompt)
+  "Read one declared SLOT value using PROMPT."
+  (completing-read prompt (mapcar #'car (right-action--grammar-options slot))
+                   nil t))
+
+(define-derived-mode right-action-sentence-mode special-mode "Right-Action-Sentence"
+  "Mode for inspecting a constructed, not-yet-checked action sentence.")
+
+;;;###autoload
+(defun right-action-compose-sentence (subject question expectation projection)
+  "Interactively construct and display a socio-technical action sentence."
+  (interactive
+   (list (right-action--read-grammar-value :subject "Subject kind: ")
+         (right-action--read-grammar-value :question "Question/module: ")
+         (right-action--read-grammar-value :expectation "Direction: ")
+         (right-action--read-grammar-value :projection "Projection: ")))
+  (let ((sentence (right-action--sentence subject question expectation projection)))
+    (with-current-buffer (get-buffer-create "*Right action sentence*")
+      (right-action-sentence-mode)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (right-action--render-sentence sentence) "\n\n")
+        (insert "Standing: constructed-not-checked\n")
+        (insert "This sentence selects a question; it does not certify an action.\n\n")
+        (dolist (slot '((subject . :subject) (question . :question)
+                        (expectation . :expectation) (projection . :projection)))
+          (let* ((value (alist-get (car slot) sentence))
+                 (meaning (cdr (assoc value (right-action--grammar-options (cdr slot))))))
+            (insert (format "%-12s %-28s %s\n" (capitalize (symbol-name (car slot)))
+                            value meaning)))))
+      (goto-char (point-min))
+      (display-buffer (current-buffer)))
+    sentence))
+
+(define-derived-mode right-action-grammar-mode tabulated-list-mode
+  "Right-Action-Grammar"
+  "Mode for browsing the right-action sentence vocabulary."
+  (setq tabulated-list-format [("Slot" 16 t) ("Token" 30 t) ("Meaning" 68 t)])
+  (setq tabulated-list-padding 2)
+  (tabulated-list-init-header))
+
+;;;###autoload
+(defun right-action-browse-grammar ()
+  "Browse every declared v0 sentence component and its meaning."
+  (interactive)
+  (with-current-buffer (get-buffer-create "*Right action grammar*")
+    (right-action-grammar-mode)
+    (setq tabulated-list-entries
+          (cl-loop for entry in right-action-grammar-v0
+                   for slot = (car entry)
+                   for options = (cdr entry)
+                   append (cl-loop for option in options
+                                   for token = (car option)
+                                   for meaning = (cdr option)
+                                   collect (list (format "%s/%s" slot token)
+                                                 (vector (substring (symbol-name slot) 1)
+                                                         token meaning)))))
+    (tabulated-list-print t)
+    (goto-char (point-min))
+    (display-buffer (current-buffer))))
+
 (defun right-action--protocol-events (text)
   "Return Hazel protocol JSON objects from TEXT.
 
@@ -147,8 +268,11 @@ a complete line beginning and ending with braces."
 (defun right-action--completion-dispatch ()
   "Fallback dispatcher when Transient is unavailable."
   (pcase (completing-read "Right action: "
-                          '("Inspect benefitPath" "Open type theory")
+                          '("Compose sentence" "Browse grammar"
+                            "Inspect benefitPath" "Open type theory")
                           nil t)
+    ("Compose sentence" (call-interactively #'right-action-compose-sentence))
+    ("Browse grammar" (right-action-browse-grammar))
     ("Inspect benefitPath" (right-action-run-benefit-path))
     ("Open type theory" (right-action-open-type-theory))))
 
@@ -159,7 +283,10 @@ a complete line beginning and ending with braces."
       (eval
        '(transient-define-prefix right-action-transient ()
           "Inspect right-action theory through checked projections."
-          [["Checked accounts"
+          [["Sentence grammar"
+            ("c" "Compose sentence" right-action-compose-sentence)
+            ("g" "Browse vocabulary" right-action-browse-grammar)]
+           ["Checked accounts"
             ("b" "Run benefitPath" right-action-run-benefit-path)]
            ["Design objects"
             ("t" "Open type theory" right-action-open-type-theory)]])))
