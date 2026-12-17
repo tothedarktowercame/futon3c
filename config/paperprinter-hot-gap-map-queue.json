@@ -68,9 +68,15 @@
         "a97J04"
       ],
       "worker": "codex-35",
-      "state": "dispatched-cold-assessment",
+      "state": "dispatched-producer-repair",
       "job_id": "invoke-1797487038895-61128-91048934",
       "dispatched_at": "2026-12-17T05:57:22Z",
+      "verdict": "CHANGES_REQUIRED",
+      "verdict_at": "2026-12-17T06:02:33Z",
+      "successor_job_id": "invoke-1797487349320-61139-725bf065",
+      "successor_worker": "codex-35",
+      "successor_dispatched_at": "2026-12-17T06:02:33Z",
+      "repair_scope": "latexml_oxide HTML5 list-item serialization trailing whitespace",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "hot-map/no-shared-defect",
       "next_gate": "inspect each listed page cold against its recorded acceptance contract; close as not-a-problem only with page-specific evidence, otherwise reclassify and repair",
@@ -117,5 +123,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T05:57:35Z"
+  "reconciled_at": "2026-12-17T06:02:57Z"
 }
