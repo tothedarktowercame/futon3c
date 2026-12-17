@@ -63,6 +63,44 @@ class SchedulerTest(unittest.TestCase):
                            "admission": "historical-terminal-backfill-v1"}],
                          state["qc_pending"])
 
+    def test_latest_blocked_successor_is_prioritized(self):
+        state = scheduler.initial_state()
+        state["tasks"]["source"] = {
+            "status": "terminal", "terminal_state": "done", "page": "p1",
+            "job_id": "j1", "finished_at": "2026-12-17T01:00:00Z",
+            "qc_outcome": {"disposition": "BLOCKED",
+                           "successor_task_id": "p1-repair", "evidence": "missing owner"}}
+        queue = [self.task(2), {**self.task(1), "task_id": "p1-repair",
+                                "kind": "repair", "prompt": "fix p1"}]
+        ordered = scheduler.prioritize_terminal_recovery(queue, state)
+        self.assertEqual("p1-repair", ordered[0]["task_id"])
+
+    def test_orphan_terminal_failure_gets_one_evidence_bound_recovery(self):
+        state = scheduler.initial_state()
+        state["tasks"]["source"] = {
+            "status": "terminal", "terminal_state": "failed", "page": "p1",
+            "agent": "codex-18", "job_id": "j1",
+            "finished_at": "2026-12-17T01:00:00Z",
+            "qc_outcome": {"disposition": "FAILURE", "successor_task_id": None,
+                           "evidence": "no receipt"}}
+        ordered = scheduler.prioritize_terminal_recovery([], state)
+        self.assertEqual(1, len(ordered))
+        self.assertEqual("terminal-recovery-source", ordered[0]["task_id"])
+        self.assertIn("no receipt", ordered[0]["prompt"])
+        state["tasks"]["terminal-recovery-source"] = {"status": "dispatched"}
+        self.assertEqual([], scheduler.prioritize_terminal_recovery([], state))
+
+    def test_consumed_append_only_queue_entry_does_not_hide_orphan(self):
+        state = scheduler.initial_state()
+        state["tasks"]["source"] = {
+            "status": "terminal", "terminal_state": "failed", "page": "p1",
+            "job_id": "j1", "finished_at": "2026-12-17T01:00:00Z",
+            "qc_outcome": {"disposition": "FAILURE", "successor_task_id": None,
+                           "evidence": "no receipt"}}
+        consumed = {**self.task(1), "task_id": "source"}
+        ordered = scheduler.prioritize_terminal_recovery([consumed], state)
+        self.assertEqual("terminal-recovery-source", ordered[0]["task_id"])
+
     def test_replenishes_to_floor_without_exceeding_ceiling(self):
         jobs = {}
         def dispatch(_base, task):

@@ -178,6 +178,53 @@ def discover_pending_tasks(manifest, state, existing):
     return tasks
 
 
+def prioritize_terminal_recovery(queue, state):
+    """Put latest blocked/failed page recovery ahead of ordinary FIFO work."""
+    latest = {}
+    for index, (task_id, record) in enumerate(state.get("tasks", {}).items()):
+        page = record.get("page")
+        if not page:
+            continue
+        ordering = (record.get("finished_at") or record.get("dispatched_at") or "", index)
+        if page not in latest or ordering > latest[page][0]:
+            latest[page] = (ordering, task_id, record)
+    available = [task for task in queue if task["task_id"] not in state.get("tasks", {})]
+    queue_by_id = {task["task_id"]: task for task in available}
+    queued_pages = {task["page"] for task in available}
+    priority_ids = []
+    recoveries = []
+    for _, source_id, record in latest.values():
+        outcome = record.get("qc_outcome") or {}
+        if outcome.get("disposition") not in {"BLOCKED", "FAILURE"}:
+            continue
+        successor = outcome.get("successor_task_id")
+        if successor and successor in queue_by_id:
+            priority_ids.append(successor)
+            continue
+        if successor or record["page"] in queued_pages:
+            continue
+        evidence = outcome.get("evidence") or "terminal outcome supplied no evidence"
+        recovery_id = f"terminal-recovery-{source_id}"
+        if recovery_id in state.get("tasks", {}):
+            continue
+        recoveries.append({
+            "task_id": recovery_id,
+            "page": record["page"],
+            "agent": AUTO_AGENTS[len(recoveries) % len(AUTO_AGENTS)],
+            "core_limit": LANE_CORES,
+            "kind": "repair",
+            "source": "latest-terminal-recovery-v1",
+            "prompt": f"""HANDOFF_ID: {recovery_id}
+Mission: paperprinter-alignment-second-half
+Recover page {record['page']} from latest {outcome['disposition']} task {source_id}.
+Recorded evidence: {evidence}
+Inspect the named job, artifacts, commits, and page acceptance contract. Do not merely plan or repeat the disposition. Implement the smallest focused repair when a reproducible defect exists; if the recorded problem is not real, prove CLOSED_NOT_A_PROBLEM with page-specific evidence. Produce a durable commit/receipt and exact tests. Return VALIDATED_FIXED, one narrower CHANGES_REQUIRED successor, CLOSED_NOT_A_PROBLEM, or a typed blocker that genuinely requires Joe. Preserve Mission: paperprinter-alignment-second-half trailers.""",
+        })
+    priority = [queue_by_id[task_id] for task_id in dict.fromkeys(priority_ids)]
+    selected = {task["task_id"] for task in priority}
+    return priority + recoveries + [task for task in queue if task["task_id"] not in selected]
+
+
 def prompt_for(task):
     if task.get("prompt"):
         return task["prompt"]
@@ -516,6 +563,7 @@ def main(argv=None):
             # pipeline.  Do not starve them behind an accumulated downstream
             # review/repair queue.
             queue = discover_pending_tasks(args.pending_manifest, state, queue) + queue
+            queue = prioritize_terminal_recovery(queue, state)
             # Two explicit 13-core portfolios.  Four-core jobs fill each lane
             # 4+4+4+1, so the final core is real attributed work rather than an
             # unreported rounding remainder.
