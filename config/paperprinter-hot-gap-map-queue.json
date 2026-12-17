@@ -31,6 +31,9 @@
       "blocker_commit": "0c209275b92aa2137562a40542000528d69f0b7d",
       "blocker": "m93J02 has 86 canonical markers but no page-local disposition authority",
       "decision_required": "admit an independently reviewed 86-entry disposition ledger, or authorize each exact frozen printer reason as the complete page-local disposition",
+      "watch_disposition": "hold-until-authority-decision",
+      "rearm_condition": "Joe selects one of the two recorded disposition-authority options",
+      "last_watch_checked_at": "2026-12-17T07:02:02Z",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive canonical marker ledger and exactly-one rendered owner; dispositions remain page-local",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -201,5 +204,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:58:27Z"
+  "reconciled_at": "2026-12-17T07:02:14Z"
 }
