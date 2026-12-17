@@ -232,7 +232,64 @@ def conversion(executable, tex, *, id_prefix="", diagnostics=None):
     return None
 
 
-def machine(page, path, lean_url, executable, fragment=None, recovery=None, aligned=None):
+LEAN_DECL = re.compile(r'^(?:(?:private|protected|noncomputable|local|scoped)\s+)*'
+                       r'(?:theorem|lemma|def|abbrev|instance|structure|inductive|class)\s+([^\s(:]+)')
+
+
+def declaration_preview(chunks, converted, lean, lean_url):
+    """Pair whole saved declarations, not individual printer sentences."""
+    lines = lean.decode('utf-8').splitlines()
+    by_name = {}
+    for offset, line in enumerate(lines):
+        match = LEAN_DECL.match(line)
+        if not match:
+            continue
+        stop = offset + 1
+        while stop < len(lines) and (not lines[stop].strip() or lines[stop][0].isspace()):
+            stop += 1
+        while stop > offset + 1 and not lines[stop - 1].strip():
+            stop -= 1
+        by_name.setdefault(match[1], []).append((offset, stop))
+
+    outer = re.fullmatch(r'\s*<article class="ltx_document">\s*(.*?)\s*</article>\s*', converted, re.S)
+    if not outer:
+        raise ValueError('unsupported converter document wrapper for declaration table')
+    opener = re.compile(r'<section\b[^>]*\bclass="ltx_subsection"[^>]*>\s*'
+                        r'<h2\b[^>]*>Printer record (\d+)</h2>')
+    source = outer[1]
+    heads = list(opener.finditer(source))
+    if ([int(head[1]) for head in heads] != [i for i, _, _ in chunks]
+            or not heads or source[:heads[0].start()].strip()):
+        raise ValueError('declaration table requires exactly the original printer headings')
+    matched = []
+    used_ranges = set()
+    for k, ((record, name, _), head) in enumerate(zip(chunks, heads)):
+        ranges = by_name.get(name, by_name.get(name.rsplit('.', 1)[-1], []))
+        if len(ranges) != 1 or ranges[0] in used_ranges:
+            raise ValueError(f'{name}: cannot join a unique Lean declaration to printer record {record}')
+        lo, hi = ranges[0]
+        used_ranges.add((lo, hi))
+        end = heads[k + 1].start() if k + 1 < len(heads) else len(source)
+        inner = source[head.end():end].strip()
+        if not inner.endswith('</section>') or not inner[:-len('</section>')].strip():
+            raise ValueError(f'{name}: malformed or empty printer section')
+        matched.append((lo, hi, record, name, inner[:-len('</section>')]))
+
+    rows = []
+    for lo, hi, record, name, content in sorted(matched):
+        listing = '\n'.join(f'<span class="ln">{i + 1}</span> {escape(lines[i])}' for i in range(lo, hi))
+        rows.append(f'<tr class="part" id="record-{record}"><td colspan="4">{escape(name)}</td></tr>'
+                    f'<tr class="declaration"><td><a href="{escape(lean_url, quote=True)}#L{lo + 1}-L{hi}">'
+                    f'Lean {lo + 1}–{hi}</a><pre>{listing}</pre></td>'
+                    f'<td><div class="step"><span class="prod">Saved printer record {record}</span>{content}</div></td>'
+                    '<td><p class="silent">Not yet authored</p></td><td><p class="silent">Not yet authored</p></td></tr>')
+    return ('<table class="al"><colgroup><col><col><col><col></colgroup><tbody>'
+            '<tr><th scope="col">Lean</th><th scope="col">PaperPrinter</th>'
+            '<th scope="col">Informal, following Lean</th><th scope="col">Scholia</th></tr>'
+            + ''.join(rows) + '</tbody></table>')
+
+
+def machine(page, path, lean_url, executable, fragment=None, recovery=None, aligned=None, table_lean=None):
     raw = path.read_bytes()
     records = [json.loads(line) for line in raw.splitlines() if line.strip()]
     chunks, usable = [], 0
@@ -272,7 +329,11 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     mode = 'mathml' if converted else 'tex'
     labels = ''.join(f'<li>Record {i}: <code>{escape(name)}</code></li>' for i, name, _ in chunks)
     body = '<details><summary>Declaration names by printer record</summary><ul>' + labels + '</ul></details>'
-    if converted:
+    if table_lean is not None:
+        if not converted:
+            raise ValueError(f'{page}: declaration table requires rendered printer output')
+        body = declaration_preview(chunks, converted, table_lean, lean_url)
+    elif converted:
         body += '<section class="proof">' + converted + '</section>'
     else:
         body += '<p>Math conversion did not produce a complete page; showing the original printer TeX instead.</p>'
@@ -296,6 +357,8 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     if recovery:
         note = (f'{escape(recovery["note"])} Usable saved records: {usable}/{len(records)}. '
                 'Recovered for reading; this is not acceptance evidence.')
+    if table_lean is not None:
+        note += ' Rows pair each Lean declaration with its saved printer output. Informal proof and scholia are not yet authored.'
     if diagnostics:
         note += (f' The converter reported {len(diagnostics)} recoverable TeX errors. '
                  'Compare suspect formulas with the original printer TeX or Lean.')
@@ -403,7 +466,14 @@ def materialize_recovered(target, existing, inventory, storage, lean_repo, lean_
             aligned = ('<h2>Informal proof following Lean</h2><table class="al"><tbody>'
                        '<tr><th>Lean source</th><th>Explanation</th></tr>' + ''.join(cells) + '</tbody></table>')
             pin = pin | {'alignment_sha256': sha(draft.read_bytes()), 'lean_sha256': sha(lean)}
-        text, witness = machine(page, path, lean_url(page), executable, recovery=pin, aligned=aligned)
+        table_lean = None
+        if pin.get('declaration_table_lean_sha256'):
+            table_lean = subprocess.check_output(['git', '-C', str(lean_repo), 'show',
+                                                  f'{lean_rev}:problems/{page}/lean/Main.lean'])
+            if sha(table_lean) != pin['declaration_table_lean_sha256']:
+                raise ValueError(f'{page}: declaration table Lean source changed')
+        text, witness = machine(page, path, lean_url(page), executable, recovery=pin, aligned=aligned,
+                                table_lean=table_lean)
         if witness['source_sha256'] != pin['records_sha256']:
             raise ValueError(f'{page}: render records changed while building the preview')
         if pin.get('require_clean_preview') and (witness['mode'] != 'mathml' or witness.get('conversion_errors') != 0):

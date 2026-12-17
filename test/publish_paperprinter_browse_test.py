@@ -99,6 +99,24 @@ class BrowseTest(unittest.TestCase):
             self.assertEqual(5, text.count('<h2>Printer record '))
             self.assertIn('Original printer TeX', text)
 
+    def test_declaration_preview_joins_by_name_and_orders_by_lean(self):
+        lean = b'lemma first : True := by\n  trivial\n\nlemma second : True := by\n  trivial\n'
+        records = [(1, 'second', ''), (2, '_private.Main.0.first', '')]
+        fragment = ('<article class="ltx_document">'
+                    '<section class="ltx_subsection"><h2>Printer record 1</h2><p>Printer second</p></section>'
+                    '<section class="ltx_subsection"><h2>Printer record 2</h2><p>Printer first</p></section>'
+                    '</article>')
+        output = browse.declaration_preview(records, fragment, lean, 'https://example.org')
+        self.assertLess(output.index('Printer first'), output.index('Printer second'))
+        self.assertIn('#L1-L2', output)
+        self.assertIn('#L4-L5', output)
+        self.assertEqual(4, output.count('Not yet authored'))
+        self.assertIn('<th scope="col">Scholia</th>', output)
+        with self.assertRaisesRegex(ValueError, 'unique Lean declaration'):
+            browse.declaration_preview(records, fragment, lean.replace(b'lemma first', b'lemma wrong'), '')
+        with self.assertRaisesRegex(ValueError, 'original printer headings'):
+            browse.declaration_preview(records, fragment.replace('record 2', 'record 1'), lean, '')
+
     def test_reading_copy_does_not_change_index_proof_claim(self):
         rows = [{'page': 'a00J05', 'ordinal': 1, 'evidence': 'pending', 'workflow': '-',
                  'html': None, 'note': '', 'lean_browse': True, 'browse': {'kind': 'draft'}}]

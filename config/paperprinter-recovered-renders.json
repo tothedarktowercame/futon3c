@@ -23,6 +23,7 @@
     "declarations_sha256": "23d9bff293138bba11824bad386ce67bc0af953f1a700228577acd69afb75592",
     "preview_batch_records": 122,
     "require_clean_preview": true,
+    "declaration_table_lean_sha256": "80c3a02fe78dee011644fb704cb63af932b9d4d054885d10250592df876260d0",
     "note": "All render records survived in the replay bundle even though downstream rule checking timed out."
   }
 }
