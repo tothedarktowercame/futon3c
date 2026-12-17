@@ -1,0 +1,56 @@
+;;; right-action-test.el --- Tests for right-action.el -*- lexical-binding: t; -*-
+
+(require 'ert)
+(require 'cl-lib)
+(load-file "/home/joe/code/futon3c/emacs/right-action.el")
+
+(defconst right-action-test--value
+  "[(case_name=\"proposed-only\", contribution=(kind=\"proposed-benefit-path\"), residuals=[\"path-observation\"] ++ [\"participant-confirmation\"] ++ [\"harm-review\"], benefit_certified=false), (case_name=\"checked-benefit-path\", contribution=(kind=\"proposed-benefit-path\"), residuals=[] ++ [] ++ [], benefit_certified=true)]")
+
+(ert-deftest right-action-protocol-ignores-non-json-diagnostics ()
+  (let* ((text (concat "SLOW PARSE: unrelated diagnostic\n"
+                       "{\"status\":\"looked\",\"value\":\"ok\",\"open\":[],\"open_holes\":false}\n"))
+         (events (right-action--protocol-events text)))
+    (should (= 1 (length events)))
+    (should (equal "ok" (right-action--looked-value events)))))
+
+(ert-deftest right-action-parses-typed-residuals-and-certification ()
+  (let ((rows (right-action--parse-benefit-cases right-action-test--value)))
+    (should (= 2 (length rows)))
+    (should (equal
+             ["proposed-only" "proposed-benefit-path"
+              "path-observation, participant-confirmation, harm-review" "no"]
+             (cadr (assoc "proposed-only" rows))))
+    (should (equal
+             ["checked-benefit-path" "proposed-benefit-path" "none" "yes"]
+             (cadr (assoc "checked-benefit-path" rows))))))
+
+(ert-deftest right-action-refuses-open-hazel-holes ()
+  (should-error
+   (right-action--looked-value
+    (list '((status . "looked") (value . "x") (open . []) (open_holes . t))))))
+
+(ert-deftest right-action-runner-populates-inspection-buffer ()
+  (let ((event (json-serialize
+                `((status . "looked")
+                  (value . ,right-action-test--value)
+                  (open . [])
+                  (open_holes . :false)))))
+    (cl-letf (((symbol-function 'right-action--run-hazel)
+               (lambda () event))
+              ((symbol-function 'display-buffer) #'ignore))
+      (right-action-run-benefit-path)
+      (with-current-buffer "*Right action: benefitPath*"
+        (should (= 2 (length tabulated-list-entries)))
+        (should (derived-mode-p 'right-action-account-mode))))))
+
+(ert-deftest right-action-completion-fallback-routes-to-theory ()
+  (let (opened)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _) "Open type theory"))
+              ((symbol-function 'right-action-open-type-theory)
+               (lambda () (setq opened t))))
+      (right-action--completion-dispatch)
+      (should opened))))
+
+;;; right-action-test.el ends here
