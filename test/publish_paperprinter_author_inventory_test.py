@@ -60,6 +60,6 @@ class AuthorInventoryTest(unittest.TestCase):
                                         'preview': 0, 'legacy-completed': 0}, author_inventory=checked)
         self.assertIn('Rendered packet candidate: <strong>1</strong>', output)
         self.assertIn('Rendered packet candidate · later blocker receipt', output)
-        self.assertIn('No aligned HTML published: <strong>1</strong>', output)
+        self.assertIn('No canonical proof published: <strong>1</strong>', output)
         self.assertIn('href="author-inventory.json"', output)
         self.assertNotIn('href="pages/t03J04.html"', output)

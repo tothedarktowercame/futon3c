@@ -35,6 +35,24 @@ sets (`active`, `next`, `cleanup`, `blocked`) are displayed separately from
 the four evidence classes and come only from
 `paperprinter-alignment-state.tsv`.
 
+## Reading copies beside the proof release
+
+Run `python3 scripts/publish_paperprinter_aligned.py --browse-previews` to stage
+reading copies from the exact release author inventory. `browse/<page>.html`
+is never a canonical proof path. A draft reads the exact committed author HTML
+by hash as inert HTML/MathML, omitting author scripts, styles, and nonlocal links.
+For the rest, the approved saved proof records supply a printer-only page without
+an LLM or new Lean export: LaTeXML Oxide renders them, with the original escaped
+printer TeX as a fallback when conversion does not retain all record headings.
+A safely recoverable partial fragment can be shown separately, never spliced
+into the printer text. Pages without approved records keep their Lean link.
+
+The release receipt binds the source and served bytes of each reading copy.
+Unchanged manifest and inventory may carry forward the verified browse layer;
+when changing either, refresh the inventory and explicitly rebuild previews.
+`pages/`, acceptance artifacts, and the scheduler's `pending` classification
+are unchanged by adding reading-copy links.
+
 ## Work board: progress and next action
 
 The index leads with evidence of work achieved (published HTML, machine-qualified

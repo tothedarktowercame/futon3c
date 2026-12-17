@@ -287,7 +287,7 @@ class PublisherTest(unittest.TestCase):
             "counts": {"accepted": 1, "legacy-completed": 0, "preview": 2, "pending": 1},
             "accepted_pages": ["b97A01"], "next_pages": ["b98A01"],
         }
-        text = """<ul><li>A1–A7 machine-qualified: <strong>2</strong></li><li>Legacy aligned HTML: <strong>0</strong></li><li>Preview HTML: <strong>1</strong></li><li>No aligned HTML published: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>No aligned HTML published</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>No aligned HTML published</td><td>next</td></tr></table>"""
+        text = """<ul><li>A1–A7 machine-qualified: <strong>2</strong></li><li>Legacy aligned HTML: <strong>0</strong></li><li>Preview HTML: <strong>1</strong></li><li>No canonical proof published: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>No canonical proof published</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>No canonical proof published</td><td>next</td></tr></table>"""
         with self.assertRaises(publisher.PublicationError):
             publisher.verify_index_claims(text, receipt)
 
@@ -312,7 +312,7 @@ class PublisherTest(unittest.TestCase):
         receipt["claims"][page][0] = "pending"
         text = text.replace('Legacy aligned HTML: <strong>220</strong>',
                             'Legacy aligned HTML: <strong>219</strong>')
-        text = text.replace('No aligned HTML published: <strong>226</strong>', 'No aligned HTML published: <strong>227</strong>')
+        text = text.replace('No canonical proof published: <strong>226</strong>', 'No canonical proof published: <strong>227</strong>')
         row_match = re.search(
             rf'<tr data-status="legacy-completed"[^>]*><td>\d+</td><td>'
             rf'(?:<a [^>]+>)?{page}(?:</a>)?</td>.*?</tr>', text)
@@ -320,7 +320,7 @@ class PublisherTest(unittest.TestCase):
         changed_row = row_match.group(0).replace(
             'data-status="legacy-completed"', 'data-status="pending"', 1).replace(
                 '<td>Legacy aligned HTML</td>',
-                '<td>No aligned HTML published</td>', 1)
+                '<td>No canonical proof published</td>', 1)
         self.assertIn('<td>cleanup</td>', changed_row)
         text = text[:row_match.start()] + changed_row + text[row_match.end():]
         publisher.verify_index_claims(text, receipt)

@@ -20,12 +20,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import paperprinter_workflow
+import paperprinter_browse
 
 EVIDENCE_LABELS = {
     "accepted": "A1–A7 machine-qualified",
     "legacy-completed": "Legacy aligned HTML",
     "preview": "Preview HTML",
-    "pending": "No aligned HTML published",
+    "pending": "No canonical proof published",
 }
 LEAN_REPO = Path("/home/joe/code/apm-lean")
 # A browsing copy, not the authority pin of any alignment packet.
@@ -564,7 +565,7 @@ def author_panel(inventory):
     later_blockers = sum(has_later_blocker(row) for row in inventory["rows"].values())
     counts = "".join(f'<li>{label}: <strong>{totals[key]}</strong></li>'
                      for key, label in AUTHOR_LABELS.items())
-    return (f'<section id="author-inventory"><h2>Authoring inventory: {len(inventory["rows"])} pages without published HTML</h2>'
+    return (f'<section id="author-inventory"><h2>Authoring inventory: {len(inventory["rows"])} pages without a canonical proof release</h2>'
             f'<p>Snapshot {html.escape(inventory["as_of"])}. <a href="{AUTHOR_INVENTORY_NAME}">Download the page-by-page evidence (JSON)</a>.</p>'
             f'<ul>{counts}</ul>'
             '<p>A <strong>rendered packet candidate</strong> has a committed author readiness receipt and HTML matching '
@@ -582,6 +583,7 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
                  work_snapshot: dict | None = None) -> str:
     qc_counts = Counter()
     body = []
+    browse_counts = Counter()
     author_rows = (author_inventory or {}).get("rows", {})
     author_panel_html = author_panel(author_inventory)
     author_filter = ('<label for="author-filter">Authoring</label> <select id="author-filter">'
@@ -593,8 +595,17 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
         link = f'<a href="pages/{page}.html">{page}</a>' if row["html"] else page
         if row.get("lean_browse"):
             link = f'<a href="{lean_browse_url(page)}">{page}</a>'
+        browse = row.get("browse")
+        if browse:
+            browse_counts[browse["kind"]] += 1
         artifact = {"accepted": "Aligned proof", "legacy-completed": "Aligned proof",
                     "preview": "Preview", "pending": "Lean source only" if row.get("lean_browse") else "—"}
+        artifact_text = artifact[row["evidence"]]
+        if browse:
+            label = "Read authored draft" if browse["kind"] == "draft" else "Read printer-only preview"
+            detail = (" · unreviewed" if browse["kind"] == "draft" else
+                      " · partial author draft also available" if "partial" in browse else "")
+            artifact_text = f'<a href="browse/{page}.html">{label}</a>{detail}'
         qc = (qc_snapshot or {}).get("dispositions", {}).get(row["page"])
         qc_label = QC_LABELS.get(qc, "Not recorded") if qc_snapshot else "Unavailable"
         qc_counts[qc_label] += 1
@@ -623,12 +634,12 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             author_cell = f'<td>{html.escape(author_text)}</td>'
         classes = (['printer-census-zero'] if census_value == "0" else []) + (['qc-pass'] if qc == "PASS" else [])
         row_class = f' class="{" ".join(classes)}"' if classes else ""
-        anchor = f' id="page-{page}"' if work_snapshot else ""
+        anchor = f' id="page-{page}"' if work_snapshot or browse else ""
         body.append(
             f'<tr data-status="{row["evidence"]}" data-page="{page}"{row_class} data-census-marker="{census_value}" '
             f'data-manifest-ordinal="{row["ordinal"]}"{author_attr}{anchor}><td>{row["ordinal"]}</td><td>{link}</td>'
             f'<td>{html.escape(EVIDENCE_LABELS[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
-            f'<td>{artifact[row["evidence"]]}</td><td>{qc_label}</td><td>{html.escape(row["note"])}</td>'
+            f'<td>{artifact_text}</td><td>{qc_label}</td><td>{html.escape(row["note"])}</td>'
             f'<td>{row.get("page_defect_count") if row.get("page_defect_count") is not None else "-"}</td>'
             f'<td>{html.escape(census_text)}</td>{author_cell}</tr>'
         )
@@ -652,15 +663,23 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             f'<p><strong>{html.escape(census_only["page"])}</strong>: {marker_text} at census 7; '
             'outside the 449-page publication manifest (listed incomplete); '
             'no Alignment evidence class.</p></section>')
+    browse_panel = ""
+    if browse_counts:
+        browse_panel = (f'<section id="reading-copies"><h2>Read the unpublished work</h2><p>'
+                        f'<strong>{browse_counts["draft"]}</strong> recovered authored drafts and '
+                        f'<strong>{browse_counts["printer"]}</strong> printer-only previews are available in the table. '
+                        'They are reading copies, not accepted proofs. The page ID still opens the pinned Lean source '
+                        'for unpublished pages. Where no preview is listed, use that Lean link.</p>'
+                        '<p><a href="#browse-pages">Find a page and open its reading copy</a>.</p></section>')
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}#working-now{{background:#e7f2ff;border-left:.4rem solid #2368a2;border-radius:.35rem;padding:1rem;margin:1.25rem 0}}#working-now h2{{margin-top:0}}#working-pages{{display:block;font-size:clamp(1.7rem,5vw,3rem);color:#164d7a}}.working-metrics,.working-cards{{display:flex;gap:.8rem;flex-wrap:wrap}}.working-card{{background:#fff;border:1px solid #9bbbd5;border-radius:.3rem;padding:.65rem;min-width:15rem;flex:1}}.working-now-badge{{display:inline-block;margin-left:.4rem;padding:.1rem .35rem;border-radius:.3rem;background:#2368a2;color:#fff;font-size:.75rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr.qc-pass{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}tr[data-status=accepted]{{background:#e8f7e8;box-shadow:inset .3rem 0 #2f7d32}}tr.printer-census-zero{{box-shadow:inset .15rem 0 #aaa}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}.table-scroll{{overflow-x:auto;margin-top:.6rem}}#working-now summary{{cursor:pointer;font-weight:700}}.qc-pass td:nth-child(6){{font-weight:700;color:#164d7a}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><p><a href="#browse-pages">Browse proofs and Lean source</a> · <a href="#working-now">Live scheduler activity</a></p>
-{paperprinter_workflow.render(work_snapshot)}<details aria-labelledby="catalog-summary"><summary id="catalog-summary">Release contents (not work queues)</summary><ul>{summary}</ul><p>Aligned proof links open the rendered comparison. <strong>Lean source only</strong> opens the underlying <code>Main.lean</code> on GitHub at commit <code>{LEAN_BROWSE_REV[:10]}</code>, not an aligned proof or a review record.</p></details>
+{browse_panel}{paperprinter_workflow.render(work_snapshot)}<details aria-labelledby="catalog-summary"><summary id="catalog-summary">Release contents (not work queues)</summary><ul>{summary}</ul><p>Aligned proof links open the rendered comparison. <strong>Lean source only</strong> opens the underlying <code>Main.lean</code> on GitHub at commit <code>{LEAN_BROWSE_REV[:10]}</code>, not an aligned proof or a review record.</p></details>
 {author_panel_html}<section aria-labelledby="read-quality"><h2 id="read-quality">How to read the quality signals</h2><ul>
 <li><strong>Publication:</strong> A1–A7 checks the pinned inputs, render record, site coverage and order, Lean ranges and accounting, marker and old-note dispositions, and HTML integrity. A7 binds the evidence to the exact HTML. Legacy HTML and previews do not have that acceptance evidence in this release.</li>
 <li><strong>Human review (A8):</strong> a separate non-author reading against Lean. This index does not report A8 verdicts.</li>
 <li><strong>Scheduler QC:</strong> latest recorded outcome at release time for the page’s scheduled work, not an A7 or A8 verdict on the linked artifact. Failure may mean the QC job did not complete. No recorded outcome does not mean pass.</li>
 <li><strong>Published page defects:</strong> count of literal “page defect” occurrences in the released HTML. No HTML means not applicable, not zero.</li>
 <li><strong>Historical printer census:</strong> <code>\\grammargap</code> counts at census 7; zero there is not a claim of zero current defects.</li></ul></section>
-<details id="working-now"><summary>Live scheduler activity</summary><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></details><h2 id="browse-pages">Browse all pages</h2><p id="qc-summary">{qc_summary}</p><label for="page-search">Find a page ID</label> <input id="page-search" type="search"> <label for="evidence-filter">Publication</label> <select id="evidence-filter"><option value="">All pages</option>{''.join(f'<option value="{key}">{html.escape(label)}</option>' for key, label in EVIDENCE_LABELS.items())}</select> {author_filter} <output id="result-count" aria-live="polite"></output><div class="table-scroll"><table><thead><tr><th>#</th><th>Page</th><th>Publication</th><th>Release workflow</th><th>Link opens</th><th>Scheduler QC</th><th>Release note</th><th>Published page defects</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Historical printer census</button></th>{"<th>Authoring evidence</th>" if author_inventory else ""}</tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table></div>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}const publicationRows=Array.from(body.rows);
+<details id="working-now"><summary>Live scheduler activity</summary><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></details><h2 id="browse-pages">Browse all pages</h2><p id="qc-summary">{qc_summary}</p><label for="page-search">Find a page ID</label> <input id="page-search" type="search"> <label for="evidence-filter">Publication</label> <select id="evidence-filter"><option value="">All pages</option>{''.join(f'<option value="{key}">{html.escape(label)}</option>' for key, label in EVIDENCE_LABELS.items())}</select> {author_filter} <output id="result-count" aria-live="polite"></output><div class="table-scroll"><table><thead><tr><th>#</th><th>Page</th><th>Publication</th><th>Release workflow</th><th>Reading copy</th><th>Scheduler QC</th><th>Release note</th><th>Published page defects</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Historical printer census</button></th>{"<th>Authoring evidence</th>" if author_inventory else ""}</tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table></div>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}const publicationRows=Array.from(body.rows);
 document.addEventListener("click",event=>{{const link=event.target.closest('#work-board a[href^="#page-"]');if(!link)return;search.value=link.hash.slice(6);evidenceFilter.value="";if(authorFilter)authorFilter.value="";filterRows();}});
 const search=document.getElementById("page-search"), evidenceFilter=document.getElementById("evidence-filter"), authorFilter=document.getElementById("author-filter");
 function filterRows(){{let visible=0;const query=search.value.trim().toLowerCase();for(const row of publicationRows){{row.hidden=!(row.dataset.page.toLowerCase().includes(query)&&(!evidenceFilter.value||row.dataset.status===evidenceFilter.value)&&(!authorFilter||!authorFilter.value||row.dataset.author===authorFilter.value));if(!row.hidden)visible++;}}text("result-count",visible+" of "+publicationRows.length+" pages");}}
@@ -794,6 +813,26 @@ def build(args) -> tuple[Path, dict]:
     final_stage = args.staging / release_id
     os.replace(temp, final_stage)
     attach_lean_browse(rows)
+    browse = None
+    browse_path = final_stage / "browse"
+    prior = (args.public_root / "current").resolve()
+    if getattr(args, "browse_previews", False):
+        if inventory is None:
+            raise PublicationError("reading copies need an author inventory for this manifest")
+        browse = paperprinter_browse.build(browse_path, inventory, lean_browse_url,
+                                           STORAGE_ROOT, args.preview_converter.resolve(strict=True))
+    elif inventory and (prior / "browse").is_dir():
+        prior_receipt = json.loads((prior / "release-receipt.json").read_bytes())
+        if (prior_receipt.get("manifest_sha256") == manifest_hash
+                and prior_receipt.get("author_inventory_sha256") == hashlib.sha256(inventory_bytes).hexdigest()):
+            browse = prior_receipt["browse"]
+            paperprinter_browse.verify(prior / "browse", browse, inventory["rows"])
+            shutil.copytree(prior / "browse", browse_path)
+    if (prior / "browse").is_dir() and browse is None:
+        raise PublicationError("refresh reading copies with --browse-previews before replacing their release")
+    for row in rows:
+        if browse and row["page"] in browse:
+            row["browse"] = browse[row["page"]]
     qc_snapshot = read_qc_snapshot(args.scheduler_state, pages, datetime.now(timezone.utc).isoformat(timespec="seconds"))
     work_snapshot = None
     if inventory:
@@ -864,6 +903,9 @@ def build(args) -> tuple[Path, dict]:
     }
     if inventory is not None:
         receipt["author_inventory_sha256"] = sha256_path(final_stage / AUTHOR_INVENTORY_NAME)
+    if browse is not None:
+        receipt["browse"] = browse
+        receipt["browse_renderer_sha256"] = sha256_path(Path(paperprinter_browse.__file__))
     if work_snapshot:
         receipt["work_board"] = {key: work_snapshot[key] for key in
                                  ("as_of", "inventory_as_of", "state_sha256", "ready_sha256")}
@@ -886,6 +928,9 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
             raise PublicationError("staged author inventory hash changed")
         read_author_inventory(inventory_path.read_bytes(), receipt["manifest_sha256"],
                               {row["page"] for row in records if row["evidence"] == "pending"})
+    if "browse" in receipt:
+        paperprinter_browse.verify(release / "browse", receipt["browse"],
+                                   {row["page"] for row in records if row["evidence"] == "pending"})
     for record in records:
         if record["sha256"] != "-":
             page = release / "pages" / f"{record['page']}.html"
@@ -919,7 +964,7 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
             raise PublicationError(f"index link is missing: {href}")
     if "lean_browse_revision" in receipt and (
             receipt["lean_browse_revision"] != LEAN_BROWSE_REV or actual_lean != expected_lean):
-        raise PublicationError("index Lean links do not match pages without aligned HTML")
+        raise PublicationError("index Lean links do not match pages without canonical proof HTML")
     if "index_sha256" in receipt and sha256_path(release / "index.html") != receipt["index_sha256"]:
         raise PublicationError("staged index hash changed")
     for row in rows:
@@ -1093,6 +1138,12 @@ def verify_http(public_url: str, receipt: dict) -> None:
         data = fetch(urljoin(public_url, "current/" + AUTHOR_INVENTORY_NAME))
         if hashlib.sha256(data).hexdigest() != receipt["author_inventory_sha256"]:
             raise PublicationError("public author inventory hash differs from staged inventory")
+    for kind in ("draft", "printer"):
+        sample = next((page for page, meta in receipt.get("browse", {}).items() if meta["kind"] == kind), None)
+        if sample:
+            data = fetch(urljoin(public_url, f"current/browse/{sample}.html"))
+            if hashlib.sha256(data).hexdigest() != receipt["browse"][sample]["html_sha256"]:
+                raise PublicationError(f"public reading copy differs from staged bytes: {sample}")
     for key in ("accepted", "legacy-completed", "preview"):
         sample = receipt["samples"][key]
         if sample and not fetch(urljoin(public_url, f"current/pages/{sample}.html")):
@@ -1114,6 +1165,8 @@ def options(argv=None):
                         "paperprinter-aligned/campaign/scheduler/state.json")
     parser.add_argument("--scheduler-queue", type=Path, help="ready.jsonl (default: beside scheduler state)")
     parser.add_argument("--author-inventory", type=Path, help="hash-bound author inventory for this release manifest")
+    parser.add_argument("--browse-previews", action="store_true", help="build isolated draft and printer reading copies")
+    parser.add_argument("--preview-converter", type=Path, default=Path.home() / ".local/bin/latexml_oxide")
     parser.add_argument("--publish", action="store_true")
     return parser.parse_args(argv)
 
