@@ -46,7 +46,7 @@
         "m96J04"
       ],
       "worker": "codex-30",
-      "state": "dispatched-owner-join-repair",
+      "state": "dispatched-record-migration-repair",
       "job_id": "invoke-1797487038754-61127-c2f4c04e",
       "dispatched_at": "2026-12-17T05:57:22Z",
       "verdict": "CHANGES_REQUIRED",
@@ -64,6 +64,14 @@
       "successor_worker": "codex-30",
       "successor_dispatched_at": "2026-12-17T06:04:03Z",
       "repair_scope": "stable typed occurrence/owner join in canonical records",
+      "repair1_verdict": "CHANGES_REQUIRED",
+      "repair1_finished_at": "2026-12-17T06:14:11Z",
+      "producer_commit": "63f2498d2432e221f255c3328eef3040bab9b594",
+      "repair1_evidence_commit": "57ff1349b0b63a17ba134abc012953f0b9054f40",
+      "successor2_job_id": "invoke-1797488046898-61163-cdac5b9c",
+      "successor2_worker": "codex-30",
+      "successor2_dispatched_at": "2026-12-17T06:14:11Z",
+      "repair2_scope": "migrate ROWS.steps to typed p_sites identities, resolve multiple contributors, and close proposition coverage",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive_occurrence_ledger(records, authority)",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -158,5 +166,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:05:16Z"
+  "reconciled_at": "2026-12-17T06:14:25Z"
 }
