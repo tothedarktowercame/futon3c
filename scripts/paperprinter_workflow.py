@@ -29,6 +29,13 @@ def kind(value):
     return KINDS.get(value, 'Other work')
 
 
+def task_kind(task_id, task):
+    if (task.get('source') == 'latest-terminal-recovery-v1'
+            and (task_id or '').startswith('terminal-recovery-terminal-recovery-')):
+        return 'Repeat repair recovery'
+    return kind(task.get('kind'))
+
+
 def snapshot(state_path, queue_path, inventory, publication):
     """Produce one next action per unpublished page; never infer an acceptance."""
     state_bytes = state_path.read_bytes()
@@ -71,7 +78,8 @@ def snapshot(state_path, queue_path, inventory, publication):
         if item.get('finished_at'):
             when = datetime.fromisoformat(item['finished_at'])
             if as_of - timedelta(days=1) <= when <= as_of:
-                recent[(kind(tasks.get(item.get('task_id'), {}).get('kind')), disposition)].add(page)
+                task_id = item.get('task_id')
+                recent[(task_kind(task_id, tasks.get(task_id, {})), disposition)].add(page)
     rows = {}
     for page, evidence in inventory['rows'].items():
         retained = evidence['evidence']
@@ -99,9 +107,11 @@ def snapshot(state_path, queue_path, inventory, publication):
             else:
                 action = {'packet': 'review-copy', 'partial': 'resume',
                           'missing-input': 'inputs'}.get(evidence['category'], 'trace')
-        stage_kind = (tasks.get(task_id) or queue.get(task_id) or {}).get('kind')
-        rows[page] = {'action': action, 'kind': kind(stage_kind) if stage_kind else None,
-                      'task_id': task_id, 'qc': disposition, 'qc_kind': kind(tasks.get(qc.get('task_id'), {}).get('kind')) if qc else None,
+        stage_task = tasks.get(task_id) or queue.get(task_id)
+        qc_task_id = qc.get('task_id')
+        rows[page] = {'action': action, 'kind': task_kind(task_id, stage_task) if stage_task else None,
+                      'task_id': task_id, 'qc': disposition,
+                      'qc_kind': task_kind(qc_task_id, tasks.get(qc_task_id, {})) if qc else None,
                       'packet': packet, 'later_receipt': later, 'category': evidence['category']}
     return {'as_of': state['updated_at'], 'inventory_as_of': inventory['as_of'],
             'state_sha256': hashlib.sha256(state_bytes).hexdigest(),
@@ -159,7 +169,8 @@ def render(value):
             '<h3>Next action for each page without published HTML</h3>'
             '<p>One row per page. The board gives recorded scheduler work precedence; the remaining groups are '
             'triage suggestions, not extra queues. “Ready file” means persisted and not dispatched; it is not '
-            'a forecast of auto-generated work. A later note is not proof of a current blocker.</p>'
+            'a forecast of auto-generated work. “Repeat repair recovery” is a retry of an earlier recovery task, '
+            'not new authoring. A later note is not proof of a current blocker.</p>'
             + ''.join(grouped) + '<details><summary>What QC recorded in the 24 hours up to this scheduler tick</summary>'
             '<p>Distinct pages per task kind and outcome (groups can overlap). A pass on a repair or intake is not '
             'a page qualified, a failure is not necessarily a proof defect, and job exits do not count as work achieved.</p>'

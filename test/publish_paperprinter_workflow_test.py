@@ -55,6 +55,16 @@ class WorkBoardTest(unittest.TestCase):
         self.write([{'task_id': 'later', 'page': 'a00J05', 'kind': 'review'}])
         self.assertEqual('qc-active', self.snap()['rows']['a00J05']['action'])
 
+    def test_repeat_repair_recovery_is_visible(self):
+        task_id = 'terminal-recovery-terminal-recovery-some-repair'
+        self.state['tasks'][task_id] = {'kind': 'repair', 'page': 'a00J05', 'status': 'terminal',
+                                        'source': 'latest-terminal-recovery-v1'}
+        self.state['qc_pending'] = [{'page': 'a00J05', 'task_id': task_id}]
+        self.write()
+        value = self.snap()
+        self.assertEqual('Repeat repair recovery', value['rows']['a00J05']['kind'])
+        self.assertIn('1 repeat repair recovery', workflow.render(value))
+
     def test_feed_fragment_is_manifest_and_inventory_bound(self):
         manifest = self.root / 'release-manifest.tsv'
         manifest.write_text('page\tevidence\n' + ''.join(f'{k}\t{v}\n' for k, v in self.publication.items()))
