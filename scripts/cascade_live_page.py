@@ -3267,8 +3267,8 @@ main { max-width:52rem; }
 .cascade-overview h2 { margin:.1rem 0 .35rem; font:650 1.35rem/1.2 system-ui,sans-serif; }.cascade-overview .eyebrow { margin:0; color:#48633e; font:600 11px/1.3 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.09em; }
 .cascade-overview-plot { overflow:hidden; margin:.8rem 0 .25rem; }.cascade-overview svg { display:block; width:100%; height:auto; }
 .cascade-edge { fill:none; stroke:#8b927e; stroke-width:2; opacity:.72; }.cascade-edge:hover { stroke:#315f6b; stroke-width:3; opacity:1; }.cascade-overview marker path { fill:#8b927e; }
-.cascade-node rect { fill:#fffdf7; stroke:#394c42; stroke-width:2; }.cascade-node:hover rect,.cascade-node:focus rect { fill:#eef6e9; stroke:#1f5663; stroke-width:3; }.cascade-node text { fill:#17221c; font:600 14px/1.2 system-ui,sans-serif; text-anchor:middle; pointer-events:none; }
-.cascade-overview-key { font-size:.84rem; color:var(--dim); }.cascade-overview-key > span { display:inline-block; width:2.4rem; border-top:2px solid #8b927e; margin:0 .25rem .2rem 0; }.cascade-relation-ledger { font-size:.86rem; }.cascade-relation-ledger summary { cursor:pointer; font:600 13px/1.5 system-ui,sans-serif; }.cascade-relation-ledger li { margin:.25rem 0; }.cascade-relation-ledger code { color:#4d5e43; }
+.cascade-node rect { fill:#fffdf7; stroke:#394c42; stroke-width:2; }.cascade-node:hover rect,.cascade-node:focus rect { fill:#eef6e9; stroke:#1f5663; stroke-width:3; }.cascade-node text { fill:#17221c; font:600 14px/1.2 system-ui,sans-serif; text-anchor:middle; pointer-events:none; }.cascade-node.fit-tentative rect { stroke-dasharray:6 4; }.cascade-node.fit-partial rect { stroke:#8a6500; }.cascade-node.fit-unmapped rect { fill:#f3f1ec; stroke:#9a3e3e; stroke-dasharray:3 4; }.cascade-node.fit-unmapped text { fill:#714040; }
+.cascade-overview-key { font-size:.84rem; color:var(--dim); }.cascade-overview-key > span { display:inline-block; width:2.4rem; border-top:2px solid #8b927e; margin:0 .25rem .2rem 0; }.cascade-relation-ledger,.cascade-ui-ledger { font-size:.86rem; }.cascade-relation-ledger summary,.cascade-ui-ledger summary { cursor:pointer; font:600 13px/1.5 system-ui,sans-serif; }.cascade-relation-ledger li,.cascade-ui-ledger li { margin:.25rem 0; }.cascade-relation-ledger code,.cascade-ui-ledger code { color:#4d5e43; }
 .cascade-fit { margin:1.6rem 0 2rem; padding:1rem; border:1px solid var(--line); border-radius:10px; background:#fbfaf6; }
 .cascade-fit h2 { margin:.1rem 0 .35rem; font:650 1.35rem/1.2 system-ui,sans-serif; }
 .cascade-fit .eyebrow { margin:0; color:var(--accent); font:600 11px/1.3 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.09em; }
@@ -3291,6 +3291,7 @@ section:target, section:has(:target) { display:block; }
 main:not(:has(section:target)):not(:has(section :target)) #p-futon { display:block; }
 main:has(#p-wm:target, #p-wm :target) nav a[href="#p-wm"], main:has(#p-tc:target, #p-tc :target) nav a[href="#p-tc"],
 main:has(#p-futon:target, #p-futon :target) nav a[href="#p-futon"],
+main:has(#cascade-live:target, #cascade-live :target) nav a[href="#cascade-live"],
 main:not(:has(section:target)):not(:has(section :target)) nav a[href="#p-futon"]
   { color:var(--fg); border-color:var(--line); background:#fff; font-weight:600; }
 .detail { display:none; margin-top:.8rem; border-top:none; padding-top:0; }
@@ -3321,6 +3322,8 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 @media (max-width:640px) { .io, .reader-contract, .typed-hole { grid-template-columns:1fr; } }
 /* The map sits beside the text when the screen is wide enough for both; otherwise it is not shown. */
 #map { display:none; }
+#map:target,#map:has(:target) { display:block; position:static; max-height:none; padding:1rem; outline:4px solid #d59a35; outline-offset:-4px; background:#fff8e9; }
+#map-key:target,#page-promises:target,.card:target { outline:4px solid #d59a35; outline-offset:3px; scroll-margin-top:2rem; }
 @media (min-width:1300px) {
   body { display:grid; grid-template-columns:minmax(0, 22rem) minmax(0, 54.4rem); justify-content:center; align-items:start; }
   main { margin:0; }
@@ -3511,12 +3514,19 @@ def render_cascade_overview(cards, authority):
     """The small Alexander-style cascade; its dense details remain in drill-down views."""
     composition = authority["composition"]
     missing_positions = {node["id"] for node in composition["nodes"]} - set(CASCADE_NODE_POSITIONS)
-    panel_targets = {"gap-index", "cascade-pattern-fit"}
-    missing_targets = [node.get("page_target") for node in composition["nodes"]
-                       if node.get("page_target") not in panel_targets and node.get("page_target") not in cards]
-    if missing_positions or missing_targets:
-        raise ValueError("Cascade overview is missing layout or page targets: %r %r" %
-                         (sorted(missing_positions), missing_targets))
+    panel_targets = {"map", "map-key", "page-promises"}
+    fits = {node["id"]: node.get("ui_fit") or {} for node in composition["nodes"]}
+    fit_fields = set((composition.get("ui_fit_contract") or {}).get("fields") or [])
+    allowed_standings = set((composition.get("ui_fit_contract") or {}).get("standing_vocabulary") or [])
+    bad_fits = [node_id for node_id, fit in fits.items()
+                if fit_fields != {"target", "relation", "standing", "because"} or
+                fit.get("standing") not in allowed_standings or not fit.get("relation") or not fit.get("because") or
+                ((fit.get("standing") == "unmapped") != (fit.get("target") is None))]
+    missing_targets = [fit.get("target") for fit in fits.values()
+                       if fit.get("target") and fit.get("target") not in panel_targets and fit.get("target") not in cards]
+    if missing_positions or missing_targets or bad_fits:
+        raise ValueError("Cascade overview has missing layout, page target, or typed UI fit: %r %r %r" %
+                         (sorted(missing_positions), missing_targets, bad_fits))
     edges = []
     for edge in composition["edges"]:
         title = "%s — %s" % (edge["relation"], edge["because"])
@@ -3533,14 +3543,30 @@ def render_cascade_overview(cards, authority):
                        (x + 105, "0" if i == 0 else "1.15em", html.escape(line))
                        for i, line in enumerate(lines))
         source = source_by_id[node["id"]]
-        nodes.append('<a href="#%s" class="cascade-node" data-pattern-id="%s">'
-                     '<title>%s · source %s</title><rect x="%d" y="%d" width="210" height="58" rx="29"/>'
-                     '<text x="%d" y="%d">%s</text></a>' %
-                     (node["page_target"], html.escape(node["id"]), html.escape(node["id"]),
-                      source["sha256"][:12], x, y, x + 105, y + (29 if len(lines) == 1 else 22), text))
+        fit = fits[node["id"]]
+        title = "%s · %s · %s · %s · source %s" % (
+            node["id"], fit["standing"], fit["relation"], fit["because"], source["sha256"][:12])
+        shape = ('<title>%s</title><rect x="%d" y="%d" width="210" height="58" rx="29"/>'
+                 '<text x="%d" y="%d">%s</text>' %
+                 (html.escape(title), x, y, x + 105, y + (29 if len(lines) == 1 else 22), text))
+        if fit["target"]:
+            nodes.append('<a href="#%s" class="cascade-node fit-%s" data-pattern-id="%s" '
+                         'data-ui-relation="%s" data-ui-standing="%s">%s</a>' %
+                         (fit["target"], fit["standing"], html.escape(node["id"]),
+                          html.escape(fit["relation"]), fit["standing"], shape))
+        else:
+            nodes.append('<g class="cascade-node fit-unmapped" tabindex="0" role="link" aria-disabled="true" '
+                         'data-pattern-id="%s" data-ui-relation="%s" data-ui-standing="unmapped">%s</g>' %
+                         (html.escape(node["id"]), html.escape(fit["relation"]), shape))
     relations = "".join('<li><code>%s</code> — %s</li>' %
                         (html.escape(edge["relation"]), html.escape(edge["because"]))
                         for edge in composition["edges"])
+    ui_fits = "".join('<li data-ui-standing="%s"><b>%s</b> → %s: <code>%s</code> — %s</li>' %
+                      (fit["standing"], html.escape(node["short"]),
+                       ('<a href="#%s">#%s</a>' % (fit["target"], fit["target"]))
+                       if fit["target"] else '<span class="gapmark">no interface target</span>',
+                       html.escape(fit["relation"]), html.escape(fit["because"]))
+                      for node in composition["nodes"] for fit in [fits[node["id"]]])
     return '''<div class="cascade-overview" id="cascade-pattern-overview"
       data-node-count="%d" data-edge-count="%d" data-composition-sha="%s">
       <p class="eyebrow">The pattern language · overview</p>
@@ -3556,9 +3582,10 @@ def render_cascade_overview(cards, authority):
       <p class="cascade-overview-key"><span></span> typed composition, not a causal arrow ·
       <a href="#cascade-pattern-fit">open the governing pattern’s fitted double square</a></p>
       <details class="cascade-relation-ledger"><summary>Why these ten connections are drawn</summary><ol>%s</ol></details>
+      <details class="cascade-ui-ledger"><summary>How these patterns fit the current interface</summary><ol>%s</ol></details>
       <p class="source-pin"><b>Composition pin</b> <code>%s</code> · standing %s</p>
     </div>''' % (len(composition["nodes"]), len(composition["edges"]), authority["composition_sha256"],
-                  "".join(edges), "".join(nodes), relations, authority["composition_sha256"][:12],
+                  "".join(edges), "".join(nodes), relations, ui_fits, authority["composition_sha256"][:12],
                   html.escape(composition.get("standing", "unrecorded")))
 
 
@@ -3566,7 +3593,8 @@ def check_cascade_overview(panel):
     flat = re.sub(r"\s+", " ", panel)
     required = ['id="cascade-pattern-overview"', 'data-node-count="7"', 'data-edge-count="10"',
                 "How the Cascade Live patterns fit together", "typed composition, not a causal arrow",
-                "Why these ten connections are drawn"]
+                "Why these ten connections are drawn", "How these patterns fit the current interface",
+                'data-ui-standing="unmapped"', "no interface target"]
     required += ['data-pattern-id="%s"' % node for node in CASCADE_NODE_POSITIONS]
     return ["pattern cascade overview is missing: " + token for token in required if token not in flat]
 
@@ -3723,25 +3751,31 @@ def render_map(tab_list, cards, index):
     if placed != len(cards):
         raise SystemExit("the map places %d cards but the page has %d" % (placed, len(cards)))
     return ('<aside id="map" aria-label="Map of this page"><p class="mhead">Map <span id="map-here"></span></p>%s'
-            '<p class="mkey"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
+            '<p class="mkey" id="map-key"><span class="mc here"></span> where you are <span class="mc hasgap"></span> '
             'has something missing, unconfirmed or not built <span class="mc improving"></span> baseline exists; a bounded improvement is underway '
             '<span class="mc clear"></span> a kind of gap with none left. Each square is one card or, in the join rooms of the War Machine, one join; point at one for its name. Point at a link in the text and the square it leads to turns blue.</p></aside>' % regions)
 
 
 def render_page(tab_list, cards, facts):
     radios = ""
-    nav = "<nav>%s</nav>" % "".join('<a href="#p-%s">%s</a>' % (t["key"], html.escape(t["tab"])) for t in tab_list)
+    nav = "<nav>%s<a href=\"#cascade-live\">Cascade Live patterns</a></nav>" % "".join(
+        '<a href="#p-%s">%s</a>' % (t["key"], html.escape(t["tab"])) for t in tab_list)
     ids = G.detail_ids()
     panels = ""
     for t in tab_list:
         body = '<div class="top">%s</div>' % G.render_tab(t, detail_ids=ids)
         if t["key"] == "futon":
-            body += facts["cascade_overview"] + facts["cascade_fit_panel"] + render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
+            body += render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
         elif t["key"] == "tc":
             body += render_org(cards)
         elif t["key"] == "wm":
             body += render_wm(cards)
         panels += '<section id="p-%s">%s</section>' % (t["key"], body)
+    panels += ('<section id="cascade-live"><div class="cascade-language-top">'
+               '<h1>Cascade Live pattern language</h1><p>The patterns describe how the interface '
+               'organises the running FUTON record. Select a pattern to highlight the part of the '
+               'interface it currently describes; return here with the browser Back button.</p></div>%s%s</section>' %
+               (facts["cascade_overview"], facts["cascade_fit_panel"]))
     built = int(time.time())
     stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(built))
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"

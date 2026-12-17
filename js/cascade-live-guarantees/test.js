@@ -23,9 +23,10 @@ function good() {
     cascadeFit:{present:true,visible:true,theoryCount:7,transformations:8,events:456,rows:8,
       corners:['THEORY','REALITY-DATA','READING','FITTED RESULT','IF','HOWEVER','BECAUSE','THEN'],fitBottom:400,actTop:395,horizontalOverflow:0},
     cascadeOverview:{present:true,visible:true,nodes:7,edges:10,
-      links:['#cascade-pattern-fit','#step-ACT','#band-assurance','#gap-index','#cascade-registry','#step-SELECT','#cascade-pattern-fit'],
+      fits:[{standing:'direct',target:'#map'},{standing:'direct',target:'#map-key'},{standing:'tentative',target:'#cascade-demo-admission'},{standing:'unmapped',target:null},{standing:'direct',target:'#page-promises'},{standing:'direct',target:'#step-SELECT'},{standing:'partial',target:'#pbloom-collaboration-exhibit'}],
       relations:['establishes-circulation-through','bounds-autonomy-through','keeps-gaps-visible-through','supplies-review-record','records-hold-and-resume','supplies-current-record','requires-source-backed-verdict','supplies-current-gaps','constrains-causal-claims','is-partially-interpreted-by'],
       internalOverflow:0,pageOverflow:0},
+    cascadeUiFits:[{standing:'direct',target:'#map',exists:true,visible:true,outline:4},{standing:'direct',target:'#map-key',exists:true,visible:true,outline:4},{standing:'tentative',target:'#cascade-demo-admission',exists:true,visible:true,outline:4},{standing:'unmapped',target:null,visible:null,outline:null},{standing:'direct',target:'#page-promises',exists:true,visible:true,outline:4},{standing:'direct',target:'#step-SELECT',exists:true,visible:true,outline:4},{standing:'partial',target:'#pbloom-collaboration-exhibit',exists:true,visible:true,outline:4}],
     model: { build: '1', sections: ['p-a', 'p-b'], targets: ['root', 'leaf', 'other', 'p-a', 'p-b'], tabOf: { root: 'p-a', leaf: 'p-a', other: 'p-b' },
       cards: [{ id: 'root', tab: 'p-a', up: 'p-a', down: ['leaf'], kind:'', title:'Root', reader:{} },
               { id: 'leaf', tab: 'p-a', up: 'root', down: [], kind:'hazel-room', title:'Cascade scoring',
@@ -91,6 +92,8 @@ const BAD = [
   ['a fitted double square missing a declared transformation', f => { f.cascadeFit.transformations=7; }, 'the fitted double square keeps theory, data, reading and action visible'],
   ['a pattern overview reduced to one enlarged node', f => { f.cascadeOverview.nodes=1; }, 'the pattern overview is a small linked cascade rather than one enlarged pattern'],
   ['an untyped pattern overview relation', f => { f.cascadeOverview.relations=Array(10).fill('related'); }, 'the pattern overview is a small linked cascade rather than one enlarged pattern'],
+  ['a declared pattern fit whose target does not highlight', f => { f.cascadeUiFits[0].outline=0; }, 'declared pattern fits highlight existing interface elements'],
+  ['an unmapped pattern quietly linked somewhere convenient', f => { f.cascadeUiFits[3].target='#gap-index'; }, 'declared pattern fits highlight existing interface elements'],
 ];
 for (const [what, damage, guarantee] of BAD) {
   test(`refused: ${what}`, () => assert.ok(failing(edit(damage)).includes(guarantee), `${guarantee} passed a page with ${what}`));

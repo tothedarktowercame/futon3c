@@ -175,8 +175,16 @@ const GUARANTEES = {
   'the pattern overview is a small linked cascade rather than one enlarged pattern': Rel((q, f) => {
     const d=f.cascadeOverview||{};
     const bad=!d.present||!d.visible||d.nodes!==7||d.edges!==10||new Set(d.relations||[]).size<7||
-      (d.links||[]).some(x=>!x||x==='#')||d.pageOverflow>0;
+      (d.fits||[]).filter(x=>x.standing==='unmapped'&&x.target===null).length!==1||
+      (d.fits||[]).some(x=>x.standing!=='unmapped'&&(!x.target||x.target==='#'))||d.pageOverflow>0;
     return conde([when(bad),eq(q,{cascadeOverview:d})]);
+  }),
+
+  'declared pattern fits highlight existing interface elements': Rel((q, f) => {
+    const fits=f.cascadeUiFits||[], mapped=fits.filter(x=>x.standing!=='unmapped'), unmapped=fits.filter(x=>x.standing==='unmapped');
+    const bad=fits.length!==7||unmapped.length!==1||unmapped[0].target!==null||
+      mapped.some(x=>!x.exists||!x.visible||x.outline<3);
+    return conde([when(bad),eq(q,{cascadeUiFits:fits})]);
   }),
 };
 

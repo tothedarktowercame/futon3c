@@ -149,11 +149,20 @@ async function walk(url) {
       const shown=el=>el.getClientRects().length>0;
       return {present:true,visible:shown(root),nodes:root.querySelectorAll('.cascade-node').length,
         edges:root.querySelectorAll('.cascade-edge').length,
-        links:[...root.querySelectorAll('.cascade-node')].map(x=>x.getAttribute('href')),
+        fits:[...root.querySelectorAll('.cascade-node')].map(x=>({pattern:x.dataset.patternId,
+          target:x.getAttribute('href'),relation:x.dataset.uiRelation,standing:x.dataset.uiStanding})),
         relations:[...root.querySelectorAll('.cascade-edge')].map(x=>x.dataset.relation),
         internalOverflow:root.querySelector('.cascade-overview-plot').scrollWidth-root.querySelector('.cascade-overview-plot').clientWidth,
         pageOverflow:document.scrollingElement.scrollWidth-innerWidth};
     });
+    const cascadeUiFits=[];
+    for(const fit of cascadeOverview.fits||[]){
+      if(!fit.target){cascadeUiFits.push({...fit,visible:null,outline:null});continue;}
+      await go(fit.target.slice(1));
+      cascadeUiFits.push({...fit,...await page.evaluate(id=>{const el=document.getElementById(id),s=el&&getComputedStyle(el);
+        return {exists:!!el,visible:!!(el&&el.getClientRects().length),outline:s?parseFloat(s.outlineWidth)||0:0};},fit.target.slice(1))});
+    }
+    await go('cascade-live');
     // Narrow-screen legibility is a separate layout contract: the map must leave and evidence
     // identifiers must wrap rather than making the whole document scroll sideways.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -163,7 +172,7 @@ async function walk(url) {
       mobileViews.push(await page.evaluate(SEE));
     }
     return { url: path.basename(url), walked_epoch: Math.floor(Date.now() / 1000), viewport: [1366, 768],
-             model, views, mobileViews, clicks, errors, collaborationDemo, cascadeFit, cascadeOverview, addressAliases, registryMap };
+             model, views, mobileViews, clicks, errors, collaborationDemo, cascadeFit, cascadeOverview, cascadeUiFits, addressAliases, registryMap };
   } finally { await browser.close(); }
 }
 

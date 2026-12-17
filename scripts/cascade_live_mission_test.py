@@ -22,13 +22,15 @@ class TransformationClaimsTest(unittest.TestCase):
         self.assertEqual(64, len(authority["composition_sha256"]))
 
     def test_cascade_overview_has_seven_nodes_ten_typed_edges_and_drilldowns(self):
-        cards = {node["page_target"]: object()
+        cards = {node["ui_fit"]["target"]: object()
                  for node in PAGE.cascade_fit_authority()["composition"]["nodes"]
-                 if node["page_target"] != "gap-index"}
+                 if node["ui_fit"]["target"] and node["ui_fit"]["target"] not in
+                 {"map", "map-key", "page-promises"}}
         panel = PAGE.render_cascade_overview(cards, PAGE.cascade_fit_authority())
         self.assertEqual([], PAGE.check_cascade_overview(panel))
-        self.assertEqual(7, panel.count('class="cascade-node"'))
+        self.assertEqual(7, panel.count('class="cascade-node '))
         self.assertEqual(10, panel.count('class="cascade-edge"'))
+        self.assertEqual(1, panel.count('class="cascade-node fit-unmapped"'))
         self.assertTrue(PAGE.check_cascade_overview(panel.replace('data-edge-count="10"', '', 1)))
 
     def test_cascade_fit_panel_names_theory_data_reading_and_causal_boundary(self):
