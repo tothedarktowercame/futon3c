@@ -175,6 +175,8 @@ COLLAB_EXHIBIT_SPEC = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-v1.e
 COLLAB_EXHIBIT_RECEIPT = os.path.join(PBLOOM_DIR, "collaboration-benefit-cases-receipt-v1.edn")
 COLLAB_NETWORK_OBSERVATION = os.path.join(PBLOOM_DIR, "collaboration-network-observation-v1.edn")
 COLLAB_NETWORK_RECEIPT = os.path.join(PBLOOM_DIR, "collaboration-network-observation-receipt-v1.edn")
+RIGHT_ACTION_RECEIPT = os.path.join(
+    HOME, "code/futon3c/holes/excursions/right-action-combiners/receipt-v0.json")
 CASCADE_PATTERN_DIR = os.path.join(HOME, "code/futon3/library/cascade-live")
 CASCADE_CAMPUS_PATTERN = os.path.join(
     CASCADE_PATTERN_DIR, "generate-the-campus-with-a-small-cascade.flexiarg")
@@ -4228,6 +4230,35 @@ def render_evolution_wrapup():
              probabilities["mixed"] * 100, probabilities["doom"] * 100))
     current = outcome_model.scenario(100, 50, "evidence", 35)
     causes = current["doom_diagnostics"]["exclusive_causes"]
+    with open(RIGHT_ACTION_RECEIPT, encoding="utf-8") as receipt_file:
+        action_receipt = json.load(receipt_file)
+    if action_receipt.get("standing") != "fixture-replayed-not-live-benefit-authority":
+        raise ValueError("unexpected right-action Hazel receipt standing")
+    with open(RIGHT_ACTION_RECEIPT, "rb") as receipt_bytes:
+        receipt_sha = hashlib.sha256(receipt_bytes.read()).hexdigest()
+    buildout = (
+        '<figure id="action-buildout-diagram" aria-labelledby="action-buildout-title">'
+        '<figcaption><span class="section-number">Typed construction diagram</span>'
+        '<strong id="action-buildout-title">What is—and is not—behind the 93.75%% synthetic bloom result?</strong></figcaption>'
+        '<div class="action-buildout" role="img" aria-label="Two typed construction branches combine into a stewarded small-pilot scenario and its synthetic outcome distribution">'
+        '<div class="action-branch"><span class="action-node">work events<small>declared primitive</small></span><i>→</i>'
+        '<span class="action-node">traceable handoffs<small>audit trail</small></span><i>→</i>'
+        '<span class="action-node">public evidence<small>inspectable work</small></span></div>'
+        '<div class="action-branch"><span class="action-node action-hole">◇ community authority<small>required; not established by scenario</small></span><i>→</i>'
+        '<span class="action-node">funded care<small>maintenance assumption</small></span></div>'
+        '<div class="action-combine"><span>branches combine as</span><strong>stewarded@coord-50 · small pilot</strong></div>'
+        '<div class="action-outcomes"><span class="bloom"><b>93.75%%</b> bloom</span>'
+        '<span class="mixed"><b>6.25%%</b> mixed</span><span class="doom"><b>0%%</b> doom</span></div></div>'
+        '<dl class="action-proof-key"><div><dt>Hazel checked</dt><dd><code>benefitPath</code> fixture '
+        '(<code>fixture-replayed-not-live-benefit-authority</code>): residuals '
+        'path observation, participant confirmation, and harm review; certification only when all are empty. '
+        'Receipt <code>%s</code>.</dd></div>'
+        '<div><dt>Exploratory construction</dt><dd>The nested action-language build and its concretizations are generated '
+        'by the Emacs v0 workbench; they are not yet a Hazel-checked module.</dd></div>'
+        '<div><dt>Synthetic outcome</dt><dd>The 93.75%% distribution comes from 160 deterministic prior-predictive draws '
+        'for population 25, coordination 50%%, stewarded technology, and shock 35%%.</dd></div>'
+        '<div><dt>Still open</dt><dd>Community authority, user/contributor composition, observed capability persistence, '
+        'participant confirmation, independent assessment, and harm observations.</dd></div></dl></figure>' % receipt_sha)
     return (
         '<section id="evolution-wrapup" aria-labelledby="evolution-wrapup-title" '
         'data-standing="synthetic-evolutionary-exploration-not-forecast">'
@@ -4238,7 +4269,7 @@ def render_evolution_wrapup():
         'not a social-value score, empirical estimate, or recommendation.</p></header>'
         '<div class="evolution-scroll"><table><thead><tr><th>Fixed environment</th><th>Leading construction</th>'
         '<th>Bloom</th><th>Mixed</th><th>Doom</th></tr></thead><tbody>%s</tbody></table></div>'
-        '<div class="wrapup-findings"><p><strong>Current 43.75%% construction:</strong> its 10 doomed draws are '
+        '%s<div class="wrapup-findings"><p><strong>Current 43.75%% construction:</strong> its 10 doomed draws are '
         '%d critical-need-only, %d maintenance-only, and %d compound. In this fixture, avoiding doom means examining '
         'the weakest holder–need boundary, not merely raising average capacity.</p>'
         '<p><strong>Missing population model:</strong> user/contributor composition → outcome parameters remains a '
@@ -4247,7 +4278,7 @@ def render_evolution_wrapup():
         'benefit question, evidence boundary, construction comparison, adverse case, and an inspectable search. '
         'Real population effects require a preregistered pilot and independent observations; further synthetic '
         'elaboration is not evidence.</p></section>' %
-        ("".join(rows), causes["critical-need-only"]["samples"],
+        ("".join(rows), buildout, causes["critical-need-only"]["samples"],
          causes["maintenance-only"]["samples"], causes["compound"]["samples"]))
 
 
@@ -4492,6 +4523,7 @@ body{max-width:90rem}.capacity-figure{width:1400px}
 #outcome-space{margin:4rem auto;padding:2.5rem;background:#f4f8f6;border:1px solid #aebfba}#outcome-space>header{max-width:62rem}#outcome-space h2{font:400 clamp(2rem,4vw,3.2rem)/1.05 Georgia,serif;color:#173f49}.outcome-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:#aebfba;border:1px solid #aebfba;margin:2rem 0}.outcome-controls label{display:flex;flex-direction:column;gap:.55rem;background:#fff;padding:1rem;font-size:.78rem;font-weight:700;color:#384b50}.outcome-controls select,.outcome-controls input{width:100%}.outcome-controls output{font:600 1rem Georgia,serif;color:#173f49}.outcome-probabilities{background:#fff;padding:1.5rem;border:1px solid #cbd9da}.probability-bar{height:2.2rem;display:flex;overflow:hidden;border-radius:.3rem;background:#eee}.probability-bar span{display:block;min-width:0;transition:width .25s}.probability-bar [data-region="bloom"]{background:#31806e}.probability-bar [data-region="mixed"]{background:#d9aa48}.probability-bar [data-region="doom"]{background:#9e4b46}.outcome-probabilities dl{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}.outcome-probabilities dl div{border-top:4px solid #31806e;padding-top:.45rem}.outcome-probabilities dl div:nth-child(2){border-color:#d9aa48}.outcome-probabilities dl div:nth-child(3){border-color:#9e4b46}.outcome-probabilities dt{text-transform:uppercase;letter-spacing:.07em;font-size:.72rem}.outcome-probabilities dd{font:400 2rem Georgia,serif;margin:0}.target-verdict{border-left:3px solid #9e4b46;padding-left:.8rem}.target-verdict[data-met="true"]{border-color:#31806e}.distribution-grid{display:grid;grid-template-columns:minmax(18rem,.7fr) minmax(30rem,1.3fr);gap:1.5rem;margin:1.5rem 0}.distribution-grid figure{margin:0;background:#fff;padding:1rem;border:1px solid #cbd9da}.distribution-grid figcaption{font:600 1rem Georgia,serif;margin-bottom:1rem}.floor-histogram{height:13rem;display:flex;align-items:end;gap:3px;border-bottom:1px solid #60767c}.floor-histogram span{flex:1;height:calc(var(--n) / var(--max, 160) * 100%);min-height:1px;background:#247486}.axis{display:flex;justify-content:space-between;font-size:.7rem;color:#596273}.matrix-scroll{overflow:auto}#needs-matrix{border-collapse:collapse;font-size:.68rem;width:100%}#needs-matrix th,#needs-matrix td{padding:.45rem .3rem;border:2px solid #fff;text-align:center}#needs-matrix th{font-weight:600}#needs-matrix td[data-level="0"]{background:#f4d8d2}#needs-matrix td[data-level="1"]{background:#f5e5bb}#needs-matrix td[data-level="2"]{background:#e8e8c8}#needs-matrix td[data-level="3"]{background:#c9e2d9}#needs-matrix td[data-level="4"]{background:#82bbaa}.model-boundary{background:#fffaf0;border-left:4px solid #b36b16;padding:1rem;margin:1.5rem 0}.adverse-case{background:#fff;border-left:4px solid #9e4b46;padding:1rem 1.25rem}.adverse-case h3{margin:.1rem 0 .4rem;color:#703632}.typed-inputs{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:#aebfba;border:1px solid #aebfba;margin:1.5rem 0}.typed-inputs div{background:#fff;padding:1rem}.typed-inputs dt{font-weight:700;color:#173f49}.typed-inputs dd{margin:.35rem 0;font-size:.82rem;color:#4e555e}.model-interface{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem}.model-interface div{background:#fff;padding:1rem}.model-interface dt{font-weight:700}.model-interface dd{margin:.3rem 0 0}@media(max-width:900px){.outcome-controls,.typed-inputs{grid-template-columns:1fr 1fr}.distribution-grid{grid-template-columns:1fr}}@media(max-width:560px){#outcome-space{padding:1.2rem}.outcome-controls,.typed-inputs{grid-template-columns:1fr}.outcome-probabilities dl,.model-interface{grid-template-columns:1fr}}
 .outcome-scenarios{display:grid;gap:1.25rem;margin:2rem 0}.outcome-scenario{background:#fff;padding:1.25rem;border:1px solid #cbd9da}.outcome-scenario h3{margin:.1rem 0 .8rem}.outcome-scenario .typed-inputs{grid-template-columns:repeat(4,minmax(0,1fr));margin:.75rem 0}.static-distribution{display:flex;min-height:3.2rem;overflow:hidden}.static-distribution .mass{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:.3rem .5rem;color:#102b30;font-size:.76rem}.static-distribution .bloom{background:#8fc8b9}.static-distribution .mixed{background:#efd48e}.static-distribution .doom{background:#dfa29d}@media(max-width:700px){.outcome-scenario .typed-inputs{grid-template-columns:1fr 1fr}.static-distribution{display:grid;overflow:visible}.static-distribution .mass{width:auto!important}}
 #evolution-wrapup{margin:4rem auto 2rem;max-width:74rem;padding:2.5rem;border-top:4px solid #173f49;background:#f8fbfb}#evolution-wrapup>header{max-width:60rem}#evolution-wrapup h2{font:400 2.2rem/1.1 Georgia,serif;color:#173f49}.evolution-scroll{overflow-x:auto}.evolution-scroll table{border-collapse:collapse;width:100%;background:#fff}.evolution-scroll th,.evolution-scroll td{text-align:left;padding:.75rem;border-top:1px solid #cbd9da;white-space:nowrap}.wrapup-findings{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.5rem 0}.wrapup-findings p{margin:0;padding:1rem;background:#fff;border-left:3px solid #247486}.wrapup-boundary{border-left:3px solid #b36b16;padding:.6rem 0 .6rem 1rem;max-width:60rem}@media(max-width:700px){#evolution-wrapup{padding:1.25rem}.wrapup-findings{grid-template-columns:1fr}}
+#action-buildout-diagram{margin:2rem 0;padding:1.25rem;background:#fff;border:1px solid #b9c9cc}#action-buildout-diagram figcaption{display:flex;flex-direction:column;gap:.3rem;margin-bottom:1.2rem}#action-buildout-diagram figcaption strong{font:400 1.5rem/1.15 Georgia,serif;color:#173f49}.action-buildout{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.action-branch{display:flex;align-items:stretch;gap:.45rem}.action-branch i{align-self:center;font-style:normal;color:#247486}.action-node{display:flex;flex:1;min-width:0;flex-direction:column;justify-content:center;padding:.7rem;border-top:3px solid #247486;background:#edf7f7;font-weight:650}.action-node small{font-weight:400;color:#596273;margin-top:.25rem}.action-hole{border:2px dashed #b36b16;background:#fffaf0}.action-combine{grid-column:1/-1;display:flex;align-items:baseline;justify-content:center;gap:.7rem;padding:.7rem;border-top:1px solid #8da1a6;border-bottom:1px solid #8da1a6}.action-combine span{color:#596273}.action-outcomes{grid-column:1/-1;display:grid;grid-template-columns:93.75fr 6.25fr minmax(4rem,0fr);min-height:4rem}.action-outcomes span{display:flex;flex-direction:column;justify-content:center;padding:.45rem;min-width:0}.action-outcomes .bloom{background:#8fc8b9}.action-outcomes .mixed{background:#efd48e}.action-outcomes .doom{background:#dfa29d}.action-proof-key{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#cbd9da;margin:1.25rem 0 0}.action-proof-key div{background:#f8fbfb;padding:.8rem}.action-proof-key dt{font-weight:700;color:#173f49}.action-proof-key dd{margin:.25rem 0;font-size:.86rem;color:#384b50}@media(max-width:700px){.action-buildout,.action-proof-key{grid-template-columns:1fr}.action-branch{flex-direction:column}.action-branch i{transform:rotate(90deg)}.action-outcomes{grid-template-columns:1fr}.action-combine,.action-outcomes{grid-column:1}.action-outcomes span{min-height:3rem}}
 """
     catalogue_html = render_capacity_catalogue(catalogue)
     catalogue_bridge = render_catalogue_bridge()
@@ -4617,6 +4649,12 @@ def check_capacity_herd_chapter(page):
         "its 10 doomed draws are 10 critical-need-only, 0 maintenance-only, and 0 compound",
         "user/contributor composition → outcome parameters remains a typed missing port",
         "Stop condition for this chapter:", "further synthetic elaboration is not evidence",
+        'id="action-buildout-diagram"', "What is—and is not—behind the 93.75% synthetic bloom result?",
+        "◇ community authority", "required; not established by scenario",
+        "branches combine as", "stewarded@coord-50 · small pilot",
+        "Hazel checked", "fixture-replayed-not-live-benefit-authority",
+        "The nested action-language build and its concretizations are generated by the Emacs v0 workbench",
+        "160 deterministic prior-predictive draws", "Community authority, user/contributor composition",
     ])
     fails = [token for token in required if token not in page]
     if page.count('class="narrative-step" tabindex="0"') != 4:
