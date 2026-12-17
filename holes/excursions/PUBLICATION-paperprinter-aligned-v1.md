@@ -80,8 +80,14 @@ prose and selects series/evaluation operands by the Lean signature rather than
 assuming reconstructed terms retain binder flags. In particular, `a92J04`
 regenerates the actual series operand, not a square. The 26-declaration source
 regression set across 14 pages converted with 93 errors before and zero after
-on the R5 repair line, with the same ordered headings; see
-`~/storage/paperprinter-aligned/openai-21-source-tex/strict-26/receipt.json`.
+on the R5 repair line and 78 to zero on the full-run producer line, with the
+same ordered headings in each comparison and unchanged grammar-gap counts on
+the full-run line. Strict receipts and `producer-replay-witness.json` are under
+`~/storage/paperprinter-aligned/openai-21-source-tex/`. The wider R5 audit
+(`before/raw-65` and `after/raw-65`) sampled 65 declarations; 64 returned usable
+records on both sides, with 170 raw converter errors before and none after
+(the after set combines the two repair checkpoints). One `m03J01` declaration
+hit the 300-second producer limit on both sides and is not a successful replay.
 This is a targeted replay using the retained typed corpus, not an all-pages
 rerun at the current public Lean pin, producer adoption, or deployment. Saved
 preview copies keep their compatibility path until they have new suppliers.
