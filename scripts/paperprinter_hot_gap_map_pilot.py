@@ -58,7 +58,7 @@ def run(pages, output, olean_root, surface_root, memory_ceiling_mib):
             raise RuntimeError(f"hot-map/memory-ceiling:{rss_mib:.1f}>{memory_ceiling_mib}")
     current, peak = tracemalloc.get_traced_memory()
     receipt = {"schema": SCHEMA, "status": "capacity-measured",
-               "family": "marker-converse-and-disposition", "pages": list(pages),
+               "family": "neutral-proof-capacity-sample", "pages": list(pages),
                "aggregate_core_ceiling": 13, "worker_core_use": 1,
                "memory_ceiling_mib": memory_ceiling_mib,
                "declarations_retained": len(held), "measurements": measurements,

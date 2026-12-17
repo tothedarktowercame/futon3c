@@ -42,3 +42,9 @@ def test_shared_repairs_form_batch_opportunity_but_reviews_do_not():
         "gate": ("load retained formal structures once; map shared repair; "
                  "serialize affected nodes; independent PASS per affected page"),
     }]
+
+
+def test_acceptance_contract_terms_do_not_override_named_defect_family():
+    task = {"task_id": "p-html-whitespace-repair", "prompt":
+            "also verify markers transport inventory trust and semantic prose"}
+    assert board.gap_family(task) == "html-whitespace-producer"

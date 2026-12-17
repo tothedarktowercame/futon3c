@@ -1,0 +1,17 @@
+{
+  "schema":"paperprinter-hot-gap-map-queue/v1",
+  "aggregate_core_ceiling":13,
+  "exploration_concurrency":4,
+  "maximum_exploration_concurrency":8,
+  "exploration_cores_per_item":1,
+  "equivalence_cores_per_item":4,
+  "sequence":[
+    {"id":"hot-gap-map/marker-converse-and-disposition/v1","family":"marker-converse-and-disposition","pages":["a98J03","m93J02","t01J03","tunk03"],"worker":"codex-33","state":"returned-rule","expected_return":"reversible rule or typed no-rule plus cold/hot gate","return":"derive canonical marker ledger and exactly-one rendered owner; dispositions remain page-local"},
+    {"id":"hot-gap-map/inventory-and-site-coverage/v1","family":"inventory-and-site-coverage","pages":["b00J01","b01A04","b94J04","m96J04"],"worker":"hot_inventory","state":"returned-rule","expected_return":"reversible rule or typed no-rule plus cold/hot gate","return":"derive_occurrence_ledger(records, authority)"},
+    {"id":"hot-gap-map/render-determinism/v2","family":"render-determinism","pages":["a99J04","b03J02","t96J05"],"worker":"hot_render","state":"returned-refused","expected_return":"reversible rule or typed no-rule plus cold/hot gate","return":"shared symptom; run STRICT_COLD_RENDER traces before repair"},
+    {"id":"hot-gap-map/html-whitespace-producer/v1","family":"html-whitespace-producer","pages":["a95J05","a97J04"],"worker":"hot_html","state":"returned-refused","expected_return":"reversible rule or typed no-rule plus cold/hot gate","return":"hot-map/no-shared-defect"}
+  ],
+  "stage_order":["family-census","reversible-rule-or-typed-no-rule","sample-application","cold-hot-equivalence","retained-receipt"],
+  "return_timeout_seconds":1800,
+  "promotion_rule":"equivalence stage may use four cores only when aggregate admitted cores remain <=13"
+}
