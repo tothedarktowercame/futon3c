@@ -171,6 +171,13 @@ const GUARANTEES = {
       JSON.stringify(d.corners)!==JSON.stringify(expected)||d.fitBottom>d.actTop+10||d.horizontalOverflow>0;
     return conde([when(bad),eq(q,{doubleSquare:d})]);
   }),
+
+  'the pattern overview is a small linked cascade rather than one enlarged pattern': Rel((q, f) => {
+    const d=f.cascadeOverview||{};
+    const bad=!d.present||!d.visible||d.nodes!==7||d.edges!==10||new Set(d.relations||[]).size<7||
+      (d.links||[]).some(x=>!x||x==='#')||d.pageOverflow>0;
+    return conde([when(bad),eq(q,{cascadeOverview:d})]);
+  }),
 };
 
 // Measured and reported, not yet a guarantee: cards taller than one laptop screen.

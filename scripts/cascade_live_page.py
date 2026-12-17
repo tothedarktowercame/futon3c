@@ -179,6 +179,7 @@ CASCADE_CAMPUS_PATTERN = os.path.join(
     CASCADE_PATTERN_DIR, "generate-the-campus-with-a-small-cascade.flexiarg")
 CASCADE_CAUSAL_PATTERN = os.path.join(
     CASCADE_PATTERN_DIR, "declare-the-causal-reading-separately.flexiarg")
+CASCADE_COMPOSITION = os.path.join(CASCADE_PATTERN_DIR, "cascade-composition-v1.json")
 
 CASCADE_FIT_ROWS = [
     ("ESTABLISH-THE-WHOLE", "Authoritative specification registry", "cascade-registry"),
@@ -3262,6 +3263,12 @@ main { max-width:52rem; }
 .gapindex td, .gapindex th { border-top:1px solid var(--line); padding:.2rem .4rem; text-align:left; vertical-align:top; }
 .gapindex td:last-child { color:var(--dim); width:42%; }
 .card a { color:#234a7a; } .k-entry { border-width:2px; }
+.cascade-overview { margin:1.6rem 0 2rem; padding:1rem; border:1px solid var(--line); border-radius:10px; background:#f7f8f4; }
+.cascade-overview h2 { margin:.1rem 0 .35rem; font:650 1.35rem/1.2 system-ui,sans-serif; }.cascade-overview .eyebrow { margin:0; color:#48633e; font:600 11px/1.3 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.09em; }
+.cascade-overview-plot { overflow:hidden; margin:.8rem 0 .25rem; }.cascade-overview svg { display:block; width:100%; height:auto; }
+.cascade-edge { fill:none; stroke:#8b927e; stroke-width:2; opacity:.72; }.cascade-edge:hover { stroke:#315f6b; stroke-width:3; opacity:1; }.cascade-overview marker path { fill:#8b927e; }
+.cascade-node rect { fill:#fffdf7; stroke:#394c42; stroke-width:2; }.cascade-node:hover rect,.cascade-node:focus rect { fill:#eef6e9; stroke:#1f5663; stroke-width:3; }.cascade-node text { fill:#17221c; font:600 14px/1.2 system-ui,sans-serif; text-anchor:middle; pointer-events:none; }
+.cascade-overview-key { font-size:.84rem; color:var(--dim); }.cascade-overview-key > span { display:inline-block; width:2.4rem; border-top:2px solid #8b927e; margin:0 .25rem .2rem 0; }.cascade-relation-ledger { font-size:.86rem; }.cascade-relation-ledger summary { cursor:pointer; font:600 13px/1.5 system-ui,sans-serif; }.cascade-relation-ledger li { margin:.25rem 0; }.cascade-relation-ledger code { color:#4d5e43; }
 .cascade-fit { margin:1.6rem 0 2rem; padding:1rem; border:1px solid var(--line); border-radius:10px; background:#fbfaf6; }
 .cascade-fit h2 { margin:.1rem 0 .35rem; font:650 1.35rem/1.2 system-ui,sans-serif; }
 .cascade-fit .eyebrow { margin:0; color:var(--accent); font:600 11px/1.3 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.09em; }
@@ -3419,15 +3426,31 @@ def render_detail(cards, facts):
 
 
 def cascade_fit_authority():
-    """The two declared patterns behind the fitted-square drawing, pinned by content."""
+    """The declared pattern composition and its sources, pinned by content."""
+    with open(CASCADE_COMPOSITION, encoding="utf-8") as source_file:
+        composition = json.load(source_file)
+    if composition.get("schema") != "cascade-live/pattern-composition-v1":
+        raise ValueError("unexpected Cascade Live composition schema")
+    nodes = composition.get("nodes") or []
+    edges = composition.get("edges") or []
+    ids = {node.get("id") for node in nodes}
+    if len(ids) != len(nodes) or composition.get("entry") not in ids:
+        raise ValueError("Cascade Live composition has duplicate nodes or no declared entry")
+    if any(edge.get("from") not in ids or edge.get("to") not in ids or
+           not edge.get("relation") or not edge.get("because") for edge in edges):
+        raise ValueError("Cascade Live composition has an untyped or dangling edge")
+    layers = {node["id"]: node.get("layer") for node in nodes}
+    if any(layers[edge["from"]] >= layers[edge["to"]] for edge in edges):
+        raise ValueError("Cascade Live composition is not ordered by its declared layers")
     sources = []
-    for path in (CASCADE_CAMPUS_PATTERN, CASCADE_CAUSAL_PATTERN):
+    for node in nodes:
+        path = os.path.join(CASCADE_PATTERN_DIR, node.get("source", ""))
         with open(path, "rb") as source_file:
             raw = source_file.read()
         text = raw.decode("utf-8")
         identity = re.search(r"^@flexiarg\s+(\S+)\s*$", text, flags=re.M)
-        if not identity:
-            raise ValueError("Cascade Live fit source has no @flexiarg identity: " + path)
+        if not identity or identity.group(1) != node["id"]:
+            raise ValueError("Cascade Live composition node differs from its source identity: " + path)
         sources.append({"path": path, "id": identity.group(1),
                         "sha256": hashlib.sha256(raw).hexdigest()})
     with open(CASCADE_CAMPUS_PATTERN, encoding="utf-8") as source_file:
@@ -3436,7 +3459,116 @@ def cascade_fit_authority():
     expected = [row[0] for row in CASCADE_FIT_ROWS]
     if transformations != expected:
         raise ValueError("Cascade Live fit transformations differ from the declared pattern: %r" % transformations)
-    return {"sources": sources, "transformations": transformations}
+    with open(CASCADE_COMPOSITION, "rb") as source_file:
+        composition_sha = hashlib.sha256(source_file.read()).hexdigest()
+    return {"sources": sources, "transformations": transformations,
+            "composition": composition, "composition_sha256": composition_sha}
+
+
+CASCADE_NODE_POSITIONS = {
+    "cascade-live/generate-the-campus-with-a-small-cascade": (245, 20),
+    "cascade-live/record-at-the-act": (245, 130),
+    "cascade-live/no-work-done-on-its-authors-word": (55, 240),
+    "cascade-live/unattended-work-waits-at-a-named-point": (435, 240),
+    "cascade-live/every-claim-points-at-a-source": (55, 350),
+    "cascade-live/derive-priorities-from-the-record": (55, 480),
+    "cascade-live/declare-the-causal-reading-separately": (435, 480),
+}
+
+
+def _cascade_label_lines(label):
+    words, lines = label.split(), []
+    for word in words:
+        if not lines or len(lines[-1]) + len(word) + 1 > 24:
+            lines.append(word)
+        else:
+            lines[-1] += " " + word
+    return lines[:2]
+
+
+def _cascade_edge_path(source, target):
+    sx, sy = CASCADE_NODE_POSITIONS[source]
+    tx, ty = CASCADE_NODE_POSITIONS[target]
+    sx, sy, tx, ty = sx + 105, sy + 58, tx + 105, ty
+    special = {
+        ("cascade-live/generate-the-campus-with-a-small-cascade",
+         "cascade-live/every-claim-points-at-a-source"):
+            "M %d %d C 20 95, 20 345, %d %d" % (sx, sy, tx, ty),
+        ("cascade-live/generate-the-campus-with-a-small-cascade",
+         "cascade-live/declare-the-causal-reading-separately"):
+            "M %d %d C 680 95, 680 475, %d %d" % (sx, sy, tx, ty),
+        ("cascade-live/record-at-the-act",
+         "cascade-live/derive-priorities-from-the-record"):
+            "M %d %d C 295 275, 250 440, %d %d" % (sx, sy, tx, ty),
+    }
+    if (source, target) in special:
+        return special[(source, target)]
+    mid = (sy + ty) / 2
+    return "M %d %d C %d %.1f, %d %.1f, %d %d" % (sx, sy, sx, mid, tx, mid, tx, ty)
+
+
+def render_cascade_overview(cards, authority):
+    """The small Alexander-style cascade; its dense details remain in drill-down views."""
+    composition = authority["composition"]
+    missing_positions = {node["id"] for node in composition["nodes"]} - set(CASCADE_NODE_POSITIONS)
+    panel_targets = {"gap-index", "cascade-pattern-fit"}
+    missing_targets = [node.get("page_target") for node in composition["nodes"]
+                       if node.get("page_target") not in panel_targets and node.get("page_target") not in cards]
+    if missing_positions or missing_targets:
+        raise ValueError("Cascade overview is missing layout or page targets: %r %r" %
+                         (sorted(missing_positions), missing_targets))
+    edges = []
+    for edge in composition["edges"]:
+        title = "%s — %s" % (edge["relation"], edge["because"])
+        edges.append('<path class="cascade-edge" data-relation="%s" d="%s" marker-end="url(#cascade-arrow)">'
+                     '<title>%s</title></path>' %
+                     (html.escape(edge["relation"]), _cascade_edge_path(edge["from"], edge["to"]),
+                      html.escape(title)))
+    nodes = []
+    source_by_id = {source["id"]: source for source in authority["sources"]}
+    for node in composition["nodes"]:
+        x, y = CASCADE_NODE_POSITIONS[node["id"]]
+        lines = _cascade_label_lines(node["short"])
+        text = "".join('<tspan x="%d" dy="%s">%s</tspan>' %
+                       (x + 105, "0" if i == 0 else "1.15em", html.escape(line))
+                       for i, line in enumerate(lines))
+        source = source_by_id[node["id"]]
+        nodes.append('<a href="#%s" class="cascade-node" data-pattern-id="%s">'
+                     '<title>%s · source %s</title><rect x="%d" y="%d" width="210" height="58" rx="29"/>'
+                     '<text x="%d" y="%d">%s</text></a>' %
+                     (node["page_target"], html.escape(node["id"]), html.escape(node["id"]),
+                      source["sha256"][:12], x, y, x + 105, y + (29 if len(lines) == 1 else 22), text))
+    relations = "".join('<li><code>%s</code> — %s</li>' %
+                        (html.escape(edge["relation"]), html.escape(edge["because"]))
+                        for edge in composition["edges"])
+    return '''<div class="cascade-overview" id="cascade-pattern-overview"
+      data-node-count="%d" data-edge-count="%d" data-composition-sha="%s">
+      <p class="eyebrow">The pattern language · overview</p>
+      <h2>How the Cascade Live patterns fit together</h2>
+      <p class="lead">A small generative cascade establishes the whole, branches into recording,
+      review and bounded autonomy, then reconverges in priority-setting and separately declared causal
+      interpretation. Select a pattern to inspect the part of FUTON where it is presently fitted.</p>
+      <div class="cascade-overview-plot"><svg viewBox="0 0 700 558" role="img"
+        aria-label="Seven Cascade Live patterns joined by ten typed composition relations">
+        <defs><marker id="cascade-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z"/></marker></defs>
+        <g class="cascade-edges">%s</g><g class="cascade-nodes">%s</g>
+      </svg></div>
+      <p class="cascade-overview-key"><span></span> typed composition, not a causal arrow ·
+      <a href="#cascade-pattern-fit">open the governing pattern’s fitted double square</a></p>
+      <details class="cascade-relation-ledger"><summary>Why these ten connections are drawn</summary><ol>%s</ol></details>
+      <p class="source-pin"><b>Composition pin</b> <code>%s</code> · standing %s</p>
+    </div>''' % (len(composition["nodes"]), len(composition["edges"]), authority["composition_sha256"],
+                  "".join(edges), "".join(nodes), relations, authority["composition_sha256"][:12],
+                  html.escape(composition.get("standing", "unrecorded")))
+
+
+def check_cascade_overview(panel):
+    flat = re.sub(r"\s+", " ", panel)
+    required = ['id="cascade-pattern-overview"', 'data-node-count="7"', 'data-edge-count="10"',
+                "How the Cascade Live patterns fit together", "typed composition, not a causal arrow",
+                "Why these ten connections are drawn"]
+    required += ['data-pattern-id="%s"' % node for node in CASCADE_NODE_POSITIONS]
+    return ["pattern cascade overview is missing: " + token for token in required if token not in flat]
 
 
 def render_cascade_fit_square(cards, registry=None, authority=None):
@@ -3604,7 +3736,7 @@ def render_page(tab_list, cards, facts):
     for t in tab_list:
         body = '<div class="top">%s</div>' % G.render_tab(t, detail_ids=ids)
         if t["key"] == "futon":
-            body += facts["cascade_fit_panel"] + render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
+            body += facts["cascade_overview"] + facts["cascade_fit_panel"] + render_index(cards, facts["index"], facts["history"]) + render_detail(cards, facts)
         elif t["key"] == "tc":
             body += render_org(cards)
         elif t["key"] == "wm":
@@ -4692,10 +4824,13 @@ def tabs_for_page():
 def main(argv):
     tab_list = tabs_for_page()
     cards, facts = build()
-    facts["cascade_fit_panel"] = render_cascade_fit_square(cards)
+    fit_authority = cascade_fit_authority()
+    facts["cascade_overview"] = render_cascade_overview(cards, fit_authority)
+    facts["cascade_fit_panel"] = render_cascade_fit_square(cards, authority=fit_authority)
     source = G.tc_text()
     fails = G.run_checks(tab_list, source) + check_links(cards) + check_reachable(cards) + check_io(cards) \
-        + check_index(cards, facts["index"]) + check_cascade_fit_square(facts["cascade_fit_panel"])
+        + check_index(cards, facts["index"]) + check_cascade_overview(facts["cascade_overview"]) \
+        + check_cascade_fit_square(facts["cascade_fit_panel"])
     caught, missed = bad_cases(cards, facts["index"])
     g_caught, g_missed = G.bad_cases(tab_list, source)
     for line in fails:
@@ -4712,6 +4847,10 @@ def main(argv):
     for line in caught:
         print("bad case refused: " + line[:140])
     print("checks pass; %d + %d bad cases refused" % (len(caught), len(g_caught)))
+    for token in ("data-node-count=\"7\"", "data-edge-count=\"10\"",
+                  "typed composition, not a causal arrow", "Why these ten connections are drawn"):
+        if not check_cascade_overview(facts["cascade_overview"].replace(token, "", 1)):
+            raise ValueError("pattern cascade overview plant was not rejected: " + token)
     for token in ("Rear square · fit", "Front square · act", "Reality-data",
                   "predicted benefit occurred", "causal arrow", 'data-transformation-count="8"'):
         if not check_cascade_fit_square(facts["cascade_fit_panel"].replace(token, "", 1)):

@@ -22,6 +22,10 @@ function good() {
       both:{initial:{visible:[]},steps:Array.from({length:13},(_,i)=>({visible:Array(i+1).fill('b'),join:i===12,sourceCounts:['4','1','6','2'],prospective:i===12?['prospective — not accomplished','prospective — not accomplished','prospective — not accomplished']:[]}))}}},
     cascadeFit:{present:true,visible:true,theoryCount:7,transformations:8,events:456,rows:8,
       corners:['THEORY','REALITY-DATA','READING','FITTED RESULT','IF','HOWEVER','BECAUSE','THEN'],fitBottom:400,actTop:395,horizontalOverflow:0},
+    cascadeOverview:{present:true,visible:true,nodes:7,edges:10,
+      links:['#cascade-pattern-fit','#step-ACT','#band-assurance','#gap-index','#cascade-registry','#step-SELECT','#cascade-pattern-fit'],
+      relations:['establishes-circulation-through','bounds-autonomy-through','keeps-gaps-visible-through','supplies-review-record','records-hold-and-resume','supplies-current-record','requires-source-backed-verdict','supplies-current-gaps','constrains-causal-claims','is-partially-interpreted-by'],
+      internalOverflow:0,pageOverflow:0},
     model: { build: '1', sections: ['p-a', 'p-b'], targets: ['root', 'leaf', 'other', 'p-a', 'p-b'], tabOf: { root: 'p-a', leaf: 'p-a', other: 'p-b' },
       cards: [{ id: 'root', tab: 'p-a', up: 'p-a', down: ['leaf'], kind:'', title:'Root', reader:{} },
               { id: 'leaf', tab: 'p-a', up: 'root', down: [], kind:'hazel-room', title:'Cascade scoring',
@@ -85,6 +89,8 @@ const BAD = [
   ['prospective edges look accomplished', f => { f.collaborationDemo.stories.both.steps[12].prospective[0]='accomplished'; }, 'the collaboration demo preserves filters, causal order, join, counts and standing'],
   ['a fitted double square whose front obscures the rear', f => { f.cascadeFit.actTop=300; }, 'the fitted double square keeps theory, data, reading and action visible'],
   ['a fitted double square missing a declared transformation', f => { f.cascadeFit.transformations=7; }, 'the fitted double square keeps theory, data, reading and action visible'],
+  ['a pattern overview reduced to one enlarged node', f => { f.cascadeOverview.nodes=1; }, 'the pattern overview is a small linked cascade rather than one enlarged pattern'],
+  ['an untyped pattern overview relation', f => { f.cascadeOverview.relations=Array(10).fill('related'); }, 'the pattern overview is a small linked cascade rather than one enlarged pattern'],
 ];
 for (const [what, damage, guarantee] of BAD) {
   test(`refused: ${what}`, () => assert.ok(failing(edit(damage)).includes(guarantee), `${guarantee} passed a page with ${what}`));

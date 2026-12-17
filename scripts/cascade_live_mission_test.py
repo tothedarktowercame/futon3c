@@ -13,11 +13,23 @@ SPEC.loader.exec_module(PAGE)
 
 
 class TransformationClaimsTest(unittest.TestCase):
-    def test_cascade_fit_authority_pins_two_patterns_and_eight_moves(self):
+    def test_cascade_fit_authority_pins_composition_sources_and_eight_moves(self):
         authority = PAGE.cascade_fit_authority()
-        self.assertEqual(2, len(authority["sources"]))
+        self.assertEqual(7, len(authority["sources"]))
+        self.assertEqual(10, len(authority["composition"]["edges"]))
         self.assertEqual([row[0] for row in PAGE.CASCADE_FIT_ROWS], authority["transformations"])
         self.assertTrue(all(len(source["sha256"]) == 64 for source in authority["sources"]))
+        self.assertEqual(64, len(authority["composition_sha256"]))
+
+    def test_cascade_overview_has_seven_nodes_ten_typed_edges_and_drilldowns(self):
+        cards = {node["page_target"]: object()
+                 for node in PAGE.cascade_fit_authority()["composition"]["nodes"]
+                 if node["page_target"] != "gap-index"}
+        panel = PAGE.render_cascade_overview(cards, PAGE.cascade_fit_authority())
+        self.assertEqual([], PAGE.check_cascade_overview(panel))
+        self.assertEqual(7, panel.count('class="cascade-node"'))
+        self.assertEqual(10, panel.count('class="cascade-edge"'))
+        self.assertTrue(PAGE.check_cascade_overview(panel.replace('data-edge-count="10"', '', 1)))
 
     def test_cascade_fit_panel_names_theory_data_reading_and_causal_boundary(self):
         cards = {anchor: object() for _move, _reading, anchor in PAGE.CASCADE_FIT_ROWS
