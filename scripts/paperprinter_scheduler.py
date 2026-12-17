@@ -29,8 +29,11 @@ QC_DEFECT_CLASSES = {
 EXCLUDED_AGENTS = {"codex-17", "codex-23", "codex-24", "codex-25"}
 AUTO_AGENTS = ("codex-20", "codex-21", "codex-22", "codex-26", "codex-27")
 QC_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22", "codex-26")
-QC_TARGET_LANES = 3
+FLEX_AGENTS = ("codex-18", "codex-19", "codex-20", "codex-21", "codex-22",
+               "codex-26", "codex-27", "codex-30", "codex-31")
 LANE_CORES = 4
+QC_TARGET_CORES = 13
+PAGE_TARGET_CORES = 13
 RECORD_RUNS = (
     "R5-2c375a1",
     "R5-2c375a1-memo34",
@@ -44,6 +47,7 @@ RECORD_RUNS = (
 )
 LIVE_STATES = {"queued", "running", "in-progress", "pending", "delivering"}
 TERMINAL_STATES = {"done", "completed", "failed", "cancelled", "canceled", "timeout", "refused"}
+DELIVERY_GRACE_SECONDS = 120
 
 
 class SchedulerError(RuntimeError):
@@ -56,6 +60,31 @@ class SchedulerError(RuntimeError):
 
 def utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def effective_job(job, now=None):
+    """Turn a completed-but-stuck delivery into a terminal failure.
+
+    Agency may leave a job in ``delivering`` after computation has a
+    ``finished-at`` timestamp but no deliverable result.  That is briefly live
+    while the return leg runs, but it must not reserve scheduler capacity
+    forever.  Preserve the original state for diagnosis.
+    """
+    state = job.get("state") or job.get("status")
+    finished = job.get("finished-at") or job.get("finished_at")
+    if state != "delivering" or not finished:
+        return job
+    try:
+        current = datetime.fromisoformat((now or utc_now()).replace("Z", "+00:00"))
+        ended = datetime.fromisoformat(finished.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError):
+        return job
+    if (current - ended).total_seconds() <= DELIVERY_GRACE_SECONDS:
+        return job
+    return {**job, "state": "done" if job.get("result") else "failed",
+            "scheduler/original-state": state,
+            "scheduler/terminal-reason": ("delivered-result" if job.get("result")
+                                           else "delivery-stalled-without-result")}
 
 
 def atomic_json(path, value):
@@ -167,6 +196,19 @@ Use an isolated page worktree. Hard envelope <={task['core_limit']} cores and 30
 This task was admitted by Codex-33's durable QC queue and dispatched programmatically by the PaperPrinter scheduler."""
 
 
+def dispatch_agent(task, busy_agents):
+    """Use the recorded seat when possible; safely rehome flexible production work."""
+    assigned = task["agent"]
+    if assigned not in EXCLUDED_AGENTS and assigned not in busy_agents:
+        return assigned
+    if task["kind"] not in {"author", "repair", "supplier"}:
+        return None
+    contract = task.get("prompt", "")
+    return next((agent for agent in FLEX_AGENTS
+                 if agent not in busy_agents and agent not in EXCLUDED_AGENTS
+                 and agent not in contract), None)
+
+
 def initial_state():
     return {"schema": SCHEMA, "updated_at": None, "tasks": {}, "failures": [],
             "qc_pending": [], "qc_inflight": None, "qc_history": []}
@@ -211,8 +253,10 @@ def job_state(base, job_id):
 
 
 def dispatch(base, task):
+    prompt = (f"SCHEDULER CORE ALLOCATION: hard envelope <= {task['core_limit']} cores.\n" +
+              prompt_for(task))
     body = {"agent-id": task["agent"], "caller": "paperprinter-scheduler",
-            "mode": "work", "timeout-ms": 14_400_000, "prompt": prompt_for(task)}
+            "mode": "work", "timeout-ms": 14_400_000, "prompt": prompt}
     response = request_json(base, "/api/alpha/bell", body, "dispatch", task)
     job_id = response.get("job-id") or response.get("job_id")
     if not job_id:
@@ -222,7 +266,9 @@ def dispatch(base, task):
 
 
 def dispatch_qc(base, item, reviewer="codex-33"):
+    core_limit = item.get("qc_core_limit", LANE_CORES)
     prompt = f"""HANDOFF_ID: paperprinter-qc-{item['task_id']}
+SCHEDULER CORE ALLOCATION: hard envelope <= {core_limit} cores.
 QC exactly one completed PaperPrinter scheduler handoff:
 - task: {item['task_id']}
 - page: {item['page']}
@@ -304,7 +350,7 @@ def parse_qc_result(job):
 
 
 def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
-            reviewers=QC_AGENTS, max_inflight=1):
+            reviewers=QC_AGENTS, max_inflight=1, core_budget=QC_TARGET_CORES):
     """Fan independent QC items across bounded reviewer lanes."""
     now = now or utc_now()
     inflights = state.get("qc_inflights")
@@ -314,7 +360,7 @@ def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
         inflight.setdefault("reviewer", "codex-33")
     survivors = []
     for inflight in inflights:
-        job = job_fn(base, inflight["qc_job_id"])
+        job = effective_job(job_fn(base, inflight["qc_job_id"]), now)
         status = job.get("state") or job.get("status")
         if status in LIVE_STATES:
             survivors.append(inflight)
@@ -356,8 +402,14 @@ def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
                          if agent not in busy and agent != author and agent not in EXCLUDED_AGENTS), None)
         if reviewer is None:
             break
-        qc_job_id = dispatch_fn(base, item, reviewer)
+        remaining = core_budget - sum(old.get("core_limit", LANE_CORES) for old in inflights)
+        if remaining <= 0:
+            break
+        allocated = min(LANE_CORES, remaining)
+        effective = {**item, "qc_core_limit": allocated}
+        qc_job_id = dispatch_fn(base, effective, reviewer)
         inflights.append({**item, "reviewer": reviewer, "qc_job_id": qc_job_id,
+                          "core_limit": allocated,
                           "dispatched_at": now})
         busy.add(reviewer); active_ids.add(item["task_id"])
     state["qc_inflights"] = inflights
@@ -374,7 +426,7 @@ def tick(queue, state, base, floor, ceiling, now=None, dispatch_fn=dispatch, job
     for task_id, record in list(state["tasks"].items()):
         if record["status"] != "dispatched":
             continue
-        job = job_fn(base, record["job_id"])
+        job = effective_job(job_fn(base, record["job_id"]), now)
         status = job.get("state") or job.get("status")
         if status in LIVE_STATES:
             if record["page"] in busy_pages:
@@ -392,17 +444,23 @@ def tick(queue, state, base, floor, ceiling, now=None, dispatch_fn=dispatch, job
     for task in queue:
         if active_cores >= floor:
             break
-        if (task["agent"] in EXCLUDED_AGENTS or task["task_id"] in state["tasks"] or
-                task["agent"] in busy_agents or
-                task["page"] in busy_pages):
+        if (task["task_id"] in state["tasks"] or task["page"] in busy_pages):
             continue
-        if active_cores + task["core_limit"] > ceiling:
+        agent = dispatch_agent(task, busy_agents)
+        if agent is None:
             continue
-        job_id = dispatch_fn(base, task)
-        state["tasks"][task["task_id"]] = {**task, "prompt": prompt_for(task), "status": "dispatched",
+        remaining = ceiling - active_cores
+        if remaining <= 0:
+            break
+        allocated = min(task["core_limit"], remaining)
+        effective = {**task, "requested_agent": task["agent"], "agent": agent,
+                     "requested_core_limit": task["core_limit"],
+                     "core_limit": allocated}
+        job_id = dispatch_fn(base, effective)
+        state["tasks"][task["task_id"]] = {**effective, "prompt": prompt_for(effective), "status": "dispatched",
                                                  "job_id": job_id, "dispatched_at": now}
-        active_cores += task["core_limit"]
-        busy_agents.add(task["agent"]); busy_pages.add(task["page"])
+        active_cores += allocated
+        busy_agents.add(agent); busy_pages.add(task["page"])
     state["updated_at"] = now
     state["active_cores"] = active_cores
     state["reserved_cores"] = reserved_cores
@@ -436,19 +494,18 @@ def main(argv=None):
             # pipeline.  Do not starve them behind an accumulated downstream
             # review/repair queue.
             queue = discover_pending_tasks(args.pending_manifest, state, queue) + queue
-            # The measured backlog is review-heavy.  Hold three scheduler QC
-            # lanes and use the remaining floor for author/external work.  The
-            # available-lane calculation makes transitions gradual: existing
-            # author work drains before additional QC can enter the envelope.
-            page_floor = max(0, args.floor - QC_TARGET_LANES * LANE_CORES)
-            state = tick(queue, state, args.base, page_floor,
-                         args.ceiling, reserved_cores=reserved)
-            available_qc_lanes = max(0, (args.ceiling - state["active_cores"]) // LANE_CORES)
-            qc_limit = min(QC_TARGET_LANES, available_qc_lanes)
-            qc_limit = max(qc_limit, len(state.get("qc_inflights", [])))
-            state = qc_tick(state, args.base, max_inflight=qc_limit)
+            # Two explicit 13-core portfolios.  Four-core jobs fill each lane
+            # 4+4+4+1, so the final core is real attributed work rather than an
+            # unreported rounding remainder.
+            page_budget = max(0, PAGE_TARGET_CORES - reserved)
+            state = tick(queue, state, args.base, page_budget, page_budget,
+                         reserved_cores=reserved)
+            qc_limit = max(4, len(state.get("qc_inflights", [])))
+            state = qc_tick(state, args.base, max_inflight=qc_limit,
+                            core_budget=QC_TARGET_CORES)
             state["page_cores"] = state["active_cores"]
-            state["qc_cores"] = LANE_CORES * len(state.get("qc_inflights", []))
+            state["qc_cores"] = sum(item.get("core_limit", LANE_CORES)
+                                    for item in state.get("qc_inflights", []))
             state["active_cores"] += state["qc_cores"]
             state["floor"] = args.floor
             atomic_json(args.state, state)

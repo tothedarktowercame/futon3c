@@ -110,7 +110,7 @@ def scheduler_rows(path):
                      "batch": "scheduler-qc", "page": item["page"], "scope": "page",
                      "activity": "review", "stage": "page QC", "lifecycle": "running",
                      "agency_job_id": item["qc_job_id"], "reach_status": "measured",
-                     "reach_count": 1, "core_limit": 4})
+                     "reach_count": 1, "core_limit": item.get("core_limit", 4)})
     return rows
 
 
@@ -170,7 +170,7 @@ def scheduler_progress(path, now, pending_pages=226):
             "projected_pending_hours": pending_pages / rate if rate else None}
 
 
-def pipeline_status(scheduler_path, release_manifest):
+def pipeline_status(scheduler_path, release_manifest, scheduler_queue=None):
     """Join immutable publication evidence to live scheduler workflow."""
     import csv
     with release_manifest.open(newline="") as stream:
@@ -189,13 +189,36 @@ def pipeline_status(scheduler_path, release_manifest):
         outcome = item.get("qc_outcome") or {}
         if item.get("page") and outcome.get("disposition"):
             latest_qc[item["page"]] = outcome["disposition"]
+    queued_gap = None
+    if scheduler_queue and scheduler_queue.is_file():
+        known = set(state.get("tasks", {}))
+        queued_gap = 0
+        with scheduler_queue.open() as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                task = json.loads(line)
+                if task.get("task_id") not in known:
+                    queued_gap += 1
     return {"total_pages": len(rows), "publication_evidence": evidence,
             "pending_packet_pages": len(pending), "produced_pages": len(pending & produced),
             "input_blocked_pages": len(pending - produced),
             "qc_waiting_pages": len(pending & qc_waiting),
             "qc_active_pages": len(pending & qc_active),
             "qc_dispositions": latest_qc,
-            "qc_pass_pages": sum(value == "PASS" for value in latest_qc.values())}
+            "qc_pass_pages": sum(value == "PASS" for value in latest_qc.values()),
+            "lanes": {
+                "qc": {"target_cores": 13, "allocated_cores": state.get("qc_cores", 0),
+                       "active_items": len(state.get("qc_inflights", [])),
+                       "queued_items": len(state.get("qc_pending", []))},
+                "gap_filling": {"target_cores": 13,
+                                "allocated_cores": state.get("page_cores", 0),
+                                "active_items": sum(task.get("status") == "dispatched"
+                                                    for task in tasks),
+                                "queued_items": queued_gap,
+                                "input_blocked_pages": len(pending - produced)},
+            },
+            "scheduler_updated_at": state.get("updated_at")}
 
 
 def build_feed(live_rows, agency_reader, sources, now=None):
@@ -293,7 +316,16 @@ def refresh(args):
         feed = build_feed(live, lambda job: diagnostic_jobs.get(job) or
                           query_agency(args.agency_url, job), sources, now)
         feed["author_progress"] = scheduler_progress(args.scheduler_state, now)
-        feed["pipeline"] = pipeline_status(args.scheduler_state, args.release_manifest)
+        feed["pipeline"] = pipeline_status(args.scheduler_state, args.release_manifest,
+                                           getattr(args, "scheduler_queue", None))
+        for lane, batch in (("qc", "scheduler-qc"), ("gap_filling", "scheduler")):
+            rows = [row for row in feed["page_rows"] if row["batch"] == batch]
+            info = feed["pipeline"]["lanes"][lane]
+            info["live_cores"] = sum(row["core_limit"] for row in rows)
+            info["live_items"] = len(rows)
+            info["alive"] = bool(rows) or info["queued_items"] == 0
+            info["replenishing"] = (info["live_cores"] >= info["target_cores"] or
+                                     info["queued_items"] == 0)
     except Exception as error:
         feed = unavailable_feed(error, sources, now, previous)
     atomic_write(args.output, feed)
@@ -312,6 +344,8 @@ def options(argv=None):
     parser.add_argument("--commit-repo", type=Path, default=publisher.LIVE_WORK_COMMIT_REPO)
     parser.add_argument("--scheduler-state", type=Path, default=Path(
         "/home/joe/storage/paperprinter-aligned/campaign/scheduler/state.json"))
+    parser.add_argument("--scheduler-queue", type=Path, default=Path(
+        "/home/joe/storage/paperprinter-aligned/campaign/scheduler/ready.jsonl"))
     parser.add_argument("--blocked-render-state", type=Path, default=Path(
         "/home/joe/storage/paperprinter-aligned/campaign/scheduler/blocked-render-state.json"))
     parser.add_argument("--release-manifest", type=Path, default=Path(
