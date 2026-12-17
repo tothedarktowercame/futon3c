@@ -4,6 +4,7 @@ import importlib.util
 import json
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from argparse import Namespace
@@ -13,7 +14,11 @@ from unittest import mock
 SCRIPT = Path(__file__).parents[1] / "scripts" / "publish_paperprinter_aligned.py"
 SPEC = importlib.util.spec_from_file_location("publisher", SCRIPT)
 publisher = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(publisher)
+sys.path.insert(0, str(SCRIPT.parent))
+try:
+    SPEC.loader.exec_module(publisher)
+finally:
+    sys.path.pop(0)
 
 REAL = Path("/home/joe/storage/paperprinter-aligned/full-run-ea428664a")
 STATE = Path("/home/joe/code/futon3c/holes/excursions/paperprinter-alignment-state.tsv")

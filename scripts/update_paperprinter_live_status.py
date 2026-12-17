@@ -257,6 +257,27 @@ def atomic_write(path, value):
     os.replace(temporary, path)
 
 
+def refresh_work_board(manifest, scheduler, queue):
+    # Resolve current once so a concurrent release switch cannot mix suppliers.
+    import csv
+    import hashlib
+    from paperprinter_workflow import snapshot, render
+
+    manifest = manifest.resolve(strict=True)
+    data = manifest.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    publication = {row['page']: row['evidence'] for row in
+                   csv.DictReader(data.decode().splitlines(), delimiter="\t")}
+    inventory_bytes = (manifest.parent / publisher.AUTHOR_INVENTORY_NAME).read_bytes()
+    inventory = publisher.read_author_inventory(
+        inventory_bytes, digest,
+        {page for page, evidence in publication.items() if evidence == 'pending'})
+    board = snapshot(scheduler, queue, inventory, publication)
+    return {key: board[key] for key in ('as_of', 'state_sha256', 'ready_sha256')} | {
+        'manifest_sha256': digest, 'inventory_sha256': hashlib.sha256(inventory_bytes).hexdigest(),
+        'html': render(board)}
+
+
 def refresh(args):
     now = datetime.now(timezone.utc)
     pages = publisher.load_manifest(args.manifest)
@@ -306,6 +327,13 @@ def refresh(args):
                                      info["queued_items"] == 0)
     except Exception as error:
         feed = unavailable_feed(error, sources, now, previous)
+    if getattr(args, 'scheduler_queue', None):
+        try:
+            feed['work_board'] = refresh_work_board(args.release_manifest, args.scheduler_state, args.scheduler_queue)
+        except (OSError, ValueError, KeyError, publisher.PublicationError):
+            # An unavailable board supplier does not turn attributed live jobs
+            # into an outage or erase the browser's dated release snapshot.
+            pass
     atomic_write(args.output, feed)
     return 0 if feed["health"] == "ok" else 1
 

@@ -35,6 +35,32 @@ sets (`active`, `next`, `cleanup`, `blocked`) are displayed separately from
 the four evidence classes and come only from
 `paperprinter-alignment-state.tsv`.
 
+## Work board: progress and next action
+
+The index leads with evidence of work achieved (published HTML, machine-qualified
+HTML, and recoverable author renders) and one next action per page without
+published HTML. Published artifact counts are now under **Release contents**;
+those counts are not workflow queues. The board reconciles the retained inventory
+with both scheduler `state.json` and persisted `ready.jsonl`. In particular, a
+named review in `ready.jsonl` is waiting for dispatch even if absent from the
+scheduler's dispatched/terminal task map. A missing successor is a trace action,
+not a defect or an automatic retry instruction. If multiple tasks exist for a
+page the order is dispatched work, QC dispatched, QC waiting, then persisted
+ready work. The latter does not count work that a future tick might synthesize.
+Group memberships are pages, not jobs; QC outcome groups show distinct pages
+per task kind and outcome across the prior day and may overlap. QC passes are
+never used to change publication classes or to assert clearance of a specific
+HTML hash.
+
+The staged index always has a dated fallback when these suppliers are available.
+The existing live-status updater also supplies the board from the same model,
+independent of whether its Agency-job probe succeeds. The browser only uses
+updates bound to the same manifest and author inventory, from a scheduler tick
+at least as recent as the board displayed. The board's scheduler and inventory
+dates remain visible when the timers are off. It does not refresh the Git
+inventory; refresh that separately using the command below when new retained
+artifacts need to be reflected. The board does not dispatch or modify work.
+
 ## Authoring inventory for pages without published HTML
 
 The dated `author-inventory.json` is an evidence inventory, not a release class,
