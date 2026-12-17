@@ -4458,7 +4458,9 @@ SCRIPT = """
     var best = null, bestTop = -Infinity;
     for (var i = 0; i < els.length; i++) {
       var top = els[i].getBoundingClientRect().top;
-      if (top <= 90 && top > bestTop) { bestTop = top; best = els[i]; }
+      if (top <= 90 && (top > bestTop || (top === bestTop && best && best.tagName === 'SECTION' && els[i].matches('article.card')))) {
+        bestTop = top; best = els[i];
+      }
     }
     if (!best) { for (var j = 0; j < els.length; j++) { if (els[j].getBoundingClientRect().top > 90) { best = els[j]; break; } } }
     return best;
