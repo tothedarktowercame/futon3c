@@ -52,11 +52,47 @@ exceptions to the approved-run lookup for reading only. Their complete record
 sets match the declaration inventory exactly; failed downstream rule checks do
 not erase the record files. The `a97J03` and `m99J04` line-range drafts bind to
 the exact published Lean source hash; they are not site-complete review packets. The
-preview TeX renderer escapes literal underscores in plain grammar-gap reasons
-and parenthesises already-scripted linked operands before an outer superscript.
-`t00A04` is a strict witness: a single LaTeXML document must preserve all 122
+preview TeX renderer escapes literal underscores in plain grammar-gap reasons,
+groups stacked subscripts and superscripts (including derivative primes), wraps
+operator names used in prose labels in inline math, and shows a square for a
+saved summand with no base rather than inventing one. These repairs change the
+rendered copy, not its saved TeX or the printer census. `t00A04` is a strict
+witness: a single LaTeXML document must preserve all 122
 ordered record headings without conversion errors. The original input TeX and
 rule-check status remain separate from the HTML conversion result.
+
+For an indexed declaration-table pilot, `paperprinter_browse.machine` accepts
+`table_lean` and `table_ilean`. Generate the index with `lean --root=<scratch> -i
+<index>` from the exact pinned source staged at `problems/<page>/lean/Main.lean`;
+use the project's pinned Lean toolchain and dependency environment. An `.ilean`
+does not attest which bytes were compiled: bind it to the actual source at
+build time. The renderer joins exact qualified names, not last components,
+and refuses incomplete records, overlapping source ranges, missing headings,
+and converter errors. Its witness includes Lean and index SHA-256 hashes.
+This opt-in renderer is not yet called by the release builder. A table built
+this way is still a printer-only reading copy, not a step-aligned author draft.
+
+Preflight against release `20261217T182250Z-ca817d947f0947bf`: the publisher's
+LaTeXML Oxide renders all 2,605 usable headings of the 116 printer-only copies
+in their original record order, with zero reported converter errors. The 20
+exception pages were also rendered as local tables before release integration.
+Use the following rules for those exceptions:
+
+- `aunk03`: the render-time declaration ranges match a fresh index of the
+  current Lean pin exactly. Keep the separately retained partial in Details.
+- `a95A07`, `aunk04`, `aunk05`, `b90A01`: the saved records have exact ranges in
+  the archived Lean source at `736c6f3f19c27cf4fe47ac2440aed86590774e12`, as
+  cross-checked against the typed corpus's render-time declaration ranges.
+  Use `archived_lean_revision` to show those ranges and flag the archived source;
+  do not make old line numbers link to the current file. Keep the current pinned
+  Lean link in the header. A current-source table needs a new targeted render.
+- `m95J02`: for approved run `R5-2c375a1-blocked-m95J02-v3` and records SHA-256
+  `97b505a863ba50a6d69e4a0db72f4f8f8939adc931dc396c652b3bfbf9ba25f0`, the index
+  covers all 131 declarations but only 94 have usable proofs. The explicit
+  `allow_missing_table_proofs` option keeps all 131 rows, marks the 37 missing
+  cells, and still requires all available headings and zero converter errors.
+  Do not substitute the 131-proof candidate: independent review `b36f4fa5`
+  required deterministic audit serialization before promotion.
 
 The release receipt binds the source and served bytes of each reading copy.
 Unchanged manifest and inventory may carry forward the verified browse layer;

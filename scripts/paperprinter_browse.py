@@ -183,9 +183,51 @@ def tex_group_end(text, start):
     return None
 
 
+def exposed_script(label, marker):
+    """A script at the surface of the label, not in a nested TeX argument."""
+    depth, i = 0, 0
+    while i < len(label):
+        char = label[i]
+        if char == '\\':
+            if label[i + 1:i + 2] in ('{', '}'):
+                depth = depth + 1 if label[i + 1] == '{' else max(0, depth - 1)
+            i += 2
+            continue
+        if char == '{':
+            i = tex_group_end(label, i) or len(label)
+            continue
+        if char in '([':
+            depth += 1
+        elif char in ')]':
+            depth = max(0, depth - 1)
+        elif char == marker and not depth:
+            return True
+        i += 1
+    return False
+
+
+# The renderer emits these compact atoms in repeated-script forms. Match
+# complete bases and first scripts, not arbitrary commands or nested TeX.
+SCRIPTED_ATOM = re.compile(
+    r"(?<![\w\\])(?:\\operatorname\{[A-Za-z]+\}|\{[A-Za-z]\}|[A-Za-z])"
+    r"'?(?P<mark>[\^_])\{[^{}\n]+\}"
+    r"(?P<outer>[\^_'])")
+OPERATOR_PROSE = re.compile(r'\\leanref\{the definition of (\\operatorname\{[A-Za-z]+(?:\\ [A-Za-z]+)*\})(?=\}\{)')
+MISSING_SUMMAND = re.compile(r'\\sum_\{n \\geq 0\} (?=_n\(p,\\ldots,p\))')
+
+
 def render_tex(tex):
     """Lower retained PaperPrinter markup to safe TeX, without changing its record."""
     edits = []
+    for match in SCRIPTED_ATOM.finditer(tex):
+        mark, outer = match['mark'], match['outer']
+        if mark == outer or (mark == '^' and outer == "'"):
+            edits.extend(((match.start(), r'\left('), (match.start('outer'), r'\right)')))
+    for match in OPERATOR_PROSE.finditer(tex):
+        edits.extend(((match.start(1), r'\('), (match.end(1), r'\)')))
+    for match in MISSING_SUMMAND.finditer(tex):
+        # No operand was printed. Preserve the hole rather than inventing p.
+        edits.append((match.end(), r'\square'))
     for token in re.finditer(r'\\(grammargap|leanref)\{', tex):
         a = token.end() - 1
         b = tex_group_end(tex, a)
@@ -199,10 +241,14 @@ def render_tex(tex):
             # Plain diagnostic prose, not an opportunity to rewrite TeX math.
             if re.fullmatch(r'[^{}\\$]*', reason):
                 edits.extend((b + 1 + i, '\\') for i, ch in enumerate(reason) if ch == '_')
-        elif tex[end:end + 1] == '^' and '^' in tex[a + 1:b - 1]:
-            # A link is transparent in TeX. Make its already-scripted label
-            # the complete base of the outer superscript, not its last atom.
-            edits.extend(((token.start(), r'\left('), (end, r'\right)')))
+        else:
+            label, outer = tex[a + 1:b - 1], tex[end:end + 1]
+            if ((outer == '^' and '^' in label)
+                    or (outer == '_' and exposed_script(label, '_'))
+                    or (outer == "'" and exposed_script(label, '^'))):
+                # A link is transparent in TeX. Make its already-scripted
+                # label the complete base of the outer script.
+                edits.extend(((token.start(), r'\left('), (end, r'\right)')))
     pieces, previous = [], 0
     for i, prefix in sorted(edits):
         pieces.extend((tex[previous:i], prefix))
@@ -236,11 +282,38 @@ LEAN_DECL = re.compile(r'^(?:(?:private|protected|noncomputable|local|scoped)\s+
                        r'(?:theorem|lemma|def|abbrev|instance|structure|inductive|class)\s+([^\s(:]+)')
 
 
-def declaration_preview(chunks, converted, lean, lean_url):
+def lean_index_ranges(ilean, module, line_count, names):
+    """Read exact declaration spans from a Lean index built from the displayed source.
+
+    The caller must bind the index to that source; an .ilean does not contain
+    a hash of Main.lean. Coordinates are zero-based LSP lines/columns.
+    """
+    index = json.loads(ilean)
+    if (not isinstance(index, dict) or index.get('version') != 5 or index.get('module') != module
+            or not isinstance(index.get('decls'), dict)):
+        raise ValueError(f'{module}: unexpected Lean declaration index')
+    ranges = {}
+    for name in names:
+        span = index['decls'].get(name)
+        if (not isinstance(span, list) or len(span) != 8
+                or any(type(coord) is not int or coord < 0 for coord in span)
+                or span[:2] >= span[2:4]):
+            raise ValueError(f'{name}: missing or invalid exact Lean declaration span')
+        lo, hi = span[0], span[2] + (span[3] > 0)
+        if not 0 <= lo < hi <= line_count:
+            raise ValueError(f'{name}: Lean declaration span is outside the displayed source')
+        ranges[name] = (lo, hi)
+    spans = sorted(ranges.values())
+    if any(right[0] < left[1] for left, right in zip(spans, spans[1:])):
+        raise ValueError(f'{module}: Lean declaration line ranges overlap')
+    return ranges
+
+
+def declaration_preview(chunks, converted, lean, lean_url, *, ranges=None, archived=False, missing=()):
     """Pair whole saved declarations, not individual printer sentences."""
     lines = lean.decode('utf-8').splitlines()
     by_name = {}
-    for offset, line in enumerate(lines):
+    for offset, line in enumerate(lines if ranges is None else ()):
         match = LEAN_DECL.match(line)
         if not match:
             continue
@@ -263,25 +336,34 @@ def declaration_preview(chunks, converted, lean, lean_url):
         raise ValueError('declaration table requires exactly the original printer headings')
     matched = []
     used_ranges = set()
-    for k, ((record, name, _), head) in enumerate(zip(chunks, heads)):
-        ranges = by_name.get(name, by_name.get(name.rsplit('.', 1)[-1], []))
-        if len(ranges) != 1 or ranges[0] in used_ranges:
+
+    def pair(record, name, content):
+        candidates = ([ranges[name]] if name in ranges else []) if ranges is not None else by_name.get(
+            name, by_name.get(name.rsplit('.', 1)[-1], []))
+        if len(candidates) != 1 or candidates[0] in used_ranges:
             raise ValueError(f'{name}: cannot join a unique Lean declaration to printer record {record}')
-        lo, hi = ranges[0]
+        lo, hi = candidates[0]
         used_ranges.add((lo, hi))
+        matched.append((lo, hi, record, name, content))
+
+    for k, ((record, name, _), head) in enumerate(zip(chunks, heads)):
         end = heads[k + 1].start() if k + 1 < len(heads) else len(source)
         inner = source[head.end():end].strip()
         if not inner.endswith('</section>') or not inner[:-len('</section>')].strip():
             raise ValueError(f'{name}: malformed or empty printer section')
-        matched.append((lo, hi, record, name, inner[:-len('</section>')]))
+        pair(record, name, inner[:-len('</section>')])
+    for record, name in missing:
+        pair(record, name, None)
 
     rows = []
     for lo, hi, record, name, content in sorted(matched):
         listing = '\n'.join(f'<span class="ln">{i + 1}</span> {escape(lines[i])}' for i in range(lo, hi))
+        location = (f'Archived Lean {lo + 1}–{hi}' if archived else
+                    f'<a href="{escape(lean_url, quote=True)}#L{lo + 1}-L{hi}">Lean {lo + 1}–{hi}</a>')
+        printer = (f'<div class="step"><span class="prod">Saved printer record {record}</span>{content}</div>'
+                   if content is not None else '<p class="missing">No usable saved printer proof</p>')
         rows.append(f'<tr class="part" id="record-{record}"><td colspan="4">{escape(name)}</td></tr>'
-                    f'<tr class="declaration"><td><a href="{escape(lean_url, quote=True)}#L{lo + 1}-L{hi}">'
-                    f'Lean {lo + 1}–{hi}</a><pre>{listing}</pre></td>'
-                    f'<td><div class="step"><span class="prod">Saved printer record {record}</span>{content}</div></td>'
+                    f'<tr class="declaration"><td>{location}<pre>{listing}</pre></td><td>{printer}</td>'
                     '<td><p class="silent">Not yet authored</p></td><td><p class="silent">Not yet authored</p></td></tr>')
     return ('<table class="al"><colgroup><col><col><col><col></colgroup><tbody>'
             '<tr><th scope="col">Lean</th><th scope="col">PaperPrinter</th>'
@@ -289,7 +371,8 @@ def declaration_preview(chunks, converted, lean, lean_url):
             + ''.join(rows) + '</tbody></table>')
 
 
-def machine(page, path, lean_url, executable, fragment=None, recovery=None, aligned=None, table_lean=None):
+def machine(page, path, lean_url, executable, fragment=None, recovery=None, aligned=None, table_lean=None,
+            *, table_ilean=None, archived_lean_revision=None, allow_missing_table_proofs=False):
     raw = path.read_bytes()
     records = [json.loads(line) for line in raw.splitlines() if line.strip()]
     chunks, usable = [], 0
@@ -299,6 +382,23 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
             continue
         usable += 1
         chunks.append((i, str(row['declaration']), tex))
+    exact_ranges = None
+    usable_ordinals = {i for i, _, _ in chunks}
+    missing = []
+    if allow_missing_table_proofs and table_ilean is None:
+        raise ValueError(f'{page}: missing proof rows require an exact Lean index')
+    if archived_lean_revision is not None and (table_ilean is None or not HEX.fullmatch(archived_lean_revision)):
+        raise ValueError(f'{page}: archived table requires an exact Lean index and full source revision')
+    if table_ilean is not None:
+        module = f'problems.{page}.lean.Main'
+        if (table_lean is None or {r.get('module') for r in records} != {module}
+                or not usable or (usable != len(records) and not allow_missing_table_proofs)):
+            raise ValueError(f'{page}: indexed declaration table requires all usable Main records and Lean source')
+        names = [r['declaration'] for r in records]
+        if any(not isinstance(name, str) or not name for name in names) or len(set(names)) != len(records):
+            raise ValueError(f'{page}: indexed declaration table requires unique record names')
+        exact_ranges = lean_index_ranges(table_ilean, module, len(table_lean.decode().splitlines()), names)
+        missing = [(i, name) for i, name in enumerate(names, 1) if i not in usable_ordinals]
     # Keep the exact, ordered declaration headings across all fragments.
     # The explicit recovery batch limit avoids aggregating otherwise nonfatal
     # TeX diagnostics into LaTeXML's fatal per-document error threshold.
@@ -321,7 +421,10 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
             batches.append(len(batch))
         converted = ''.join(parts)
     else:
-        converted = conversion(executable, packet(chunks)) if chunks else None
+        if exact_ranges is not None:
+            converted = conversion(executable, packet(chunks), id_prefix=f'pp-{page}-0-', diagnostics=diagnostics)
+        else:
+            converted = conversion(executable, packet(chunks)) if chunks else None
         if converted and not all(re.search(rf'>\s*Printer record {i}\s*<', converted) for i, _, _ in chunks):
             converted = None
     if not usable:
@@ -332,17 +435,20 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     if table_lean is not None:
         if not converted:
             raise ValueError(f'{page}: declaration table requires rendered printer output')
-        body = declaration_preview(chunks, converted, table_lean, lean_url)
+        if exact_ranges is not None and diagnostics:
+            raise ValueError(f'{page}: indexed declaration table requires zero converter errors (got {len(diagnostics)})')
+        body = declaration_preview(chunks, converted, table_lean, lean_url, ranges=exact_ranges,
+                                   archived=archived_lean_revision is not None, missing=missing)
     elif converted:
         body += '<section class="proof">' + converted + '</section>'
     else:
         body += '<p>Math conversion did not produce a complete page; showing the original printer TeX instead.</p>'
         body += ''.join(f'<h2>Record {i}: {escape(name)}</h2><pre>{escape(tex)}</pre>' for i, name, tex in chunks)
-    if batches:
+    if batches or exact_ranges is not None:
         original = ''.join(f'<h3>Record {i}: {escape(name)}</h3><pre>{escape(tex)}</pre>' for i, name, tex in chunks)
         body += '<details><summary>Original printer TeX</summary>' + original + '</details>'
     unavailable = ('<p>Not rendered: ' + ', '.join(f'<code>{escape(str(row["declaration"]))}</code>'
-                   for i, row in enumerate(records, 1) if i not in {n for n, _, _ in chunks}) + '.</p>') if usable < len(records) else ''
+                   for i, row in enumerate(records, 1) if i not in usable_ordinals) + '.</p>') if usable < len(records) and not missing else ''
     note = ('Automatically generated PaperPrinter output from the recorded proof text. No full agent-written '
             'aligned explanation or scholia is supplied by this view. Compare with Lean before relying on it. '
             f'Usable proof records: {usable}/{len(records)}. Records run <code>{escape(path.parent.parent.name)}</code>.')
@@ -358,7 +464,16 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
         note = (f'{escape(recovery["note"])} Usable saved records: {usable}/{len(records)}. '
                 'Recovered for reading; this is not acceptance evidence.')
     if table_lean is not None:
-        note += ' Rows pair each Lean declaration with its saved printer output. Informal proof and scholia are not yet authored.'
+        if missing:
+            note += (f' {len(missing)} declarations have no usable saved printer proof; those cells are marked below. '
+                     'Informal proof and scholia are not yet authored.')
+        else:
+            note += ' Rows pair each Lean declaration with its saved printer output. Informal proof and scholia are not yet authored.'
+    if archived_lean_revision is not None:
+        note += (f' The Lean column shows the source used for these records (<code>{archived_lean_revision}</code>), '
+                 'not the newer Lean behind the page header link.')
+    if converted and any(MISSING_SUMMAND.search(tex) for _, _, tex in chunks):
+        note += ' A square marks a summand whose base is missing from the saved printer text.'
     if diagnostics:
         note += (f' The converter reported {len(diagnostics)} recoverable TeX errors. '
                  'Compare suspect formulas with the original printer TeX or Lean.')
@@ -366,10 +481,21 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
         label, kind = 'Authored draft · unreviewed', 'draft'
         note += ' The explanation is aligned by Lean source range, not checked for per-site coverage or full scholia.'
         body = aligned + '<details><summary>Recovered PaperPrinter record output</summary>' + body + '</details>'
-    return doc(page, label, note, partial + body + unavailable, lean_url), {
-        'kind': kind, 'mode': mode, 'run': path.parent.parent.name, 'source_sha256': sha(raw),
-        'usable': usable, 'records': len(records)} | ({'conversion_batches': batches, 'conversion_errors': len(diagnostics)}
-                                                   if batches else {}) | ({'partial': fragment[0]} if fragment else {}) | ({'recovered': recovery} if recovery else {})
+    witness = {'kind': kind, 'mode': mode, 'run': path.parent.parent.name, 'source_sha256': sha(raw),
+               'usable': usable, 'records': len(records)}
+    if batches or exact_ranges is not None:
+        witness.update(conversion_batches=batches or [usable], conversion_errors=len(diagnostics))
+    if exact_ranges is not None:
+        witness['declaration_table'] = {'rows': len(records), 'lean_sha256': sha(table_lean), 'ilean_sha256': sha(table_ilean)}
+        if missing:
+            witness['declaration_table']['missing_proof_rows'] = len(missing)
+        if archived_lean_revision is not None:
+            witness['declaration_table']['archived_lean_revision'] = archived_lean_revision
+    if fragment:
+        witness['partial'] = fragment[0]
+    if recovery:
+        witness['recovered'] = recovery
+    return doc(page, label, note, partial + body + unavailable, lean_url), witness
 
 
 def partial_blob(repo, blobs, page, ref):

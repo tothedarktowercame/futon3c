@@ -27,6 +27,23 @@ class BrowseTest(unittest.TestCase):
         self.assertEqual(expected, browse.render_tex(raw))
         self.assertEqual(expected, browse.render_tex(expected))
 
+    def test_preview_repairs_stacked_scripts_missing_base_and_prose_operator(self):
+        raw = (r"\(\leanref{{i}^{\prime}^{[v_0]}}{Nat.iterate} "
+               r"+ \operatorname{id}^{n}'(r) + x'_{5}_{x} "
+               r"+ \leanref{\iota_{W}}{Subtype.val}_{q} + \leanref{\log^{*}}{logStar}'(x) "
+               r"+ \sum_{n \geq 0} _n(p,\ldots,p)\), "
+               r"\leanref{the definition of \operatorname{cycle\ sum}}{cycle_sum}. "
+               r"\(x_{i}^{2} + \sum_{n \geq 0} p_n + \leanref{f(x_{i})}{foo}_{q}\)")
+        expected = (r"\(\leanref{\left({i}^{\prime}\right)^{[v_0]}}{Nat.iterate} "
+                    r"+ \left(\operatorname{id}^{n}\right)'(r) + \left(x'_{5}\right)_{x} "
+                    r"+ \left(\leanref{\iota_{W}}{Subtype.val}\right)_{q} "
+                    r"+ \left(\leanref{\log^{*}}{logStar}\right)'(x) "
+                    r"+ \sum_{n \geq 0} \square_n(p,\ldots,p)\), "
+                    r"\leanref{the definition of \(\operatorname{cycle\ sum}\)}{cycle_sum}. "
+                    r"\(x_{i}^{2} + \sum_{n \geq 0} p_n + \leanref{f(x_{i})}{foo}_{q}\)")
+        self.assertEqual(expected, browse.render_tex(raw))
+        self.assertEqual(expected, browse.render_tex(expected))
+
     def test_reading_copy_uses_proof_page_typography(self):
         page = browse.doc('m03J04', 'Authored draft · unreviewed', 'Not independently cleared.',
                           '<table class="al"><tr><td>Retained proof</td></tr></table>', 'https://example.org')
@@ -116,6 +133,78 @@ class BrowseTest(unittest.TestCase):
             browse.declaration_preview(records, fragment, lean.replace(b'lemma first', b'lemma wrong'), '')
         with self.assertRaisesRegex(ValueError, 'original printer headings'):
             browse.declaration_preview(records, fragment.replace('record 2', 'record 1'), lean, '')
+
+    def test_indexed_preview_uses_exact_lean_spans_and_refuses_wrong_inputs(self):
+        page = 'a00J05'
+        module = f'problems.{page}.lean.Main'
+        lean = ('namespace A\n@[simp] lemma first : True := by\n  trivial\nend A\n'
+                'namespace B\nlemma first : True := by\n  trivial\nend B\n').encode()
+        decls = {'A.first': [1, 0, 2, 9, 1, 14, 1, 19], 'B.first': [5, 0, 7, 0, 5, 6, 5, 11]}
+        index = {'version': 5, 'module': module, 'decls': decls}
+        fragment = ('<article class="ltx_document">'
+                    '<section class="ltx_subsection"><h2>Printer record 1</h2><p>Printer B</p></section>'
+                    '<section class="ltx_subsection"><h2>Printer record 2</h2><p>Printer A</p></section>'
+                    '</article>')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'records.jsonl'
+            rows = [{'module': module, 'declaration': name, 'proof': 'Saved text'} for name in ('B.first', 'A.first')]
+
+            def write_rows():
+                path.write_text('\n'.join(map(json.dumps, rows)))
+
+            def render():
+                return browse.machine(page, path, 'https://example.org', 'converter', table_lean=lean,
+                                      table_ilean=json.dumps(index).encode())
+
+            write_rows()
+            with mock.patch.object(browse, 'conversion', return_value=fragment):
+                output, witness = render()
+                self.assertLess(output.index('Printer A'), output.index('Printer B'))
+                self.assertIn('#L2-L3', output)
+                self.assertIn('#L6-L7', output)
+                self.assertIn('@[simp] lemma first', output)
+                self.assertIn('Original printer TeX', output)
+                self.assertEqual(2, witness['declaration_table']['rows'])
+                self.assertEqual(browse.sha(lean), witness['declaration_table']['lean_sha256'])
+                rows[0]['declaration'] = 'C.first'
+                write_rows()
+                with self.assertRaisesRegex(ValueError, 'missing or invalid exact Lean declaration span'):
+                    render()  # No fallback to a spelling match.
+                rows[0]['declaration'] = 'B.first'
+                rows[0]['proof_error'] = 'missing proof'
+                write_rows()
+                with self.assertRaisesRegex(ValueError, 'all usable Main records'):
+                    render()
+                with mock.patch.object(browse, 'conversion', return_value=(
+                        '<article class="ltx_document"><section class="ltx_subsection">'
+                        '<h2>Printer record 2</h2><p>Printer A</p></section></article>')):
+                    archived, partial = browse.machine(
+                        page, path, 'https://example.org', 'converter', table_lean=lean,
+                        table_ilean=json.dumps(index).encode(), archived_lean_revision='a' * 40,
+                        allow_missing_table_proofs=True)
+                self.assertEqual(1, partial['usable'])
+                self.assertEqual(2, partial['declaration_table']['rows'])
+                self.assertEqual(1, partial['declaration_table']['missing_proof_rows'])
+                self.assertEqual('a' * 40, partial['declaration_table']['archived_lean_revision'])
+                self.assertIn('Archived Lean 6–7', archived)
+                self.assertNotIn('https://example.org#L', archived)
+                self.assertIn('No usable saved printer proof', archived)
+                self.assertNotIn('Saved printer record 1', archived)
+                del rows[0]['proof_error']
+                write_rows()
+                before = decls['B.first']
+                decls['B.first'] = decls['A.first']
+                with self.assertRaisesRegex(ValueError, 'line ranges overlap'):
+                    render()
+                decls['B.first'] = before
+
+            def with_error(executable, tex, *, diagnostics, **kwargs):
+                diagnostics.append(b'malformed:math')
+                return fragment
+
+            with mock.patch.object(browse, 'conversion', side_effect=with_error):
+                with self.assertRaisesRegex(ValueError, 'requires zero converter errors'):
+                    render()
 
     def test_reading_copy_does_not_change_index_proof_claim(self):
         rows = [{'page': 'a00J05', 'ordinal': 1, 'evidence': 'pending', 'workflow': '-',
