@@ -11,6 +11,21 @@ from urllib.request import Request, urlopen
 
 
 TERMINAL = {"done", "failed", "cancelled", "timed-out"}
+QUEUE_TERMINAL = {"validated-fixed", "closed-not-a-problem"}
+
+
+def latest_job_id(item):
+    return (item.get("successor3_job_id") or item.get("successor2_job_id") or
+            item.get("successor_job_id") or item.get("job_id"))
+
+
+def actionable(item):
+    state = item.get("state")
+    if state in QUEUE_TERMINAL:
+        return False
+    if state == "blocked-authority-decision" and item.get("rearm_condition"):
+        return False
+    return True
 
 
 def request_json(url, body=None):
@@ -54,7 +69,7 @@ def main(argv=None):
     queue = json.loads(args.queue.read_text())
     observations = []
     for item in queue.get("sequence", []):
-        job_id = item.get("job_id")
+        job_id = latest_job_id(item)
         live = None
         if job_id:
             live = request_json(f"{args.base}/api/alpha/invoke/jobs/{job_id}").get("job", {})
@@ -65,6 +80,16 @@ def main(argv=None):
             "started_at": live.get("started-at") if live else None,
             "finished_at": live.get("finished-at") if live else None,
         })
+    if not any(actionable(item) for item in queue.get("sequence", [])):
+        atomic_write(args.state, {
+            "schema": "paperprinter-hot-gap-wake/v1",
+            "last_skip": "quiescent-no-actionable-items",
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "observations": observations,
+            "rearm_conditions": [item.get("rearm_condition") for item in
+                                 queue.get("sequence", []) if item.get("rearm_condition")],
+        })
+        return 0
     prompt = """PAPERPRINTER HOT-GAP 30-MINUTE WAKE
 Reconcile the durable queue at /home/joe/code/futon3c/config/paperprinter-hot-gap-map-queue.json against the live jobs below. Do not merely report.
 For every terminal job, inspect its complete return and evidence, record the lifecycle transition, verify the stated gate, and dispatch the next required repair/review stage when closure is not yet proved. For stalled or failed jobs, diagnose and take the smallest warranted corrective action. Refresh the public board. Preserve the only terminal outcomes: validated-fixed or evidence-backed closed-not-a-problem. Never treat ready as active; active requires a live job ID. Exclude Codex-17 and Codex-25 from dispatch.
