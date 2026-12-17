@@ -80,3 +80,29 @@ def test_latest_page_counts_do_not_confuse_retries_with_current_pages():
     assert value["latest_page_counts"]["failed"] == 0
     assert value["latest_page_counts"]["validated_closed"] == 1
     assert value["latest_page_counts"]["blocked"] == 1
+
+
+def test_gap_catalog_ranks_coverage_before_frequency_or_old_priority(tmp_path):
+    catalog = tmp_path / 'queue.tsv'
+    catalog.write_text(
+        'rank\tkind\tform\tsole\tpages\tplaces\tsole_pages\n'
+        '1\tflag\tSmall <example>\t2\t2\t999\ta b\n'
+        '2\thole\tCommon\t0\t10\t11\t\n'
+        '3\thole\tRepeated\t0\t10\t20\t\n', encoding='utf-8')
+    drilldowns = tmp_path / 'f'
+    drilldowns.mkdir()
+    for filename in ('flag-Small-example-cd9a42.html', 'hole-Common-f9afc5.html',
+                     'hole-Repeated-29697b.html'):
+        (drilldowns / filename).touch()
+    rows = board.read_gap_catalog(catalog)
+    assert [r['form'] for r in rows] == ['Repeated', 'Common', 'Small <example>']
+    rendered = board.page(rows)
+    assert '<a href="f/flag-Small-example-cd9a42.html">Small &lt;example&gt;</a>' in rendered
+    assert rendered.index('>Repeated</a>') < rendered.index('>Common</a>')
+    assert '<summary>Work queue and validation</summary>' in rendered
+
+
+def test_no_catalog_does_not_substitute_scheduler_task_families():
+    rendered = board.page()
+    assert 'No archived gap catalog available' in rendered
+    assert 'id="gaps"' not in rendered

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Publish the operational gap-filling queue and validation ledger."""
+"""Publish the corpus gap ranking and operational validation ledger."""
 
 import argparse
+import csv
+import hashlib
 import html
 import json
 import os
@@ -162,18 +164,83 @@ def atomic_write(path, data):
     os.replace(temporary, path)
 
 
-def page():
-    return """<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>
-<title>PaperPrinter gap-filling operations</title><style>
-body{font:15px system-ui;margin:2rem;max-width:1500px;color:#17221a}h1{margin-bottom:.2rem}
-.sub{color:#526158}.cards{display:flex;gap:1rem;flex-wrap:wrap;margin:1.2rem 0}.card{padding:.8rem 1rem;background:#edf8ef;border-left:5px solid #22863a;min-width:145px}.n{font-size:1.65rem;font-weight:700}
-table{border-collapse:collapse;width:100%;margin:1rem 0 2rem}th,td{text-align:left;padding:.45rem;border-bottom:1px solid #dfe6e0;vertical-align:top}th{position:sticky;top:0;background:#f4f7f4}.active{background:#e8f6ea}.validated_closed{background:#dcecff}.changes_required,.failed{background:#fff0ee}.blocked,.candidate_awaiting_validation{background:#fff8df}code{font-size:12px}a{color:#175b2b}
-</style><h1>PaperPrinter gap-filling operations</h1><p class=sub id=stamp>Loading live state…</p><div class=cards id=cards></div><h2>Hot-gap-map pilot</h2><table id=pilot></table><h2>Standing hot-family queue</h2><table id=hotqueue></table><h2>Shared-producer batch opportunities</h2><p class=sub>These are candidates, not closure claims. Load retained formal structures once, map the shared repair across the affected nodes, serialize only those results, then require an independent PASS for every affected page—not the whole corpus.</p><table id=batches></table><h2>Active work</h2><table id=active></table><h2>Queued work</h2><table id=queue></table><h2>Recent outcomes and validation state</h2><p class=sub>A completed worker is only a candidate closure. Blue means an independent QC PASS validated the closure.</p><table id=recent></table>
+GAP_KINDS = {"hole": "Printer hole", "flag": "Rule flag",
+             "reader": "Reader finding", "run": "Run failure"}
+GAP_FIELDS = ("rank", "kind", "form", "sole", "pages", "places", "sole_pages")
+
+
+def read_gap_catalog(path):
+    """Read the archived corpus catalog, not labels inferred from scheduler IDs."""
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if tuple(reader.fieldnames or ()) != GAP_FIELDS:
+            raise ValueError(f"unexpected gap catalog header: {path}")
+        rows = []
+        seen = set()
+        for row in reader:
+            kind, form = row["kind"], row["form"]
+            pages, places, sole = (int(row[key]) for key in ("pages", "places", "sole"))
+            key = f"{kind} | {form}"
+            if (kind not in GAP_KINDS or not form or key in seen
+                    or not 0 <= sole <= pages <= places or not pages):
+                raise ValueError(f"invalid gap catalog row {reader.line_num}: {path}")
+            seen.add(key)
+            # Archived drill-down filename contract, from gen_board.py.txt.
+            stem = re.sub(r"[^A-Za-z0-9]+", "-", key).strip("-")[:90]
+            digest = hashlib.sha1(key.encode()).hexdigest()[:6]
+            href = f"f/{stem}-{digest}.html"
+            if not (path.parent / href).is_file():
+                raise ValueError(f"missing gap drill-down: {path.parent / href}")
+            rows.append(dict(kind=kind, form=form, pages=pages, places=places, sole=sole, href=href))
+    return sorted(rows, key=lambda row: (-row["pages"], -row["places"], row["kind"], row["form"]))
+
+
+def gap_table(rows):
+    if not rows:
+        return '<p class="muted">No archived gap catalog available. Operational records are below.</p>'
+    esc = html.escape
+    options = ''.join(f'<option value="{kind}">{name}</option>' for kind, name in GAP_KINDS.items())
+    entries = ''.join(
+        f'<tr data-kind="{row["kind"]}"><td>{rank}</td><td class="gap-form">'
+        f'<a href="{row["href"]}">{esc(row["form"])}</a></td>'
+        f'<td>{GAP_KINDS[row["kind"]]}</td><td class="metric">{row["pages"]:,}</td>'
+        f'<td class="metric">{row["places"]:,}</td><td class="metric">{row["sole"]:,}</td></tr>'
+        for rank, row in enumerate(rows, 1))
+    return f"""<p class="summary">{len(rows):,} gap types · most widespread first</p>
+<p class="muted" id="gap-key">Ranked by distinct affected pages, then by occurrences. Pages can appear under several types. “Sole blocker” counts pages where this was the only machine blocker in the snapshot.</p>
+<p class="muted">Counts come from the archived corpus run, not the current proofs or task queue.
+<a href="pages.html">Browse the run by problem</a> · <a href="queue.tsv">Source counts (TSV)</a></p>
+<div class="controls"><label>Find gap <input type="search" id="gap-search"></label>
+<label>Kind <select id="gap-kind"><option value="">All kinds</option>{options}</select></label>
+<output id="gap-count" aria-live="polite">{len(rows):,} types</output></div>
+<div class="table-wrap"><table id="gaps" aria-label="Gap types by prevalence" aria-describedby="gap-key">
+<thead><tr><th scope="col">#</th><th scope="col">Gap type</th><th scope="col">Kind</th>
+<th class="metric" scope="col">Pages</th><th class="metric" scope="col">Occurrences</th><th class="metric" scope="col">Sole blocker</th></tr></thead>
+<tbody>{entries}</tbody></table></div><p id="gap-empty" hidden>No gap types match these filters.</p>"""
+
+
+def page(gaps=()):
+    return """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperPrinter gap board</title><style>
+body{font:16px/1.4 system-ui;color:#192635;max-width:1050px;margin:1.7rem auto;padding:0 1rem}h1{margin:0}p{margin:.55rem 0}.summary{font-weight:600}.muted{color:#506074}.controls{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:1.25rem 0 .5rem}input,select{font:inherit;max-width:100%}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #dce4ed;text-align:left;padding:.55rem .45rem;vertical-align:top}th{background:#f2f5f8}.metric{text-align:right;font-variant-numeric:tabular-nums}.gap-form a{font-weight:650;overflow-wrap:anywhere}#gaps td:first-child{color:#506074;font-size:.85rem}
+#operations{margin:1rem 0}summary{cursor:pointer}.cards{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}.card{padding:.4rem .65rem;background:#f2f5f8}.n{font-weight:700}.active{background:#e8f6ea}.validated_closed{background:#dcecff}.changes_required,.failed{background:#fff0ee}.blocked,.candidate_awaiting_validation{background:#fff8df}
+@media(max-width:550px){body{padding:0 .6rem}#gaps{font-size:.82rem}#gaps td,#gaps th{padding:.45rem .25rem}#gaps th,#gaps td:nth-child(3){overflow-wrap:anywhere}#gaps th:first-child,#gaps td:first-child{display:none}}
+</style></head><body><h1>PaperPrinter gap board</h1><p><a href="../paperprinter-aligned/current/">Aligned proofs</a></p>
+<details id="operations"><summary>Work queue and validation</summary><p class="muted" id="stamp" role="status">Loading scheduler snapshot…</p><div class="cards" id="cards"></div><div class="table-wrap">
+<h2>Hot-gap-map pilot</h2><table id="pilot"></table><h2>Standing hot-family queue</h2><table id="hotqueue"></table>
+<h2>Shared-producer batch opportunities</h2><p class="muted">These are scheduler candidates, not closure claims. Each affected page still needs an independent PASS.</p><table id="batches"></table>
+<h2>Active work</h2><table id="active"></table><h2>Queued work (first 100 scheduler entries)</h2><table id="queue"></table>
+<h2>Recent outcomes and validation state</h2><p class="muted">A completed worker is only a candidate closure. Blue means an independent QC PASS validated the closure.</p><table id="recent"></table></div></details>
+""" + gap_table(gaps) + """
 <script>
 const esc=x=>String(x??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));
 const dur=x=>x==null?'—':Math.floor(x/60)+'m '+x%60+'s';
 function table(id, cols, rows){document.getElementById(id).innerHTML='<tr>'+cols.map(c=>'<th>'+esc(c[0])+'</th>').join('')+'</tr>'+rows.map(r=>'<tr class="'+esc(r.state||'')+'">'+cols.map(c=>'<td>'+esc(c[1](r))+'</td>').join('')+'</tr>').join('')}
-async function load(){let d=await (await fetch('state.json?'+Date.now(),{cache:'no-store'})).json();document.getElementById('stamp').textContent='Live as of '+d.generated_at+' · scheduler '+d.scheduler_updated_at;
+const operations=document.getElementById('operations'), stamp=document.getElementById('stamp');
+async function load(){if(!operations.open)return;try{
+const response=await fetch('state.json',{cache:'no-store'});if(!response.ok)throw Error('snapshot unavailable');
+let d=await response.json();stamp.textContent='Board snapshot '+d.generated_at+' · scheduler last updated '+(d.scheduler_updated_at||'unknown');
 document.getElementById('cards').innerHTML=[['Gap cores',d.active_cores+' / '+d.target_cores],['Active task attempts',d.counts.active],['Queued task attempts',d.queue.length],['Latest pages awaiting validation',d.latest_page_counts.candidate_awaiting_validation],['Latest pages validated',d.latest_page_counts.validated_closed],['Latest pages changes required',d.latest_page_counts.changes_required],['Latest pages blocked',d.latest_page_counts.blocked],['Latest pages failed',d.latest_page_counts.failed],['Historical blocked attempts',d.counts.blocked],['Historical failed attempts',d.counts.failed]].map(x=>'<div class=card><div>'+x[0]+'</div><div class=n>'+x[1]+'</div></div>').join('');
 table('batches',[['gap family',r=>r.family],['affected pages',r=>r.page_count],['queued tasks',r=>r.tasks],['serial core demand',r=>r.serial_core_demand],['pages',r=>r.pages.join(', ')],['validation gate',r=>r.gate]],d.batch_opportunities);
 let common=[['page',r=>r.page],['task / exact gap',r=>r.task_id],['family',r=>r.family],['kind',r=>r.kind],['acting worker',r=>r.agent],['cores',r=>r.cores]];
@@ -181,8 +248,18 @@ let p=d.hot_gap_map_pilot;table('pilot',[['status',r=>r.status],['family',r=>r.f
 let h=d.hot_gap_map_queue;table('hotqueue',[['item',r=>r.id],['family',r=>r.family],['pages',r=>r.pages.join(', ')],['worker',r=>r.worker],['state',r=>r.state],['return',r=>r.return||'awaiting']],h?h.sequence:[]);
 table('active',common.concat([['elapsed / 30m deadline',r=>dur(r.elapsed_seconds)+' / 30m'],['Agency job',r=>r.job_id]]),d.active);
 table('queue',[['position',r=>r.position]].concat(common),d.queue.slice(0,100));
-table('recent',common.concat([['state',r=>r.state.replaceAll('_',' ')],['elapsed',r=>dur(r.elapsed_seconds)],['QC disposition',r=>r.qc_disposition]]),d.recent)}load();setInterval(load,7000);
-</script>"""
+table('recent',common.concat([['state',r=>r.state.replaceAll('_',' ')],['elapsed',r=>dur(r.elapsed_seconds)],['QC disposition',r=>r.qc_disposition]]),d.recent);
+}catch{stamp.textContent='Could not refresh the scheduler snapshot.'}}
+operations.addEventListener('toggle',load);load();setInterval(load,7000);
+const search=document.getElementById('gap-search'), kind=document.getElementById('gap-kind');
+if(search){
+const rows=Array.from(document.querySelectorAll('#gaps tbody tr'), row=>[row,row.cells[1].textContent.toLowerCase()]);
+function filter(){const query=search.value.trim().toLowerCase();let count=0;
+for(const [row,form] of rows){row.hidden=!(form.includes(query)&&(!kind.value||row.dataset.kind===kind.value));if(!row.hidden)count++;}
+document.getElementById('gap-count').textContent=count.toLocaleString()+(count===1?' type':' types');
+document.getElementById('gap-empty').hidden=count!==0;}
+search.addEventListener('input',filter);kind.addEventListener('change',filter);filter();}
+</script></body></html>"""
 
 
 def main(argv=None):
@@ -195,12 +272,14 @@ def main(argv=None):
     parser.add_argument("--hot-queue", type=Path, default=Path(
         "/home/joe/code/futon3c/config/paperprinter-hot-gap-map-queue.json"))
     args = parser.parse_args(argv)
+    catalog = args.output / "queue.tsv"
+    gaps = read_gap_catalog(catalog) if catalog.exists() else []
     pilot = json.loads(args.pilot_state.read_text()) if args.pilot_state.is_file() else None
     hot_queue = json.loads(args.hot_queue.read_text()) if args.hot_queue.is_file() else None
     value = build(json.loads(args.state.read_text()), read_jsonl(args.queue),
                   pilot=pilot, hot_queue=hot_queue)
     atomic_write(args.output / "state.json", json.dumps(value, indent=2, sort_keys=True) + "\n")
-    atomic_write(args.output / "index.html", page())
+    atomic_write(args.output / "index.html", page(gaps))
     return 0
 
 
