@@ -35,6 +35,43 @@ sets (`active`, `next`, `cleanup`, `blocked`) are displayed separately from
 the four evidence classes and come only from
 `paperprinter-alignment-state.tsv`.
 
+## Authoring inventory for pages without published HTML
+
+The dated `author-inventory.json` is an evidence inventory, not a release class,
+QC outcome, or authoring throughput meter. It inventories the exact pending
+rows of a release manifest and includes commit/path pointers for the strongest
+retained evidence and separate blocker receipts. A rendered packet candidate
+requires the author's ready-for-independent-review receipt and full-page-named
+HTML whose bytes match the hash in that receipt at the same commit. This locates
+candidate material; it does not adjudicate coverage or later repair/review,
+and the publisher does not copy the candidate HTML into the public release.
+
+To refresh against an unchanged artifact manifest:
+
+```sh
+W=/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned
+A=$HOME/storage/paperprinter-aligned
+python3 scripts/paperprinter_author_inventory.py \
+  --manifest "$W/current/release-manifest.tsv" \
+  --scheduler "$A/campaign/scheduler/state.json" > /tmp/author-inventory.json
+python3 scripts/publish_paperprinter_aligned.py --author-inventory /tmp/author-inventory.json
+```
+
+If the artifact manifest is changing, use the new staged manifest as inventory
+input instead. Inspect staging before adding `--publish`. The publisher binds
+the JSON to the exact manifest, checks its staged and served SHA-256, and carries
+forward the dated snapshot only when the whole manifest remains byte-identical.
+The inventory scans retained `storage` Git history since 2026-12-15 under the
+alignment run and campaign units paths; it does not infer completion from job
+exits or inspect uncommitted files. Use the cited `commit:path` in `storage`
+to recover the material and check subsequent blockers before independent review.
+
+Release `20261217T171838Z-ca817d947f0947bf` added the first such inventory:
+108 rendered packet candidates (49 with a later blocker receipt), 14 partial
+artifacts, 58 pages whose strongest located evidence was a blocker receipt,
+42 other checkpoints, and 4 pages without approved records or stronger evidence.
+The release manifest and all published proof bytes were unchanged.
+
 ## Suppliers
 
 - Manifest `M`: `/home/joe/storage/paperprinter-aligned/full-run-ea428664a/completed-449.txt`

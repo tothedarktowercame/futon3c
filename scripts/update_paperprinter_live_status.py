@@ -150,26 +150,6 @@ def blocked_render_rows(path):
     return rows, jobs
 
 
-def scheduler_progress(path, now, pending_pages=226):
-    if not path.is_file():
-        return None
-    value = json.loads(path.read_text())
-    tasks = list(value.get("tasks", {}).values())
-    starts = [_agency_time(task.get("dispatched_at")) for task in tasks if task.get("dispatched_at")]
-    completed = {task["page"] for task in tasks
-                 if task.get("status") == "terminal" and task.get("terminal_state") in {"done", "completed"}}
-    if not starts:
-        return {"completed_pages": len(completed), "elapsed_hours": 0, "pages_per_hour": None,
-                "target_pages_per_hour": 12, "target_pending_hours": pending_pages / 12,
-                "projected_pending_hours": None}
-    elapsed = max((now - min(starts)).total_seconds() / 3600, 1 / 3600)
-    rate = len(completed) / elapsed
-    return {"completed_pages": len(completed), "elapsed_hours": elapsed,
-            "pages_per_hour": rate, "target_pages_per_hour": 12,
-            "target_pending_hours": pending_pages / 12,
-            "projected_pending_hours": pending_pages / rate if rate else None}
-
-
 def pipeline_status(scheduler_path, release_manifest, scheduler_queue=None):
     """Join immutable publication evidence to live scheduler workflow."""
     import csv
@@ -180,7 +160,7 @@ def pipeline_status(scheduler_path, release_manifest, scheduler_queue=None):
     state = json.loads(scheduler_path.read_text())
     tasks = list(state.get("tasks", {}).values())
     pending = {row["page"] for row in rows if row.get("evidence") == "pending"}
-    produced = {task["page"] for task in tasks if task.get("status") == "terminal"
+    returned = {task["page"] for task in tasks if task.get("status") == "terminal"
                 and task.get("terminal_state") in {"done", "completed"}}
     qc_waiting = {item["page"] for item in state.get("qc_pending", [])}
     qc_active = {item["page"] for item in state.get("qc_inflights", [])}
@@ -201,8 +181,8 @@ def pipeline_status(scheduler_path, release_manifest, scheduler_queue=None):
                 if task.get("task_id") not in known:
                     queued_gap += 1
     return {"total_pages": len(rows), "publication_evidence": evidence,
-            "pending_packet_pages": len(pending), "produced_pages": len(pending & produced),
-            "input_blocked_pages": len(pending - produced),
+            "no_published_html_pages": len(pending),
+            "unpublished_pages_with_completed_task": len(pending.intersection(returned)),
             "qc_waiting_pages": len(pending & qc_waiting),
             "qc_active_pages": len(pending & qc_active),
             "qc_dispositions": latest_qc,
@@ -215,8 +195,7 @@ def pipeline_status(scheduler_path, release_manifest, scheduler_queue=None):
                                 "allocated_cores": state.get("page_cores", 0),
                                 "active_items": sum(task.get("status") == "dispatched"
                                                     for task in tasks),
-                                "queued_items": queued_gap,
-                                "input_blocked_pages": len(pending - produced)},
+                                "queued_items": queued_gap},
             },
             "scheduler_updated_at": state.get("updated_at")}
 
@@ -315,7 +294,6 @@ def refresh(args):
         live.extend(row for row in diagnostic if row["agency_job_id"] not in jobs)
         feed = build_feed(live, lambda job: diagnostic_jobs.get(job) or
                           query_agency(args.agency_url, job), sources, now)
-        feed["author_progress"] = scheduler_progress(args.scheduler_state, now)
         feed["pipeline"] = pipeline_status(args.scheduler_state, args.release_manifest,
                                            getattr(args, "scheduler_queue", None))
         for lane, batch in (("qc", "scheduler-qc"), ("gap_filling", "scheduler")):

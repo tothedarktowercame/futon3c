@@ -522,10 +522,69 @@ def lean_browse_url(page: str) -> str:
     return f"{LEAN_BROWSE_ROOT}{page}/lean/Main.lean"
 
 
+AUTHOR_INVENTORY_NAME = "author-inventory.json"
+AUTHOR_LABELS = {
+    "packet": "Rendered packet candidate",
+    "partial": "Partial authoring located",
+    "blocked": "Blocker receipt located",
+    "checkpoint": "Other checkpoint located",
+    "missing-input": "Approved records not found",
+    "unlocated": "No retained evidence located",
+}
+
+
+def read_author_inventory(data, manifest_hash, pending_pages):
+    value = json.loads(data)
+    if (value.get("schema") != "paperprinter-author-inventory/v1"
+            or value.get("manifest_sha256") != manifest_hash
+            or not isinstance(value.get("as_of"), str)
+            or not isinstance(value.get("git_since"), str)
+            or not isinstance(value.get("rows"), dict)
+            or set(value["rows"]) != set(pending_pages)):
+        raise PublicationError("author inventory does not match the exact pending manifest")
+    for row in value["rows"].values():
+        if (not isinstance(row, dict) or row.get("category") not in AUTHOR_LABELS
+                or not isinstance(row.get("evidence"), dict)):
+            raise PublicationError("invalid author inventory row")
+    return value
+
+
+def has_later_blocker(row):
+    evidence = row.get("evidence", {})
+    packet, blocker = evidence.get("packet"), evidence.get("blocked")
+    return bool(packet and blocker and datetime.fromisoformat(blocker["at"]) > datetime.fromisoformat(packet["at"]))
+
+
+def author_panel(inventory):
+    if not inventory:
+        return ""
+    totals = Counter(row["category"] for row in inventory["rows"].values())
+    later_blockers = sum(has_later_blocker(row) for row in inventory["rows"].values())
+    counts = "".join(f'<li>{label}: <strong>{totals[key]}</strong></li>'
+                     for key, label in AUTHOR_LABELS.items())
+    return (f'<section id="author-inventory"><h2>Authoring inventory: {len(inventory["rows"])} pages without published HTML</h2>'
+            f'<p>Snapshot {html.escape(inventory["as_of"])}. <a href="{AUTHOR_INVENTORY_NAME}">Download the page-by-page evidence (JSON)</a>.</p>'
+            f'<ul>{counts}</ul>'
+            '<p>A <strong>rendered packet candidate</strong> has a committed author readiness receipt and HTML matching '
+            'the receipt’s hash. It is recoverable for review, not necessarily current, independently validated, or ready to publish. '
+            f'{later_blockers} candidates also have a later blocker receipt. '
+            'Other checkpoints need triage; a checkpoint is not a completed page.</p>'
+            '<p>This is the strongest evidence located in retained storage Git history since '
+            f'{html.escape(inventory["git_since"])} plus an approved-records lookup. '
+            'It does not cover uncommitted files or prove that nothing else exists. '
+            'Scheduler job completion and QC queue admission are not authoring completion.</p></section>')
+
+
 def render_index(rows, release_id: str, counts: Counter, census_only: dict | None = None,
-                 qc_snapshot: dict | None = None) -> str:
+                 qc_snapshot: dict | None = None, author_inventory: dict | None = None) -> str:
     qc_counts = Counter()
     body = []
+    author_rows = (author_inventory or {}).get("rows", {})
+    author_panel_html = author_panel(author_inventory)
+    author_filter = ('<label for="author-filter">Authoring</label> <select id="author-filter">'
+                     '<option value="">All authoring states</option>' + ''.join(
+                         f'<option value="{key}">{label}</option>' for key, label in AUTHOR_LABELS.items())
+                     + '</select>' if author_inventory else '')
     for row in rows:
         page = html.escape(row["page"])
         link = f'<a href="pages/{page}.html">{page}</a>' if row["html"] else page
@@ -547,15 +606,27 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             census_text = (f"Printer census: {census['marker_count']} markers at census 7 "
                            "— not A1–A7 machine qualification")
             census_value = str(census["marker_count"])
+        author = author_rows.get(row["page"], {})
+        author_key = author.get("category", "")
+        author_cell = ""
+        author_attr = f' data-author="{author_key}"' if author_inventory else ""
+        if author_inventory:
+            author_text = AUTHOR_LABELS.get(author_key, "—")
+            blocker = author.get("evidence", {}).get("blocked")
+            if has_later_blocker(author):
+                author_text += " · later blocker receipt"
+            elif author_key == "partial" and blocker:
+                author_text += " · blocker receipt also located"
+            author_cell = f'<td>{html.escape(author_text)}</td>'
         classes = (['printer-census-zero'] if census_value == "0" else []) + (['qc-pass'] if qc == "PASS" else [])
         row_class = f' class="{" ".join(classes)}"' if classes else ""
         body.append(
             f'<tr data-status="{row["evidence"]}" data-page="{page}"{row_class} data-census-marker="{census_value}" '
-            f'data-manifest-ordinal="{row["ordinal"]}"><td>{row["ordinal"]}</td><td>{link}</td>'
+            f'data-manifest-ordinal="{row["ordinal"]}"{author_attr}><td>{row["ordinal"]}</td><td>{link}</td>'
             f'<td>{html.escape(EVIDENCE_LABELS[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
             f'<td>{artifact[row["evidence"]]}</td><td>{qc_label}</td><td>{html.escape(row["note"])}</td>'
             f'<td>{row.get("page_defect_count") if row.get("page_defect_count") is not None else "-"}</td>'
-            f'<td>{html.escape(census_text)}</td></tr>'
+            f'<td>{html.escape(census_text)}</td>{author_cell}</tr>'
         )
     summary = ('<li><strong>Publication evidence snapshot (449 pages; mutually exclusive)</strong></li>' +
                "".join(f"<li>{html.escape(EVIDENCE_LABELS[k])}: <strong>{counts[k]}</strong></li>" for k in EVIDENCE_LABELS))
@@ -579,16 +650,16 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             'outside the 449-page publication manifest (listed incomplete); '
             'no Alignment evidence class.</p></section>')
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}#working-now{{background:#e7f2ff;border-left:.4rem solid #2368a2;border-radius:.35rem;padding:1rem;margin:1.25rem 0}}#working-now h2{{margin-top:0}}#working-pages{{display:block;font-size:clamp(1.7rem,5vw,3rem);color:#164d7a}}.working-metrics,.working-cards{{display:flex;gap:.8rem;flex-wrap:wrap}}.working-card{{background:#fff;border:1px solid #9bbbd5;border-radius:.3rem;padding:.65rem;min-width:15rem;flex:1}}.working-now-badge{{display:inline-block;margin-left:.4rem;padding:.1rem .35rem;border-radius:.3rem;background:#2368a2;color:#fff;font-size:.75rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr.qc-pass{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}tr[data-status=accepted]{{background:#e8f7e8;box-shadow:inset .3rem 0 #2f7d32}}tr.printer-census-zero{{box-shadow:inset .15rem 0 #aaa}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}.table-scroll{{overflow-x:auto;margin-top:.6rem}}#working-now summary{{cursor:pointer;font-weight:700}}.qc-pass td:nth-child(6){{font-weight:700;color:#164d7a}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><section aria-labelledby="catalog-summary"><h2 id="catalog-summary">What you can read</h2><ul>{summary}</ul><p>Aligned proof links open the rendered comparison. <strong>Lean source only</strong> opens the underlying <code>Main.lean</code> on GitHub at commit <code>{LEAN_BROWSE_REV[:10]}</code>, not an aligned proof or a review record.</p></section>
-<section aria-labelledby="read-quality"><h2 id="read-quality">How to read the quality signals</h2><ul>
+{author_panel_html}<section aria-labelledby="read-quality"><h2 id="read-quality">How to read the quality signals</h2><ul>
 <li><strong>Publication:</strong> A1–A7 checks the pinned inputs, render record, site coverage and order, Lean ranges and accounting, marker and old-note dispositions, and HTML integrity. A7 binds the evidence to the exact HTML. Legacy HTML and previews do not have that acceptance evidence in this release.</li>
 <li><strong>Human review (A8):</strong> a separate non-author reading against Lean. This index does not report A8 verdicts.</li>
 <li><strong>Scheduler QC:</strong> latest recorded outcome at release time for the page’s scheduled work, not an A7 or A8 verdict on the linked artifact. Failure may mean the QC job did not complete. No recorded outcome does not mean pass.</li>
 <li><strong>Published page defects:</strong> count of literal “page defect” occurrences in the released HTML. No HTML means not applicable, not zero.</li>
 <li><strong>Historical printer census:</strong> <code>\\grammargap</code> counts at census 7; zero there is not a claim of zero current defects.</li></ul></section>
-<details id="working-now"><summary>Live scheduler activity</summary><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></details><h2 id="browse-pages">Browse all pages</h2><p id="qc-summary">{qc_summary}</p><label for="page-search">Find a page ID</label> <input id="page-search" type="search"> <label for="evidence-filter">Publication</label> <select id="evidence-filter"><option value="">All pages</option>{''.join(f'<option value="{key}">{html.escape(label)}</option>' for key, label in EVIDENCE_LABELS.items())}</select> <output id="result-count" aria-live="polite"></output><div class="table-scroll"><table><thead><tr><th>#</th><th>Page</th><th>Publication</th><th>Release workflow</th><th>Link opens</th><th>Scheduler QC</th><th>Release note</th><th>Published page defects</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Historical printer census</button></th></tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table></div>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}const publicationRows=Array.from(body.rows);
-const search=document.getElementById("page-search"), evidenceFilter=document.getElementById("evidence-filter");
-function filterRows(){{let visible=0;const query=search.value.trim().toLowerCase();for(const row of publicationRows){{row.hidden=!(row.dataset.page.toLowerCase().includes(query)&&(!evidenceFilter.value||row.dataset.status===evidenceFilter.value));if(!row.hidden)visible++;}}text("result-count",visible+" of "+publicationRows.length+" pages");}}
-search.addEventListener("input",filterRows);evidenceFilter.addEventListener("change",filterRows);filterRows();
+<details id="working-now"><summary>Live scheduler activity</summary><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></details><h2 id="browse-pages">Browse all pages</h2><p id="qc-summary">{qc_summary}</p><label for="page-search">Find a page ID</label> <input id="page-search" type="search"> <label for="evidence-filter">Publication</label> <select id="evidence-filter"><option value="">All pages</option>{''.join(f'<option value="{key}">{html.escape(label)}</option>' for key, label in EVIDENCE_LABELS.items())}</select> {author_filter} <output id="result-count" aria-live="polite"></output><div class="table-scroll"><table><thead><tr><th>#</th><th>Page</th><th>Publication</th><th>Release workflow</th><th>Link opens</th><th>Scheduler QC</th><th>Release note</th><th>Published page defects</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Historical printer census</button></th>{"<th>Authoring evidence</th>" if author_inventory else ""}</tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table></div>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}const publicationRows=Array.from(body.rows);
+const search=document.getElementById("page-search"), evidenceFilter=document.getElementById("evidence-filter"), authorFilter=document.getElementById("author-filter");
+function filterRows(){{let visible=0;const query=search.value.trim().toLowerCase();for(const row of publicationRows){{row.hidden=!(row.dataset.page.toLowerCase().includes(query)&&(!evidenceFilter.value||row.dataset.status===evidenceFilter.value)&&(!authorFilter||!authorFilter.value||row.dataset.author===authorFilter.value));if(!row.hidden)visible++;}}text("result-count",visible+" of "+publicationRows.length+" pages");}}
+search.addEventListener("input",filterRows);evidenceFilter.addEventListener("change",filterRows);authorFilter?.addEventListener("change",filterRows);filterRows();
 function fresh(feed){{const age=Date.now()-Date.parse(feed.generated_at);return !feed.stale&&age>=-10000&&age<60000;}}
 function render(feed){{document.querySelectorAll(".working-now-badge").forEach(n=>n.remove());if(feed.health!=="ok"||!fresh(feed)){{text("working-pages","Working now unavailable");text("working-health",feed.error||"The live feed is stale or unavailable; counts are not reported as zero.");text("working-age",feed.generated_at?"Last feed: "+feed.generated_at:"");text("working-global","");text("working-cores","");cards.replaceChildren();return}}text("working-pages",feed.active_page_count+" pages processing now");text("working-health","Live attributed Agency work only; no publication or A1–A7 claim.");text("working-global",feed.global_activity_count+" global activities");text("working-cores",feed.bounded_cores+"/26 bounded cores"+(feed.unknown_core_activities?"; "+feed.unknown_core_activities+" unknown":""));text("working-age","Feed: "+feed.generated_at);cards.replaceChildren(...feed.page_rows.concat(feed.global_rows).map(card));feed.page_rows.forEach(item=>{{const row=document.querySelector('tr[data-page="'+CSS.escape(item.page)+'"] td:nth-child(2)');if(row){{const badge=document.createElement("span");badge.className="working-now-badge";badge.textContent="Working now";row.appendChild(badge)}}}})}}async function refresh(){{try{{const response=await fetch("live-status.json",{{cache:"no-store"}});if(!response.ok)throw new Error("HTTP "+response.status);render(await response.json())}}catch(error){{render({{health:"unavailable",error:"Live feed unavailable: "+error.message}})}}}}refresh();setInterval(refresh,7000);}})();</script></body></html>"""
 
@@ -596,8 +667,8 @@ function render(feed){{document.querySelectorAll(".working-now-badge").forEach(n
 def add_lane_trackers(page):
     """Add honest, independently refreshed QC and gap-filling lane panels."""
     css = """.lane-trackers{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:1rem;margin:.9rem 0}.lane-tracker{background:#fff;border-radius:.35rem;padding:.8rem;border-left:.45rem solid}.lane-tracker.qc{border-color:#2368a2;background:#e7f2ff}.lane-tracker.gap{border-color:#2f7d32;background:#e8f7e8}.lane-tracker h3{margin:0 0 .35rem}.lane-number{font-size:1.45rem;font-weight:700}.lane-health{font-weight:700}.lane-health.bad{color:#9b1c1c}"""
-    panels = """<div class="lane-trackers"><article class="lane-tracker qc"><h3>QC lane</h3><div id="qc-lane-number" class="lane-number">— / 13 cores live</div><div id="qc-lane-queue">— queued</div><div id="qc-lane-health" class="lane-health">Checking replenishment…</div></article><article class="lane-tracker gap"><h3>Gap-filling lane</h3><div id="gap-lane-number" class="lane-number">— / 13 cores live</div><div id="gap-lane-queue">— queued</div><div id="gap-lane-health" class="lane-health">Checking replenishment…</div></article></div>"""
-    script = """<script>(()=>{function show(prefix,lane){const number=document.getElementById(prefix+'-lane-number');const queue=document.getElementById(prefix+'-lane-queue');const health=document.getElementById(prefix+'-lane-health');if(!lane){number.textContent='unavailable';queue.textContent='queue unavailable';health.textContent='live feed unavailable';health.classList.add('bad');return}number.textContent=lane.live_cores+' / '+lane.target_cores+' cores live';queue.textContent=lane.queued_items+' queued · '+lane.live_items+' active';const ok=lane.alive&&lane.replenishing;health.textContent=ok?'alive and replenished':(lane.queued_items?'UNDER TARGET — replenishment stalled':'drained — no queued work');health.classList.toggle('bad',!ok)}async function refreshLanes(){try{const response=await fetch('live-status.json',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const feed=await response.json();const age=Date.now()-Date.parse(feed.generated_at);const lanes=feed.health==='ok'&&!feed.stale&&age>=-10000&&age<60000&&feed.pipeline&&feed.pipeline.lanes;show('qc',lanes&&lanes.qc);show('gap',lanes&&lanes.gap_filling)}catch(_){show('qc',null);show('gap',null)}}refreshLanes();setInterval(refreshLanes,7000)})();</script>"""
+    panels = """<div class="lane-trackers"><article class="lane-tracker qc"><h3>QC lane</h3><div id="qc-lane-number" class="lane-number">— / 13 cores live</div><div id="qc-lane-queue">— queued</div><div id="qc-lane-health" class="lane-health">Checking replenishment…</div></article><article class="lane-tracker gap"><h3>Authoring / gap-work lane</h3><div id="gap-lane-number" class="lane-number">— / 13 cores live</div><div id="gap-lane-queue">— queued</div><div id="gap-lane-health" class="lane-health">Checking replenishment…</div></article></div>"""
+    script = """<script>(()=>{function show(prefix,lane){const number=document.getElementById(prefix+'-lane-number');const queue=document.getElementById(prefix+'-lane-queue');const health=document.getElementById(prefix+'-lane-health');if(!lane){number.textContent='unavailable';queue.textContent='queue unavailable';health.textContent='live feed unavailable';health.classList.add('bad');return}number.textContent=lane.live_cores+' / '+lane.target_cores+' cores live';queue.textContent=lane.queued_items+' queued · '+lane.live_items+' active';const ok=lane.alive&&lane.replenishing;health.textContent=ok?'alive and replenished':(lane.queued_items?'Below target — queue contains tasks':'No queued tasks in feed');health.classList.toggle('bad',!ok)}async function refreshLanes(){try{const response=await fetch('live-status.json',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const feed=await response.json();const age=Date.now()-Date.parse(feed.generated_at);const lanes=feed.health==='ok'&&!feed.stale&&age>=-10000&&age<60000&&feed.pipeline&&feed.pipeline.lanes;show('qc',lanes&&lanes.qc);show('gap',lanes&&lanes.gap_filling)}catch(_){show('qc',null);show('gap',null)}}refreshLanes();setInterval(refreshLanes,7000)})();</script>"""
     if '<div class="working-metrics">' not in page:
         raise PublicationError("working metrics insertion point missing")
     page = page.replace("</style>", css + "</style>", 1)
@@ -675,12 +746,31 @@ def build(args) -> tuple[Path, dict]:
         writer.writerow(["page", "ordinal", "evidence", "workflow", "source", "bytes", "sha256"])
         writer.writerows(manifest_rows)
     manifest_hash = sha256_path(manifest_path)
+    inventory_path = getattr(args, "author_inventory", None)
+    inventory = None
+    inventory_bytes = inventory_path.read_bytes() if inventory_path is not None else None
+    if inventory_bytes is None:
+        # Carry forward only the previous release's witnessed snapshot and only
+        # if this is the same manifest. A changed corpus needs a fresh audit.
+        prior = (args.public_root / "current").resolve()
+        prior_inventory = prior / AUTHOR_INVENTORY_NAME
+        if prior_inventory.is_file():
+            prior_receipt = json.loads((prior / "release-receipt.json").read_bytes())
+            if prior_receipt.get("manifest_sha256") == manifest_hash:
+                prior_bytes = prior_inventory.read_bytes()
+                if hashlib.sha256(prior_bytes).hexdigest() != prior_receipt.get("author_inventory_sha256"):
+                    raise PublicationError("prior author inventory hash differs from its receipt")
+                inventory_bytes = prior_bytes
+    if inventory_bytes is not None:
+        inventory = read_author_inventory(inventory_bytes, manifest_hash,
+                                          {row["page"] for row in rows if row["evidence"] == "pending"})
+        (temp / AUTHOR_INVENTORY_NAME).write_bytes(inventory_bytes)
     release_id = f"{created}-{manifest_hash[:16]}"
     final_stage = args.staging / release_id
     os.replace(temp, final_stage)
     attach_lean_browse(rows)
     qc_snapshot = read_qc_snapshot(args.scheduler_state, pages, datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    index = add_lane_trackers(render_index(rows, release_id, counts, census_only, qc_snapshot))
+    index = add_lane_trackers(render_index(rows, release_id, counts, census_only, qc_snapshot, inventory))
     (final_stage / "index.html").write_text(index)
     initial_live = {
         "schema": "paperprinter-live-status/v1", "generated_at": None,
@@ -737,6 +827,8 @@ def build(args) -> tuple[Path, dict]:
             "history_rows": len(live_history),
         },
     }
+    if inventory is not None:
+        receipt["author_inventory_sha256"] = sha256_path(final_stage / AUTHOR_INVENTORY_NAME)
     (final_stage / "release-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     verify_release(final_stage, rows, receipt)
     return final_stage, receipt
@@ -750,6 +842,12 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
         records = list(csv.DictReader(stream, delimiter="\t"))
     if len(records) != EXPECTED_PAGES:
         raise PublicationError("release manifest is not exhaustive")
+    if "author_inventory_sha256" in receipt:
+        inventory_path = release / AUTHOR_INVENTORY_NAME
+        if sha256_path(inventory_path) != receipt["author_inventory_sha256"]:
+            raise PublicationError("staged author inventory hash changed")
+        read_author_inventory(inventory_path.read_bytes(), receipt["manifest_sha256"],
+                              {row["page"] for row in records if row["evidence"] == "pending"})
     for record in records:
         if record["sha256"] != "-":
             page = release / "pages" / f"{record['page']}.html"
@@ -949,6 +1047,10 @@ def verify_http(public_url: str, receipt: dict) -> None:
     if receipt["release_id"] not in text:
         raise PublicationError("current HTTP index does not name release")
     verify_index_claims(text, receipt)
+    if "author_inventory_sha256" in receipt:
+        data = fetch(urljoin(public_url, "current/" + AUTHOR_INVENTORY_NAME))
+        if hashlib.sha256(data).hexdigest() != receipt["author_inventory_sha256"]:
+            raise PublicationError("public author inventory hash differs from staged inventory")
     for key in ("accepted", "legacy-completed", "preview"):
         sample = receipt["samples"][key]
         if sample and not fetch(urljoin(public_url, f"current/pages/{sample}.html")):
@@ -968,6 +1070,7 @@ def options(argv=None):
     parser.add_argument("--public-url", default="https://zone.hyperreal.enterprises/wip/paperprinter-aligned/")
     parser.add_argument("--scheduler-state", type=Path, default=STORAGE_ROOT /
                         "paperprinter-aligned/campaign/scheduler/state.json")
+    parser.add_argument("--author-inventory", type=Path, help="hash-bound author inventory for this release manifest")
     parser.add_argument("--publish", action="store_true")
     return parser.parse_args(argv)
 
