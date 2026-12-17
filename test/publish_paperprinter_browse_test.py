@@ -96,6 +96,39 @@ class BrowseTest(unittest.TestCase):
             self.assertIn('Not rendered: <code>test3</code>', text)
             self.assertNotIn('<script>', text)
 
+    def test_fresh_records_convert_raw_tex_or_refuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'records.jsonl'
+            proof = r'\(\leanref{K^{c}}{Compl.compl}^{c}\)'
+            path.write_text('\n'.join(json.dumps({'declaration': f'd{i}', 'proof': proof}) for i in (1, 2)))
+            headings = '<h2>Printer record 1</h2><h2>Printer record 2</h2>'
+            errors = b'Error:unexpected:double-superscript Double superscript\n'
+
+            def convert(_command, *, cwd, **kwargs):
+                root = Path(cwd)
+                self.assertIn(proof, (root / 'preview.tex').read_text())
+                self.assertNotIn(r'\left(', (root / 'preview.tex').read_text())
+                (root / 'preview.html').write_text(headings)
+                return mock.Mock(returncode=0, stderr=errors)
+
+            def fresh():
+                return browse.machine('a00J05', path, 'https://example.org', 'converter', fresh_records=True)
+
+            with mock.patch.object(browse.subprocess, 'run', side_effect=convert):
+                with self.assertRaisesRegex(ValueError, 'fresh raw TeX requires zero converter errors'):
+                    fresh()
+                errors = b''
+                headings = '<h2>Printer record 2</h2><h2>Printer record 1</h2>'
+                with self.assertRaisesRegex(ValueError, 'all HTML headings in record order'):
+                    fresh()
+                headings = '<h2>Printer record 1</h2><h2>Printer record 2</h2>'
+                _, witness = fresh()
+                self.assertEqual('raw-producer', witness['tex_input'])
+                self.assertEqual(0, witness['conversion_errors'])
+                path.write_text(json.dumps({'declaration': 'd1', 'proof_error': 'not produced'}))
+                with self.assertRaisesRegex(ValueError, 'every proof to be usable'):
+                    fresh()
+
     def test_recovered_preview_splits_conversion_without_losing_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'records.jsonl'

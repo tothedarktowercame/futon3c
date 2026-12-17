@@ -256,10 +256,11 @@ def render_tex(tex):
     return ''.join(pieces) + tex[previous:]
 
 
-def conversion(executable, tex, *, id_prefix="", diagnostics=None):
+def conversion(executable, tex, *, id_prefix="", diagnostics=None, normalize_saved_tex=True):
     with tempfile.TemporaryDirectory(prefix='paperprinter-preview-') as temp:
         source, output = Path(temp) / 'preview.tex', Path(temp) / 'preview.html'
-        source.write_text(PRE + render_tex(tex) + '\n\\end{document}\n', encoding='utf-8')
+        body = render_tex(tex) if normalize_saved_tex else tex
+        source.write_text(PRE + body + '\n\\end{document}\n', encoding='utf-8')
         for _ in range(2):
             try:
                 result = subprocess.run([str(executable), '--whatsout', 'fragment', '--format', 'html5',
@@ -372,7 +373,15 @@ def declaration_preview(chunks, converted, lean, lean_url, *, ranges=None, archi
 
 
 def machine(page, path, lean_url, executable, fragment=None, recovery=None, aligned=None, table_lean=None,
-            *, table_ilean=None, archived_lean_revision=None, allow_missing_table_proofs=False):
+            *, table_ilean=None, archived_lean_revision=None, allow_missing_table_proofs=False,
+            fresh_records=False):
+    """Make a reading copy. For a new producer run, verify its raw TeX, not archive repairs.
+
+    The caller binds the records to the producer and Lean inputs. Fresh mode
+    rejects incomplete batches and converter errors; it does not attest authorship.
+    """
+    if fresh_records and (recovery is not None or archived_lean_revision is not None or allow_missing_table_proofs):
+        raise ValueError(f'{page}: fresh records cannot use archive recovery or missing proof rows')
     raw = path.read_bytes()
     records = [json.loads(line) for line in raw.splitlines() if line.strip()]
     chunks, usable = [], 0
@@ -408,7 +417,16 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     def packet(batch):
         return '\n'.join(f'\\subsection*{{Printer record {i}}}\n{tex}\n' for i, _, tex in batch)
 
-    if batch_limit is not None:
+    if fresh_records:
+        if not usable or usable != len(records):
+            raise ValueError(f'{page}: fresh records require every proof to be usable')
+        converted = conversion(executable, packet(chunks), id_prefix=f'pp-{page}-0-',
+                               diagnostics=diagnostics, normalize_saved_tex=False)
+        if not converted or re.findall(r'>\s*Printer record (\d+)\s*<', converted) != [str(i) for i, _, _ in chunks]:
+            raise ValueError(f'{page}: fresh records require all HTML headings in record order')
+        if diagnostics:
+            raise ValueError(f'{page}: fresh raw TeX requires zero converter errors (got {len(diagnostics)})')
+    elif batch_limit is not None:
         if type(batch_limit) is not int or batch_limit < 1:
             raise ValueError(f'{page}: invalid preview batch limit')
         parts = []
@@ -472,7 +490,7 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     if archived_lean_revision is not None:
         note += (f' The Lean column shows the source used for these records (<code>{archived_lean_revision}</code>), '
                  'not the newer Lean behind the page header link.')
-    if converted and any(MISSING_SUMMAND.search(tex) for _, _, tex in chunks):
+    if not fresh_records and converted and any(MISSING_SUMMAND.search(tex) for _, _, tex in chunks):
         note += ' A square marks a summand whose base is missing from the saved printer text.'
     if diagnostics:
         note += (f' The converter reported {len(diagnostics)} recoverable TeX errors. '
@@ -483,8 +501,10 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
         body = aligned + '<details><summary>Recovered PaperPrinter record output</summary>' + body + '</details>'
     witness = {'kind': kind, 'mode': mode, 'run': path.parent.parent.name, 'source_sha256': sha(raw),
                'usable': usable, 'records': len(records)}
-    if batches or exact_ranges is not None:
+    if batches or exact_ranges is not None or fresh_records:
         witness.update(conversion_batches=batches or [usable], conversion_errors=len(diagnostics))
+    if fresh_records:
+        witness['tex_input'] = 'raw-producer'
     if exact_ranges is not None:
         witness['declaration_table'] = {'rows': len(records), 'lean_sha256': sha(table_lean), 'ilean_sha256': sha(table_ilean)}
         if missing:

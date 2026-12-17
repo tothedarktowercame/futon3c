@@ -61,6 +61,31 @@ witness: a single LaTeXML document must preserve all 122
 ordered record headings without conversion errors. The original input TeX and
 rule-check status remain separate from the HTML conversion result.
 
+**Fresh render vs. saved-record preview.** A fresh render runs PaperPrinter
+(`mfuton.lean.blueprint_render.statement_dump`) against named Lean/typed inputs
+and emits new proof records. Converting retained records, even to new HTML or a
+new table, is a preview rebuild, not a fresh render. For fresh records call
+`paperprinter_browse.machine(..., fresh_records=True)`: it passes producer TeX
+through unchanged (apart from the document preamble and record headings),
+requires every proof and every ordered heading, and refuses converter errors
+rather than falling back or applying the archive repair pass. The witness marks
+`tex_input: raw-producer`; the caller still binds producer and source revision.
+Converter cleanliness is not proof-content acceptance or a zero-gap claim.
+
+The upstream repairs are in mfuton-share `c0e6d3c3f` and `101e3b848` on
+`openai-21/paperprinter-source-tex`, with the same changes ported onto the
+`ea428664a` full-run producer as `6dd7578aa` and `0099ed987`. The emitter handles
+script composition, escapes text-mode diagnostics, fences typed math labels in
+prose and selects series/evaluation operands by the Lean signature rather than
+assuming reconstructed terms retain binder flags. In particular, `a92J04`
+regenerates the actual series operand, not a square. The 26-declaration source
+regression set across 14 pages converted with 93 errors before and zero after
+on the R5 repair line, with the same ordered headings; see
+`~/storage/paperprinter-aligned/openai-21-source-tex/strict-26/receipt.json`.
+This is a targeted replay using the retained typed corpus, not an all-pages
+rerun at the current public Lean pin, producer adoption, or deployment. Saved
+preview copies keep their compatibility path until they have new suppliers.
+
 For an indexed declaration-table pilot, `paperprinter_browse.machine` accepts
 `table_lean` and `table_ilean`. Generate the index with `lean --root=<scratch> -i
 <index>` from the exact pinned source staged at `problems/<page>/lean/Main.lean`;
