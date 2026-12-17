@@ -321,3 +321,90 @@ combiner form earns promotion only if it preserves shared facts once, exposes
 the participant-specific missing obligations separately, and round-trips
 between the causal and holder-obligation projections without changing IDs.
 
+## 9. Simondon before the Transformer
+
+Arthur's combinatorial account explains how technologies arise from components
+that may themselves be technologies.  It does not by itself say when a
+combination has become a coherent technical individual.  Simondon contributes
+that second question through **concretization**: functions are redistributed
+into compatible, synergistic structures; previously antagonistic side-effects
+may become positive parts of the functioning; and the object can become
+individuated through recurrent causality with an **associated milieu**.
+
+This must not become a scalar maturity score.  Represent it as inspectable
+relations and residuals:
+
+```text
+concretize : Combination × FunctionMap × SideEffectMap
+             -> CoherenceAccount
+              + [AntagonismResidual, CorrectiveArtificeResidual,
+                 UnintegratedSideEffectResidual]
+
+associate  : TechnicalForm × Milieu × RecurrenceMap
+             -> TechnicalIndividual
+              + [MilieuMissingResidual, RecurrenceMissingResidual,
+                 SelfConditioningFailure]
+```
+
+`concretize` asks whether several functions reinforce one another in the same
+structures rather than merely coexisting.  `associate` asks whether the form's
+operation changes its milieu in ways that recurrently condition its further
+operation.  A component assembly may synthesize successfully in Arthur's sense
+while retaining every Simondon residual.
+
+### The cathode and transformer checks
+
+Simondon's Crookes-to-Coolidge tube example is a concrete test case.  In the
+Crookes tube, ionizable gas is needed to produce electrons yet obstructs their
+acceleration: one condition has antagonistic roles.  In the Coolidge tube, a
+hot cathode supplies a localized thermo-electron source; cathode geometry helps
+focus the beam; and the anode/anticathode assembly combines electrical,
+collision-target, and heat-evacuation functions.  The point is not merely that
+parts were added.  Functions were differentiated and then made synergistic.
+
+The transformer supplies a different warning.  Simondon distinguishes energy
+efficiency from information transmission: tight resonance may improve coupling
+at one frequency while making a transformer worse for broadband information.
+Consequently a right-action grammar must type the demanded regime before it
+calls a transformation an improvement.  `EfficientFor(energy, frequency)` and
+`FaithfulFor(information, band)` are different expectations; neither may
+silently discharge the other.
+
+These examples precede any analogy with the machine-learning Transformer.  A
+future Transformer-model account must declare which components, functions,
+milieu, recurrent causalities, losses, and information regimes it means.  The
+shared word "transformer" establishes no theoretical correspondence.
+
+### Consequences for the other traditions
+
+Simondon adds a hinge between Arthur and the constraint traditions:
+
+```text
+Arthur combination
+  -> Simondon coherence + associated-milieu checks
+  -> Cybersyn viability and channel checks
+  -> Illich conviviality/dependency checks
+  -> Ostrom jurisdiction/governance checks
+  -> holder-specific benefit and harm checks
+```
+
+This is a dependency order for questions, not a hierarchy of authorities.
+Later checks can refuse an internally coherent technology, and social
+practices need not imitate machines in order to be valid.
+
+### Sources inspected for this amendment
+
+- Gilbert Simondon, *On the Mode of Existence of Technical Objects*, chapter
+  1, especially the Crookes/Coolidge tube, electronic-tube concretization,
+  internal redistribution of functions, and associated-milieu passages:
+  <https://topologicalmedialab.net/xinwei/classes/readings/Simondon/OnTheModeOfExistenceTechnicalObjects/Simondon_METO_Introduction%2BCh1_TechnicalObjectConcretization.pdf>.
+- The energy-efficiency/information-output transformer distinction in the same
+  work was checked in the searchable English text at
+  <https://studylib.net/doc/27985754/simond-1>.
+- Simondon, "Technical Mentality", for multifunctional oil as a schema of
+  concretization:
+  <https://www.parrhesiajournal.org/parrhesia07/parrhesia07_simondon2.pdf>.
+
+This is a source-grounded design translation, not a claim that Simondon's
+philosophy has already been formalized faithfully in Hazel.
+
