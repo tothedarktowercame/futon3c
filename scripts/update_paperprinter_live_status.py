@@ -101,8 +101,8 @@ def scheduler_rows(path):
         if record.get("status") != "dispatched":
             continue
         rows.append({"work_id": task_id, "unit": record["page"].lower(), "batch": "scheduler",
-                     "page": record["page"], "scope": "page", "activity": record["kind"],
-                     "stage": f"page {record['kind']}", "lifecycle": "running",
+                     "page": record["page"], "scope": "page", "activity": "gap-filling",
+                     "stage": record["kind"], "lifecycle": "running",
                      "agency_job_id": record["job_id"], "reach_status": "measured",
                      "reach_count": 1, "core_limit": record["core_limit"]})
     for item in value.get("qc_inflights", []):
