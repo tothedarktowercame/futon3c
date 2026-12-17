@@ -1,0 +1,54 @@
+type BenefitPathCase = (
+  case_name=String,
+  capability_id=String,
+  holder_id=String,
+  path_observed=Bool,
+  participant_confirmed=Bool,
+  harm_reviewed=Bool
+) in
+
+let benefit_path = fun (c : BenefitPathCase) ->
+  let contribution =
+    (kind="proposed-benefit-path",
+     capability_id=c.capability_id,
+     holder_id=c.holder_id) in
+  let confirmation_residual =
+    if c.participant_confirmed then []
+    else ["participant-confirmation"] in
+  let harm_residual =
+    if c.harm_reviewed then []
+    else ["harm-review"] in
+  let observation_residual =
+    if c.path_observed then []
+    else ["path-observation"] in
+  (case_name=c.case_name,
+   contribution=contribution,
+   residuals=observation_residual ++ confirmation_residual ++ harm_residual,
+   benefit_certified=c.path_observed && c.participant_confirmed && c.harm_reviewed) in
+
+map([
+  (case_name="proposed-only",
+   capability_id="capacity/readable-proof-production",
+   holder_id="proof-reader",
+   path_observed=false,
+   participant_confirmed=false,
+   harm_reviewed=false),
+  (case_name="observed-path-unconfirmed",
+   capability_id="capacity/readable-proof-production",
+   holder_id="proof-reader",
+   path_observed=true,
+   participant_confirmed=false,
+   harm_reviewed=false),
+  (case_name="confirmed-without-harm-review",
+   capability_id="capacity/readable-proof-production",
+   holder_id="proof-reader",
+   path_observed=true,
+   participant_confirmed=true,
+   harm_reviewed=false),
+  (case_name="checked-benefit-path",
+   capability_id="capacity/readable-proof-production",
+   holder_id="proof-reader",
+   path_observed=true,
+   participant_confirmed=true,
+   harm_reviewed=true)
+], benefit_path)

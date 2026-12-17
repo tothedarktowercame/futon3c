@@ -1,0 +1,19 @@
+{
+  "schema": "right-action-combiner-receipt-v0",
+  "combiner": "benefitPath",
+  "standing": "fixture-replayed-not-live-benefit-authority",
+  "hazel_room_sha256": "174ef93f288c2fac205b5625b5c41c49626ac8c1226b0a8863ef27a1066d6de9",
+  "look_ops_sha256": "6cbd96bad1e5d79f3423b9a92585c62b72900a5900f49d569b4ed7fb1f38294a",
+  "transcript_sha256": "7ad3d294ff0937c36ef47cb06c758337fa5b5bfaa2ad9c95713b1625ed8a4663",
+  "verifier_sha256": "95227c7e87d54591d5cb33098eb3abba98f1fc10023d0739de4a32766627783c",
+  "checks": {
+    "hazel_open_holes": 0,
+    "look_snapshot_byte_identical": true,
+    "case_count": 4,
+    "residual_count_sequence": [3, 2, 1, 0],
+    "certification_only_when_residuals_empty": true,
+    "missing_harm_review_plant_rejected": true,
+    "python_warning_strict": true
+  },
+  "claim_boundary": "The replay validates this synthetic combiner fixture only; it does not certify a real benefit."
+}
