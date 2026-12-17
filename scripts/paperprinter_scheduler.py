@@ -349,6 +349,26 @@ def parse_qc_result(job):
             "record_format": "legacy-inferred-v1"}
 
 
+def backfill_qc_pending(state):
+    """Admit historical terminal candidates that missed transition-time QC."""
+    pending = {item["task_id"] for item in state.get("qc_pending", [])}
+    inflight = {item["task_id"] for item in state.get("qc_inflights", [])}
+    reviewed = {item["task_id"] for item in state.get("qc_history", [])}
+    for task_id, record in state.get("tasks", {}).items():
+        if (record.get("status") != "terminal" or record.get("qc_outcome") or
+                task_id in pending or task_id in inflight or task_id in reviewed):
+            continue
+        state.setdefault("qc_pending", []).append({
+            "task_id": task_id,
+            "page": record["page"],
+            "job_id": record["job_id"],
+            "terminal_state": record.get("terminal_state", "done"),
+            "admission": "historical-terminal-backfill-v1",
+        })
+        pending.add(task_id)
+    return state
+
+
 def qc_tick(state, base, now=None, dispatch_fn=dispatch_qc, job_fn=job_state,
             reviewers=QC_AGENTS, max_inflight=1, core_budget=QC_TARGET_CORES):
     """Fan independent QC items across bounded reviewer lanes."""
@@ -502,6 +522,7 @@ def main(argv=None):
             page_budget = max(0, args.page_target_cores - reserved)
             state = tick(queue, state, args.base, page_budget, page_budget,
                          reserved_cores=reserved)
+            state = backfill_qc_pending(state)
             qc_limit = max(4, len(state.get("qc_inflights", [])))
             state = qc_tick(state, args.base, max_inflight=qc_limit,
                             core_budget=QC_TARGET_CORES)

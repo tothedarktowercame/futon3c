@@ -48,3 +48,16 @@ def test_acceptance_contract_terms_do_not_override_named_defect_family():
     task = {"task_id": "p-html-whitespace-repair", "prompt":
             "also verify markers transport inventory trust and semantic prose"}
     assert board.gap_family(task) == "html-whitespace-producer"
+
+
+def test_blocked_and_failure_qc_outcomes_are_not_awaiting_validation():
+    state = {"tasks": {
+        "blocked": {"status": "terminal", "terminal_state": "done",
+                    "qc_outcome": {"disposition": "BLOCKED"}},
+        "failure": {"status": "terminal", "terminal_state": "done",
+                    "qc_outcome": {"disposition": "FAILURE"}},
+    }}
+    value = board.build(state, [])
+    assert value["counts"]["blocked"] == 1
+    assert value["counts"]["failed"] == 1
+    assert value["counts"]["candidate_awaiting_validation"] == 0

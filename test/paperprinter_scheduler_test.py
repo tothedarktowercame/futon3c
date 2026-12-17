@@ -46,6 +46,23 @@ class SchedulerTest(unittest.TestCase):
         self.assertEqual([4, 4, 4, 1], calls)
         self.assertEqual(13, sum(item["core_limit"] for item in state["qc_inflights"]))
 
+    def test_historical_terminal_candidates_are_backfilled_once(self):
+        state = scheduler.initial_state()
+        state["tasks"] = {
+            "missed": {"status": "terminal", "terminal_state": "done",
+                       "page": "p1", "job_id": "author-1"},
+            "reviewed": {"status": "terminal", "terminal_state": "done",
+                         "page": "p2", "job_id": "author-2",
+                         "qc_outcome": {"disposition": "PASS"}},
+            "live": {"status": "dispatched", "page": "p3", "job_id": "author-3"},
+        }
+        scheduler.backfill_qc_pending(state)
+        scheduler.backfill_qc_pending(state)
+        self.assertEqual([{"task_id": "missed", "page": "p1", "job_id": "author-1",
+                           "terminal_state": "done",
+                           "admission": "historical-terminal-backfill-v1"}],
+                         state["qc_pending"])
+
     def test_replenishes_to_floor_without_exceeding_ceiling(self):
         jobs = {}
         def dispatch(_base, task):
