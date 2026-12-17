@@ -295,7 +295,7 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         self.assertIn('tr.qc-pass{background:#e7f2ff', text)
         self.assertIn('tr[data-status=accepted]{background:#e8f7e8', text)
         self.assertIn('tr.printer-census-zero{box-shadow:inset .15rem 0 #aaa}', text)
-        self.assertIn('blue = latest recorded QC disposition PASS', text)
+        self.assertIn('not an A7 or A8 verdict on the linked artifact', text)
         self.assertNotIn('tr.printer-census-zero{background:#e7f2ff', text)
         self.assertEqual(before, [(row["evidence"], row["workflow"]) for row in rows])
 

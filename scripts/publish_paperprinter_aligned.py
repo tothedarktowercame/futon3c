@@ -19,6 +19,18 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+EVIDENCE_LABELS = {
+    "accepted": "A1–A7 machine-qualified",
+    "legacy-completed": "Legacy aligned HTML",
+    "preview": "Preview HTML",
+    "pending": "No aligned HTML published",
+}
+LEAN_REPO = Path("/home/joe/code/apm-lean")
+# A browsing copy, not the authority pin of any alignment packet.
+LEAN_BROWSE_REV = "bcdbf5832090f525d3ee89d45bca72c64024d09e"
+LEAN_BROWSE_ROOT = f"https://github.com/tothedarktowercame/apm-lean/blob/{LEAN_BROWSE_REV}/problems/"
+QC_LABELS = {"PASS": "Pass", "CHANGES_REQUIRED": "Changes required", "FAILURE": "Failure",
+             "BLOCKED": "Blocked"}
 EXPECTED_PAGES = 449
 EXPECTED_CENSUS_ROWS = 152
 EXPECTED_ZERO_MARKER_PAGES = 74
@@ -506,44 +518,51 @@ def classify(pages: list[str], states: dict[str, list[dict[str, str]]], artifact
     return result
 
 
-def render_index(rows, release_id: str, counts: Counter, census_only: dict | None = None) -> str:
-    labels = {
-        "accepted": "A1–A7 completed (machine-qualified)",
-        "legacy-completed": "Legacy completed packet — awaiting A1–A7 qualification",
-        "preview": "Generated preview — awaiting packet/requalification",
-        "pending": "Pending",
-    }
+def lean_browse_url(page: str) -> str:
+    return f"{LEAN_BROWSE_ROOT}{page}/lean/Main.lean"
+
+
+def render_index(rows, release_id: str, counts: Counter, census_only: dict | None = None,
+                 qc_snapshot: dict | None = None) -> str:
+    qc_counts = Counter()
     body = []
     for row in rows:
         page = html.escape(row["page"])
         link = f'<a href="pages/{page}.html">{page}</a>' if row["html"] else page
+        if row.get("lean_browse"):
+            link = f'<a href="{lean_browse_url(page)}">{page}</a>'
+        artifact = {"accepted": "Aligned proof", "legacy-completed": "Aligned proof",
+                    "preview": "Preview", "pending": "Lean source only" if row.get("lean_browse") else "—"}
+        qc = (qc_snapshot or {}).get("dispositions", {}).get(row["page"])
+        qc_label = QC_LABELS.get(qc, "Not recorded") if qc_snapshot else "Unavailable"
+        qc_counts[qc_label] += 1
         census = row.get("printer_census")
         if census is None:
             census_text = "not in this printer census"
             census_value = ""
-            row_class = ""
         elif census["marker_count"] == 0:
             census_text = "Printer census: zero markers at census 7 — not A1–A7 machine qualification"
             census_value = "0"
-            row_class = ' class="printer-census-zero"'
         else:
             census_text = (f"Printer census: {census['marker_count']} markers at census 7 "
                            "— not A1–A7 machine qualification")
             census_value = str(census["marker_count"])
-            row_class = ""
+        classes = (['printer-census-zero'] if census_value == "0" else []) + (['qc-pass'] if qc == "PASS" else [])
+        row_class = f' class="{" ".join(classes)}"' if classes else ""
         body.append(
             f'<tr data-status="{row["evidence"]}" data-page="{page}"{row_class} data-census-marker="{census_value}" '
             f'data-manifest-ordinal="{row["ordinal"]}"><td>{row["ordinal"]}</td><td>{link}</td>'
-            f'<td>{html.escape(labels[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
-            f'<td>{html.escape(row["note"])}</td>'
+            f'<td>{html.escape(EVIDENCE_LABELS[row["evidence"]])}</td><td>{html.escape(row["workflow"])}</td>'
+            f'<td>{artifact[row["evidence"]]}</td><td>{qc_label}</td><td>{html.escape(row["note"])}</td>'
             f'<td>{row.get("page_defect_count") if row.get("page_defect_count") is not None else "-"}</td>'
             f'<td>{html.escape(census_text)}</td></tr>'
         )
     summary = ('<li><strong>Publication evidence snapshot (449 pages; mutually exclusive)</strong></li>' +
-               "".join(f"<li>{html.escape(labels[k])}: <strong>{counts[k]}</strong></li>" for k in labels))
-    summary += ('<li>The legacy count is the historical HTML + run-receipt cohort without a current '
-                'A1–A7 acceptance record; it is not a live workflow queue.</li>')
-    summary += '<li id="author-pace">Current 226-page workflow: waiting for the live scheduler feed.</li>'
+               "".join(f"<li>{html.escape(EVIDENCE_LABELS[k])}: <strong>{counts[k]}</strong></li>" for k in EVIDENCE_LABELS))
+    qc_summary = "No scheduler QC snapshot available for this release."
+    if qc_snapshot:
+        totals = " · ".join(f"{qc_counts[label]} {label.lower()}" for label in (*QC_LABELS.values(), "Not recorded"))
+        qc_summary = f'Scheduler QC snapshot ({html.escape(qc_snapshot["as_of"])}): {totals}.'
     census_only_html = ""
     if census_only is not None:
         if set(census_only) != set(CENSUS_FIELDS) or census_only["page"] != EXPECTED_CENSUS_ONLY:
@@ -559,19 +578,63 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             f'<p><strong>{html.escape(census_only["page"])}</strong>: {marker_text} at census 7; '
             'outside the 449-page publication manifest (listed incomplete); '
             'no Alignment evidence class.</p></section>')
-    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}#working-now{{background:#e7f2ff;border-left:.4rem solid #2368a2;border-radius:.35rem;padding:1rem;margin:1.25rem 0}}#working-now h2{{margin-top:0}}#working-pages{{display:block;font-size:clamp(1.7rem,5vw,3rem);color:#164d7a}}.working-metrics,.working-cards{{display:flex;gap:.8rem;flex-wrap:wrap}}.working-card{{background:#fff;border:1px solid #9bbbd5;border-radius:.3rem;padding:.65rem;min-width:15rem;flex:1}}.working-now-badge,.qc-pass-badge{{display:inline-block;margin-left:.4rem;padding:.1rem .35rem;border-radius:.3rem;background:#2368a2;color:#fff;font-size:.75rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr.qc-pass{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}tr[data-status=accepted]{{background:#e8f7e8;box-shadow:inset .3rem 0 #2f7d32}}tr.printer-census-zero{{box-shadow:inset .15rem 0 #aaa}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><section id="working-now" aria-labelledby="working-now-title"><h2 id="working-now-title">Working now</h2><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></section><ul>{summary}</ul><p><strong>Row colors:</strong> blue = latest recorded QC disposition PASS; green = clear, with current A1–A7 machine-qualified publication evidence. Green takes precedence when both apply.</p><p><strong>Evidence classes:</strong> “accepted” is supplied only by completed A1–A7 machine evidence and exact receipt/record/HTML hashes. A8 is later human qualification. Legacy packets and previews remain available for inspection but are awaiting A1–A7 qualification.</p><p><strong>Published page defects:</strong> current literal “page defect” notices in each linked HTML page. <strong>Historical printer census:</strong> <code>\\grammargap</code> markers in census 7; zero there is not a claim of zero current defects and carries no blue fill.</p><table><thead><tr><th>#</th><th>Page</th><th>Evidence</th><th>Workflow</th><th>Note</th><th>Published page defects</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Historical printer census</button></th></tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}function qcRows(pipeline){{document.querySelectorAll("tr.qc-pass").forEach(row=>row.classList.remove("qc-pass"));document.querySelectorAll(".qc-pass-badge").forEach(node=>node.remove());Object.entries((pipeline&&pipeline.qc_dispositions)||{{}}).forEach(([page,disposition])=>{{const row=document.querySelector('tr[data-page="'+CSS.escape(page)+'"]');if(!row)return;row.dataset.qcDisposition=disposition;if(disposition==="PASS"){{row.classList.add("qc-pass");const badge=document.createElement("span");badge.className="qc-pass-badge";badge.textContent="QC PASS";row.cells[1].appendChild(badge)}}}})}}function render(feed){{document.querySelectorAll(".working-now-badge").forEach(n=>n.remove());if(feed.health!=="ok"){{text("working-pages","Working now unavailable");text("working-health",feed.error||"The live feed is stale or unavailable; counts are not reported as zero.");text("working-age",feed.generated_at?"Last feed: "+feed.generated_at:"");text("working-global","");text("working-cores","");text("author-pace","Authoring pace unavailable while the source feed is unhealthy.");cards.replaceChildren();return}}qcRows(feed.pipeline);text("working-pages",feed.active_page_count+" pages processing now");const progress=feed.author_progress;if(progress&&progress.pages_per_hour!==null){{const pace=progress.pages_per_hour;const hours=progress.projected_pending_hours;text("author-pace","Authoring pace: "+progress.completed_pages+" pages completed in "+progress.elapsed_hours.toFixed(2)+" clock hours · "+pace.toFixed(1)+" pages/hour observed vs "+progress.target_pages_per_hour+" target (226 pages in "+progress.target_pending_hours.toFixed(1)+" hours) · observed 226-page authoring horizon "+hours.toFixed(1)+" hours. Review/rework and A1–A7 acceptance are separate.");}}else{{text("author-pace","Authoring pace: not enough completed scheduler work to estimate clocktime yet; target is 12 pages/hour. Review/rework and A1–A7 acceptance are separate.");}}text("working-health","Live attributed Agency work only; no publication or A1–A7 claim.");text("working-global",feed.global_activity_count+" global activities");text("working-cores",feed.bounded_cores+"/26 bounded cores"+(feed.unknown_core_activities?"; "+feed.unknown_core_activities+" unknown":""));text("working-age","Feed: "+feed.generated_at);cards.replaceChildren(...feed.page_rows.concat(feed.global_rows).map(card));feed.page_rows.forEach(item=>{{const row=document.querySelector('tr[data-page="'+CSS.escape(item.page)+'"] td:nth-child(2)');if(row){{const badge=document.createElement("span");badge.className="working-now-badge";badge.textContent="Working now";row.appendChild(badge)}}}})}}async function refresh(){{try{{const response=await fetch("live-status.json",{{cache:"no-store"}});if(!response.ok)throw new Error("HTTP "+response.status);render(await response.json())}}catch(error){{render({{health:"unavailable",error:"Live feed unavailable: "+error.message}})}}}}refresh();setInterval(refresh,7000);}})();</script></body></html>"""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter aligned proofs</title><style>body{{font:16px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}}#working-now{{background:#e7f2ff;border-left:.4rem solid #2368a2;border-radius:.35rem;padding:1rem;margin:1.25rem 0}}#working-now h2{{margin-top:0}}#working-pages{{display:block;font-size:clamp(1.7rem,5vw,3rem);color:#164d7a}}.working-metrics,.working-cards{{display:flex;gap:.8rem;flex-wrap:wrap}}.working-card{{background:#fff;border:1px solid #9bbbd5;border-radius:.3rem;padding:.65rem;min-width:15rem;flex:1}}.working-now-badge{{display:inline-block;margin-left:.4rem;padding:.1rem .35rem;border-radius:.3rem;background:#2368a2;color:#fff;font-size:.75rem}}table{{border-collapse:collapse;width:100%}}th,td{{border-bottom:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}}tr.qc-pass{{background:#e7f2ff;box-shadow:inset .3rem 0 #2368a2}}tr[data-status=accepted]{{background:#e8f7e8;box-shadow:inset .3rem 0 #2f7d32}}tr.printer-census-zero{{box-shadow:inset .15rem 0 #aaa}}th button{{font:inherit;font-weight:700;border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline}}th button:focus-visible{{outline:2px solid #2368a2;outline-offset:3px}}code{{font-size:.9em}}.table-scroll{{overflow-x:auto;margin-top:.6rem}}#working-now summary{{cursor:pointer;font-weight:700}}.qc-pass td:nth-child(6){{font-weight:700;color:#164d7a}}</style></head><body><h1>PaperPrinter aligned proofs</h1><p>Release <code>{release_id}</code>. This is the 449-page manifest, not a claim that every page is complete.</p><section aria-labelledby="catalog-summary"><h2 id="catalog-summary">What you can read</h2><ul>{summary}</ul><p>Aligned proof links open the rendered comparison. <strong>Lean source only</strong> opens the underlying <code>Main.lean</code> on GitHub at commit <code>{LEAN_BROWSE_REV[:10]}</code>, not an aligned proof or a review record.</p></section>
+<section aria-labelledby="read-quality"><h2 id="read-quality">How to read the quality signals</h2><ul>
+<li><strong>Publication:</strong> A1–A7 checks the pinned inputs, render record, site coverage and order, Lean ranges and accounting, marker and old-note dispositions, and HTML integrity. A7 binds the evidence to the exact HTML. Legacy HTML and previews do not have that acceptance evidence in this release.</li>
+<li><strong>Human review (A8):</strong> a separate non-author reading against Lean. This index does not report A8 verdicts.</li>
+<li><strong>Scheduler QC:</strong> latest recorded outcome at release time for the page’s scheduled work, not an A7 or A8 verdict on the linked artifact. Failure may mean the QC job did not complete. No recorded outcome does not mean pass.</li>
+<li><strong>Published page defects:</strong> count of literal “page defect” occurrences in the released HTML. No HTML means not applicable, not zero.</li>
+<li><strong>Historical printer census:</strong> <code>\\grammargap</code> counts at census 7; zero there is not a claim of zero current defects.</li></ul></section>
+<details id="working-now"><summary>Live scheduler activity</summary><strong id="working-pages">Live feed loading…</strong><p id="working-health" role="status" aria-live="polite">Checking attributed Agency jobs.</p><div class="working-metrics"><span id="working-global"></span><span id="working-cores"></span><span id="working-age"></span></div><div id="working-cards" class="working-cards"></div></details><h2 id="browse-pages">Browse all pages</h2><p id="qc-summary">{qc_summary}</p><label for="page-search">Find a page ID</label> <input id="page-search" type="search"> <label for="evidence-filter">Publication</label> <select id="evidence-filter"><option value="">All pages</option>{''.join(f'<option value="{key}">{html.escape(label)}</option>' for key, label in EVIDENCE_LABELS.items())}</select> <output id="result-count" aria-live="polite"></output><div class="table-scroll"><table><thead><tr><th>#</th><th>Page</th><th>Publication</th><th>Release workflow</th><th>Link opens</th><th>Scheduler QC</th><th>Release note</th><th>Published page defects</th><th id="printer-census-heading" aria-sort="none"><button type="button" id="printer-census-sort">Historical printer census</button></th></tr></thead><tbody id="publication-rows">{''.join(body)}</tbody></table></div>{census_only_html}<script>(()=>{{const heading=document.getElementById("printer-census-heading");const button=document.getElementById("printer-census-sort");const body=document.getElementById("publication-rows");let ascending=null;function compare(a,b){{const av=a.dataset.censusMarker;const bv=b.dataset.censusMarker;if(av===""||bv===""){{if(av===""&&bv!=="")return 1;if(av!==""&&bv==="")return -1;}}else{{const difference=Number(av)-Number(bv);if(difference!==0)return ascending?difference:-difference;}}return Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal);}}button.addEventListener("click",()=>{{ascending=ascending===true?false:true;const rows=Array.from(body.rows);rows.sort(compare);rows.forEach(row=>body.appendChild(row));heading.setAttribute("aria-sort",ascending?"ascending":"descending");}});const cards=document.getElementById("working-cards");function text(id,value){{document.getElementById(id).textContent=value}}function card(row){{const node=document.createElement("article");node.className="working-card";const title=document.createElement("strong");title.textContent=(row.page&&row.page!=="-"?row.page+" — ":"")+row.activity+" / "+row.stage;const detail=document.createElement("div");detail.textContent=row.state+" · elapsed "+row.elapsed_seconds+"s · quiet "+row.quiet_age_seconds+"s";node.append(title,detail);return node}}const publicationRows=Array.from(body.rows);
+const search=document.getElementById("page-search"), evidenceFilter=document.getElementById("evidence-filter");
+function filterRows(){{let visible=0;const query=search.value.trim().toLowerCase();for(const row of publicationRows){{row.hidden=!(row.dataset.page.toLowerCase().includes(query)&&(!evidenceFilter.value||row.dataset.status===evidenceFilter.value));if(!row.hidden)visible++;}}text("result-count",visible+" of "+publicationRows.length+" pages");}}
+search.addEventListener("input",filterRows);evidenceFilter.addEventListener("change",filterRows);filterRows();
+function fresh(feed){{const age=Date.now()-Date.parse(feed.generated_at);return !feed.stale&&age>=-10000&&age<60000;}}
+function render(feed){{document.querySelectorAll(".working-now-badge").forEach(n=>n.remove());if(feed.health!=="ok"||!fresh(feed)){{text("working-pages","Working now unavailable");text("working-health",feed.error||"The live feed is stale or unavailable; counts are not reported as zero.");text("working-age",feed.generated_at?"Last feed: "+feed.generated_at:"");text("working-global","");text("working-cores","");cards.replaceChildren();return}}text("working-pages",feed.active_page_count+" pages processing now");text("working-health","Live attributed Agency work only; no publication or A1–A7 claim.");text("working-global",feed.global_activity_count+" global activities");text("working-cores",feed.bounded_cores+"/26 bounded cores"+(feed.unknown_core_activities?"; "+feed.unknown_core_activities+" unknown":""));text("working-age","Feed: "+feed.generated_at);cards.replaceChildren(...feed.page_rows.concat(feed.global_rows).map(card));feed.page_rows.forEach(item=>{{const row=document.querySelector('tr[data-page="'+CSS.escape(item.page)+'"] td:nth-child(2)');if(row){{const badge=document.createElement("span");badge.className="working-now-badge";badge.textContent="Working now";row.appendChild(badge)}}}})}}async function refresh(){{try{{const response=await fetch("live-status.json",{{cache:"no-store"}});if(!response.ok)throw new Error("HTTP "+response.status);render(await response.json())}}catch(error){{render({{health:"unavailable",error:"Live feed unavailable: "+error.message}})}}}}refresh();setInterval(refresh,7000);}})();</script></body></html>"""
 
 
 def add_lane_trackers(page):
     """Add honest, independently refreshed QC and gap-filling lane panels."""
     css = """.lane-trackers{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:1rem;margin:.9rem 0}.lane-tracker{background:#fff;border-radius:.35rem;padding:.8rem;border-left:.45rem solid}.lane-tracker.qc{border-color:#2368a2;background:#e7f2ff}.lane-tracker.gap{border-color:#2f7d32;background:#e8f7e8}.lane-tracker h3{margin:0 0 .35rem}.lane-number{font-size:1.45rem;font-weight:700}.lane-health{font-weight:700}.lane-health.bad{color:#9b1c1c}"""
     panels = """<div class="lane-trackers"><article class="lane-tracker qc"><h3>QC lane</h3><div id="qc-lane-number" class="lane-number">— / 13 cores live</div><div id="qc-lane-queue">— queued</div><div id="qc-lane-health" class="lane-health">Checking replenishment…</div></article><article class="lane-tracker gap"><h3>Gap-filling lane</h3><div id="gap-lane-number" class="lane-number">— / 13 cores live</div><div id="gap-lane-queue">— queued</div><div id="gap-lane-health" class="lane-health">Checking replenishment…</div></article></div>"""
-    script = """<script>(()=>{function show(prefix,lane){const number=document.getElementById(prefix+'-lane-number');const queue=document.getElementById(prefix+'-lane-queue');const health=document.getElementById(prefix+'-lane-health');if(!lane){number.textContent='unavailable';queue.textContent='queue unavailable';health.textContent='live feed unavailable';health.classList.add('bad');return}number.textContent=lane.live_cores+' / '+lane.target_cores+' cores live';queue.textContent=lane.queued_items+' queued · '+lane.live_items+' active';const ok=lane.alive&&lane.replenishing;health.textContent=ok?'alive and replenished':(lane.queued_items?'UNDER TARGET — replenishment stalled':'drained — no queued work');health.classList.toggle('bad',!ok)}async function refreshLanes(){try{const response=await fetch('live-status.json',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const feed=await response.json();const lanes=feed.health==='ok'&&feed.pipeline&&feed.pipeline.lanes;show('qc',lanes&&lanes.qc);show('gap',lanes&&lanes.gap_filling)}catch(_){show('qc',null);show('gap',null)}}refreshLanes();setInterval(refreshLanes,7000)})();</script>"""
+    script = """<script>(()=>{function show(prefix,lane){const number=document.getElementById(prefix+'-lane-number');const queue=document.getElementById(prefix+'-lane-queue');const health=document.getElementById(prefix+'-lane-health');if(!lane){number.textContent='unavailable';queue.textContent='queue unavailable';health.textContent='live feed unavailable';health.classList.add('bad');return}number.textContent=lane.live_cores+' / '+lane.target_cores+' cores live';queue.textContent=lane.queued_items+' queued · '+lane.live_items+' active';const ok=lane.alive&&lane.replenishing;health.textContent=ok?'alive and replenished':(lane.queued_items?'UNDER TARGET — replenishment stalled':'drained — no queued work');health.classList.toggle('bad',!ok)}async function refreshLanes(){try{const response=await fetch('live-status.json',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const feed=await response.json();const age=Date.now()-Date.parse(feed.generated_at);const lanes=feed.health==='ok'&&!feed.stale&&age>=-10000&&age<60000&&feed.pipeline&&feed.pipeline.lanes;show('qc',lanes&&lanes.qc);show('gap',lanes&&lanes.gap_filling)}catch(_){show('qc',null);show('gap',null)}}refreshLanes();setInterval(refreshLanes,7000)})();</script>"""
     if '<div class="working-metrics">' not in page:
         raise PublicationError("working metrics insertion point missing")
     page = page.replace("</style>", css + "</style>", 1)
     page = page.replace('<div class="working-metrics">', panels + '<div class="working-metrics">', 1)
     return page.replace("</body>", script + "</body>", 1)
+
+
+def attach_lean_browse(rows) -> None:
+    """Link only to regular blobs at the pinned public browsing revision."""
+    listing = subprocess.run(["git", "-C", str(LEAN_REPO), "ls-tree", "-r", LEAN_BROWSE_REV, "problems"],
+                             capture_output=True, text=True, check=False)
+    if listing.returncode:
+        raise PublicationError("could not read pinned public Lean tree")
+    paths = {line.split("\t", 1)[1] for line in listing.stdout.splitlines()
+             if line.startswith(("100644 blob ", "100755 blob "))}
+    for row in rows:
+        page = row["page"]
+        if row["evidence"] == "pending":
+            if f"problems/{page}/lean/Main.lean" not in paths:
+                raise PublicationError(f"missing pinned Lean source for {page}")
+            row["lean_browse"] = True
+
+
+def read_qc_snapshot(path: Path, pages: list[str], as_of: str) -> dict | None:
+    try:
+        source = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    dispositions = {}
+    manifest_pages = set(pages)
+    for item in json.loads(source).get("qc_history", []):
+        page = item.get("page")
+        disposition = (item.get("qc_outcome") or {}).get("disposition")
+        if page in manifest_pages and disposition in QC_LABELS:
+            dispositions[page] = disposition
+    return {"as_of": as_of, "source_sha256": hashlib.sha256(source).hexdigest(),
+            "dispositions": dispositions}
 
 
 def build(args) -> tuple[Path, dict]:
@@ -615,7 +678,9 @@ def build(args) -> tuple[Path, dict]:
     release_id = f"{created}-{manifest_hash[:16]}"
     final_stage = args.staging / release_id
     os.replace(temp, final_stage)
-    index = add_lane_trackers(render_index(rows, release_id, counts, census_only))
+    attach_lean_browse(rows)
+    qc_snapshot = read_qc_snapshot(args.scheduler_state, pages, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    index = add_lane_trackers(render_index(rows, release_id, counts, census_only, qc_snapshot))
     (final_stage / "index.html").write_text(index)
     initial_live = {
         "schema": "paperprinter-live-status/v1", "generated_at": None,
@@ -636,6 +701,9 @@ def build(args) -> tuple[Path, dict]:
         "state_sha256": sha256_path(args.state),
         "publisher_sha256": sha256_path(Path(__file__)),
         "redirect_sha256": hashlib.sha256(REDIRECT).hexdigest(),
+        "index_sha256": sha256_path(final_stage / "index.html"),
+        "lean_browse_revision": LEAN_BROWSE_REV,
+        "scheduler_qc_snapshot": qc_snapshot,
         "log_prefix": {"length": log_length, "sha256": log_hash},
         "counts": {key: counts[key] for key in ("accepted", "legacy-completed", "preview", "pending")},
         "samples": {key: next((row["page"] for row in rows if row["evidence"] == key), None)
@@ -699,11 +767,21 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
                               "setInterval(refresh,7000)", "aria-live=\"polite\""]
         if any(token not in index for token in required_live_html):
             raise PublicationError("index omits live dashboard polling/accessibility contract")
+    expected_lean = Counter(lean_browse_url(row["page"]) for row in rows if row["evidence"] == "pending")
+    actual_lean = Counter()
     for href in re.findall(r'href="([^"]+)"', index):
+        if receipt.get("lean_browse_revision") == LEAN_BROWSE_REV and href in expected_lean:
+            actual_lean[href] += 1
+            continue
         if href.startswith(("/", "http:", "https:")) or ".." in Path(href).parts:
             raise PublicationError(f"index link escapes release: {href}")
-        if href.startswith("pages/") and not (release / href).is_file():
+        if not (release / href).is_file():
             raise PublicationError(f"index link is missing: {href}")
+    if "lean_browse_revision" in receipt and (
+            receipt["lean_browse_revision"] != LEAN_BROWSE_REV or actual_lean != expected_lean):
+        raise PublicationError("index Lean links do not match pages without aligned HTML")
+    if "index_sha256" in receipt and sha256_path(release / "index.html") != receipt["index_sha256"]:
+        raise PublicationError("staged index hash changed")
     for row in rows:
         if row["html"] and f'pages/{row["page"]}.html' not in index:
             raise PublicationError(f"index omits page link {row['page']}")
@@ -754,14 +832,8 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
 
 
 def parse_index_claims(text: str) -> tuple[dict[str, int], dict[str, tuple[str, str]]]:
-    labels = {
-        "A1–A7 completed (machine-qualified)": "accepted",
-        "Legacy completed packet — awaiting A1–A7 qualification": "legacy-completed",
-        "Generated preview — awaiting packet/requalification": "preview",
-        "Pending": "pending",
-    }
     counts = {}
-    for label, key in labels.items():
+    for key, label in EVIDENCE_LABELS.items():
         match = re.search(rf"<li>{re.escape(label)}: <strong>(\d+)</strong></li>", text)
         if not match:
             raise PublicationError(f"index omits labelled count: {label}")
@@ -871,6 +943,8 @@ def verify_http(public_url: str, receipt: dict) -> None:
     if hashlib.sha256(root).hexdigest() != receipt["redirect_sha256"]:
         raise PublicationError("public URL does not serve the fixed redirect")
     index = fetch(urljoin(public_url, "current/"))
+    if "index_sha256" in receipt and hashlib.sha256(index).hexdigest() != receipt["index_sha256"]:
+        raise PublicationError("public index hash differs from staged index")
     text = index.decode()
     if receipt["release_id"] not in text:
         raise PublicationError("current HTTP index does not name release")
@@ -892,6 +966,8 @@ def options(argv=None):
     parser.add_argument("--log", type=Path, default=Path("/home/joe/storage/paperprinter-aligned/publication-log.tsv"))
     parser.add_argument("--public-root", type=Path, default=Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned"))
     parser.add_argument("--public-url", default="https://zone.hyperreal.enterprises/wip/paperprinter-aligned/")
+    parser.add_argument("--scheduler-state", type=Path, default=STORAGE_ROOT /
+                        "paperprinter-aligned/campaign/scheduler/state.json")
     parser.add_argument("--publish", action="store_true")
     return parser.parse_args(argv)
 

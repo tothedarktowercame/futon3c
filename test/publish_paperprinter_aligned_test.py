@@ -103,6 +103,36 @@ class PublisherTest(unittest.TestCase):
         row = index[index.rfind("<tr", 0, page):index.index("</tr>", page)]
         self.assertIn("<td>1</td><td>Printer census: zero markers", row)
 
+    def test_pending_pages_link_to_pinned_lean_without_changing_evidence(self):
+        pages = self.pages()
+        rows = publisher.classify(pages, publisher.load_state(STATE, pages, REAL), REAL)
+        before = {row["page"]: (row["evidence"], row["workflow"]) for row in rows}
+        publisher.attach_lean_browse(rows)
+        counts = publisher.Counter(row["evidence"] for row in rows)
+        index = publisher.render_index(rows, "fixture", counts)
+        self.assertEqual(before, publisher.parse_index_claims(index)[1])
+        self.assertEqual(counts["pending"], index.count('href="' + publisher.LEAN_BROWSE_ROOT))
+        for row in rows:
+            page = row["page"]
+            expected = publisher.lean_browse_url(page) if row["evidence"] == "pending" else f"pages/{page}.html"
+            self.assertIn(f'<td><a href="{expected}">{page}</a></td>', index)
+
+    def test_qc_snapshot_uses_latest_record_and_does_not_qualify_page(self):
+        path = self.root / "scheduler.json"
+        path.write_text(json.dumps({"qc_history": [
+            {"page": "a01J06", "qc_outcome": {"disposition": "PASS"}},
+            {"page": "a01J06", "qc_outcome": {"disposition": "FAILURE"}},
+            {"page": "out-of-manifest", "qc_outcome": {"disposition": "BLOCKED"}},
+        ]}))
+        snapshot = publisher.read_qc_snapshot(path, ["a01J06", "b97A01"], "snapshot-time")
+        self.assertEqual({"a01J06": "FAILURE"}, snapshot["dispositions"])
+        self.assertEqual(publisher.sha256_path(path), snapshot["source_sha256"])
+        rows = publisher.classify(["a01J06"], {}, self.artifacts)
+        index = publisher.render_index(rows, "fixture", publisher.Counter(pending=1), qc_snapshot=snapshot)
+        self.assertIn("Scheduler QC snapshot (snapshot-time)", index)
+        self.assertIn("<td>Failure</td>", index)
+        self.assertEqual({"a01J06": ("pending", "-")}, publisher.parse_index_claims(index)[1])
+
     def test_all_three_accepted_receipts_are_required(self):
         self.assertEqual({"b97A01", "b98A01", "a93J03"},
                          {row["page"] for row in self.accepted_rows})
@@ -252,7 +282,7 @@ class PublisherTest(unittest.TestCase):
             "counts": {"accepted": 1, "legacy-completed": 0, "preview": 2, "pending": 1},
             "accepted_pages": ["b97A01"], "next_pages": ["b98A01"],
         }
-        text = """<ul><li>A1–A7 completed (machine-qualified): <strong>2</strong></li><li>Legacy completed packet — awaiting A1–A7 qualification: <strong>0</strong></li><li>Generated preview — awaiting packet/requalification: <strong>1</strong></li><li>Pending: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>Pending</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>Pending</td><td>next</td></tr></table>"""
+        text = """<ul><li>A1–A7 machine-qualified: <strong>2</strong></li><li>Legacy aligned HTML: <strong>0</strong></li><li>Preview HTML: <strong>1</strong></li><li>No aligned HTML published: <strong>1</strong></li></ul><table><tr data-status="pending"><td>1</td><td>b97A01</td><td>No aligned HTML published</td><td>-</td></tr><tr data-status="pending"><td>2</td><td>b98A01</td><td>No aligned HTML published</td><td>next</td></tr></table>"""
         with self.assertRaises(publisher.PublicationError):
             publisher.verify_index_claims(text, receipt)
 
@@ -275,17 +305,17 @@ class PublisherTest(unittest.TestCase):
         receipt["counts"]["legacy-completed"] -= 1
         receipt["counts"]["pending"] += 1
         receipt["claims"][page][0] = "pending"
-        text = text.replace('Legacy completed packet — awaiting A1–A7 qualification: <strong>220</strong>',
-                            'Legacy completed packet — awaiting A1–A7 qualification: <strong>219</strong>')
-        text = text.replace('Pending: <strong>226</strong>', 'Pending: <strong>227</strong>')
+        text = text.replace('Legacy aligned HTML: <strong>220</strong>',
+                            'Legacy aligned HTML: <strong>219</strong>')
+        text = text.replace('No aligned HTML published: <strong>226</strong>', 'No aligned HTML published: <strong>227</strong>')
         row_match = re.search(
             rf'<tr data-status="legacy-completed"[^>]*><td>\d+</td><td>'
             rf'(?:<a [^>]+>)?{page}(?:</a>)?</td>.*?</tr>', text)
         self.assertIsNotNone(row_match)
         changed_row = row_match.group(0).replace(
             'data-status="legacy-completed"', 'data-status="pending"', 1).replace(
-                '<td>Legacy completed packet — awaiting A1–A7 qualification</td>',
-                '<td>Pending</td>', 1)
+                '<td>Legacy aligned HTML</td>',
+                '<td>No aligned HTML published</td>', 1)
         self.assertIn('<td>cleanup</td>', changed_row)
         text = text[:row_match.start()] + changed_row + text[row_match.end():]
         publisher.verify_index_claims(text, receipt)

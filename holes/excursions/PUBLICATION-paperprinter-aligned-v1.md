@@ -26,8 +26,8 @@ of these evidence classes:
    not hold.
 3. **Generated preview — awaiting packet/requalification:** standard HTML
    exists, but neither class 1 nor class 2 holds.
-4. **Pending:** no standard HTML exists. A render or partial batch does not
-   promote the page.
+4. **Pending** (public label **No aligned HTML published**): no standard HTML
+   exists. A render or partial batch does not promote the page.
 
 The words “accepted”, “complete”, and “clean” are not inferred from an HTML
 file, a marker count, or narrative text in a legacy receipt. Current workflow
@@ -81,7 +81,14 @@ For accepted pages, re-hash that file and require the typed accepted hash.
 P4. Build `P`, the index, and the complete release tree under
 `/home/joe/storage/paperprinter-aligned/release-staging/<release-id>/`, outside
 W. Re-hash every copied file and require it to equal `P`. Require every index
-link to resolve inside the staged release. Nothing enters W during P1–P5.
+artifact link to resolve inside the staged release. The sole outbound-link
+exception is the exact pinned public `apm-lean/problems/<page>/lean/Main.lean`
+source link for each pending page, checked against the pinned Git tree and
+labelled “Lean source only.” It does not supply any alignment evidence. The
+release receipt binds the index hash (also checked in P6), browsing revision,
+and the optional timestamped scheduler QC snapshot. Scheduler QC is keyed
+by page ID, not by artifact hash, and does not supply A7 or A8 evidence.
+Nothing enters W during P1–P5.
 
 P5. Plant and catch these failures against a real fixture: missing manifest
 page, duplicate page, fabricated accepted state, an accepted row pointing at
