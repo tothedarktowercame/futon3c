@@ -41,9 +41,24 @@
         "m96J04"
       ],
       "worker": "codex-30",
-      "state": "dispatched-sample-application",
+      "state": "dispatched-owner-join-repair",
       "job_id": "invoke-1797487038754-61127-c2f4c04e",
       "dispatched_at": "2026-12-17T05:57:22Z",
+      "verdict": "CHANGES_REQUIRED",
+      "verdict_at": "2026-12-17T06:04:03Z",
+      "evidence_commit": "f48483fd254b2323300fd8fd54ebcd13ce17fcf0",
+      "validated_fixed_pages": [
+        "b94J04",
+        "m96J04"
+      ],
+      "repair_pages": [
+        "b00J01",
+        "b01A04"
+      ],
+      "successor_job_id": "invoke-1797487440370-61144-7ec70e52",
+      "successor_worker": "codex-30",
+      "successor_dispatched_at": "2026-12-17T06:04:03Z",
+      "repair_scope": "stable typed occurrence/owner join in canonical records",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "derive_occurrence_ledger(records, authority)",
       "next_gate": "apply reversibly to listed sample pages; then cold-hot equivalence",
@@ -130,5 +145,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:03:37Z"
+  "reconciled_at": "2026-12-17T06:04:17Z"
 }
