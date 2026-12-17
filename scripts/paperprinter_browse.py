@@ -164,10 +164,56 @@ def retained(blobs, page, packet, lean_url, later_note=False):
         'kind': 'draft', 'commit': rev, 'source_sha256': sha(raw)}
 
 
+def tex_group_end(text, start):
+    """First position after a balanced TeX group, or None."""
+    if start >= len(text) or text[start] != '{':
+        return None
+    depth, i = 1, start + 1
+    while i < len(text):
+        if text[i] == '\\':
+            i += 2  # includes escaped braces
+            continue
+        if text[i] == '{':
+            depth += 1
+        elif text[i] == '}':
+            depth -= 1
+            if not depth:
+                return i + 1
+        i += 1
+    return None
+
+
+def render_tex(tex):
+    """Lower retained PaperPrinter markup to safe TeX, without changing its record."""
+    edits = []
+    for token in re.finditer(r'\\(grammargap|leanref)\{', tex):
+        a = token.end() - 1
+        b = tex_group_end(tex, a)
+        if b is None:
+            continue
+        end = tex_group_end(tex, b)
+        if end is None:
+            continue
+        if token[1] == 'grammargap':
+            reason = tex[b + 1:end - 1]
+            # Plain diagnostic prose, not an opportunity to rewrite TeX math.
+            if re.fullmatch(r'[^{}\\$]*', reason):
+                edits.extend((b + 1 + i, '\\') for i, ch in enumerate(reason) if ch == '_')
+        elif tex[end:end + 1] == '^' and '^' in tex[a + 1:b - 1]:
+            # A link is transparent in TeX. Make its already-scripted label
+            # the complete base of the outer superscript, not its last atom.
+            edits.extend(((token.start(), r'\left('), (end, r'\right)')))
+    pieces, previous = [], 0
+    for i, prefix in sorted(edits):
+        pieces.extend((tex[previous:i], prefix))
+        previous = i
+    return ''.join(pieces) + tex[previous:]
+
+
 def conversion(executable, tex, *, id_prefix="", diagnostics=None):
     with tempfile.TemporaryDirectory(prefix='paperprinter-preview-') as temp:
         source, output = Path(temp) / 'preview.tex', Path(temp) / 'preview.html'
-        source.write_text(PRE + tex + '\n\\end{document}\n', encoding='utf-8')
+        source.write_text(PRE + render_tex(tex) + '\n\\end{document}\n', encoding='utf-8')
         for _ in range(2):
             try:
                 result = subprocess.run([str(executable), '--whatsout', 'fragment', '--format', 'html5',
@@ -325,8 +371,10 @@ def materialize_recovered(target, existing, inventory, storage, lean_repo, lean_
         if row is None or row.get('approved_records_run') or row['evidence'].get('packet'):
             continue  # a canonical input or a newer retained draft takes precedence
         prior = existing.get(page)
-        if prior and not (prior.get('recovered') and prior['mode'] == 'tex' and pin.get('preview_batch_records')):
-            continue
+        if prior:
+            old_pin = prior.get('recovered')
+            if not old_pin or all(old_pin.get(k) == v for k, v in pin.items()):
+                continue
         path = storage / pin['records']
         raw = path.read_bytes()
         decls = (storage / f'paperprinter-corpus/decls/{page}.decls.tsv').read_bytes()
@@ -358,6 +406,8 @@ def materialize_recovered(target, existing, inventory, storage, lean_repo, lean_
         text, witness = machine(page, path, lean_url(page), executable, recovery=pin, aligned=aligned)
         if witness['source_sha256'] != pin['records_sha256']:
             raise ValueError(f'{page}: render records changed while building the preview')
+        if pin.get('require_clean_preview') and (witness['mode'] != 'mathml' or witness.get('conversion_errors') != 0):
+            raise ValueError(f'{page}: expected complete MathML without converter errors')
         data = text.encode('utf-8')
         (target / f'{page}.html').write_bytes(data)
         existing[page] = witness | {'html_sha256': sha(data)}

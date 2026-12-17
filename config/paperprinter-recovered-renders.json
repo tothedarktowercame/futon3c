@@ -21,7 +21,8 @@
     "records": "paperprinter-corpus/runs/R5-930a3d3-rule-cache-exp-v1/fail/t00A04/replay/records.jsonl",
     "records_sha256": "3d301b80c3fb6c2253dad67841d152f54702b27276d1f701994762d206223396",
     "declarations_sha256": "23d9bff293138bba11824bad386ce67bc0af953f1a700228577acd69afb75592",
-    "preview_batch_records": 12,
+    "preview_batch_records": 122,
+    "require_clean_preview": true,
     "note": "All render records survived in the replay bundle even though downstream rule checking timed out."
   }
 }

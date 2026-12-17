@@ -51,7 +51,12 @@ The four recoveries pinned in `config/paperprinter-recovered-renders.json` are
 exceptions to the approved-run lookup for reading only. Their complete record
 sets match the declaration inventory exactly; failed downstream rule checks do
 not erase the record files. The `a97J03` and `m99J04` line-range drafts bind to
-the exact published Lean source hash; they are not site-complete review packets.
+the exact published Lean source hash; they are not site-complete review packets. The
+preview TeX renderer escapes literal underscores in plain grammar-gap reasons
+and parenthesises already-scripted linked operands before an outer superscript.
+`t00A04` is a strict witness: a single LaTeXML document must preserve all 122
+ordered record headings without conversion errors. The original input TeX and
+rule-check status remain separate from the HTML conversion result.
 
 The release receipt binds the source and served bytes of each reading copy.
 Unchanged manifest and inventory may carry forward the verified browse layer;

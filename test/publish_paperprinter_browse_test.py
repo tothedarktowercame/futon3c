@@ -15,6 +15,18 @@ finally:
 
 
 class BrowseTest(unittest.TestCase):
+    def test_preview_fixes_tex_at_markup_boundary(self):
+        raw = (r'\grammargap{R2.1.1}{theorem argument Set.compl_inter has no reading} '
+               r'\(\leanref{\leanref{K^{c}}{Compl.compl}^{c}}{Compl.compl}\) '
+               r'\(a_i+\leanref{K}{example_key}^{c}\) '
+               r'\grammargap{G1}{an escaped x\_y and \(a_i\)}')
+        expected = (r'\grammargap{R2.1.1}{theorem argument Set.compl\_inter has no reading} '
+                    r'\(\leanref{\left(\leanref{K^{c}}{Compl.compl}\right)^{c}}{Compl.compl}\) '
+                    r'\(a_i+\leanref{K}{example_key}^{c}\) '
+                    r'\grammargap{G1}{an escaped x\_y and \(a_i\)}')
+        self.assertEqual(expected, browse.render_tex(raw))
+        self.assertEqual(expected, browse.render_tex(expected))
+
     def test_reading_copy_uses_proof_page_typography(self):
         page = browse.doc('m03J04', 'Authored draft · unreviewed', 'Not independently cleared.',
                           '<table class="al"><tr><td>Retained proof</td></tr></table>', 'https://example.org')
