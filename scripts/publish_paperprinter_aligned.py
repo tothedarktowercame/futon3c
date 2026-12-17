@@ -797,6 +797,7 @@ def build(args) -> tuple[Path, dict]:
         paperprinter_browse.materialize_recovered(browse_path, browse, inventory, STORAGE_ROOT,
                                                  LEAN_REPO, LEAN_BROWSE_REV, lean_browse_url,
                                                  args.preview_converter.resolve(strict=True))
+        paperprinter_browse.restyle(browse_path, browse)
     for row in rows:
         if browse and row["page"] in browse:
             row["browse"] = browse[row["page"]]

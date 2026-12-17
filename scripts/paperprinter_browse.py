@@ -35,7 +35,49 @@ PRE = r'''\documentclass{article}
 \providecommand{\seqsplit}[1]{#1}
 \begin{document}
 '''
-CSS = '''body{font:16px/1.5 system-ui;color:#192635;margin:0}main{max-width:1250px;margin:auto;padding:1rem}header{padding:1rem;background:#fff4d6;border-bottom:2px solid #b37b10}header p{margin:.5rem 0}h1,h2{line-height:1.2}table{border-collapse:collapse}table.al{width:100%;table-layout:fixed}table.al>tbody>tr>td,table.al>tbody>tr>th{vertical-align:top;overflow-wrap:anywhere;padding:.5rem;border:1px solid #ddd}th,tr.part td{background:#eef3f9}pre{white-space:pre-wrap;overflow-wrap:anywhere}details{margin:.75rem 0}summary{cursor:pointer}math[display=block]{overflow:auto;max-width:100%}.sch{border-left:4px solid #aaa;padding:.3rem .55rem;margin:.4rem 0}.sch.defect{border-color:#c32f29}.sch.fixed{border-color:#277b3b}.kind,.prod,.site{font-size:.82rem;color:#495970}.missing{color:#a12218}.proof{overflow:auto;margin:0 0 1.3rem}.scroll{overflow:auto}@media(max-width:780px){table.al{min-width:960px}}'''
+# Frozen presentation baseline from the published b97A01 proof. Only reading
+# copies use these extensions; canonical proof HTML and its hash stay intact.
+CSS = '''body{font:15px/1.45 Georgia,serif;margin:0;color:#1f2933}
+header{padding:16px 24px;border-bottom:1px solid #d9e2ec}
+header h1{font:600 20px system-ui;margin:0 0 6px}
+header p{margin:2px 0;color:#52606d;font-size:13px}
+table.al{border-collapse:collapse;width:100%;table-layout:fixed}
+table.ltx_equationgroup,table.ltx_equation{margin:.3em 0}
+.ltx_eqn_cell{padding:0 .3em;vertical-align:baseline}
+table.al>tbody>tr>th{position:sticky;top:0;background:#f5f7fa;font:600 13px system-ui;text-align:left;padding:8px;border-bottom:1px solid #bcccdc;z-index:1}
+table.al>tbody>tr>td{vertical-align:top;padding:8px 10px;border-bottom:1px solid #e4e7eb;overflow-wrap:anywhere}
+table.al tr.part td{background:#eef2f7;font:600 14px system-ui;padding:6px 10px}
+pre{margin:0;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap}
+.ln{color:#9aa5b1;user-select:none}
+.site{font:10px ui-monospace,monospace;color:#829ab1;margin:1px 0 4px 0}
+.site span{border-bottom:1px dotted #bcccdc;cursor:help}
+.prod{display:inline-block;font:600 11px system-ui;color:#334e68;background:#dceefb;border-radius:3px;padding:0 5px;margin-right:6px}
+.step{margin:0 0 6px;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+.stmt{background:#f7f9fc;padding:4px 6px;border-radius:3px}
+.silent{margin:0 0 6px;color:#7b8794;font:12px system-ui}
+.step .ltx_p{display:inline}
+.sch{margin:0 0 8px;padding-left:8px;border-left:3px solid #cbd2d9}
+.sch.defect{border-color:#d64545}.sch.fixed{border-color:#2f9e44}.sch.blackbox{border-color:#2680c2}.sch.divergence{border-color:#8d6e00}.sch.encoding{border-color:#7b61ff}
+.kind{font:600 11px system-ui;text-transform:uppercase;letter-spacing:.03em;color:#52606d}
+.ltx_p{margin:0 0 4px}
+math{font-size:1.05em}
+mtable{row-gap:.25em}
+mtable mtd{padding:.1em .2em}
+.missing{color:#b00}
+body>header>a,body>header code{overflow-wrap:anywhere}
+body>header>a{font:500 13px system-ui}
+body>header{background:#f5f7fa}
+main>.scroll>header{background:white}
+main>.scroll>header>h1:first-child{display:none}
+main>.scroll>section:not(.proof),main>.scroll>details,main>.scroll>p{margin:12px 24px}
+main>.scroll>section.proof{max-width:88ch;padding:0 24px}
+main>.scroll>details>summary{cursor:pointer}
+main .proof pre,main>.scroll>pre{overflow-wrap:anywhere}
+table.al>colgroup>col:nth-child(1){width:24%}
+table.al>colgroup>col:nth-child(2){width:26%}
+table.al>colgroup>col:nth-child(3),table.al>colgroup>col:nth-child(4){width:25%}
+@media(max-width:780px){main>.scroll{overflow-x:auto}table.al:has(>colgroup){min-width:900px}}
+'''
 
 
 class InertHTML(HTMLParser):
@@ -278,6 +320,25 @@ def materialize_recovered(target, existing, inventory, storage, lean_repo, lean_
         data = text.encode('utf-8')
         (target / f'{page}.html').write_bytes(data)
         existing[page] = witness | {'html_sha256': sha(data)}
+
+
+def restyle(directory, rows):
+    """Replace only our generated style block on witnessed inert copies."""
+    style = ('<style>' + CSS + '</style>').encode('utf-8')
+    for page, witness in rows.items():
+        file = directory / f'{page}.html'
+        before = file.read_bytes()
+        if sha(before) != witness['html_sha256']:
+            raise ValueError(f'{page}: reading copy changed before restyling')
+        start = before.find(b'<style>')
+        stop = before.find(b'</style>', start)
+        header = before.find(b'<body><header>')
+        if not 0 <= start < stop < header or before.count(b'<style>') != 1:
+            raise ValueError(f'{page}: unexpected reading-copy style wrapper')
+        after = before[:start] + style + before[stop + len(b'</style>'):]
+        if after != before:
+            file.write_bytes(after)
+            witness['html_sha256'] = sha(after)
 
 
 def verify(directory, rows, pages):

@@ -15,6 +15,15 @@ finally:
 
 
 class BrowseTest(unittest.TestCase):
+    def test_reading_copy_uses_proof_page_typography(self):
+        page = browse.doc('m03J04', 'Authored draft · unreviewed', 'Not independently cleared.',
+                          '<table class="al"><tr><td>Retained proof</td></tr></table>', 'https://example.org')
+        self.assertIn('body{font:15px/1.45 Georgia,serif', page)
+        self.assertIn('background:#f5f7fa', page)
+        self.assertIn('background:#dceefb', page)
+        self.assertIn('Not independently cleared.', page)
+        self.assertNotIn('background:#fff4d6', page)
+
     def test_inert_copy_keeps_math_and_local_links_but_drops_active_content(self):
         raw = ('<head><style>hide</style></head><body><table class="al">'
                '<tr><td colspan="2" onmouseover="ignored"><math><mi>x</mi>'
