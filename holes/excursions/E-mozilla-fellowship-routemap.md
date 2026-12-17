@@ -366,3 +366,31 @@ The route is ready to turn into build work when:
 - It does not claim that one need can compensate for another, or one holder's
   benefit for another's harm.
 - It does not claim that the current public cases identify causal effects.
+
+## Interface signature — synthetic outcome panel
+
+### Input ports
+
+| Port | Type | Source | Meaning |
+|---|---|---|---|
+| `population` | finite integer enum | scenario fixture | Number of people exposed to scale benefit and coordination load. |
+| `coordination` | bounded proportion | scenario fixture | Investment that both pools capacity and creates population-sensitive overload. |
+| `technology` | finite enum | FUTON benefit vocabulary + declared assumptions | Baseline, traceable handoffs (B11), public evidence (B11/B16), or funded care. A benefit relation does not supply an effect size. |
+| `shock` | bounded proportion | scenario fixture | Adverse pressure on capacity and maintenance. |
+| `decision-target` | probability | reader-selected rule | The threshold applied to `p(bloom)`; it does not change the distribution. |
+
+### Output ports
+
+| Port | Type | Consumer | Meaning |
+|---|---|---|---|
+| `outcome-mass` | `{bloom, mixed, doom} -> probability` | `capacity-herd.html` | Three disjoint regions whose mass sums to one; doom is not the complement of bloom. |
+| `typed-scenario` | input tuple + standing | essay reader/reviewer | The assumptions responsible for each displayed distribution. |
+| `adverse-witness` | paired scenarios | model test + essay reader | A 500-person case in which increasing coordination from 50% to 100% worsens the synthetic distribution. |
+
+### Composition constraint
+
+The Python model is the only producer of numeric scenario results. The page
+generator renders those results as a static fixture, checks the required claim
+boundaries, and the browser test verifies the published DOM. No page label,
+FUTON relation, or visual treatment may promote an assumed coefficient to an
+observed effect.

@@ -45,6 +45,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cascade_store  # noqa: E402
+import capacity_outcome_model as outcome_model  # noqa: E402
 import futon_guide as G  # noqa: E402
 
 HOME = os.path.expanduser("~")
@@ -3740,6 +3741,107 @@ def render_gap_closing():
         '</section>')
 
 
+def render_outcome_space():
+    """A checked synthetic scenario catalogue plus a progressively enhanced viewer."""
+    catalogue = outcome_model.scenario_catalogue()
+    data = json.dumps(catalogue, sort_keys=True, separators=(",", ":")).replace("<", "\\u003c")
+    default = catalogue["rows"]["100|50|evidence|35"]
+    probs = default["probabilities"]
+    adverse_moderate = catalogue["rows"]["500|50|evidence|35"]
+    adverse_saturated = catalogue["rows"]["500|100|evidence|35"]
+    need_headers = "".join("<th scope=\"col\">%s</th>" % html.escape(n.title())
+                           for n in catalogue["needs"])
+    holder_rows = "".join(
+        '<tr><th scope="row">%s</th>%s</tr>' % (
+            html.escape(holder.title()),
+            "".join('<td data-level="%d">%.0f%%</td>' % (round(v * 4), v * 100)
+                    for v in default["means"][hi]))
+        for hi, holder in enumerate(catalogue["holders"]))
+    histogram = "".join('<span style="--n:%d" title="%d samples"></span>' % (n, n)
+                        for n in default["floor_histogram"])
+    return (
+        '<section id="outcome-space" aria-labelledby="outcome-title" data-model-standing="synthetic-prior-predictive">'
+        '<header><p class="section-number">Interactive summary · prior-predictive teaching model</p>'
+        '<h2 id="outcome-title">How could collective capacity change the distribution of outcomes?</h2>'
+        '<p>This finite model places a collective between individual capability and population outcomes. '
+        'It combines Max-Neef-style non-substitutable needs with nested coordination: no need, holder, or harm '
+        'is silently netted against another. Its coefficients are declared assumptions, not observations or forecasts.</p></header>'
+        '<div class="outcome-controls" aria-label="Synthetic scenario controls">'
+        '<label>Population size <select id="model-population"><option>25</option><option selected>100</option><option>250</option><option>500</option></select></label>'
+        '<label>Coordination investment <input id="model-coordination" type="range" min="0" max="100" step="25" value="50"><output for="model-coordination">50%%</output></label>'
+        '<label>Technical configuration <select id="model-technology"><option value="baseline">No FUTON support</option><option value="trace">Traceable handoffs · B11</option><option value="evidence" selected>Trace + public evidence · B11/B16</option><option value="stewarded">Trace + evidence + funded care</option></select></label>'
+        '<label>Adverse shock <input id="model-shock" type="range" min="0" max="70" step="35" value="35"><output for="model-shock">35%%</output></label>'
+        '<label>Decision target for p(bloom) <input id="model-target" type="range" min="50" max="95" step="5" value="95" list="model-targets"><output for="model-target">95%%</output><datalist id="model-targets"><option value="50"><option value="70"><option value="85"><option value="95"></datalist></label>'
+        '</div><p id="model-standing"><strong>Synthetic scenario:</strong> 160 deterministic prior-predictive draws. '
+        'Adjusting a control selects another precomputed scenario; it does not query measured people or projects.</p>'
+        '<div class="outcome-probabilities" aria-label="Probability mass across three disjoint outcome regions">'
+        '<div class="probability-bar"><span data-region="bloom" style="width:%.2f%%"></span><span data-region="mixed" style="width:%.2f%%"></span><span data-region="doom" style="width:%.2f%%"></span></div>'
+        '<dl><div><dt>p(bloom)</dt><dd id="prob-bloom">%.1f%%</dd></div><div><dt>mixed / unresolved</dt><dd id="prob-mixed">%.1f%%</dd></div><div><dt>p(doom)</dt><dd id="prob-doom">%.1f%%</dd></div></dl>'
+        '<p id="target-verdict" class="target-verdict"></p></div>'
+        '<div class="distribution-grid"><figure><figcaption>Distribution of the weakest need–holder coordinate</figcaption><div id="floor-histogram" class="floor-histogram" aria-label="Ten-bin histogram">%s</div><div class="axis"><span>0</span><span>need floor</span><span>1</span></div></figure>'
+        '<figure><figcaption>Mean satisfaction by holder and need</figcaption><div class="matrix-scroll"><table id="needs-matrix"><thead><tr><th>Holder</th>%s</tr></thead><tbody>%s</tbody></table></div></figure></div>'
+        '<aside class="model-boundary"><strong>What the formalism permits:</strong> coordination can pool capacity but can also overload a larger collective; technical choices alter named assumed parameters; shock can move mass into doom. '
+        '<strong>What it does not permit:</strong> p(doom) = 1 − p(bloom), compensation between needs, or a graph relation masquerading as a measured effect.</aside>'
+        '<section class="adverse-case" aria-labelledby="adverse-case-title"><h3 id="adverse-case-title">Constructed adverse case · coordination overload</h3>'
+        '<p>Holding population (500), technical configuration (B11/B16), and shock (35%%) fixed, raising coordination investment from 50%% to 100%% lowers assumed collective capacity from %.1f%% to %.1f%% and moves p(bloom) from %.1f%% to %.1f%%. This is a falsification fixture for any interface that accidentally makes “more coordination” automatically better.</p></section>'
+        '<dl class="typed-inputs"><div><dt>Population · integer</dt><dd>25, 100, 250, or 500 people; changes scale benefit, coordination load, and variance.</dd></div><div><dt>Coordination · bounded proportion</dt><dd>0–100%%; pools capacity and also creates population-sensitive overload.</dd></div><div><dt>Technical configuration · enum</dt><dd>baseline, trace (B11), public evidence (B11/B16), or funded care; changes declared assumed parameters only.</dd></div><div><dt>Adverse shock · bounded proportion</dt><dd>0%%, 35%%, or 70%%; reduces capacity and maintenance.</dd></div><div><dt>Decision target · probability</dt><dd>50–95%%; judges p(bloom) but never changes the generated distribution.</dd></div></dl>'
+        '<details><summary>Model interface and region rules</summary><dl class="model-interface"><div><dt>Inputs</dt><dd>population, coordination, technical configuration, adverse shock, and a decision target.</dd></div><div><dt>Intermediate carrier</dt><dd>collective capacity: feasible, maintainable ability after scale, coordination load, technical support, and shock.</dd></div><div><dt>Outputs</dt><dd>separate holder × need distributions and probability mass in bloom, mixed, and doom regions.</dd></div><div><dt>Bloom</dt><dd>every need–holder coordinate clears the declared floor and maintenance persists.</dd></div><div><dt>Doom</dt><dd>a critical subsistence/protection or maintenance boundary is crossed. Ordinary failure and missing evidence remain mixed.</dd></div></dl></details>'
+        '<script id="outcome-model-data" type="application/json">%s</script></section>' %
+        (probs["bloom"] * 100, probs["mixed"] * 100, probs["doom"] * 100,
+         probs["bloom"] * 100, probs["mixed"] * 100, probs["doom"] * 100,
+         histogram, need_headers, holder_rows,
+         adverse_moderate["capacity"] * 100, adverse_saturated["capacity"] * 100,
+         adverse_moderate["probabilities"]["bloom"] * 100,
+         adverse_saturated["probabilities"]["bloom"] * 100, data))
+
+
+def render_static_outcome_space():
+    """Render fixed teaching distributions with typed inputs and an adverse case."""
+    specs = [
+        ("explicit-alternative", "Explicit alternative", (100, 25, "baseline", 35)),
+        ("coordinated", "Coordinated configuration", (500, 50, "evidence", 35)),
+        ("adverse-overload", "Adverse case: coordination overload", (500, 100, "evidence", 35)),
+    ]
+    articles = []
+    for scenario_id, title, inputs in specs:
+        population, coordination, technology, shock = inputs
+        result = outcome_model.scenario(*inputs)
+        probabilities = result["probabilities"]
+        masses = "".join(
+            '<span class="mass %s" data-region="%s" data-probability="%.4f" '
+            'style="width:%.2f%%"><b>%s</b> %.1f%%</span>' %
+            (region, region, probabilities[region], probabilities[region] * 100,
+             region, probabilities[region] * 100)
+            for region in ("bloom", "mixed", "doom"))
+        articles.append(
+            '<article class="outcome-scenario" data-scenario="%s" data-population="%d" '
+            'data-coordination="%d" data-technology="%s" data-shock="%d">'
+            '<h3>%s</h3><dl class="typed-inputs">'
+            '<div><dt>population <code>integer</code></dt><dd>%d people</dd></div>'
+            '<div><dt>coordination <code>proportion</code></dt><dd>%d%%</dd></div>'
+            '<div><dt>technology <code>enum</code></dt><dd>%s</dd></div>'
+            '<div><dt>adverse shock <code>proportion</code></dt><dd>%d%%</dd></div>'
+            '</dl><div class="static-distribution" aria-label="%s outcome distribution">%s</div></article>' %
+            (scenario_id, population, coordination, technology, shock, html.escape(title),
+             population, coordination, html.escape(outcome_model.TECHNOLOGIES[technology]["label"]),
+             shock, html.escape(title), masses))
+    return (
+        '<section id="outcome-space" aria-labelledby="outcome-title" '
+        'data-model-standing="synthetic-prior-predictive" data-fixture-id="common-light-synthetic-v1">'
+        '<header><p class="section-number">Static summary · prior-predictive teaching fixture</p>'
+        '<h2 id="outcome-title">How could collective capacity change the distribution of outcomes?</h2>'
+        '<p>This finite model places collective capacity between individual capability and population outcomes. '
+        '<strong>Synthetic prior-predictive teaching fixture — not an empirical estimate or forecast.</strong> '
+        'Its coefficients and typed inputs are declared assumptions.</p></header>'
+        '<div class="outcome-scenarios">%s</div>'
+        '<aside class="model-boundary"><strong>Adverse case:</strong> at population 500, increasing coordination '
+        'from 50%% to 100%% lowers synthetic bloom mass and raises doom mass because coordination load outruns '
+        'maintenance. More coordination is therefore not assumed to be beneficial. <strong>Decision rule:</strong> '
+        'Pr(B) &gt;= 0.95 is a selected threshold; none of these scenarios reaches it. p(doom) is not 1 − p(bloom), '
+        'because mixed / unresolved mass is represented separately.</aside>'
+        '</section>' % "".join(articles))
+
+
 def render_capacity_herd(cards):
     """Tufte-informed small multiples derived from the checked typed edge lists."""
     exhibit = cards["pbloom-collaboration-exhibit"]
@@ -3942,6 +4044,21 @@ function rowHTML(row,b){return'<li data-item-id="'+esc(row['item/id'])+'"><stron
 function renderRelated(){var b=benefitSelect.value,selected=data.items.find(function(x){return x['item/id']===itemSelect.value;}),near=adjacent(data,itemSelect.value).filter(function(x){return x.shared.indexOf(b)>=0;});if(!near.length){cards.innerHTML='<p class="catalogue-empty">No adjacent item shares this recorded benefit.</p>';return;}cards.innerHTML=near.map(function(x){var sharedCapability='';if(selected.result==='through-one-hop'&&x.row.result==='through-one-hop'){var a=(selected['path/edges']||[]).find(function(e){return String(e.to||'').split(':').pop()===b;}),c=(x.row['path/edges']||[]).find(function(e){return String(e.to||'').split(':').pop()===b;});if(a&&c&&a.target===c.target)sharedCapability=' They also share intermediate capability '+String(a.target).split(':').pop()+'.';}return'<article class="alignment-card" data-item-id="'+esc(x.row['item/id'])+'"><h3>'+esc(x.row['item/id'])+'</h3><p><strong>Reason:</strong> serves the same recorded benefit.'+esc(sharedCapability)+'</p><p>Selected path: '+esc(pathText(selected,b))+'</p><p>Candidate path: '+esc(pathText(x.row,b))+'</p><p>Candidate standing: '+esc(x.row.result||'missing')+' · combined relation hops: '+x.combined_hops+'</p></article>';}).join('');}
 function renderBenefit(){var b=benefitSelect.value,g=groups(data,b),m=data.benefits[b]||{};metadata.innerHTML='<h3>'+esc(b)+' — '+esc(m.title||'[missing benefit metadata]')+'</h3><p><strong>Beneficiary:</strong> '+esc(m.beneficiary||'[missing beneficiary metadata]')+'</p><p><strong>Gain:</strong> '+esc(m.gain||'[missing gain metadata]')+'</p>';directItems.innerHTML=g.direct.map(function(x){return rowHTML(x,b);}).join('')||'<li>No direct work item is recorded.</li>';oneHopItems.innerHTML=g.oneHop.map(function(x){return rowHTML(x,b);}).join('')||'<li>No one-hop work item is recorded.</li>';document.getElementById('direct-count').textContent='('+g.direct.length+')';document.getElementById('one-hop-count').textContent='('+g.oneHop.length+')';var prior=itemSelect.value,all=g.direct.concat(g.oneHop);itemSelect.innerHTML=all.map(function(x){return'<option value="'+esc(x['item/id'])+'">'+esc(x['item/id'])+'</option>';}).join('');itemSelect.value=all.some(function(x){return x['item/id']===prior;})?prior:(all.some(function(x){return x['item/id']==='E-daily-loop-burn-in';})?'E-daily-loop-burn-in':(all[0]&&all[0]['item/id']||''));renderRelated();}
 window.capacityCatalogueModel={adjacent:adjacent,pathText:pathText,groups:groups};benefitSelect.addEventListener('change',renderBenefit);itemSelect.addEventListener('change',renderRelated);renderBenefit();
+})();
+(function(){
+var el=document.getElementById('outcome-model-data');if(!el)return;
+var data=JSON.parse(el.textContent),pop=document.getElementById('model-population'),coord=document.getElementById('model-coordination'),tech=document.getElementById('model-technology'),shock=document.getElementById('model-shock'),target=document.getElementById('model-target');
+function pct(x){return (x*100).toFixed(1)+'%';}
+function render(){
+  coord.nextElementSibling.value=coord.value+'%';shock.nextElementSibling.value=shock.value+'%';target.nextElementSibling.value=target.value+'%';
+  var key=[pop.value,coord.value,tech.value,shock.value].join('|'),row=data.rows[key];if(!row)return;
+  ['bloom','mixed','doom'].forEach(function(region){var p=row.probabilities[region];document.querySelector('[data-region="'+region+'"]').style.width=(p*100)+'%';document.getElementById('prob-'+region).textContent=pct(p);});
+  var goal=Number(target.value)/100,actual=row.probabilities.bloom,verdict=document.getElementById('target-verdict');verdict.dataset.met=String(actual>=goal);verdict.textContent=(actual>=goal?'Meets':'Misses')+' the '+target.value+'% decision target by '+Math.abs((actual-goal)*100).toFixed(1)+' percentage points. The target changes the decision rule, not the distribution.';
+  var max=Math.max.apply(null,row.floor_histogram.concat([1]));document.getElementById('floor-histogram').innerHTML=row.floor_histogram.map(function(n,i){return'<span style="--n:'+n+';--max:'+max+'" title="'+n+' of 160 draws between '+(i/10).toFixed(1)+' and '+((i+1)/10).toFixed(1)+'"></span>';}).join('');
+  var cells=document.querySelectorAll('#needs-matrix tbody td');row.means.forEach(function(holder,h){holder.forEach(function(value,n){var cell=cells[h*data.needs.length+n];cell.textContent=Math.round(value*100)+'%';cell.dataset.level=Math.round(value*4);});});
+  document.getElementById('model-standing').innerHTML='<strong>Synthetic scenario:</strong> collective capacity '+Math.round(row.capacity*100)+'%; 160 deterministic prior-predictive draws. No empirical estimate.';
+}
+[pop,coord,tech,shock,target].forEach(function(control){control.addEventListener('input',render);control.addEventListener('change',render);});render();
 })();"""
     style = """
 .art-route{display:grid;grid-template-columns:minmax(0,48rem) minmax(12rem,18rem);gap:2rem;align-items:start}.art-route-copy>h2{margin-top:0}.art-route-copy>section{margin-top:2rem}.art-route figure{margin:0}.art-route img{display:block;width:100%;height:auto}.art-route figcaption{font:14px/1.35 Georgia,serif;color:#555;margin-top:.4rem}
@@ -3962,11 +4079,16 @@ body{max-width:90rem}.capacity-figure{width:1400px}
 @media(min-width:1200px){body{max-width:94rem}.essay-layout{display:flex;flex-direction:column;gap:1rem}.narrative{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.25rem}.figure-column{position:static;width:100%}.figure-scroll{width:100%}.scroll-affordance{display:none}}
 @media(max-width:800px){.art-route{grid-template-columns:1fr}.art-route figure{max-width:28rem}.essay-layout{display:block}.narrative{gap:1rem}.figure-column{position:static}.catalogue-wheels{grid-template-columns:1fr}.wheel-scroll{height:14rem}.profile-strip ul,.mashup-grid,.gap-columns,.estimand-key,.worked-estimand>dl,.counterfactual,.causal-route ol,.ecosystem-boundary{grid-template-columns:1fr}.mashup-card{min-height:0}.mashup-header h2{font-size:2.7rem}.flyaway{transform:none!important;margin:3rem 0;padding:2rem 1.25rem}#gap-closing,.formal-model,.ecosystem-decisions{padding:1.5rem}.causal-route li:not(:last-child):after{content:"↓";right:auto;left:1rem;top:auto;bottom:-.7rem}.evidence-ladder li{grid-template-columns:1fr}}
 """
+    style += """
+#outcome-space{margin:4rem auto;padding:2.5rem;background:#f4f8f6;border:1px solid #aebfba}#outcome-space>header{max-width:62rem}#outcome-space h2{font:400 clamp(2rem,4vw,3.2rem)/1.05 Georgia,serif;color:#173f49}.outcome-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:#aebfba;border:1px solid #aebfba;margin:2rem 0}.outcome-controls label{display:flex;flex-direction:column;gap:.55rem;background:#fff;padding:1rem;font-size:.78rem;font-weight:700;color:#384b50}.outcome-controls select,.outcome-controls input{width:100%}.outcome-controls output{font:600 1rem Georgia,serif;color:#173f49}.outcome-probabilities{background:#fff;padding:1.5rem;border:1px solid #cbd9da}.probability-bar{height:2.2rem;display:flex;overflow:hidden;border-radius:.3rem;background:#eee}.probability-bar span{display:block;min-width:0;transition:width .25s}.probability-bar [data-region="bloom"]{background:#31806e}.probability-bar [data-region="mixed"]{background:#d9aa48}.probability-bar [data-region="doom"]{background:#9e4b46}.outcome-probabilities dl{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}.outcome-probabilities dl div{border-top:4px solid #31806e;padding-top:.45rem}.outcome-probabilities dl div:nth-child(2){border-color:#d9aa48}.outcome-probabilities dl div:nth-child(3){border-color:#9e4b46}.outcome-probabilities dt{text-transform:uppercase;letter-spacing:.07em;font-size:.72rem}.outcome-probabilities dd{font:400 2rem Georgia,serif;margin:0}.target-verdict{border-left:3px solid #9e4b46;padding-left:.8rem}.target-verdict[data-met="true"]{border-color:#31806e}.distribution-grid{display:grid;grid-template-columns:minmax(18rem,.7fr) minmax(30rem,1.3fr);gap:1.5rem;margin:1.5rem 0}.distribution-grid figure{margin:0;background:#fff;padding:1rem;border:1px solid #cbd9da}.distribution-grid figcaption{font:600 1rem Georgia,serif;margin-bottom:1rem}.floor-histogram{height:13rem;display:flex;align-items:end;gap:3px;border-bottom:1px solid #60767c}.floor-histogram span{flex:1;height:calc(var(--n) / var(--max, 160) * 100%);min-height:1px;background:#247486}.axis{display:flex;justify-content:space-between;font-size:.7rem;color:#596273}.matrix-scroll{overflow:auto}#needs-matrix{border-collapse:collapse;font-size:.68rem;width:100%}#needs-matrix th,#needs-matrix td{padding:.45rem .3rem;border:2px solid #fff;text-align:center}#needs-matrix th{font-weight:600}#needs-matrix td[data-level="0"]{background:#f4d8d2}#needs-matrix td[data-level="1"]{background:#f5e5bb}#needs-matrix td[data-level="2"]{background:#e8e8c8}#needs-matrix td[data-level="3"]{background:#c9e2d9}#needs-matrix td[data-level="4"]{background:#82bbaa}.model-boundary{background:#fffaf0;border-left:4px solid #b36b16;padding:1rem;margin:1.5rem 0}.adverse-case{background:#fff;border-left:4px solid #9e4b46;padding:1rem 1.25rem}.adverse-case h3{margin:.1rem 0 .4rem;color:#703632}.typed-inputs{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:#aebfba;border:1px solid #aebfba;margin:1.5rem 0}.typed-inputs div{background:#fff;padding:1rem}.typed-inputs dt{font-weight:700;color:#173f49}.typed-inputs dd{margin:.35rem 0;font-size:.82rem;color:#4e555e}.model-interface{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem}.model-interface div{background:#fff;padding:1rem}.model-interface dt{font-weight:700}.model-interface dd{margin:.3rem 0 0}@media(max-width:900px){.outcome-controls,.typed-inputs{grid-template-columns:1fr 1fr}.distribution-grid{grid-template-columns:1fr}}@media(max-width:560px){#outcome-space{padding:1.2rem}.outcome-controls,.typed-inputs{grid-template-columns:1fr}.outcome-probabilities dl,.model-interface{grid-template-columns:1fr}}
+.outcome-scenarios{display:grid;gap:1.25rem;margin:2rem 0}.outcome-scenario{background:#fff;padding:1.25rem;border:1px solid #cbd9da}.outcome-scenario h3{margin:.1rem 0 .8rem}.outcome-scenario .typed-inputs{grid-template-columns:repeat(4,minmax(0,1fr));margin:.75rem 0}.static-distribution{display:flex;min-height:3.2rem;overflow:hidden}.static-distribution .mass{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:.3rem .5rem;color:#102b30;font-size:.76rem}.static-distribution .bloom{background:#8fc8b9}.static-distribution .mixed{background:#efd48e}.static-distribution .doom{background:#dfa29d}@media(max-width:700px){.outcome-scenario .typed-inputs{grid-template-columns:1fr 1fr}.static-distribution{display:grid;overflow:visible}.static-distribution .mass{width:auto!important}}
+"""
     catalogue_html = render_capacity_catalogue(catalogue)
     catalogue_bridge = render_catalogue_bridge()
     mashup_html = render_mashup_examples()
     flyaways = [render_flyaway(i) for i in (1, 2, 3)]
     gap_closing = render_gap_closing()
+    outcome_space = render_static_outcome_space()
     return ('<!doctype html><!-- Prose authority: /home/joe/mozilla-fellowship-draft-v3.md; chapter contract: Joe operator turn, 2026-12-16. -->'
             '<html lang="en" data-prose-source="/home/joe/mozilla-fellowship-draft-v3.md"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Value flowing through a small interaction network</title><style>%s</style></head><body><main>'
@@ -3993,10 +4115,10 @@ body{max-width:90rem}.capacity-figure{width:1400px}
             '<div class="trace-controls"><button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button><button id="trace-reset" type="button">Reset</button><small>Optional; the complete figure is already shown.</small></div>'
             '<p id="trace-status" class="trace-status" role="status" aria-live="polite">Full network shown. Play the guided trace or choose a step.</p>'
             '</div></div><details class="qualifications"><summary>Evidence qualifications and certificate blockers</summary><p>Evidence completeness and mutual-benefit certification remain in the checked Cascade Live exhibit. Both mutual certificates remain false; prospective links are not accomplished outcomes.</p></details></section>'
-            '%s%s%s%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
+            '%s%s%s%s%s%s%s<p><a href="cascade-live.html#futon">Open Cascade Live</a> to inspect the full backlog and its sources.</p>'
             '</article></main><script>%s</script></body></html>\n' %
             (style, HERD_ARTWORK, flyaways[0], svg, catalogue_bridge, catalogue_html, flyaways[1], mashup_html,
-             flyaways[2], gap_closing, script))
+             flyaways[2], outcome_space, gap_closing, script))
 
 
 def check_capacity_herd_chapter(page):
@@ -4071,6 +4193,12 @@ def check_capacity_herd_chapter(page):
         "this page neither allocates money nor establishes that a financing arrangement is fair or effective",
         "maintenance owner not yet named", "domain and post-installation stewards not yet named",
         "source authority and independent evaluator not yet named",
+        'id="outcome-space"', 'data-fixture-id="common-light-synthetic-v1"',
+        "Static summary · prior-predictive teaching fixture",
+        "Synthetic prior-predictive teaching fixture — not an empirical estimate or forecast.",
+        'data-scenario="explicit-alternative"', 'data-scenario="coordinated"',
+        'data-scenario="adverse-overload"', "More coordination is therefore not assumed to be beneficial.",
+        "p(doom) is not 1 − p(bloom)", "Pr(B) &gt;= 0.95",
     ])
     fails = [token for token in required if token not in page]
     if page.count('class="narrative-step" tabindex="0"') != 4:
@@ -4403,6 +4531,9 @@ def main(argv):
                   "The possibility of paid joint work helped motivate setting up the Santa Fe visit for information exchange.",
                   "Actual paid joint work is a separate possible later benefit and has not been accomplished.",
                   "Murch’s self-assessment is that working together pushed his ability up by 5 percent.",
+                  'data-fixture-id="common-light-synthetic-v1"',
+                  'data-scenario="adverse-overload"',
+                  "Synthetic prior-predictive teaching fixture — not an empirical estimate or forecast.",
                   '<button id="trace-paths" type="button" aria-pressed="false">Play guided trace</button>', 'id="trace-status" class="trace-status" role="status" aria-live="polite"',
                   "function advanceGuided(){"):
         if not check_capacity_herd_chapter(herd.replace(token, "", 1)):
