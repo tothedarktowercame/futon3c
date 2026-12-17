@@ -11,6 +11,18 @@ from pathlib import Path
 
 PROMOTIONS = {
     "returned-rule": "ready-sample-application",
+    "returned-refused": "ready-cold-assessment",
+}
+
+COLD_ASSESSMENTS = {
+    "render-determinism": (
+        "run STRICT_COLD_RENDER with retained trace on each listed page; decide whether "
+        "one producer defect explains the family or issue page-local repair tasks"
+    ),
+    "html-whitespace-producer": (
+        "inspect each listed page cold against its recorded acceptance contract; close as "
+        "not-a-problem only with page-specific evidence, otherwise reclassify and repair"
+    ),
 }
 
 
@@ -19,7 +31,7 @@ def now_iso():
 
 
 def reconcile(value, now=None):
-    """Promote eligible returns exactly once; preserve refusals and evidence."""
+    """Route every worker return to an executable gate exactly once."""
     stamp = now or now_iso()
     transitions = []
     history = value.setdefault("history", [])
@@ -40,7 +52,16 @@ def reconcile(value, now=None):
             "evidence": item["return"],
         }
         item["state"] = target
-        item["next_gate"] = "apply reversibly to listed sample pages; then cold-hot equivalence"
+        if target == "ready-sample-application":
+            item["next_gate"] = (
+                "apply reversibly to listed sample pages; then cold-hot equivalence")
+        else:
+            item["next_gate"] = COLD_ASSESSMENTS.get(item.get("family"), (
+                "perform page-specific cold assessment; either admit a repair or close "
+                "not-a-problem with retained evidence"))
+            item["closure_contract"] = (
+                "terminal states are validated-fixed or closed-not-a-problem; "
+                "a refusal is not terminal")
         item["promoted_at"] = stamp
         history.append(transition)
         transitions.append(transition)

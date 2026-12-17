@@ -47,9 +47,12 @@
         "t96J05"
       ],
       "worker": "hot_render",
-      "state": "returned-refused",
+      "state": "ready-cold-assessment",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
-      "return": "shared symptom; run STRICT_COLD_RENDER traces before repair"
+      "return": "shared symptom; run STRICT_COLD_RENDER traces before repair",
+      "next_gate": "run STRICT_COLD_RENDER with retained trace on each listed page; decide whether one producer defect explains the family or issue page-local repair tasks",
+      "closure_contract": "terminal states are validated-fixed or closed-not-a-problem; a refusal is not terminal",
+      "promoted_at": "2026-12-17T03:38:31Z"
     },
     {
       "id": "hot-gap-map/html-whitespace-producer/v1",
@@ -59,9 +62,12 @@
         "a97J04"
       ],
       "worker": "hot_html",
-      "state": "returned-refused",
+      "state": "ready-cold-assessment",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
-      "return": "hot-map/no-shared-defect"
+      "return": "hot-map/no-shared-defect",
+      "next_gate": "inspect each listed page cold against its recorded acceptance contract; close as not-a-problem only with page-specific evidence, otherwise reclassify and repair",
+      "closure_contract": "terminal states are validated-fixed or closed-not-a-problem; a refusal is not terminal",
+      "promoted_at": "2026-12-17T03:38:31Z"
     }
   ],
   "stage_order": [
@@ -87,7 +93,21 @@
       "from": "returned-rule",
       "to": "ready-sample-application",
       "evidence": "derive_occurrence_ledger(records, authority)"
+    },
+    {
+      "at": "2026-12-17T03:38:31Z",
+      "id": "hot-gap-map/render-determinism/v2",
+      "from": "returned-refused",
+      "to": "ready-cold-assessment",
+      "evidence": "shared symptom; run STRICT_COLD_RENDER traces before repair"
+    },
+    {
+      "at": "2026-12-17T03:38:31Z",
+      "id": "hot-gap-map/html-whitespace-producer/v1",
+      "from": "returned-refused",
+      "to": "ready-cold-assessment",
+      "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T03:36:03Z"
+  "reconciled_at": "2026-12-17T03:38:39Z"
 }
