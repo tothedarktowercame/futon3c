@@ -4,6 +4,7 @@ Description=Refresh PaperPrinter attributed Agency work feed
 [Service]
 Type=oneshot
 WorkingDirectory=/home/joe/code/futon3c/scripts
+ExecStart=/home/joe/.venvs/mfuton314/bin/python -W error /home/joe/code/futon3c/scripts/paperprinter_hot_gap_coordinator.py
 ExecStart=/home/joe/.venvs/mfuton314/bin/python -W error /home/joe/code/futon3c/scripts/update_paperprinter_live_status.py
 ExecStart=/home/joe/.venvs/mfuton314/bin/python -W error /home/joe/code/futon3c/scripts/update_paperprinter_gap_board.py
 Nice=10
