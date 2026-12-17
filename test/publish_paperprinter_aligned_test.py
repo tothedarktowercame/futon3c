@@ -102,12 +102,13 @@ class PublisherTest(unittest.TestCase):
         counts = {key: sum(item["evidence"] == key for item in rows)
                   for key in ("accepted", "legacy-completed", "preview", "pending")}
         index = publisher.render_index(rows, "fixture", counts)
-        self.assertIn("Published page defects", index)
+        self.assertIn("Labelled defects", index)
         self.assertIn("not an A7 or A8 verdict on the linked artifact", index)
         page = index.index('<a href="pages/t94A03.html"')
         row = index[index.rfind("<tr", 0, page):index.index("</tr>", page)]
-        self.assertIn("Published page defects: 1 literal matches", row)
-        self.assertIn("Historical printer census: 0 markers (not qualification)", row)
+        self.assertIn('data-defects="1"', row)
+        self.assertIn('data-gaps="0"', row)
+        self.assertIn('<td class="metric zero">0</td><td class="metric">1</td>', row)
 
     def test_pending_pages_link_to_pinned_lean_without_changing_evidence(self):
         pages = self.pages()

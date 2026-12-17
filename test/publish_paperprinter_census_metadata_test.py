@@ -273,9 +273,11 @@ class PrinterCensusMetadataTest(unittest.TestCase):
         self.assertEqual(before, [(row["page"], row["evidence"], row["workflow"]) for row in rows])
         text = publisher.render_index(rows, "fixture", {"accepted": 1, "legacy-completed": 0,
                                                         "preview": 1, "pending": 1})
-        self.assertIn("Historical printer census: 0 markers (not qualification)", text)
-        self.assertIn("Historical printer census: 1 markers (not qualification)", text)
-        self.assertEqual(2, text.count("Historical printer census:"))
+        self.assertEqual(1, text.count('data-gaps="0"'))
+        self.assertEqual(1, text.count('data-gaps="1"'))
+        self.assertEqual(1, text.count('data-gaps=""'))
+        self.assertEqual(3, text.count('data-defects=""'))
+        self.assertIn('2 pages in census 7 (1 with zero)', text)
 
     def test_zero_census_marker_is_neutral_and_does_not_mutate_classification(self):
         rows = []
@@ -290,8 +292,9 @@ class PrinterCensusMetadataTest(unittest.TestCase):
             before.append((evidence, workflow))
         text = publisher.render_index(
             rows, "fixture", {"accepted": 1, "legacy-completed": 0, "preview": 0, "pending": 74})
-        self.assertEqual(74, text.count('Historical printer census: 0 markers (not qualification)'))
-        self.assertNotIn('printer-census-sort', text)
+        self.assertEqual(74, text.count('<td class="metric zero">0</td>'))
+        self.assertIn('data-sort="gaps"', text)
+        self.assertIn('value="gaps-zero"', text)
         self.assertEqual(1, text.count('<table'))
         self.assertIn('not an A7 or A8 verdict on the linked artifact', text)
         self.assertEqual(before, [(row["evidence"], row["workflow"]) for row in rows])

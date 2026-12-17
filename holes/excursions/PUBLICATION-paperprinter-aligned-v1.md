@@ -59,7 +59,11 @@ Each row puts the best available copy and its next recorded step together. Click
 its page ID for the canonical proof, recovered draft, printer preview, or Lean
 source, in that order. Row details preserve evidence without maintaining a
 parallel review board or authoring area. Filters narrow this same list by page,
-copy type, or next step. Historic QC and printer counts are not proof acceptance.
+copy type, next step, or measured zero/nonzero/missing counts. The table shows
+sortable census-7 gap counts and literal “page defect” counts on canonical
+HTML; missing counts are shown as dashes, never zero. The totals refer to the
+measured pages in the table, not to an audit of all proof defects. Historic QC
+and printer counts are not proof acceptance.
 
 The row actions reconcile scheduler `state.json` and `ready.jsonl` with the
 retained inventory. A successor in the ready file is waiting for dispatch; a

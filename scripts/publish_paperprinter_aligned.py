@@ -564,6 +564,7 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
     esc = html.escape
     entries = []
     reading_counts = Counter()
+    gap_counts, defect_counts = Counter(), Counter()
     actions = paperprinter_workflow.row_labels(work_snapshot)
     author_rows = (author_inventory or {}).get('rows', {})
     labels = {'accepted': 'Machine-qualified proof', 'legacy-completed': 'Legacy aligned proof',
@@ -595,21 +596,31 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
             notes.append(f'<a href="{esc(lean)}">Pinned Lean source</a>')
         if row['note']:
             notes.append(esc(row['note']))
-        if row.get('page_defect_count') is not None:
-            notes.append(f'Published page defects: {row["page_defect_count"]} literal matches')
-        if row.get('printer_census'):
-            markers = row['printer_census']['marker_count']
-            notes.append(f'Historical printer census: {markers} markers (not qualification)')
+        census = row.get('printer_census')
+        gaps = census['marker_count'] if census else None
+        defects = row.get('page_defect_count')
+        gap_counts[gaps] += 1
+        defect_counts[defects] += 1
+
+        def number(value, label):
+            if value is None:
+                return f'<td class="metric unavailable" aria-label="{label}">—</td>'
+            css = 'metric zero' if value == 0 else 'metric'
+            return f'<td class="{css}">{value}</td>'
+
         if author:
             notes.append(esc(AUTHOR_LABELS[author['category']]))
         notes.append(f'<span class="page-qc">{esc(action.get("qc") or ("Scheduler QC: " + QC_LABELS[qc] if qc else ""))}</span>')
+        quality_cells = number(gaps, 'Not in census 7') + number(defects, 'No canonical HTML to count')
+        gap_attr = '' if gaps is None else str(gaps)
+        defect_attr = '' if defects is None else str(defects)
         workflow = esc(row['workflow'])
         entries.append(
             f'<tr data-status="{status}" data-page="{esc(page)}" data-copy="{category}" '
-            f'data-action="{esc(action.get("key", ""))}" data-manifest-ordinal="{row["ordinal"]}" id="page-{esc(page)}">'
+            f'data-gaps="{gap_attr}" data-defects="{defect_attr}" data-action="{esc(action.get("key", ""))}" data-manifest-ordinal="{row["ordinal"]}" id="page-{esc(page)}">'
             f'<td>{row["ordinal"]}</td><td>{link}</td>'
             f'<td>{esc(reading)}<span hidden class="proof-claim">{esc(EVIDENCE_LABELS[status])}</span></td>'
-            f'<td><span class="next-step">{esc(next_step)}</span> '
+            + quality_cells + f'<td><span class="next-step">{esc(next_step)}</span> '
             '<details class="row-notes"><summary>Details</summary>'
             f'<div class="release-workflow">{workflow}</div>'
             + ''.join(f'<div>{note}</div>' for note in notes) + '</details></td></tr>')
@@ -618,6 +629,10 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
                f'{reading_counts["printer"]} printer previews · {reading_counts["lean"]} Lean only')
     if reading_counts['preview']:
         numbers += f' · {reading_counts["preview"]} legacy previews'
+    quality_summary = (f'{sum(n * pages for n, pages in gap_counts.items() if n is not None):,} gap markers across '
+                       f'{len(rows) - gap_counts[None]} pages in census 7 ({gap_counts[0]} with zero). '
+                       f'{sum(n * pages for n, pages in defect_counts.items() if n is not None):,} labelled defects across '
+                       f'{len(rows) - defect_counts[None]} canonical HTML pages ({defect_counts[0]} with zero).')
     action_counts = Counter(item["key"] for item in actions.values())
     action_options = ''.join(f'<option value="{key}" data-label="{esc(label)}">{esc(label)} ({action_counts[key]})</option>'
                              for key, label in paperprinter_workflow.DISPLAY_ACTIONS.items())
@@ -631,17 +646,24 @@ def render_index(rows, release_id: str, counts: Counter, census_only: dict | Non
     scheduler_at = (work_snapshot or {}).get('as_of', 'unavailable')
     binding = json.dumps(board_binding or [])
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PaperPrinter</title>
-<style>body{{font:16px/1.4 system-ui;color:#192635;max-width:1050px;margin:1.7rem auto;padding:0 1rem}}h1{{margin:0}}p{{margin:.55rem 0}}.summary{{font-weight:600}}.muted,small{{color:#506074}}.controls{{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:1.25rem 0 .5rem}}input,select{{font:inherit;max-width:100%}}table{{width:100%;border-collapse:collapse}}th,td{{border-bottom:1px solid #dce4ed;text-align:left;padding:.55rem .45rem;vertical-align:top}}th{{background:#f2f5f8}}td:nth-child(1){{color:#506074;font-size:.85rem}}td:nth-child(2){{font-weight:650}}summary{{cursor:pointer}}.row-notes{{font-size:.85rem;color:#506074;display:inline}}.row-notes summary{{display:inline-block;text-decoration:underline}}.row-notes div{{overflow-wrap:anywhere}}.release-workflow::before{{content:'Release workflow: '}}.working-now-badge{{display:block;font-size:.72rem;color:#005184}}tr:target{{outline:2px solid #286a9e}}footer{{font-size:.86rem;color:#506074;margin:1rem 0}}@media(max-width:550px){{body{{padding:0 .6rem}}th,td{{padding:.4rem .28rem}}th:first-child,td:first-child{{display:none}}table{{font-size:.88rem}}.controls label{{display:flex;align-items:center;gap:.4rem}}}}</style></head><body>
+<style>body{{font:16px/1.4 system-ui;color:#192635;max-width:1050px;margin:1.7rem auto;padding:0 1rem}}h1{{margin:0}}p{{margin:.55rem 0}}.summary{{font-weight:600}}.muted,small{{color:#506074}}.controls{{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:1.25rem 0 .5rem}}input,select{{font:inherit;max-width:100%}}table{{width:100%;border-collapse:collapse}}th,td{{border-bottom:1px solid #dce4ed;text-align:left;padding:.55rem .45rem;vertical-align:top}}th{{background:#f2f5f8}}td:nth-child(1){{color:#506074;font-size:.85rem}}td:nth-child(2){{font-weight:650}}summary{{cursor:pointer}}.row-notes{{font-size:.85rem;color:#506074;display:inline}}.row-notes summary{{display:inline-block;text-decoration:underline}}.row-notes div{{overflow-wrap:anywhere}}.release-workflow::before{{content:'Release workflow: '}}.working-now-badge{{display:block;font-size:.72rem;color:#005184}}tr:target{{outline:2px solid #286a9e}}.metric{{text-align:right;font-variant-numeric:tabular-nums}}.zero{{color:#075c39;font-weight:700}}.unavailable{{color:#637082}}th button{{font:inherit;color:inherit;border:0;background:transparent;text-align:left;text-decoration:underline;cursor:pointer;padding:0}}footer{{font-size:.86rem;color:#506074;margin:1rem 0}}@media(max-width:550px){{body{{padding:0 .6rem}}th,td{{padding:.4rem .28rem}}th:first-child,td:first-child{{display:none}}table{{font-size:.88rem;table-layout:fixed}}th,td,th button{{overflow-wrap:anywhere}}th:nth-child(2){{width:16%}}th:nth-child(3){{width:23%}}th:nth-child(4){{width:13%}}th:nth-child(5){{width:16%}}.controls label{{display:flex;align-items:center;gap:.4rem}}}}</style></head><body>
 <h1>PaperPrinter</h1><p class="summary">{numbers}</p>
-<p class="muted">Select a page ID to open its best available copy. Drafts and printer previews are not accepted proofs.</p>
+<p id="quality-summary">{quality_summary}</p>
+<p class="muted" id="quality-key"><small>Gaps are from the historical printer census, not a count on the linked copy. Defects count literal “page defect” labels in canonical HTML only. <strong>0</strong> is a measured zero; <strong>—</strong> means not counted. Neither is a review verdict.</small></p>
 <p class="muted"><small>Work record: <time id="scheduler-at">{esc(scheduler_at)}</time> · <span id="working-now" role="status">Live activity unavailable</span></small></p>
-<div class="controls"><label>Find page <input id="page-search" type="search"></label><label>Copy <select id="copy-filter"><option value="">All copies</option>{copy_options}</select></label><label>Next step <select id="action-filter"><option value="">All steps</option>{action_options}</select></label><output id="result-count" aria-live="polite"></output></div>
-<table aria-label="PaperPrinter pages"><thead><tr><th>#</th><th>Page</th><th>Available copy</th><th>Next step</th></tr></thead><tbody id="publication-rows">{''.join(entries)}</tbody></table>
+<div class="controls"><label>Find page <input id="page-search" type="search"></label><label>Copy <select id="copy-filter"><option value="">All copies</option>{copy_options}</select></label><label>Next step <select id="action-filter"><option value="">All steps</option>{action_options}</select></label><label>Counts <select id="quality-filter"><option value="">Any counts</option><option value="gaps-zero">Zero census gaps</option><option value="gaps-positive">One or more census gaps</option><option value="gaps-missing">No census count</option><option value="defects-zero">Zero labelled defects</option><option value="defects-positive">One or more labelled defects</option><option value="defects-missing">No canonical defect count</option></select></label><output id="result-count" aria-live="polite"></output></div>
+<table aria-label="PaperPrinter pages" aria-describedby="quality-key"><thead><tr><th>#</th><th>Page</th><th>Available copy</th><th aria-sort="none"><button type="button" data-sort="gaps">Gaps <small>(census 7)</small></button></th><th aria-sort="none"><button type="button" data-sort="defects">Labelled defects</button></th><th>Next step</th></tr></thead><tbody id="publication-rows">{''.join(entries)}</tbody></table>
 <footer>Release <code>{release_id}</code>{inventory_link}. Scheduler QC is about a task, not an A7 or A8 verdict on the linked artifact.{census_note}</footer>
 <script>(()=>{{const id=x=>document.getElementById(x), rows=Array.from(id("publication-rows").rows), pages=new Map(rows.map(r=>[r.dataset.page,r]));
-const search=id("page-search"), copy=id("copy-filter"), action=id("action-filter");
-function filter(){{let n=0;const q=search.value.trim().toLowerCase();for(const row of rows){{row.hidden=!(row.dataset.page.toLowerCase().includes(q)&&(!copy.value||copy.value===row.dataset.copy)&&(!action.value||action.value===row.dataset.action));if(!row.hidden)n++;}}id("result-count").textContent=n+" of "+rows.length+" pages";}}
-[search,copy,action].forEach(e=>e.addEventListener("input",filter));function fromAnchor(){{const page=location.hash.slice(6);if(location.hash.startsWith("#page-")&&pages.has(page)){{search.value=page;copy.value="";action.value="";}}filter();}}window.addEventListener("hashchange",fromAnchor);fromAnchor();
+const search=id("page-search"), copy=id("copy-filter"), action=id("action-filter"), quality=id("quality-filter");
+function countMatches(row){{if(!quality.value)return true;const [metric,test]=quality.value.split("-"), value=row.dataset[metric];return test==="missing"?value==="":test==="zero"?value==="0":value!==""&&Number(value)>0;}}
+let sorted="",ascending=true;for(const button of document.querySelectorAll("button[data-sort]"))button.addEventListener("click",()=>{{
+const key=button.dataset.sort;ascending=sorted===key?!ascending:true;sorted=key;
+for(const other of document.querySelectorAll("button[data-sort]"))other.parentElement.setAttribute("aria-sort",other===button?(ascending?"ascending":"descending"):"none");
+const ordered=rows.slice().sort((a,b)=>{{const x=a.dataset[key],y=b.dataset[key];if((x==="")!==(y===""))return x===""?1:-1;return ((Number(x)-Number(y))*(ascending?1:-1))||(Number(a.dataset.manifestOrdinal)-Number(b.dataset.manifestOrdinal));}});
+id("publication-rows").append(...ordered);}});
+function filter(){{let n=0;const q=search.value.trim().toLowerCase();for(const row of rows){{row.hidden=!(row.dataset.page.toLowerCase().includes(q)&&(!copy.value||copy.value===row.dataset.copy)&&(!action.value||action.value===row.dataset.action)&&countMatches(row));if(!row.hidden)n++;}}id("result-count").textContent=n+" of "+rows.length+" pages";}}
+[search,copy,action,quality].forEach(e=>e.addEventListener("input",filter));function fromAnchor(){{const page=location.hash.slice(6);if(location.hash.startsWith("#page-")&&pages.has(page)){{search.value=page;copy.value="";action.value="";quality.value="";}}filter();}}window.addEventListener("hashchange",fromAnchor);fromAnchor();
 let [manifest,inventory,asOf,state,ready]={binding};
 function render(feed){{document.querySelectorAll(".working-now-badge").forEach(e=>e.remove());const age=Date.now()-Date.parse(feed.generated_at), fresh=feed.health==="ok"&&!feed.stale&&age>=-10000&&age<60000;
 id("working-now").textContent=fresh?feed.active_page_count+" pages active · "+feed.bounded_cores+"/26 bounded cores":"Live activity unavailable";
