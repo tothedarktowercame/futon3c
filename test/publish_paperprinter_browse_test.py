@@ -239,6 +239,49 @@ class BrowseTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'requires zero converter errors'):
                     render()
 
+    def test_source_range_explanations_stay_in_the_four_column_view(self):
+        lean = b'def x := 1\n\ndef y := 2\n'
+        fragment = ('<article class="ltx_document"><section class="ltx_subsection">'
+                    '<h2>Printer record 1</h2><p>Machine x</p></section></article>')
+        table = browse.declaration_preview([(1, 'x', 'x')], fragment, lean, 'https://example.org',
+                                           ranges={'x': (0, 1)},
+                                           source_notes=[(1, 1, 'Explanation of x <unsafe>'), (1, 3, 'Across declarations')])
+        self.assertIn('Machine x</p></div></td><td><div', table)
+        self.assertIn('Explanation of x &lt;unsafe&gt;', table)
+        self.assertIn('No exact declaration pairing for this source range', table)
+        self.assertIn('Across declarations', table)
+        self.assertEqual(1, table.count('<th scope="col">Scholia</th>'))
+
+    def test_indexed_bundle_changes_only_witnessed_reading_copies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            supplier = root / 'supplier'; (supplier / 'browse').mkdir(parents=True)
+            before = root / 'before'; before.mkdir()
+            path = before / 'a00J05.html'; path.write_bytes(b'existing preview')
+            draft = before / 'a00J06.html'; draft.write_bytes(b'authored draft')
+            current = {'a00J05': {'kind': 'printer', 'source_sha256': 'a'*64, 'html_sha256': browse.sha(path.read_bytes())},
+                       'a00J06': {'kind': 'draft', 'html_sha256': browse.sha(draft.read_bytes())}}
+            data = (b'<table><tr><th>Lean</th><th>PaperPrinter</th>'
+                    b'<th>Informal, following Lean</th><th>Scholia</th></tr></table>')
+            (supplier / 'browse/a00J05.html').write_bytes(data)
+            meta = current['a00J05'] | {'html_sha256': browse.sha(data), 'mode': 'mathml', 'conversion_errors': 0,
+                                       'prior_html_sha256': current['a00J05']['html_sha256'],
+                                       'declaration_table': {'rows': 1, 'lean_sha256': 'b'*64, 'ilean_sha256': 'c'*64}}
+            raw = {'format': 'paperprinter-indexed-browse-v1', 'source_release': 'r', 'manifest_sha256': 'm',
+                   'author_inventory_sha256': 'i', 'lean_revision': 'l', 'browse': {'a00J05': meta}}
+            def apply():
+                payload = json.dumps(raw).encode(); (supplier/'receipt.json').write_bytes(payload)
+                return browse.apply_indexed_bundle(before, current, supplier, browse.sha(payload),
+                                                   release='r', manifest='m', inventory='i', lean_revision='l')
+            meta['source_sha256'] = 'd'*64
+            with self.assertRaisesRegex(ValueError, 'changed records without'):
+                apply()
+            self.assertEqual(b'existing preview', path.read_bytes())
+            meta['source_sha256'] = 'a'*64
+            self.assertEqual(1, apply()['views'])
+            self.assertEqual(data, path.read_bytes())
+            self.assertEqual(b'authored draft', draft.read_bytes())
+
     def test_reading_copy_does_not_change_index_proof_claim(self):
         rows = [{'page': 'a00J05', 'ordinal': 1, 'evidence': 'pending', 'workflow': '-',
                  'html': None, 'note': '', 'lean_browse': True, 'browse': {'kind': 'draft'}}]

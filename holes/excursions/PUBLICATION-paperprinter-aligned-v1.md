@@ -146,6 +146,28 @@ when changing either, refresh the inventory and explicitly rebuild previews.
 `pages/`, acceptance artifacts, and the scheduler's `pending` classification
 are unchanged by adding reading-copy links.
 
+## Four columns on every reading view
+
+An indexed reading-copy supplier changes presentation without changing the
+release manifest, proof claims, or `pages/` bytes. Stage with
+`--indexed-browse-supplier <bundle-directory> <receipt-sha256>` against the
+bundle's named base release. The publisher checks the base manifest, author
+inventory, prior view hashes, Lean revision, exact-index witnesses, and every
+primary page's standard column header before accepting the staged tree. Do
+not combine this with `--browse-previews`, which rebuilds the generic saved
+reading copies rather than applying an indexed supplier.
+
+The existing 223 canonical tables and 108 ordinary retained draft tables do
+not need rebuilding. The supplier covers the 116 printer-only views and two
+recovered source-range drafts. Use whole declarations where Lean and printer
+records join by exact name. Put the two drafts' retained explanations in the
+informal column; when a range is not inside one declared proof, show the range
+as a separate, explicitly unpaired row of the same table. Blank informal or
+scholia cells are not evidence of authorship. Partial fragments lacking this
+join stay separately labelled in Details; they are not spliced into the
+standard proof columns. Fresh machine records in a reading view do not promote
+that page or replace scheduler inputs.
+
 ## The index is one page list
 
 Each row puts the best available copy and its next recorded step together. Click

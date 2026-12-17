@@ -793,11 +793,21 @@ def build(args) -> tuple[Path, dict]:
             shutil.copytree(prior / "browse", browse_path)
     if (prior / "browse").is_dir() and browse is None:
         raise PublicationError("refresh reading copies with --browse-previews before replacing their release")
+    indexed_browse = None
     if browse is not None:
         paperprinter_browse.materialize_recovered(browse_path, browse, inventory, STORAGE_ROOT,
                                                  LEAN_REPO, LEAN_BROWSE_REV, lean_browse_url,
                                                  args.preview_converter.resolve(strict=True))
-        paperprinter_browse.restyle(browse_path, browse)
+        bundle = getattr(args, 'indexed_browse_supplier', None)
+        if bundle:
+            directory, digest = bundle
+            indexed_browse = paperprinter_browse.apply_indexed_bundle(
+                browse_path, browse, Path(directory), digest, release=prior.name, manifest=manifest_hash,
+                inventory=hashlib.sha256(inventory_bytes).hexdigest(), lean_revision=LEAN_BROWSE_REV)
+        else:
+            paperprinter_browse.restyle(browse_path, browse)
+    elif getattr(args, 'indexed_browse_supplier', None):
+        raise PublicationError('an indexed supplier requires a verified base reading-copy layer')
     for row in rows:
         if browse and row["page"] in browse:
             row["browse"] = browse[row["page"]]
@@ -871,6 +881,8 @@ def build(args) -> tuple[Path, dict]:
     }
     if inventory is not None:
         receipt["author_inventory_sha256"] = sha256_path(final_stage / AUTHOR_INVENTORY_NAME)
+    if indexed_browse:
+        receipt['indexed_browse_supplier'] = indexed_browse
     if browse is not None:
         receipt["browse"] = browse
         receipt["browse_renderer_sha256"] = sha256_path(Path(paperprinter_browse.__file__))
@@ -904,6 +916,18 @@ def verify_release(release: Path, rows, receipt: dict) -> None:
             page = release / "pages" / f"{record['page']}.html"
             if not page.is_file() or sha256_path(page) != record["sha256"]:
                 raise PublicationError(f"copied page mismatch: {record['page']}")
+    if 'indexed_browse_supplier' in receipt:
+        supplied = receipt.get('browse', {})
+        for record in records:
+            page = record['page']
+            if record['sha256'] != '-':
+                view = release / 'pages' / f'{page}.html'
+            elif page in supplied:
+                view = release / 'browse' / f'{page}.html'
+            else:
+                raise PublicationError(f'{page}: unified presentation has no reading view')
+            if not paperprinter_browse.has_standard_columns(view.read_bytes()):
+                raise PublicationError(f'{page}: reading view is not in the standard four-column format')
     index = (release / "index.html").read_text()
     if "paperprinter_live_work" in receipt:
         live_status = release / "live-status.json"
@@ -1126,7 +1150,10 @@ def options(argv=None):
                         "paperprinter-aligned/campaign/scheduler/state.json")
     parser.add_argument("--scheduler-queue", type=Path, help="ready.jsonl (default: beside scheduler state)")
     parser.add_argument("--author-inventory", type=Path, help="hash-bound author inventory for this release manifest")
-    parser.add_argument("--browse-previews", action="store_true", help="build isolated draft and printer reading copies")
+    reading = parser.add_mutually_exclusive_group()
+    reading.add_argument("--browse-previews", action="store_true", help="build isolated draft and printer reading copies")
+    reading.add_argument('--indexed-browse-supplier', nargs=2, metavar=('DIRECTORY', 'SHA256'),
+                         help='apply a hash-bound bundle of four-column views to the unchanged base release')
     parser.add_argument("--preview-converter", type=Path, default=Path.home() / ".local/bin/latexml_oxide")
     parser.add_argument("--publish", action="store_true")
     return parser.parse_args(argv)

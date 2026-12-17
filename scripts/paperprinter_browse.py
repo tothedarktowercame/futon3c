@@ -28,6 +28,7 @@ ATTRS = frozenset('''class id title lang dir colspan rowspan scope headers start
  columnalign rowalign columnspacing rowspacing width height depth voffset minsize maxsize'''.split())
 PAGE = re.compile(r'[a-z][A-Za-z0-9]{5}\Z')
 HEX = re.compile(r'[0-9a-f]{40}\Z')
+HEX64 = re.compile(r'[0-9a-f]{64}\Z')
 PRE = r'''\documentclass{article}
 \usepackage{amsmath,amssymb}
 \newcommand{\leanref}[2]{#1}
@@ -310,7 +311,7 @@ def lean_index_ranges(ilean, module, line_count, names):
     return ranges
 
 
-def declaration_preview(chunks, converted, lean, lean_url, *, ranges=None, archived=False, missing=()):
+def declaration_preview(chunks, converted, lean, lean_url, *, ranges=None, archived=False, missing=(), source_notes=()):
     """Pair whole saved declarations, not individual printer sentences."""
     lines = lean.decode('utf-8').splitlines()
     by_name = {}
@@ -356,25 +357,48 @@ def declaration_preview(chunks, converted, lean, lean_url, *, ranges=None, archi
     for record, name in missing:
         pair(record, name, None)
 
+    notes_by_record = {}
+    unjoined = []
+    for first, last, prose in source_notes:
+        if (archived or type(first) is not int or type(last) is not int
+                or not 1 <= first <= last <= len(lines) or not isinstance(prose, str) or not prose.strip()):
+            raise ValueError('invalid retained explanation source range')
+        note = (f'<div class="step"><a href="{escape(lean_url, quote=True)}#L{first}-L{last}">'
+                f'Lean {first}–{last}</a><p>{escape(prose)}</p></div>')
+        owners = [record for lo, hi, record, _, _ in matched if lo < first <= last <= hi]
+        if len(owners) == 1:
+            notes_by_record.setdefault(owners[0], []).append(note)
+        else:
+            unjoined.append((first - 1, last, note))
+
+    def listing(lo, hi):
+        return '\n'.join(f'<span class="ln">{i + 1}</span> {escape(lines[i])}' for i in range(lo, hi))
+
     rows = []
+    silent = '<p class="silent">Not yet authored</p>'
     for lo, hi, record, name, content in sorted(matched):
-        listing = '\n'.join(f'<span class="ln">{i + 1}</span> {escape(lines[i])}' for i in range(lo, hi))
         location = (f'Archived Lean {lo + 1}–{hi}' if archived else
                     f'<a href="{escape(lean_url, quote=True)}#L{lo + 1}-L{hi}">Lean {lo + 1}–{hi}</a>')
         printer = (f'<div class="step"><span class="prod">Saved printer record {record}</span>{content}</div>'
                    if content is not None else '<p class="missing">No usable saved printer proof</p>')
-        rows.append(f'<tr class="part" id="record-{record}"><td colspan="4">{escape(name)}</td></tr>'
-                    f'<tr class="declaration"><td>{location}<pre>{listing}</pre></td><td>{printer}</td>'
-                    '<td><p class="silent">Not yet authored</p></td><td><p class="silent">Not yet authored</p></td></tr>')
+        prose = ''.join(notes_by_record.get(record, ())) or silent
+        rows.append((lo, f'<tr class="part" id="record-{record}"><td colspan="4">{escape(name)}</td></tr>'
+                     f'<tr class="declaration"><td>{location}<pre>{listing(lo, hi)}</pre></td><td>{printer}</td>'
+                     f'<td>{prose}</td><td>{silent}</td></tr>'))
+    for lo, hi, note in unjoined:
+        rows.append((lo, f'<tr class="part"><td colspan="4">Retained explanation · Lean {lo + 1}–{hi}</td></tr>'
+                     f'<tr class="declaration"><td><pre>{listing(lo, hi)}</pre></td>'
+                     '<td><p class="missing">No exact declaration pairing for this source range</p></td>'
+                     f'<td>{note}</td><td>{silent}</td></tr>'))
     return ('<table class="al"><colgroup><col><col><col><col></colgroup><tbody>'
             '<tr><th scope="col">Lean</th><th scope="col">PaperPrinter</th>'
             '<th scope="col">Informal, following Lean</th><th scope="col">Scholia</th></tr>'
-            + ''.join(rows) + '</tbody></table>')
+            + ''.join(row for _, row in sorted(rows, key=lambda item: item[0])) + '</tbody></table>')
 
 
 def machine(page, path, lean_url, executable, fragment=None, recovery=None, aligned=None, table_lean=None,
             *, table_ilean=None, archived_lean_revision=None, allow_missing_table_proofs=False,
-            fresh_records=False):
+            fresh_records=False, source_notes=None, record_origin=None):
     """Make a reading copy. For a new producer run, verify its raw TeX, not archive repairs.
 
     The caller binds the records to the producer and Lean inputs. Fresh mode
@@ -408,6 +432,15 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
             raise ValueError(f'{page}: indexed declaration table requires unique record names')
         exact_ranges = lean_index_ranges(table_ilean, module, len(table_lean.decode().splitlines()), names)
         missing = [(i, name) for i, name in enumerate(names, 1) if i not in usable_ordinals]
+    notes = ()
+    if source_notes is not None:
+        if exact_ranges is None or archived_lean_revision or aligned:
+            raise ValueError(f'{page}: retained source notes need a current exact index')
+        saved = json.loads(source_notes)
+        if (not isinstance(saved, dict) or saved.get('lean_sha256') != sha(table_lean)
+                or not isinstance(saved.get('rows'), list) or not saved['rows']):
+            raise ValueError(f'{page}: retained source notes do not bind to displayed Lean')
+        notes = saved['rows']
     # Keep the exact, ordered declaration headings across all fragments.
     # The explicit recovery batch limit avoids aggregating otherwise nonfatal
     # TeX diagnostics into LaTeXML's fatal per-document error threshold.
@@ -456,7 +489,7 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
         if exact_ranges is not None and diagnostics:
             raise ValueError(f'{page}: indexed declaration table requires zero converter errors (got {len(diagnostics)})')
         body = declaration_preview(chunks, converted, table_lean, lean_url, ranges=exact_ranges,
-                                   archived=archived_lean_revision is not None, missing=missing)
+                                   archived=archived_lean_revision is not None, missing=missing, source_notes=notes)
     elif converted:
         body += '<section class="proof">' + converted + '</section>'
     else:
@@ -481,10 +514,14 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     if recovery:
         note = (f'{escape(recovery["note"])} Usable saved records: {usable}/{len(records)}. '
                 'Recovered for reading; this is not acceptance evidence.')
+    if record_origin:
+        note += ' ' + escape(record_origin)
     if table_lean is not None:
         if missing:
             note += (f' {len(missing)} declarations have no usable saved printer proof; those cells are marked below. '
                      'Informal proof and scholia are not yet authored.')
+        elif notes:
+            note += ' Retained explanations follow their witnessed Lean ranges; this is not step alignment or review. Scholia are not yet authored.'
         else:
             note += ' Rows pair each Lean declaration with its saved printer output. Informal proof and scholia are not yet authored.'
     if archived_lean_revision is not None:
@@ -495,6 +532,8 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
     if diagnostics:
         note += (f' The converter reported {len(diagnostics)} recoverable TeX errors. '
                  'Compare suspect formulas with the original printer TeX or Lean.')
+    if notes:
+        label, kind = 'Authored draft · unreviewed', 'draft'
     if aligned:
         label, kind = 'Authored draft · unreviewed', 'draft'
         note += ' The explanation is aligned by Lean source range, not checked for per-site coverage or full scholia.'
@@ -507,6 +546,9 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
         witness['tex_input'] = 'raw-producer'
     if exact_ranges is not None:
         witness['declaration_table'] = {'rows': len(records), 'lean_sha256': sha(table_lean), 'ilean_sha256': sha(table_ilean)}
+        if notes:
+            witness['declaration_table']['source_notes_sha256'] = sha(source_notes)
+            witness['declaration_table']['source_notes'] = len(notes)
         if missing:
             witness['declaration_table']['missing_proof_rows'] = len(missing)
         if archived_lean_revision is not None:
@@ -515,7 +557,8 @@ def machine(page, path, lean_url, executable, fragment=None, recovery=None, alig
         witness['partial'] = fragment[0]
     if recovery:
         witness['recovered'] = recovery
-    return doc(page, label, note, partial + body + unavailable, lean_url), witness
+    contents = body + unavailable + partial if exact_ranges is not None else partial + body + unavailable
+    return doc(page, label, note, contents, lean_url), witness
 
 
 def partial_blob(repo, blobs, page, ref):
@@ -646,6 +689,60 @@ def restyle(directory, rows):
         if after != before:
             file.write_bytes(after)
             witness['html_sha256'] = sha(after)
+
+
+def has_standard_columns(data):
+    """Recognize the header row of the first proof table, not nested math tables."""
+    start = re.search(rb'<table\b[^>]*>', data)
+    header = re.search(rb'<tr\b[^>]*>(.*?)</tr>', data[start.end():], re.S) if start else None
+    names = re.findall(rb'<th\b[^>]*>\s*([^<]+?)\s*</th>', header[1]) if header else []
+    return (len(names) == 4 and names[0] == b'Lean' and
+            names[1] in (b'PaperPrinter', b'PaperPrinter (grammar production)') and
+            names[2:] == [b'Informal, following Lean', b'Scholia'])
+
+
+def apply_indexed_bundle(directory, current, supplier, digest, *, release, manifest, inventory, lean_revision):
+    """Replace reading views only, against the exact base release and receipt."""
+    path = supplier / 'receipt.json'
+    raw = path.read_bytes()
+    if not HEX64.fullmatch(digest) or sha(raw) != digest:
+        raise ValueError('indexed reading-copy supplier receipt hash differs')
+    payload = json.loads(raw)
+    expected = {'format': 'paperprinter-indexed-browse-v1', 'source_release': release,
+                'manifest_sha256': manifest, 'author_inventory_sha256': inventory,
+                'lean_revision': lean_revision}
+    if any(payload.get(key) != value for key, value in expected.items()):
+        raise ValueError('indexed reading-copy supplier refers to different release inputs')
+    supplied = payload['browse']
+    needs_table = {page for page, item in current.items()
+                   if item['kind'] == 'printer' or item.get('recovered', {}).get('alignment_sha256')}
+    if set(supplied) != needs_table:
+        raise ValueError('indexed supplier must cover every printer-only and recovered source-range view')
+    verify(supplier / 'browse', supplied, needs_table)
+    updates = {}
+    for page, meta in sorted(supplied.items()):
+        old = current[page]
+        table = meta.get('declaration_table', {})
+        if (meta.get('prior_html_sha256') != old['html_sha256'] or meta.get('kind') != old['kind']
+                or meta.get('partial') != old.get('partial') or meta.get('recovered') != old.get('recovered')
+                or meta.get('mode') != 'mathml' or meta.get('conversion_errors') != 0
+                or type(table.get('rows')) is not int or table['rows'] <= 0
+                or table.get('archived_lean_revision')
+                or not all(HEX64.fullmatch(table.get(key, '')) for key in ('lean_sha256', 'ilean_sha256'))):
+            raise ValueError(f'{page}: indexed supplier changes reading-copy authority or has no clean current table')
+        if meta.get('source_sha256') != old['source_sha256']:
+            provenance = meta.get('supplier', {})
+            if (provenance.get('kind') not in ('pinned-producer-render', 'unpromoted-replayed-candidate')
+                    or provenance.get('previous_records_sha256') != old['source_sha256']):
+                raise ValueError(f'{page}: changed records without a witnessed reading-copy supplier')
+        html = (supplier / 'browse' / f'{page}.html').read_bytes()
+        if sha(html) != meta['html_sha256'] or not has_standard_columns(html):
+            raise ValueError(f'{page}: indexed supplier HTML changed or is not a four-column view')
+        updates[page] = (html, meta)
+    for page, (html, meta) in updates.items():
+        (directory / f'{page}.html').write_bytes(html)
+        current[page] = meta
+    return {'source_release': release, 'receipt_sha256': digest, 'views': len(updates)}
 
 
 def verify(directory, rows, pages):
