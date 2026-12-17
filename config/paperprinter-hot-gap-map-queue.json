@@ -91,7 +91,7 @@
         "t96J05"
       ],
       "worker": "codex-31",
-      "state": "dispatched-determinism-repair",
+      "state": "dispatched-inline-serializer-repair",
       "job_id": "invoke-1797487039031-61129-2de3bbb9",
       "dispatched_at": "2026-12-17T05:57:22Z",
       "verdict": "CHANGES_REQUIRED",
@@ -106,6 +106,18 @@
       "dependency_binary_sha256": "76111dcca3c19ef088254a2520450a12f80f3165472b44d3f00ee521af3c502e",
       "dependency_notified_at": "2026-12-17T06:24:10Z",
       "repair_scope": "stable-order latexml conversion plus cold parsed/unparsed and raw identity gates",
+      "repair1_verdict": "CHANGES_REQUIRED",
+      "repair1_finished_at": "2026-12-17T06:27:55Z",
+      "repair1_commit": "7408772ff89fb6d973c181391cf75454aae597e4",
+      "validated_fixed_pages": [
+        "b03J02",
+        "t96J05"
+      ],
+      "repair2_page": "a99J04",
+      "successor2_job_id": "invoke-1797488872082-61185-2521f0f7",
+      "successor2_worker": "codex-31",
+      "successor2_dispatched_at": "2026-12-17T06:27:55Z",
+      "repair2_scope": "inline-text serializer space before structural newline in apm_a99J04_mu2_eq_ac21",
       "expected_return": "reversible rule or typed no-rule plus cold/hot gate",
       "return": "shared symptom; run STRICT_COLD_RENDER traces before repair",
       "next_gate": "run STRICT_COLD_RENDER with retained trace on each listed page; decide whether one producer defect explains the family or issue page-local repair tasks",
@@ -181,5 +193,5 @@
       "evidence": "hot-map/no-shared-defect"
     }
   ],
-  "reconciled_at": "2026-12-17T06:24:31Z"
+  "reconciled_at": "2026-12-17T06:28:10Z"
 }
