@@ -3325,7 +3325,7 @@ main > header { margin-bottom:.1rem; } main > footer { margin-top:.9rem; } .top 
 #map:target { display:block; position:static; max-height:none; padding:1rem; outline:4px solid #d59a35; outline-offset:-4px; background:#fff8e9; }
 #map-key:target,#page-promises:target,.card:target { outline:4px solid #d59a35; outline-offset:3px; scroll-margin-top:2rem; }
 @media (min-width:1300px) {
-  body { display:grid; grid-template-columns:minmax(0, 54.4rem) minmax(0, 22rem); justify-content:center; align-items:start; }
+  body { display:grid; grid-template-columns:minmax(0, 22rem) minmax(0, 54.4rem); justify-content:center; align-items:start; }
   main { margin:0; }
   #map { display:block; position:sticky; top:0; max-height:100vh; overflow:auto; box-sizing:border-box; padding:1.2rem 0 1rem 1.2rem;
          font:11px/1.25 system-ui, sans-serif; color:var(--dim); }

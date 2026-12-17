@@ -16,7 +16,7 @@ class TransformationClaimsTest(unittest.TestCase):
     def test_map_highlight_does_not_expand_for_a_selected_room(self):
         self.assertIn("#map:target {", PAGE.CSS)
         self.assertNotIn("#map:has(:target)", PAGE.CSS)
-        self.assertIn("grid-template-columns:minmax(0, 54.4rem) minmax(0, 22rem)", PAGE.CSS)
+        self.assertIn("grid-template-columns:minmax(0, 22rem) minmax(0, 54.4rem)", PAGE.CSS)
 
     def test_cascade_fit_authority_pins_composition_sources_and_eight_moves(self):
         authority = PAGE.cascade_fit_authority()
