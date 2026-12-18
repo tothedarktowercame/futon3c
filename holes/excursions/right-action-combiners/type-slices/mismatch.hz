@@ -1,0 +1,5 @@
+type Coherence = (refusal_preserved=Bool, trace_attributed=Bool) in
+let simondon = fun (w : Coherence) -> w.refusal_preserved && w.trace_attributed in
+let arthur = fun (ports : Bool) -> (ports_fit=ports, route="local export") in
+let focus = arthur(true) in
+simondon(focus)

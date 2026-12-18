@@ -1,0 +1,3 @@
+let arthur = fun (ports : Bool) -> (ports_fit=ports, route="local export") in
+let focus = arthur(true) in
+focus : Int

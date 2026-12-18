@@ -1,0 +1,7 @@
+type Coherence = (refusal_preserved=Bool, trace_attributed=Bool) in
+let simondon = fun (w : Coherence) -> w.refusal_preserved && w.trace_attributed in
+let arthur = fun (ports : Bool) -> (ports_fit=ports, route="local export") in
+let assembly = arthur(true) in
+let bypass = (refusal_preserved=false, trace_attributed=true) in
+let governed = (refusal_preserved=true, trace_attributed=true) in
+(ports_fit=assembly.ports_fit, bypass_coherent=simondon(bypass), governed_coherent=simondon(governed))

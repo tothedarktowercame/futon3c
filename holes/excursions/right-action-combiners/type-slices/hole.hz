@@ -1,0 +1,4 @@
+type Coherence = (refusal_preserved=Bool, trace_attributed=Bool) in
+let simondon = fun (w : Coherence) -> w.refusal_preserved && w.trace_attributed in
+let focus = ¿ in
+simondon(focus)
