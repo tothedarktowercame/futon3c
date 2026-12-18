@@ -450,6 +450,7 @@
         (binding [pattern-use/*off-switch-path* (.getPath off)]
           (let [result (lu/rerank {:ask ask} store "turn-now")]
             (is (= ["rej/first" "rej/stored"] (:rejections_shown result)))
+            (is (= ["q/a"] (:candidate_ids result)))
             (is (str/includes? @seen "- rej/first: about the sigil index, not this"))
             (is (str/includes? @seen "- rej/stored: no seat was capped"))
             (is (not (str/includes? @seen "rej/prose")))
@@ -461,3 +462,25 @@
             (is (not (str/includes? @seen "rej/first")))
             (is (= @seen (lu/prompt-for "the operator asked for a rerank of patterns here" ["q/a"]))
                 "with no rejections the prompt is the old prompt")))))))
+
+(deftest typed-pattern-use-feedback-moves-the-rerank-result
+  (let [store (temp-store)
+        off (java.io.File/createTempFile "pattern-mining-off" "")]
+    (.delete off)
+    (record! store "turn-before"
+             (merge {:created_at "2026-10-24T00:00:01Z"}
+                    (shown "q/a" "Pattern q/a: rejected — this pattern assumes a capped seat")))
+    (record! store "turn-now" {:created_at "2026-10-24T00:00:02Z"
+                               :source_text "please choose a useful pattern for this operator turn"})
+    (with-redefs [lu/embedding-top (stub-search ["q/a" "q/b"])
+                  lu/load-graph (constantly nil)]
+      (let [ask (fn [{:keys [prompt]}]
+                  (if (str/includes? prompt "q/a: this pattern assumes a capped seat")
+                    (json/generate-string [{:pattern "q/b" :quote "a useful pattern for this operator"}])
+                    (json/generate-string [{:pattern "q/a" :quote "a useful pattern for this operator"}])))]
+        (binding [pattern-use/*off-switch-path* (.getPath off)]
+          (is (= "q/b" (get-in (lu/rerank {:ask ask} store "turn-now") [:ranked 0 :id]))
+              "the typed refusal changes the inference result")
+          (spit off "")
+          (is (= "q/a" (get-in (lu/rerank {:ask ask} store "turn-now") [:ranked 0 :id]))
+              "holding the feedback channel absent restores the control result"))))))

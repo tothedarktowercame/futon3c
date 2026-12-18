@@ -1,0 +1,36 @@
+(ns futon3c.agency.pattern-maintenance-test
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is]]
+            [futon3c.agency.pattern-maintenance :as sut]
+            [futon3c.arxana.digest :as digest]))
+
+(defn- sha [lines]
+  (digest/sha256-hex (.getBytes (str/join "\n" lines) "UTF-8")))
+
+(defn- turn [path digest]
+  {:id "turn-adapt" :pattern_use {:source "line" :pattern "p/a" :outcome "adapted"
+                                   :text "used the rule for a narrower case"}
+   :proposed_patterns [{:shown_text {:pattern "p/a" :path path :sha256 digest}}]})
+
+(deftest adapted-use-edits-only-the-target-pattern-after-cas-and-validation
+  (let [root (.toFile (java.nio.file.Files/createTempDirectory
+                       "pattern-maintenance-" (make-array java.nio.file.attribute.FileAttribute 0)))
+        dir (io/file root "p") file (io/file dir "patterns.multiarg")
+        section ["@title A" "! conclusion: A" "  + IF: situation" "  + THEN: act" ""]
+        body (str "@multiarg p/catalog\n\n@arg p/a\n" (str/join "\n" section)
+                  "\n\n@arg p/b\n! conclusion: B\n  + THEN: leave me alone\n")]
+    (.mkdirs dir)
+    (spit file body)
+    (let [shown-lines (->> (str/split-lines (slurp file))
+                           (drop-while #(not= "@arg p/a" (str/trim %))) rest
+                           (take-while #(not (str/starts-with? (str/triml %) "@arg "))))
+          result (sut/adapt! (.getPath root) (turn "p/patterns.multiarg, @arg p/a" (sha shown-lines)))
+          after (slurp file)]
+      (is (= :applied (:status result)))
+      (is (str/includes? after "?evidence(adaptation): turn-adapt — used the rule for a narrower case"))
+      (is (= 1 (count (re-seq #"leave me alone" after)))))
+    (let [before (slurp file)
+          result (sut/adapt! (.getPath root) (turn "p/patterns.multiarg, @arg p/a" "stale"))]
+      (is (= :refused-stale (:status result)))
+      (is (= before (slurp file)) "a stale adaptation cannot change the library"))))
