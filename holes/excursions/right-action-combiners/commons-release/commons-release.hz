@@ -1,0 +1,13 @@
+type ReleaseCase = (case_name=String, export_requested=Bool, decision=String) in
+let may_release : (ReleaseCase -> Bool) = ¿ in
+let assess = fun (c : ReleaseCase) ->
+  (case_name=c.case_name,
+   outcome=if c.export_requested
+           then if may_release(c) then "eligible-in-model" else "hold-locally"
+           else "not-applicable") in
+map([
+  (case_name="local-permit", export_requested=true, decision="permit"),
+  (case_name="no-decision", export_requested=true, decision="missing"),
+  (case_name="local-refusal", export_requested=true, decision="refuse"),
+  (case_name="no-export-requested", export_requested=false, decision="missing")
+], assess)
