@@ -43,6 +43,11 @@ export FUTON3C_REPOS
 tools:
 	./scripts/bootstrap-tools.sh
 
+HAZEL_ROOT ?= $(HOME)/hazel
+.PHONY: check-futon-account
+check-futon-account:
+	python3 holes/excursions/right-action-combiners/futon-account/check.py --hazel-root "$(HAZEL_ROOT)"
+
 dev:
 	@echo "[dev] Codex defaults: sandbox=$(CODEX_SANDBOX) approval=$(CODEX_APPROVAL_POLICY)"
 	$(CLOJURE) $(FUTON3C_JVM_SIZING) -M:dev-serve
