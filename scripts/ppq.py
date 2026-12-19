@@ -284,9 +284,12 @@ Do exactly ONE of these:
   checker fix on your branch is welcome.
 - held: you need a decision from Joe or are blocked. Say exactly what.
 
-Hard envelope: at most {cores} cores. Verify by replaying or re-scoring retained records for a small
-page sample (the g4-readable directory has the harness: run.sh, compare.py, rescore-final.sh), not by
-fresh full renders. No census or corpus-wide rerun.
+Printing decisions already made (read before holding for a ruling; follow them):
+  ~/code/futon3c/holes/labs/E-paperprinter-cleanup/ppq-printing-decisions.md
+Hard envelope: at most {cores} cores. Score against the base, not the archive: render up to 8 pages at
+{base} (5-10 s each; the g4-readable directory has the harness: run.sh, compare.py, rescore-final.sh;
+a 23-page render at the base is in ~/storage/paperprinter-aligned/g4-data-fields.ilFr26/pass).
+No census or corpus-wide rerun.
 Budget: about 30 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
 above. Report plainly; a short honest result is worth more than an exhaustive one.
 
