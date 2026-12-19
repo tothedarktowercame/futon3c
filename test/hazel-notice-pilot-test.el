@@ -45,5 +45,40 @@
         (when (get-buffer "*Hazel Notice*") (kill-buffer "*Hazel Notice*"))))
     (should (equal before (with-temp-buffer (insert-file-contents source) (buffer-string))))))
 
+(ert-deftest hazel-notice-pilot-menu-is-a-haz-tuning ()
+  "C-c C-m opens haz-dispatch showing the notice-pilot tuning.
+The three verbs resolve to the room's commands in the menu's own
+keymap, the built-in n/p are present, and building the groups signals
+no duplicate key."
+  (require 'haz-transient)
+  (save-window-excursion
+    (unwind-protect
+        (progn
+          (hazel-notice-pilot)
+          (with-current-buffer "*Hazel Notice*"
+            (hazel-notice-pilot-test--await)
+            (should (eq (key-binding (kbd "C-c C-m")) #'haz-dispatch))
+            (should (equal haz-tunings '(notice-pilot)))
+            ;; Building the groups errors if any key is claimed twice.
+            (let ((groups (haz--dispatch-groups)))
+              (should (seq-find (lambda (group) (equal (aref group 0) "Navigate"))
+                                groups))
+              (should (seq-find (lambda (group) (equal (aref group 0) "Notice pilot"))
+                                groups)))
+            (call-interactively #'haz-dispatch)
+            (unwind-protect
+                (progn
+                  (should (eq (lookup-key transient--transient-map "g")
+                              #'hazel-notice-pilot-reset))
+                  (should (eq (lookup-key transient--transient-map "f")
+                              #'hazel-notice-pilot-fill))
+                  (should (eq (lookup-key transient--transient-map "s")
+                              #'hazel-notice-pilot-try-stale))
+                  (should (lookup-key transient--transient-map "n"))
+                  (should (lookup-key transient--transient-map "p")))
+              (transient--do-exit))))
+      (when (get-buffer "*Hazel Notice*")
+        (kill-buffer "*Hazel Notice*")))))
+
 (provide 'hazel-notice-pilot-test)
 ;;; hazel-notice-pilot-test.el ends here

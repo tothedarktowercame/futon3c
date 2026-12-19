@@ -3,6 +3,7 @@
 (require 'json)
 (require 'subr-x)
 (require 'hazel-mode)
+(require 'haz-transient)
 
 (defgroup hazel-notice-pilot nil "Hazel Notice structural editing trial." :group 'tools)
 
@@ -22,16 +23,22 @@
   "n" #'hazel-notice-pilot-target
   "f" #'hazel-notice-pilot-fill
   "s" #'hazel-notice-pilot-try-stale
-  "g" #'hazel-notice-pilot-reset)
+  "g" #'hazel-notice-pilot-reset
+  "C-c C-m" #'haz-dispatch)
 ;; Also install this when reloading over a pre-hazel-mode pilot.
 (keymap-set hazel-notice-pilot-mode-map "C-c C-f" #'hazel-notice-pilot-fill)
+
+(haz-define-tuning notice-pilot
+  :groups
+  (("Notice pilot"
+    ("g" "Refresh / reset" hazel-notice-pilot-reset)
+    ("f" "Fill fixture hole" hazel-notice-pilot-fill)
+    ("s" "Try stale fixture edit" hazel-notice-pilot-try-stale))))
 
 (define-derived-mode hazel-notice-pilot-mode hazel-mode "Hazel Notice"
   "Read-only projection of the Hazel Notice fixture, with explicit edits."
   (setq-local truncate-lines nil
-              hazel-mode-refresh-command #'hazel-notice-pilot-reset
-              hazel-mode-fill-command #'hazel-notice-pilot-fill
-              hazel-mode-stale-command #'hazel-notice-pilot-try-stale))
+              haz-tunings '(notice-pilot)))
 
 (defun hazel-notice-pilot-target ()
   "Jump to the pilot's known binding, not a Hazel structural cursor."
@@ -188,9 +195,11 @@
     (with-current-buffer buffer
       (cond
        ((not (derived-mode-p 'hazel-notice-pilot-mode)) (hazel-notice-pilot-mode))
-       ;; Older pilot buffers predate the shared font-lock and query surface.
+       ;; Older pilot buffers predate the tuning and the shared font-lock
+       ;; and query surface.  The tuning membership is the migration marker
+       ;; now that the room no longer sets the hazel-mode command variables.
        ((and (not hazel-notice-pilot--job)
-             (or (not hazel-mode-refresh-command)
+             (or (not (memq 'notice-pilot haz-tunings))
                  (not (eq (car font-lock-defaults) 'hazel-mode--font-lock))))
         (let ((state hazel-notice-pilot--state) (log hazel-notice-pilot--log)
               (notice hazel-notice-pilot--notice))
