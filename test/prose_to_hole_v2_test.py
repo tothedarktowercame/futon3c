@@ -124,6 +124,14 @@ class FinalizeTest(unittest.TestCase):
                              ["git", "-C", str(self.repo), "rev-parse", "HEAD"], text=True).strip())
         self.assertEqual(gate.check_v2(record, code=self.code), [])
 
+    def test_new_run_requires_judged_want_unknown_resolver(self):
+        self.draft["cites"]["R1"]["hole"] = "want-unknown"
+        with self.assertRaisesRegex(ValueError, "R1: want-unknown requires a judged resolver"):
+            v2.finalize(self.draft, ADAPTER, code=self.code, require_judged=True)
+        self.draft["entry"]["residuals"][0]["resolver"] = "source-author"
+        record = v2.finalize(self.draft, ADAPTER, code=self.code, require_judged=True)[0]
+        self.assertEqual(record["entry"]["residuals"][0]["resolver"], "source-author")
+
     def test_backfill_finds_old_commit_after_source_changes(self):
         old_sha = hashlib.sha256(DATA).hexdigest()
         (self.repo / "holes/M-demo.md").write_bytes(b"# M-demo\n\nChanged source.\n")
@@ -140,6 +148,8 @@ class FinalizeTest(unittest.TestCase):
         record = v2.backfill(self.draft, ADAPTER, code=self.code)[0]
         self.assertEqual(record["source"]["provenance"], "sha-only")
         self.assertEqual(record["checker"]["verdict"], "historical")
+        self.assertEqual(record["entry"]["residuals"][0]["defaulted"],
+                         ["lineage_id", "actionability"])
         self.assertEqual(gate.check_v2(record, code=self.code), [])
 
     def test_backfill_found_blob_with_unplaceable_excerpt_is_unplaced(self):

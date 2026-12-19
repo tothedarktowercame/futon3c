@@ -244,19 +244,61 @@ class PpqTest(unittest.TestCase):
 
     def test_prose_queue_gates_the_record_and_feeds_back_its_errors(self):
         self.db.execute("insert or replace into config values('kind','prose-to-hole')")
-        rec = ppq.WORK / self.a / "record.json"
-        rec.parent.mkdir(parents=True); rec.write_text("{}")
+        workdir = ppq.WORK / self.a
+        workdir.mkdir(parents=True); (workdir / "draft.json").write_text('{"worker":"draft"}')
         verdicts = [["IZ-route: excerpt is not the text of x lines 1-2"], []]
         gate = lambda record: verdicts.pop(0)
-        ppq.tick(self.db, self.ag, gate_fn=gate)
+        finalized = []
+        def finish(draft, adapter):
+            finalized.append((draft, adapter.copy()))
+            return [{"computed": True}]
+        ppq.tick(self.db, self.ag, gate_fn=gate, finalize_fn=finish)
         self.assertIn("CITED HOLES", self.ag.jobs["job-1"]["prompt"])
-        self.ag.finish("job-1", result(outcome="holes", record=str(rec), evidence="3 residuals"))
-        ppq.tick(self.db, self.ag, gate_fn=gate)
+        self.assertIn("resolver for every want-unknown", self.ag.jobs["job-1"]["prompt"])
+        self.assertIn("source-author: the mission author/reviewer", self.ag.jobs["job-1"]["prompt"])
+        self.assertIn("prose_to_hole_v2.py", self.ag.jobs["job-1"]["prompt"])
+        adapter = json.loads((workdir / "adapter.json").read_text())
+        self.assertEqual((adapter["item"], adapter["seat"], adapter["job"]),
+                         (self.a, "claude-90", "job-1"))
+        self.assertEqual(adapter["prompt_digest"],
+                         __import__("hashlib").sha256(self.ag.jobs["job-1"]["prompt"].encode()).hexdigest())
+        (workdir / "record.json").write_text('{"worker":"untrusted"}')
+        text1 = result(outcome="holes", record=str(workdir / "record.json"), evidence="3 residuals")
+        self.ag.finish("job-1", text1)
+        ppq.tick(self.db, self.ag, gate_fn=gate, finalize_fn=finish)
         self.assertEqual(tuple(self.state(self.a)), ("running", 1, "gate-failed"))
         self.assertIn("IZ-route: excerpt is not", self.ag.jobs["job-2"]["prompt"])
-        self.ag.finish("job-2", result(outcome="holes", record=str(rec), evidence="3 residuals"))
-        ppq.tick(self.db, self.ag, gate_fn=gate)
+        text2 = result(outcome="holes", record=str(workdir / "record.json"), evidence="3 residuals")
+        self.ag.finish("job-2", text2)
+        ppq.tick(self.db, self.ag, gate_fn=gate, finalize_fn=finish)
         self.assertEqual(tuple(self.state(self.a)), ("done", 2, "holes"))
+        self.assertEqual(finalized[-1][0], {"worker": "draft"})
+        self.assertEqual(finalized[-1][1]["raw_result_digest"],
+                         __import__("hashlib").sha256(text2.encode()).hexdigest())
+        self.assertEqual(json.loads((workdir / "record.v2.json").read_text()), {"computed": True})
+
+    def test_prose_finish_writes_each_computed_source_record(self):
+        self.db.execute("insert or replace into config values('kind','prose-to-hole')")
+        workdir = ppq.WORK / self.a
+        workdir.mkdir(parents=True); (workdir / "draft.json").write_text("{}")
+        ppq.tick(self.db, self.ag, gate_fn=lambda record: [],
+                 finalize_fn=lambda draft, adapter: [{"source": 1}, {"source": 2}])
+        self.ag.finish("job-1", result(outcome="holes", evidence="two sources"))
+        ppq.tick(self.db, self.ag, gate_fn=lambda record: [],
+                 finalize_fn=lambda draft, adapter: [{"source": 1}, {"source": 2}])
+        self.assertEqual(json.loads((workdir / "record.v2-1.json").read_text()), {"source": 1})
+        self.assertEqual(json.loads((workdir / "record.v2-2.json").read_text()), {"source": 2})
+
+    def test_prose_finalize_failure_returns_item_with_error(self):
+        self.db.execute("insert or replace into config values('kind','prose-to-hole')")
+        workdir = ppq.WORK / self.a
+        workdir.mkdir(parents=True); (workdir / "draft.json").write_text("{}")
+        fail = lambda draft, adapter: (_ for _ in ()).throw(ValueError("dirty source r/doc.md"))
+        ppq.tick(self.db, self.ag, finalize_fn=fail)
+        self.ag.finish("job-1", result(outcome="holes", evidence="x"))
+        ppq.tick(self.db, self.ag, finalize_fn=fail)
+        self.assertEqual(tuple(self.state(self.a)), ("running", 1, "gate-failed"))
+        self.assertIn("dirty source r/doc.md", self.ag.jobs["job-2"]["prompt"])
 
     def test_result_line_must_be_well_formed(self):
         self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"done"}'))

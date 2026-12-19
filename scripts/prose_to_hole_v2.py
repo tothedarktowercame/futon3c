@@ -144,7 +144,8 @@ def _source_groups(draft):
     return groups
 
 
-def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced=False):
+def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced=False,
+            require_judged=False, mark_defaults=False):
     subject_id = draft["entry"]["subject"]
     entry = copy.deepcopy(draft["entry"])
     entry["residuals"] = []
@@ -172,15 +173,30 @@ def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced
             lines = copy.deepcopy(cite.pop("lines", [1, 1]))
             cite.update({"anchor": anchor, "occurrence": occurrence,
                          "span": {"lines": lines, "bytes": [0, len(excerpt.encode("utf-8"))]}})
-        residual["lineage_id"] = residual.get("lineage_id") or f"{subject_id}#{rid}"
+        defaulted = []
+        if not residual.get("lineage_id"):
+            residual["lineage_id"] = f"{subject_id}#{rid}"
+            defaulted.append("lineage_id")
         hole = cite.get("hole")
         if hole == "want-unknown":
-            residual["resolver"] = residual.get("resolver") or "operator"
-            residual["actionability"] = residual.get("actionability") or "required-operator"
+            if require_judged and not residual.get("resolver"):
+                raise ValueError(f"{rid}: want-unknown requires a judged resolver")
+            if not residual.get("resolver"):
+                residual["resolver"] = "operator"
+                defaulted.append("resolver")
+            if not residual.get("actionability"):
+                residual["actionability"] = "required-operator"
+                defaulted.append("actionability")
         elif not (residual.get("next_operation") and residual.get("completion_predicate")):
-            residual["actionability"] = "preparation"
+            if residual.get("actionability") != "preparation":
+                residual["actionability"] = "preparation"
+                defaulted.append("actionability")
         else:
-            residual["actionability"] = residual.get("actionability") or "advanceable"
+            if not residual.get("actionability"):
+                residual["actionability"] = "advanceable"
+                defaulted.append("actionability")
+        if mark_defaults and defaulted:
+            residual["defaulted"] = defaulted
         if "checklist_links" in residual:
             residual["checklist_links"] = _checklist_links(residual["checklist_links"], code)
         residual["residual_key"] = _residual_key(
@@ -196,7 +212,7 @@ def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced
     return record
 
 
-def finalize(draft, adapter, code=CODE):
+def finalize(draft, adapter, code=CODE, require_judged=False):
     """Return one v2 record per cited source, using clean source bytes at HEAD."""
     records = []
     for path, pairs in _source_groups(draft).items():
@@ -213,7 +229,8 @@ def finalize(draft, adapter, code=CODE):
         source = {"path": path, "sha256": hashlib.sha256(data).hexdigest(),
                   "git_blob": blob, "commit": commit, "encoding": "utf-8",
                   "newline": _newline(data), "provenance": "committed"}
-        records.append(_record(draft, adapter, path, pairs, source, data, code))
+        records.append(_record(draft, adapter, path, pairs, source, data, code,
+                               require_judged=require_judged))
     return records
 
 
@@ -249,7 +266,7 @@ def backfill(v1_record, adapter, code=CODE):
                 unplaced = True
                 source["provenance"] = "unplaced"
         records.append(_record(v1_record, adapter, path, pairs, source, data, code,
-                               historical_unplaced=unplaced))
+                               historical_unplaced=unplaced, mark_defaults=True))
     return records
 
 
@@ -263,7 +280,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     draft = json.loads(args.draft.read_text())
     adapter = json.loads(args.adapter.read_text())
-    records = finalize(draft, adapter)
+    records = finalize(draft, adapter, require_judged=True)
     payload = records[0] if len(records) == 1 else records
     args.out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
     return 0

@@ -46,6 +46,7 @@ RESULT_PREFIX = "PPQ_RESULT:"
 OUTCOMES = {"split", "fix", "false-positive", "held", "holes"}
 QUEUE_ROOT = Path("/home/joe/storage/ppq-queues")
 GATE = Path(__file__).resolve().parent / "prose_to_hole_gate.py"
+V2 = Path(__file__).resolve().parent / "prose_to_hole_v2.py"
 MAX_ATTEMPTS = 2
 EXHAUSTED_SECONDS = 3600
 JOB_TIMEOUT_MS = 90 * 60 * 1000
@@ -392,6 +393,13 @@ Rules:
     question "whether X reduces total effort compared with the route people actually use".
   want-unknown: the source does not yet say what is wanted (common at IDENTIFY). The question names
     what the operator or the next phase must supply. Keep it open; do not guess.
+- Judge a resolver for every want-unknown residual (and whenever useful for value-missing):
+  agent: another agent can settle it by reading or asking, e.g. locate a named benchmark result;
+  operator: only Joe can supply the preference or authority, e.g. choose between two stated policies;
+  source-author: the mission author/reviewer must clarify its contract, e.g. define an ambiguous acceptance bar.
+- Judge actionability. Use "advanceable" only with both a bounded next_operation and an observable
+  completion_predicate; use "required-operator" with resolver "operator" when Joe must decide;
+  otherwise use "preparation". lineage_id and cites[id].anchor are optional judgments.
 - Cite each residual: the exact file (path relative to ~/code), line range, the file's sha256, and the
   verbatim excerpt of those lines (copy, do not paraphrase). Put your paraphrase in "reading".
 - Judgments record what the sources say, one per lens listed in "material" (exactly one each).
@@ -399,16 +407,22 @@ Rules:
 - Lens and facet must come from this vocabulary (lens: facets):
 {FACETS}
 
-Write {workdir}/record.json with this shape:
+Write {workdir}/draft.json with this shape:
 {{"entry": {{"subject": "{item['form']}", "scope": "prose-to-hole/{item['id']}", "material": ["<lens>", ...],
    "judgments": [{{"lens": "...", "facet": "...", "standing": "...", "source": "<path>#<anchor>", "statement": "<clause>"}}],
    "receipts": [],
    "residuals": [{{"id": "<SHORT-id>", "lens": "...", "facet": "...", "kind": "<slug>", "close_with": "",
-                  "question": "whether/which/how ..."}}]}},
+                  "question": "whether/which/how ...", "lineage_id": "<optional stable id>",
+                  "resolver": "agent|operator|source-author", "actionability": "advanceable|preparation|required-operator",
+                  "next_operation": "<bounded operation when advanceable>",
+                  "completion_predicate": "<observable postcondition when advanceable>"}}]}},
  "cites": {{"<SHORT-id>": {{"path": "...", "lines": [first, last], "sha256": "...", "excerpt": "...",
-                          "reading": "...", "hole": "value-missing|want-unknown"}}}}}}
-Then run:  python3 {GATE} {workdir}/record.json
-and correct the record until it prints PASS.
+                          "reading": "...", "hole": "value-missing|want-unknown", "anchor": "<optional heading>"}}}}}}
+Then run:
+  python3 {V2} finalize {workdir}/draft.json --adapter {workdir}/adapter.json --out {workdir}/record.json
+  python3 {GATE} {workdir}/record.json
+and correct draft.json until the gate prints PASS. If a cited source is dirty or uncommitted, do not
+commit another person's file: return held and name that file.
 
 Budget: about 15 minutes, at most {cores} core(s). No other agents.
 End your reply with exactly one line (JSON on one line):
@@ -445,7 +459,14 @@ def default_gate(record):
     return mod.gate(record)
 
 
-def finish_run(db, run, job, agency, t, gate_fn=default_gate):
+def default_finalize(draft, adapter):
+    spec = __import__("importlib.util").util.spec_from_file_location("prose_to_hole_v2", V2)
+    mod = __import__("importlib.util").util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.finalize(draft, adapter, require_judged=True)
+
+
+def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=default_finalize):
     item = db.execute("select * from items where id=?", (run["item_id"],)).fetchone()
     text = job.get("result") or job.get("terminal-message") or job.get("error") or ""
     started = job.get("started-at") or run["started_at"]
@@ -477,9 +498,20 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate):
         return state
     if cfg(db, "kind") == "prose-to-hole" and result["outcome"] == "holes":
         try:
-            record = json.loads(Path(result.get("record") or WORK / item["id"] / "record.json").read_text())
-            errors = gate_fn(record)
-        except (OSError, ValueError) as exc:
+            workdir = WORK / item["id"]
+            draft = json.loads((workdir / "draft.json").read_text())
+            adapter = json.loads((workdir / "adapter.json").read_text())
+            adapter["raw_result_digest"] = hashlib.sha256(text.encode()).hexdigest()
+            (workdir / "adapter.json").write_text(json.dumps(adapter, indent=2) + "\n")
+            records = finalize_fn(draft, adapter)
+            errors = []
+            for record in records:
+                errors.extend(gate_fn(record))
+            if not errors:
+                for n, record in enumerate(records, 1):
+                    name = "record.v2.json" if len(records) == 1 else f"record.v2-{n}.json"
+                    (workdir / name).write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             errors = [f"record unreadable: {exc}"]
         if errors:
             attempts = item["attempts"] + 1
@@ -598,14 +630,15 @@ def checkpoint_due(db, t, usage_fn):
     return None
 
 
-def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usage_fn=None):
+def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usage_fn=None,
+         finalize_fn=default_finalize):
     t = t or time.time()
     log = []
     for run in db.execute("select * from runs where finished_at is null").fetchall():
         job = agency.job(run["job_id"])
         if (job.get("state") or job.get("status")) in LIVE:
             continue
-        state = finish_run(db, run, job, agency, t, gate_fn)
+        state = finish_run(db, run, job, agency, t, gate_fn, finalize_fn)
         log.append((run["item_id"], state))
         if state == "done" and cfg(db, "integration_worktree"):
             row = db.execute("select outcome, commit_sha from items where id=?", (run["item_id"],)).fetchone()
@@ -653,6 +686,16 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
         (WORK / item["id"]).mkdir(parents=True, exist_ok=True)
         agency.reset_session(seat["name"])
         job = agency.bell(seat["name"], prompt)
+        if cfg(db, "kind") == "prose-to-hole":
+            code_rev = subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]),
+                                       "rev-parse", "HEAD"], check=True, capture_output=True,
+                                      text=True).stdout.strip()
+            adapter = {"queue": "prose-to-hole", "item": item["id"], "seat": seat["name"],
+                       "job": job, "model": cfg(db, "mint_model") or seat["provider"],
+                       "code_rev": code_rev,
+                       "prompt_digest": hashlib.sha256(prompt.encode()).hexdigest(),
+                       "raw_result_digest": "pending"}
+            (WORK / item["id"] / "adapter.json").write_text(json.dumps(adapter, indent=2) + "\n")
         db.execute("""insert into runs(item_id,seat,provider,job_id,session_id,started_at)
                       values(?,?,?,?,?,?)""", (item["id"], seat["name"], seat["provider"], job, "pending", now()))
         db.execute("update items set state='running', updated_at=? where id=?", (now(), item["id"]))
