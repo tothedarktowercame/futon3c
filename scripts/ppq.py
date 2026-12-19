@@ -253,12 +253,37 @@ def job_usage(job):
 
 # ---------------------------------------------------------------- prompt
 
+BUNDLE = "bundle: "
+
+
+def bundle(db, ids, label=None):
+    """Pack small items into one: the members are cancelled with a pointer to the bundle."""
+    rows = [db.execute("select * from items where id=?", (i,)).fetchone() for i in ids]
+    lines = []
+    for r in rows:
+        par = db.execute("select form from items where id=?", (r["parent"],)).fetchone() if r["parent"] else None
+        lines.append(f"- {r['id']}: {par['form'] if par else '-'} | {r['form']} | {r['selector'] or '-'} "
+                     f"| {r['pages']}/{r['places']}")
+    bid = add_item(db, BUNDLE + (label or f"{len(rows)} small families: " + " ".join(ids)), "bundle",
+                   max(r["pages"] or 0 for r in rows), sum(r["places"] or 0 for r in rows),
+                   min(r["rank"] or 0 for r in rows), None, None, "\n".join(lines))
+    for r in rows:
+        db.execute("update items set state='cancelled', evidence=?, updated_at=? where id=?",
+                   (f"bundled into {bid}", now(), r["id"]))
+    return bid
+
+
 def prompt_for(item, parent, attempt, can_split=True, base="linux-parity"):
     where = item["board_page"] or (parent and parent["board_page"]) or str(BOARD / "index.html")
     sub = ""
     if parent:
         sub = (f"This is a subtype of the gap type: {parent['form']}\n"
                f"Subtype selector (which places belong to it): {item['selector']}\n")
+    if item["form"].startswith(BUNDLE):
+        sub = ("This is a BUNDLE of small gap families, packed into one item so each does not cost a whole\n"
+               "session. Work through them in order. One commit per family on the same branch; for 'fix' report\n"
+               "the last commit and, in evidence, each family as fixed (with expected places) or left (why).\n"
+               f"Families (parent type | subtype | selector | pages/places):\n{item['selector']}\n")
     workdir = WORK / item["id"]
     cores = item["cores"] if "cores" in item.keys() else 4
     split_line = ("""- split: if the places do not share one cause, partition them by a typed attribute (as REPORT.md
@@ -446,7 +471,8 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate):
         db.execute("update items set state='done', outcome='holes', evidence=?, attempts=attempts+1, "
                    "updated_at=? where id=?", (result.get("evidence"), now(), item["id"]))
         return "done"
-    if result["outcome"] == "split" and depth(db, item["id"]) >= int(cfg(db, "max_split_depth")):
+    if result["outcome"] == "split" and (depth(db, item["id"]) >= int(cfg(db, "max_split_depth"))
+                                         or item["form"].startswith(BUNDLE)):
         db.execute("update items set state='held', outcome='split-refused', evidence=?, attempts=attempts+1, "
                    "updated_at=? where id=?",
                    ("split refused at max depth: " + (result.get("evidence") or ""), now(), item["id"]))
@@ -501,7 +527,8 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None):
                                   item["evidence"] if item["outcome"] == "gate-failed" else None)
         else:
             prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1,
-                                can_split=depth(db, item["id"]) < int(cfg(db, "max_split_depth")),
+                                can_split=(depth(db, item["id"]) < int(cfg(db, "max_split_depth"))
+                                           and not item["form"].startswith(BUNDLE)),
                                 base=cfg(db, "base_ref"))
         if dry:
             log.append((item["id"], f"would dispatch to {seat['name']}"))
@@ -578,6 +605,8 @@ def main(argv=None):
     s.add_argument("name"); s.add_argument("--provider")
     s = sub.add_parser("tick"); s.add_argument("--dry-run", action="store_true")
     sub.add_parser("status")
+    s = sub.add_parser("bundle", help="pack small items into one item (members are cancelled)")
+    s.add_argument("ids", nargs="+"); s.add_argument("--label")
     sub.add_parser("ledger", help="fixes made, and whether each is already in base_ref")
     s = sub.add_parser("target", help="set the core load-out; seats are minted to fit")
     s.add_argument("cores", type=int); s.add_argument("--cores-per-item", type=int)
@@ -629,6 +658,8 @@ def main(argv=None):
         db.commit()
     elif a.cmd == "status":
         status(db)
+    elif a.cmd == "bundle":
+        print(bundle(db, a.ids, a.label)); db.commit()
     elif a.cmd == "ledger":
         ledger(db)
     elif a.cmd == "config":

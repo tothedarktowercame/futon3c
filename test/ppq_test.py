@@ -129,6 +129,23 @@ class PpqTest(unittest.TestCase):
         self.assertIn("no dump.py, no score.py", prompt)
         self.assertNotIn("negative control", prompt)
 
+    def test_bundle_cancels_members_lists_them_and_cannot_split(self):
+        kids = [ppq.add_item(self.db, f"A/s{i}", "hole", 3, 10 + i, 1, parent=self.a, selector=f"sel{i}")
+                for i in range(3)]
+        self.db.execute("update items set state='split' where id=?", (self.a,))
+        self.db.execute("update items set state='held' where id=?", (self.b,))
+        bid = ppq.bundle(self.db, kids, "three")
+        self.assertEqual([self.state(k)[0] for k in kids], ["cancelled"] * 3)
+        ppq.tick(self.db, self.ag)
+        prompt = self.ag.jobs["job-1"]["prompt"]
+        self.assertIn(bid, prompt)
+        for i in range(3):
+            self.assertIn(f"sel{i}", prompt)
+        self.assertIn("split is not available", prompt)
+        self.ag.finish("job-1", result(outcome="split", evidence="x", children=[{"form": "y", "selector": "z"}]))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.state(bid)[0], "held")
+
     def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
         self.db.execute("insert or replace into config values('max_split_depth','1')")
         kid = ppq.add_item(self.db, "A/sub", "hole", 5, 50, 1, parent=self.a)
