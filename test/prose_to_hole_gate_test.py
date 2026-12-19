@@ -225,6 +225,10 @@ class GateV2Test(unittest.TestCase):
         self.assertTrue(any("actionability" in x for x in e))
         self.assertTrue(any("standing" in x for x in e))
 
+    def test_v3_committed_record_cannot_declare_itself_historical(self):
+        self.rec["checker"]["verdict"] = "historical"; self.seal()
+        self.assertTrue(any("requires verdict proposal-valid" in e for e in self.errs()))
+
     def test_v9_supersedes_shape_is_checked(self):
         self.rec["entry"]["residuals"][0]["supersedes"] = {
             "residual_key": "bad", "receipt_digest": "bad"}

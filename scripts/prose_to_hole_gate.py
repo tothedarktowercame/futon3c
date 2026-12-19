@@ -217,10 +217,11 @@ def check_v2(record, code=CODE):
             errors.append("mission subject_id does not match source.path")
 
     data = None
-    if provenance in {"sha-only", "unplaced"}:
-        if record["checker"]["verdict"] != "historical":
-            errors.append(f"{provenance} provenance can only have historical verdict")
-    else:
+    expected_verdict = "historical" if provenance in {"sha-only", "unplaced"} else "proposal-valid"
+    if record["checker"]["verdict"] != expected_verdict:
+        # the verdict follows from provenance; a record cannot declare itself into either class
+        errors.append(f"{provenance} provenance requires verdict {expected_verdict}")
+    if provenance not in {"sha-only", "unplaced"}:
         parts = Path(source["path"]).parts
         valid_path = (len(parts) >= 2 and not Path(source["path"]).is_absolute() and
                       ".." not in parts and
