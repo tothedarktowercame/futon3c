@@ -3,6 +3,7 @@
 (require 'button)
 (require 'browse-url)
 (require 'hazel-mode)
+(require 'haz-transient)
 
 (defcustom hazel-wm-room-root (expand-file-name "~/storage/cascade-live/")
   "Root of the Cascade Live metadata and checked-in room artifacts."
@@ -31,19 +32,25 @@
 
 (defvar-keymap hazel-wm-room-panel-mode-map
   "g" #'hazel-wm-room-refresh
-  "C-c C-m" #'hazel-mode-dispatch "C-c C-q" #'hazel-mode-query
+  "C-c C-m" #'haz-dispatch "C-c C-q" #'hazel-mode-query
   "TAB" #'forward-button "<backtab>" #'backward-button "RET" #'push-button)
 
+(haz-define-tuning wm-room
+  :groups
+  (("WM room"
+    ("g" "Refresh / rerun" hazel-wm-room-refresh)
+    ("v" "Baseline / recorded replay" hazel-wm-room-toggle-view))))
+
 (defun hazel-wm-room--setup-controls ()
-  (setq-local hazel-mode-refresh-command #'hazel-wm-room-refresh
-              hazel-mode-room-view-command #'hazel-wm-room-toggle-view))
+  (setq-local haz-tunings '(wm-room)))
 
 (define-derived-mode hazel-wm-room-panel-mode special-mode "Hazel WM Review"
   "Display WM page metadata and jump to holes in the program pane."
   (hazel-wm-room--setup-controls))
 
 (defvar-keymap hazel-wm-room-program-mode-map
-  "g" #'hazel-wm-room-refresh)
+  "g" #'hazel-wm-room-refresh
+  "C-c C-m" #'haz-dispatch)
 
 ;; Also migrate the keymaps in an already-running Emacs.  Do not rebind
 ;; another room's `v', or attach controller keys to the global map.
@@ -67,7 +74,7 @@
                    ("g" hazel-wm-room-refresh)
                    ("q" nil))))
         (hazel-wm-room-hydra/body))
-    (hazel-mode-dispatch)))
+    (call-interactively #'haz-dispatch)))
 
 (define-derived-mode hazel-wm-room-program-mode hazel-mode "Hazel WM"
   "Show the printed WM room without editing it."
