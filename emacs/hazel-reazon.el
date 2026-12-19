@@ -1,33 +1,22 @@
-;;; hazel-reazon.el --- Reazon queries over Hazel observations -*- lexical-binding: t; -*-
+;;; hazel-reazon.el --- Thin compatibility layer over haz-reazon -*- lexical-binding: t; -*-
 
-(require 'reazon)
+;; futon3c's rooms predate haz.el (github.com/tothedarktowercame/haz.el);
+;; the Reazon relations were extracted there unchanged.  This file keeps
+;; the `hazel-reazon-' names working as aliases; the relations live in
+;; haz-reazon.  New work should use the `haz-' names directly.
 
-(reazon-defrel hazel-reazon--membero (item items)
-  "Relate ITEM to an element of the finite list ITEMS."
-  (reazon-fresh (head tail)
-    (reazon-conso head tail items)
-    (reazon-conde
-     ((reazon-== head item))
-     ((hazel-reazon--membero item tail)))))
+;;; Code:
 
-(reazon-defrel hazel-reazon--suggestiono (open candidates suggestion)
-  "A declared SUGGESTION is available only when the observation is open."
-  (reazon-== open t)
-  (hazel-reazon--membero suggestion candidates))
+(require 'haz-reazon)
 
-(defun hazel-reazon-query (question observation candidates)
-  "Run QUESTION over OBSERVATION and its declared CANDIDATES.
-No query calls Hazel, changes a revision, or checks a proposed fill."
-  (let ((open (plist-get observation :open_holes))
-        (names (append (plist-get observation :open) nil)))
-    (pcase question
-      ("open-hole status"
-       (reazon-run* q
-         (reazon-conde ((reazon-== open t) (reazon-== q "open holes"))
-                       ((reazon-== open :false) (reazon-== q "no open holes")))))
-      ("named holes" (reazon-run* q (hazel-reazon--membero q names)))
-      ("fill suggestions" (reazon-run* q (hazel-reazon--suggestiono open candidates q)))
-      (_ (user-error "Unknown Reazon question: %s" question)))))
+(defalias 'hazel-reazon--membero 'haz-reazon--membero
+  "Alias for `haz-reazon--membero'.")
+
+(defalias 'hazel-reazon--suggestiono 'haz-reazon--suggestiono
+  "Alias for `haz-reazon--suggestiono'.")
+
+(defalias 'hazel-reazon-query #'haz-reazon-query
+  "Alias for `haz-reazon-query'.")
 
 (provide 'hazel-reazon)
 ;;; hazel-reazon.el ends here

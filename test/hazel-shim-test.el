@@ -32,5 +32,27 @@ through the alias."
     (should (eq hazel-mode--candidate-fills haz--candidate-fills))
     (should (eq hazel-mode--source-only haz--source-only))))
 
+(ert-deftest hazel-shim-reazon-names-are-haz-reazon-functions ()
+  "The hazel-reazon- names call the haz-reazon definitions themselves."
+  (require 'hazel-reazon)
+  (let ((chase (lambda (sym)
+                 ;; Follow symbol forwarding; nil (void function) stops the
+                 ;; chase so a dropped alias fails here instead of hanging.
+                 (let ((def (symbol-function sym)))
+                   (while (and def (symbolp def))
+                     (setq def (symbol-function def)))
+                   def))))
+    (should (eq (funcall chase 'hazel-reazon-query)
+                (funcall chase 'haz-reazon-query)))
+    (should (eq (funcall chase 'hazel-reazon--membero)
+                (funcall chase 'haz-reazon--membero)))
+    (should (eq (funcall chase 'hazel-reazon--suggestiono)
+                (funcall chase 'haz-reazon--suggestiono))))
+  ;; And they answer the same, on data.
+  (should (equal (hazel-reazon-query "named holes"
+                                     '(:open ("x") :open_holes t) nil)
+                 (haz-reazon-query "named holes"
+                                   '(:open ("x") :open_holes t) nil))))
+
 (provide 'hazel-shim-test)
 ;;; hazel-shim-test.el ends here
