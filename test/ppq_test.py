@@ -1,0 +1,94 @@
+import importlib.util, json, tempfile, unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("ppq", Path(__file__).resolve().parents[1] / "scripts/ppq.py")
+ppq = importlib.util.module_from_spec(spec); spec.loader.exec_module(ppq)
+
+
+class FakeAgency:
+    def __init__(self):
+        self.jobs, self.resets, self.n = {}, [], 0
+    def reset_session(self, seat): self.resets.append(seat)
+    def bell(self, seat, prompt):
+        self.n += 1; jid = f"job-{self.n}"
+        self.jobs[jid] = {"state": "running", "seat": seat, "prompt": prompt}
+        return jid
+    def job(self, jid): return self.jobs[jid]
+    def session_id(self, seat): return None
+    def finish(self, jid, text, state="done"):
+        self.jobs[jid].update(state=state, result=text,
+                              **{"started-at": "2026-12-19T10:00:00Z", "finished-at": "2026-12-19T10:20:00Z"})
+
+
+def result(**kw):
+    return "prose\n" + ppq.RESULT_PREFIX + json.dumps(kw)
+
+
+class PpqTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        ppq.WORK = Path(self.tmp.name) / "items"
+        self.db = ppq.connect(Path(self.tmp.name) / "q.sqlite")
+        self.a = ppq.add_item(self.db, "TYPE A", "hole", 300, 9000, 1)
+        self.b = ppq.add_item(self.db, "TYPE B", "flag", 200, 500, 2)
+        self.db.execute("insert into seats values('claude-90','claude',1)")
+        self.ag = FakeAgency()
+
+    def state(self, iid):
+        return self.db.execute("select state, attempts, outcome from items where id=?", (iid,)).fetchone()
+
+    def test_dispatch_resets_session_and_takes_top_rank(self):
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.ag.resets, ["claude-90"])
+        self.assertIn("TYPE A", self.ag.jobs["job-1"]["prompt"])
+        self.assertEqual(self.state(self.a)[0], "running")
+        ppq.tick(self.db, self.ag)  # seat busy: no second dispatch
+        self.assertEqual(self.ag.n, 1)
+
+    def test_split_creates_children_that_run_next(self):
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(outcome="split", evidence="two owners", children=[
+            {"form": "A/eq", "selector": "owner in Eq.*", "pages": 8, "places": 28},
+            {"form": "A/linarith", "selector": "linarith slots", "pages": 3, "places": 8}]))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.state(self.a)[0], "split")
+        kids = self.db.execute("select form from items where parent=?", (self.a,)).fetchall()
+        self.assertEqual({k[0] for k in kids}, {"A/eq", "A/linarith"})
+        self.assertIn("A/eq", self.ag.jobs["job-2"]["prompt"])  # larger child before TYPE B
+        self.assertIn("subtype of the gap type: TYPE A", self.ag.jobs["job-2"]["prompt"])
+
+    def test_usage_limit_requeues_without_attempt_and_pauses_provider(self):
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", "Exit 1: You've hit your usage limit.", state="failed")
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(tuple(self.state(self.a)), ("ready", 0, None))
+        self.assertEqual(self.ag.n, 1)  # provider paused, nothing dispatched
+        ppq.tick(self.db, self.ag, t=__import__("time").time() + ppq.EXHAUSTED_SECONDS + 1)
+        self.assertEqual(self.ag.n, 2)
+
+    def test_two_unparseable_results_hold_the_item(self):
+        for jid in ("job-1", "job-2"):
+            ppq.tick(self.db, self.ag)
+            self.ag.finish(jid, "I did some things", state="failed")
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(tuple(self.state(self.a))[:2], ("held", 2))
+        self.assertIn("TYPE B", self.ag.jobs["job-3"]["prompt"])  # no recovery task, moves on
+
+    def test_fix_records_tokens_from_job_usage(self):
+        ppq.tick(self.db, self.ag)
+        self.ag.jobs["job-1"]["usage"] = {"input_tokens": 5, "output_tokens": 700,
+                                          "cache_read_input_tokens": 90000}
+        self.ag.finish("job-1", result(outcome="fix", branch="ppq/x", commit="abc", evidence="ok"))
+        ppq.tick(self.db, self.ag)
+        run = self.db.execute("select wall_s, tok_out, tok_cache_read from runs").fetchone()
+        self.assertEqual(tuple(run), (1200.0, 700, 90000))
+        self.assertEqual(tuple(self.state(self.a)), ("done", 1, "fix"))
+
+    def test_result_line_must_be_well_formed(self):
+        self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"done"}'))
+        self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"split","children":[]}'))
+        self.assertEqual(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"held"}')["outcome"], "held")
+
+
+if __name__ == "__main__":
+    unittest.main()

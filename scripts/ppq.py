@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""ppq: a small PaperPrinter work queue (claude-44, Joe 2026-12-19).
+
+Replaces paperprinter_scheduler.py (one Codex job per page, a Codex QC job per
+job, and unbounded recovery-of-recovery tasks).  Here:
+
+- A work item is a gap type from the board (or a subtype of one), not a page.
+  One producer fix closes a type on every page it affects.
+- A worker returns one of: split (into typed subtypes, which become items),
+  fix (a commit on its own branch), false-positive, or held.
+- No automatic recovery tasks.  Two failed attempts hold the item for a person.
+- A usage-limit failure marks the provider exhausted for an hour and returns
+  the item to the queue without counting an attempt.
+- Each item runs in a fresh session (reset-session before every bell).
+- Every run records wall time and tokens, read from the seat's session log.
+
+State is one SQLite file.  Usage:
+  ppq.py seed --top 10            load the top gap types from the board
+  ppq.py seat add claude-45       add a worker seat (provider from its type)
+  ppq.py tick                     reconcile finished runs, dispatch to free seats
+  ppq.py status                   items, runs, time and tokens
+  ppq.py requeue ID | hold ID     manual state changes
+"""
+
+import argparse
+import glob
+import hashlib
+import html
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+DB = Path(os.environ.get("PPQ_DB", "/home/joe/storage/paperprinter-queue/queue.sqlite"))
+WORK = DB.parent / "items"
+BOARD = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-board")
+AGENCY = os.environ.get("PPQ_AGENCY", "http://127.0.0.1:7070")
+RESULT_PREFIX = "PPQ_RESULT:"
+OUTCOMES = {"split", "fix", "false-positive", "held"}
+MAX_ATTEMPTS = 2
+EXHAUSTED_SECONDS = 3600
+JOB_TIMEOUT_MS = 90 * 60 * 1000
+REVIEW_EVERY = 5  # one fix in five is flagged for a diff read
+USAGE_LIMIT = re.compile(r"usage limit|hit your limit|rate.?limit|credit balance|quota", re.I)
+LIVE = {"queued", "running", "in-progress", "pending", "delivering", "accepted"}
+
+SCHEMA = """
+create table if not exists items(
+  id text primary key, parent text, form text not null, gap_kind text,
+  selector text, pages int, places int, rank int, board_page text,
+  state text not null default 'ready', attempts int not null default 0,
+  outcome text, branch text, commit_sha text, evidence text, review int default 0,
+  created_at text, updated_at text);
+create table if not exists runs(
+  id integer primary key, item_id text, seat text, provider text, job_id text,
+  session_id text, started_at text, finished_at text, state text, wall_s real,
+  tok_in int, tok_cache_write int, tok_cache_read int, tok_out int, result text);
+create table if not exists seats(name text primary key, provider text, enabled int default 1);
+create table if not exists providers(name text primary key, exhausted_until real default 0);
+"""
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def connect(path=None):
+    path = Path(path or DB)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.executescript(SCHEMA)
+    return db
+
+
+def item_id(form, parent=None):
+    return "g" + hashlib.sha1(((parent or "") + "\0" + form).encode()).hexdigest()[:8]
+
+
+def add_item(db, form, gap_kind=None, pages=None, places=None, rank=None,
+             board_page=None, parent=None, selector=None):
+    iid = item_id(form, parent)
+    db.execute("""insert or ignore into items(id,parent,form,gap_kind,selector,pages,places,rank,
+                  board_page,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?)""",
+               (iid, parent, form, gap_kind, selector, pages, places, rank, board_page, now(), now()))
+    return iid
+
+
+# ---------------------------------------------------------------- board
+
+def board_rows(board=BOARD):
+    """Gap types from the board's queue.tsv, with the f/ page for each form."""
+    links = {}
+    index = (board / "index.html").read_text()
+    for href, text in re.findall(r'href="(f/[^"]+)">([^<]*)', index):
+        links.setdefault(html.unescape(text).strip(), str(board / href))
+    rows = []
+    for line in (board / "queue.tsv").read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if len(cols) < 6:
+            continue
+        rank, kind, form, _sole, pages, places = cols[:6]
+        rows.append({"rank": int(rank), "gap_kind": kind, "form": form, "pages": int(pages),
+                     "places": int(places), "board_page": links.get(form.strip())})
+    return rows
+
+
+# ---------------------------------------------------------------- agency
+
+def http(path, body=None, method=None):
+    req = Request(AGENCY + path, data=None if body is None else json.dumps(body).encode(),
+                  headers={"Content-Type": "application/json", "Accept": "application/json"},
+                  method=method or ("POST" if body is not None else "GET"))
+    with urlopen(req, timeout=30) as resp:
+        return json.load(resp)
+
+
+class Agency:
+    """The four Agency calls ppq makes; replaced by a fake in tests."""
+
+    def reset_session(self, seat):
+        http(f"/api/alpha/agents/{seat}/reset-session", {})
+
+    def bell(self, seat, prompt):
+        resp = http("/api/alpha/bell", {"agent-id": seat, "caller": "ppq", "mode": "work",
+                                         "timeout-ms": JOB_TIMEOUT_MS, "prompt": prompt})
+        job = resp.get("job-id") or resp.get("job_id")
+        if not job:
+            raise RuntimeError(f"bell returned no job-id: {resp}")
+        return job
+
+    def job(self, job_id):
+        return http(f"/api/alpha/invoke/jobs/{job_id}").get("job") or {}
+
+    def session_id(self, seat):
+        return (http(f"/api/alpha/agents/{seat}").get("agent") or {}).get("session-id")
+
+
+# ---------------------------------------------------------------- tokens
+
+def _ts(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+
+def claude_tokens(session_id, start, end):
+    """Sum usage from the Claude session log, deduplicated by message id."""
+    tot = dict(tok_in=0, tok_cache_write=0, tok_cache_read=0, tok_out=0)
+    if not session_id:
+        return None
+    files = glob.glob(os.path.expanduser(f"~/.claude/projects/*/{session_id}.jsonl"))
+    if not files:
+        return None
+    lo, hi, seen = _ts(start), _ts(end), set()
+    for line in open(files[0]):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        msg = d.get("message") or {}
+        u = msg.get("usage")
+        if d.get("type") != "assistant" or not u:
+            continue
+        t = _ts(d.get("timestamp"))
+        if (lo and t and t < lo) or (hi and t and t > hi):
+            continue
+        key = (msg.get("id"), d.get("requestId"))
+        if key in seen:
+            continue
+        seen.add(key)
+        tot["tok_in"] += u.get("input_tokens", 0)
+        tot["tok_cache_write"] += u.get("cache_creation_input_tokens", 0)
+        tot["tok_cache_read"] += u.get("cache_read_input_tokens", 0)
+        tot["tok_out"] += u.get("output_tokens", 0)
+    return tot
+
+
+def codex_tokens(session_id, start, end):
+    if not session_id:
+        return None
+    files = glob.glob(os.path.expanduser(f"~/.codex/sessions/*/*/*/rollout-*{session_id}*.jsonl"))
+    if not files:
+        return None
+    tot = dict(tok_in=0, tok_cache_write=0, tok_cache_read=0, tok_out=0)
+    lo, hi = _ts(start), _ts(end)
+    for line in open(files[0]):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        p = d.get("payload") or {}
+        if p.get("type") != "token_count" or not p.get("info"):
+            continue
+        t = _ts(d.get("timestamp"))
+        if (lo and t and t < lo) or (hi and t and t > hi):
+            continue
+        u = p["info"]["last_token_usage"]
+        tot["tok_in"] += u["input_tokens"] - u.get("cached_input_tokens", 0)
+        tot["tok_cache_read"] += u.get("cached_input_tokens", 0)
+        tot["tok_out"] += u["output_tokens"]
+    return tot
+
+
+def job_usage(job):
+    """Fallback: the usage block Agency records on the job."""
+    u = job.get("usage") or {}
+    if not u:
+        return None
+    return dict(tok_in=u.get("input_tokens", 0), tok_cache_write=u.get("cache_creation_input_tokens", 0),
+                tok_cache_read=u.get("cache_read_input_tokens", 0), tok_out=u.get("output_tokens", 0))
+
+
+# ---------------------------------------------------------------- prompt
+
+def prompt_for(item, parent, attempt):
+    where = item["board_page"] or (parent and parent["board_page"]) or str(BOARD / "index.html")
+    sub = ""
+    if parent:
+        sub = (f"This is a subtype of the gap type: {parent['form']}\n"
+               f"Subtype selector (which places belong to it): {item['selector']}\n")
+    workdir = WORK / item["id"]
+    return f"""Requisition: E-paperprinter-cleanup — ppq item {item['id']}
+PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
+
+Gap type: {item['form']}
+{sub}Kind: {item['gap_kind']}. In the archived corpus run it affects {item['pages']} pages and {item['places']} places.
+Every place, grouped by page: {where}
+The printer (producer) is mfuton-share: ~/code/mfuton-share, branch linux-parity, src/mfuton/lean/blueprint_render/.
+Work only in your own worktree:
+  git -C ~/code/mfuton-share worktree add ~/worktrees/mfuton-share/ppq-{item['id']} -b ppq/{item['id']} linux-parity
+Never edit ~/code/mfuton-share itself and do not merge. Put notes and evidence in {workdir}/.
+Worked example of the method (read the REPORT first, it is short):
+  /home/joe/storage/paperprinter-aligned/g4-readable.iHZI3g/REPORT.md and equality/FIX-24.md
+
+Do exactly ONE of these:
+- split: if the places do not share one cause, partition them by a typed attribute (as REPORT.md
+  splits G4 by immediate owner) into 2-8 subtypes with counts. Do not fix anything.
+- fix: one producer change on your branch. Verify by re-rendering at most 5 affected pages and
+  2 unaffected ones: the targeted places clear and no new holes appear. Run one negative control.
+  Commit with a message that names this item id.
+- false-positive: the diagnostic is wrong and the prose is fine. Give the evidence; a small
+  checker fix on your branch is welcome.
+- held: you need a decision from Joe or are blocked. Say exactly what.
+
+Budget: about 30 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
+above. Report plainly; a short honest result is worth more than an exhaustive one.
+
+End your reply with exactly one line of this form (JSON on one line):
+{RESULT_PREFIX}{{"outcome":"split|fix|false-positive|held","branch":null,"commit":null,"evidence":"one or two sentences","children":[{{"form":"short subtype name","selector":"typed rule for membership","pages":0,"places":0}}]}}
+children is non-empty only for split."""
+
+
+def parse_result(text):
+    lines = [l[len(RESULT_PREFIX):].strip() for l in (text or "").splitlines()
+             if l.strip().startswith(RESULT_PREFIX)]
+    if not lines:
+        return None
+    try:
+        r = json.loads(lines[-1].strip().strip("`"))
+    except ValueError:
+        return None
+    if r.get("outcome") not in OUTCOMES:
+        return None
+    if r["outcome"] == "split" and not r.get("children"):
+        return None
+    return r
+
+
+# ---------------------------------------------------------------- tick
+
+def provider_ok(db, provider, t):
+    row = db.execute("select exhausted_until from providers where name=?", (provider,)).fetchone()
+    return not row or row[0] <= t
+
+
+def finish_run(db, run, job, agency, t):
+    item = db.execute("select * from items where id=?", (run["item_id"],)).fetchone()
+    text = job.get("result") or job.get("terminal-message") or job.get("error") or ""
+    started = job.get("started-at") or run["started_at"]
+    finished = job.get("finished-at") or now()
+    wall = (_ts(finished) - _ts(started)).total_seconds() if started and finished else None
+    session = run["session_id"]
+    if not session or session == "pending":
+        try:
+            session = agency.session_id(run["seat"])
+        except Exception:
+            session = None
+    reader = codex_tokens if run["provider"] == "codex" else claude_tokens
+    toks = reader(session, started, finished) or job_usage(job) or {}
+    db.execute("""update runs set finished_at=?, state=?, wall_s=?, session_id=?, tok_in=?,
+                  tok_cache_write=?, tok_cache_read=?, tok_out=?, result=? where id=?""",
+               (finished, job.get("state"), wall, session, toks.get("tok_in"), toks.get("tok_cache_write"),
+                toks.get("tok_cache_read"), toks.get("tok_out"), text[-20000:], run["id"]))
+    result = parse_result(text)
+    if result is None and USAGE_LIMIT.search(text):
+        db.execute("insert or replace into providers(name,exhausted_until) values(?,?)",
+                   (run["provider"], t + EXHAUSTED_SECONDS))
+        db.execute("update items set state='ready', updated_at=? where id=?", (now(), item["id"]))
+        return "usage-limit"
+    if result is None:
+        attempts = item["attempts"] + 1
+        state = "held" if attempts >= MAX_ATTEMPTS else "ready"
+        db.execute("update items set state=?, attempts=?, evidence=?, updated_at=? where id=?",
+                   (state, attempts, f"no {RESULT_PREFIX} line; job state {job.get('state')}", now(), item["id"]))
+        return state
+    state = {"split": "split", "fix": "done", "false-positive": "done", "held": "held"}[result["outcome"]]
+    review = 0
+    if result["outcome"] == "fix":
+        fixes = db.execute("select count(*) from items where outcome='fix'").fetchone()[0]
+        review = int((fixes + 1) % REVIEW_EVERY == 1)
+    db.execute("""update items set state=?, outcome=?, branch=?, commit_sha=?, evidence=?, review=?,
+                  attempts=attempts+1, updated_at=? where id=?""",
+               (state, result["outcome"], result.get("branch"), result.get("commit"),
+                result.get("evidence"), review, now(), item["id"]))
+    children = (result.get("children") or []) if result["outcome"] == "split" else []
+    for child in children:
+        add_item(db, child.get("form", "?"), item["gap_kind"], child.get("pages"), child.get("places"),
+                 item["rank"], item["board_page"], parent=item["id"], selector=child.get("selector"))
+    return state
+
+
+def tick(db, agency, t=None, dry=False):
+    t = t or time.time()
+    log = []
+    for run in db.execute("select * from runs where finished_at is null").fetchall():
+        job = agency.job(run["job_id"])
+        if (job.get("state") or job.get("status")) in LIVE:
+            continue
+        log.append((run["item_id"], finish_run(db, run, job, agency, t)))
+    busy = {r[0] for r in db.execute("select seat from runs where finished_at is null")}
+    seats = [s for s in db.execute("select * from seats where enabled=1 order by name")
+             if s["name"] not in busy and provider_ok(db, s["provider"], t)]
+    # Children inherit their parent's board rank, so a split type's subtypes come next.
+    ready = db.execute("""select * from items where state='ready'
+                          order by rank, parent is null, places desc""").fetchall()
+    for seat, item in zip(seats, ready):
+        parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
+        prompt = prompt_for(item, parent, item["attempts"] + 1)
+        if dry:
+            log.append((item["id"], f"would dispatch to {seat['name']}"))
+            continue
+        (WORK / item["id"]).mkdir(parents=True, exist_ok=True)
+        agency.reset_session(seat["name"])
+        job = agency.bell(seat["name"], prompt)
+        db.execute("""insert into runs(item_id,seat,provider,job_id,session_id,started_at)
+                      values(?,?,?,?,?,?)""", (item["id"], seat["name"], seat["provider"], job, "pending", now()))
+        db.execute("update items set state='running', updated_at=? where id=?", (now(), item["id"]))
+        log.append((item["id"], f"dispatched {job} to {seat['name']}"))
+    db.commit()
+    return log
+
+
+# ---------------------------------------------------------------- report
+
+def status(db, out=sys.stdout):
+    counts = dict(db.execute("select state, count(*) from items group by state").fetchall())
+    out.write("items: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + "\n")
+    for p in db.execute("select * from providers where exhausted_until > ?", (time.time(),)):
+        out.write(f"provider {p['name']} exhausted until "
+                  f"{datetime.fromtimestamp(p['exhausted_until'], timezone.utc):%H:%M}Z\n")
+    out.write("\n")
+    for it in db.execute("select * from items order by rank, parent is not null, id"):
+        ind = "  " if it["parent"] else ""
+        out.write(f"{ind}{it['id']} {it['state']:8s} {it['outcome'] or '':14s} p={it['pages']} "
+                  f"n={it['places']}{' REVIEW' if it['review'] else ''}  {it['form'][:70]}\n")
+    out.write("\nruns:\n")
+    for r in db.execute("select * from runs order by id"):
+        wall = f"{r['wall_s'] / 60:5.1f}m" if r["wall_s"] else "  ...  "
+        toks = (f"out={r['tok_out'] or 0:,} read={r['tok_cache_read'] or 0:,} "
+                f"write={r['tok_cache_write'] or 0:,} in={r['tok_in'] or 0:,}") if r["finished_at"] else ""
+        out.write(f"  {r['id']:3d} {r['item_id']} {r['seat']:10s} {r['state'] or 'running':8s} {wall} {toks}\n")
+    tot = db.execute("""select count(*), sum(wall_s), sum(tok_out), sum(tok_cache_read), sum(tok_cache_write),
+                        sum(tok_in) from runs where finished_at is not null""").fetchone()
+    if tot[0]:
+        out.write(f"\nfinished runs {tot[0]}: {(tot[1] or 0) / 60:.0f} min, out {tot[2] or 0:,}, "
+                  f"cache read {tot[3] or 0:,}, cache write {tot[4] or 0:,}, in {tot[5] or 0:,}\n")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--db", type=Path, default=DB)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("seed"); s.add_argument("--top", type=int, default=10)
+    s.add_argument("--kind", action="append", help="hole, flag, reader, run (default all)")
+    s = sub.add_parser("seat"); s.add_argument("action", choices=["add", "disable", "enable"])
+    s.add_argument("name"); s.add_argument("--provider")
+    s = sub.add_parser("tick"); s.add_argument("--dry-run", action="store_true")
+    sub.add_parser("status")
+    for name in ("requeue", "hold"):
+        s = sub.add_parser(name); s.add_argument("id")
+    a = ap.parse_args(argv)
+    db = connect(a.db)
+    if a.cmd == "seed":
+        # Most widespread first, as the board's index ranks them (queue.tsv's own
+        # rank column orders by sole blockers).
+        rows = sorted((r for r in board_rows() if not a.kind or r["gap_kind"] in a.kind),
+                      key=lambda r: (-r["pages"], -r["places"]))[:a.top]
+        for rank, r in enumerate(rows, 1):
+            add_item(db, r["form"], r["gap_kind"], r["pages"], r["places"], rank, r["board_page"])
+        db.commit(); print(f"seeded {len(rows)}")
+    elif a.cmd == "seat":
+        if a.action == "add":
+            provider = a.provider or re.sub(r"-\d+$", "", a.name)
+            db.execute("insert or replace into seats(name,provider,enabled) values(?,?,1)", (a.name, provider))
+        else:
+            db.execute("update seats set enabled=? where name=?", (int(a.action == "enable"), a.name))
+        db.commit()
+    elif a.cmd == "tick":
+        for iid, what in tick(db, Agency(), dry=a.dry_run):
+            print(iid, what)
+    elif a.cmd == "status":
+        status(db)
+    else:
+        state = "ready" if a.cmd == "requeue" else "held"
+        db.execute("update items set state=?, attempts=0, updated_at=? where id=?", (state, now(), a.id))
+        db.commit()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
