@@ -336,6 +336,10 @@ walk.jsonl per page). Renders are expensive on a shared machine: only when a fie
 neither (e.g. the lemma a gap mark names at the base), render at most 2 pages, render step only
 (~/storage/paperprinter-aligned/campaign/units/arg-proofs/bin/render-page.sh <worktree> <page> <outdir>),
 no dump.py, no score.py. No census or corpus-wide rerun.
+The machine is shared and every process you start counts against your cores. Tests: at most ONE
+targeted test (`pytest -q <file> -k <name>`), never a directory or the whole suite, never `-n`/xdist.
+Search only named directories: never rg/grep/find over ~/storage, ~/code or ~ as a whole
+(~/storage is ~500 GB). No builds beyond `python -m py_compile` of files you changed.
 Budget: about 40 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
 above. Report plainly; a short honest result is worth more than an exhaustive one.
 
