@@ -27,11 +27,16 @@ lemmas inside the procedure's certificate. Same reason as D2. (Item g37a5112c, g
 `rw` that prints no step (m96A03 lines 41-62; m99J05 `hsquare`) is a printer omission and gets its own
 item.
 
-**D5. Score against the base, not the archive.** The archived run R5-2c375a1 was printed at
-2c375a158, about 870 commits before the base 5ffb3ba77; several families are already reduced there
-(regularity leaves: 27 marks to 1 on the 23-page render `g4-data-fields.ilFr26/pass`). Workers may
-render up to 8 pages at the base (5-10 s each) and score against that. Still no census or corpus-wide
-rerun.
+**D5. Score against the base, not the archive; check fixes in batches (revised 2026-12-19, Joe).**
+The archived run R5-2c375a1 was printed at 2c375a158, about 870 commits before the base 5ffb3ba77;
+several families are already reduced there (regularity leaves: 27 marks to 1 on the 23-page render
+`g4-data-fields.ilFr26/pass`). Workers read that render and the archive; they do not render to verify a
+fix. A fix names the pages and places it expects to clear and goes into the ledger (`ppq.py ledger`).
+At the end of a cycle the pending fixes are merged on one branch and rendered once, and the expected
+clears are checked there. A worker may render at most 2 pages, render step only, when a field it needs
+is in neither source. Why: per-fix render, dump and score took minutes per page under load and pushed
+the machine past its share (load 41 against 26); in the pilot, the integration-1 batch render found no
+interference among seven fixes, so per-fix checking bought little. Still no census.
 
 **D6. Missing readings are written in batches**, most frequent first, from
 `~/storage/paperprinter-queue/readings/missing-ranked.tsv` (library names only; project lemmas,

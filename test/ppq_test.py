@@ -36,6 +36,11 @@ class PpqTest(unittest.TestCase):
         self.b = ppq.add_item(self.db, "TYPE B", "flag", 200, 500, 2)
         self.db.execute("insert into seats values('claude-90','claude',1)")
         self.ag = FakeAgency()
+        self.load = 0.0  # the machine's real load must not decide these tests
+        self._getloadavg, ppq.os.getloadavg = ppq.os.getloadavg, lambda: (self.load,) * 3
+
+    def tearDown(self):
+        ppq.os.getloadavg = self._getloadavg
 
     def state(self, iid):
         return self.db.execute("select state, attempts, outcome from items where id=?", (iid,)).fetchone()
@@ -100,6 +105,29 @@ class PpqTest(unittest.TestCase):
         self.ag.finish("job-1", result(outcome="held", evidence="x"))
         ppq.tick(self.db, self.ag)
         self.assertEqual(self.ag.n, 3)         # ramped down: 2 still running >= 1 slot
+
+    def test_load_at_max_records_results_but_dispatches_nothing(self):
+        self.db.executemany("insert or replace into config values(?,?)",
+                            [("target_cores", "8"), ("cores_per_item", "4"), ("max_load", "26")])
+        self.db.execute("insert into seats values('claude-91','claude',1)")
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.ag.n, 2)
+        self.load = 26.0
+        self.ag.finish("job-1", result(outcome="held", evidence="x"))
+        ppq.add_item(self.db, "TYPE C", "flag", 5, 5, 3)
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.state(self.a)[0], "held")   # result recorded
+        self.assertEqual(self.ag.n, 2)                     # nothing new dispatched
+        self.load = 20.0
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.ag.n, 3)
+
+    def test_fix_packet_forbids_per_fix_renders(self):
+        ppq.tick(self.db, self.ag)
+        prompt = self.ag.jobs["job-1"]["prompt"]
+        self.assertIn("Do NOT verify it by rendering", prompt)
+        self.assertIn("no dump.py, no score.py", prompt)
+        self.assertNotIn("negative control", prompt)
 
     def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
         self.db.execute("insert or replace into config values('max_split_depth','1')")

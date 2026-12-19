@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -73,7 +74,10 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             # The producer commit fixes branch from; must contain the corpus run's tip.
             "base_ref": "linux-parity",
             # paperprinter (gap types) or prose-to-hole (sources -> cited holes)
-            "kind": "paperprinter"}
+            "kind": "paperprinter",
+            # No new dispatch while the 1-minute load average is at or above this
+            # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
+            "max_load": "26"}
 
 
 def cfg(db, key):
@@ -277,19 +281,22 @@ Worked example of the method (read the REPORT first, it is short):
   /home/joe/storage/paperprinter-aligned/g4-readable.iHZI3g/REPORT.md and equality/FIX-24.md
 
 Do exactly ONE of these:
-{split_line}- fix: one producer change on your branch. Verify by re-rendering at most 5 affected pages and
-  2 unaffected ones: the targeted places clear and no new holes appear. Run one negative control.
-  Commit with a message that names this item id.
+{split_line}- fix: one producer change on your branch. Do NOT verify it by rendering: fixes go into a ledger and
+  are checked together in one batch render at the end of the cycle. Instead, in the commit message and
+  in evidence, name the pages and places you expect the change to clear (from the archive rows), so the
+  batch check can test that. Commit with a message that names this item id.
 - false-positive: the diagnostic is wrong and the prose is fine. Give the evidence; a small
   checker fix on your branch is welcome.
 - held: you need a decision from Joe or are blocked. Say exactly what.
 
 Printing decisions already made (read before holding for a ruling; follow them):
   ~/code/futon3c/holes/labs/E-paperprinter-cleanup/ppq-printing-decisions.md
-Hard envelope: at most {cores} cores. Score against the base, not the archive: render up to 8 pages at
-{base} (5-10 s each; the g4-readable directory has the harness: run.sh, compare.py, rescore-final.sh;
-a 23-page render at the base is in ~/storage/paperprinter-aligned/g4-data-fields.ilFr26/pass).
-No census or corpus-wide rerun.
+Hard envelope: at most {cores} cores. Work from the retained records: the archive rows, and the 23-page
+render at the base in ~/storage/paperprinter-aligned/g4-data-fields.ilFr26/pass (records.jsonl, rows.json,
+walk.jsonl per page). Renders are expensive on a shared machine: only when a field you need is in
+neither (e.g. the lemma a gap mark names at the base), render at most 2 pages, render step only
+(~/storage/paperprinter-aligned/campaign/units/arg-proofs/bin/render-page.sh <worktree> <page> <outdir>),
+no dump.py, no score.py. No census or corpus-wide rerun.
 Budget: about 30 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
 above. Report plainly; a short honest result is worth more than an exhaustive one.
 
@@ -460,7 +467,7 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate):
     return state
 
 
-def tick(db, agency, t=None, dry=False, gate_fn=default_gate):
+def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None):
     t = t or time.time()
     log = []
     for run in db.execute("select * from runs where finished_at is null").fetchall():
@@ -471,6 +478,8 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate):
     per = int(cfg(db, "cores_per_item"))
     running = db.execute("select count(*) from runs where finished_at is null").fetchone()[0]
     slots = max(0, int(cfg(db, "target_cores")) // per - running)
+    if (load_fn or os.getloadavg)()[0] >= float(cfg(db, "max_load")):
+        slots = 0  # record results, dispatch nothing until the machine has room
     busy = {r[0] for r in db.execute("select seat from runs where finished_at is null")}
     seats = [s for s in db.execute("select * from seats where enabled=1 order by name")
              if s["name"] not in busy and provider_ok(db, s["provider"], t)]
@@ -539,6 +548,24 @@ def status(db, out=sys.stdout):
                   f"cache read {tot[3] or 0:,}, cache write {tot[4] or 0:,}, in {tot[5] or 0:,}\n")
 
 
+def ledger(db, out=sys.stdout, repo=Path.home() / "code/mfuton-share"):
+    """Every fix, its branch and commit, and whether base_ref already contains it.
+    Fixes are not rendered one by one; the batch check at the end of a cycle merges the
+    ones not yet in base_ref and renders once."""
+    base = cfg(db, "base_ref")
+    rows = db.execute("select id, form, branch, commit_sha, evidence from items "
+                      "where outcome='fix' order by updated_at").fetchall()
+    pending = 0
+    for r in rows:
+        merged = bool(r["commit_sha"]) and subprocess.run(
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", r["commit_sha"], base],
+            capture_output=True).returncode == 0
+        pending += not merged
+        out.write(f"{r['id']} {'in-base ' if merged else 'PENDING '} {r['branch'] or '-':16s} "
+                  f"{(r['commit_sha'] or '-')[:10]:10s} {r['form'][:50]}\n")
+    out.write(f"{len(rows)} fixes, {pending} not yet in base {base}\n")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--db", type=Path, default=None)
@@ -551,6 +578,7 @@ def main(argv=None):
     s.add_argument("name"); s.add_argument("--provider")
     s = sub.add_parser("tick"); s.add_argument("--dry-run", action="store_true")
     sub.add_parser("status")
+    sub.add_parser("ledger", help="fixes made, and whether each is already in base_ref")
     s = sub.add_parser("target", help="set the core load-out; seats are minted to fit")
     s.add_argument("cores", type=int); s.add_argument("--cores-per-item", type=int)
     s.add_argument("--mint", help="seat type[:model] to mint when short of seats, or 'off'")
@@ -601,6 +629,8 @@ def main(argv=None):
         db.commit()
     elif a.cmd == "status":
         status(db)
+    elif a.cmd == "ledger":
+        ledger(db)
     elif a.cmd == "config":
         db.execute("insert or replace into config values(?,?)", (a.key, a.value)); db.commit()
     else:
