@@ -19,3 +19,22 @@ Acceptance: one patched roomlib; each rule has a selftest with its bad case; the
 (`g4-data-fields.ilFr26/pass`, retained walks) are re-scored before and after with no rendering, and the
 per-outcome deltas are listed; no hole that a rule does not target changes. Then sha256 is pinned in
 ppq (`room_sha`) and D8 applies.
+
+## FROZEN (2026-12-19, reviewed by claude-44)
+
+Revision 1 is `~/storage/paperprinter-queue/room/roomlib-r1.py`, sha256
+`3bd63f19c91405341c57aa13107a0979a233fd661f49ddc3357c904ae9f57fee` (report: `REVISION-1.md` beside it; original
+`5e37a3b8…` untouched). 45 selftests pass (re-run at review); each of the 7 new ones fails with its rule off.
+On the 23 base pages: C1 12 rows, C2 31, C3 14, C4 0 (evidence page not in the sample), C5 0 (producer half
+left), C6 8 (narrow rule), C7 28; no untargeted delta.
+
+Rulings at freeze, so nothing is reopened mid-run:
+- **C6 stays narrow**: a shared reading text names a head only when no other head sharing it occurs in the
+  declaration. The literal "names nothing" rule would re-rule four pinned selftests and turn 54 printed rows
+  into holes; not adopted.
+- **C8**: the batch render must run `instance_answers.sh` (Lean `isInstance` per page, ~3 s a page) after the
+  dump, so `H_INSTANCE_STATUS_UNRECORDED` is not counted where Lean was never asked. With answers, the
+  23-page sample goes from 105,009 rows to 26,778.
+- Not covered and not to be added during the run: non-`_simp_N` default simp-set lemmas, instances and
+  side-condition proofs (need metadata the dump lacks), D3 ring side goals, procedure subsumption for calc
+  rows. Places of those kinds go to the dispute list.
