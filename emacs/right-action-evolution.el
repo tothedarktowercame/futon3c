@@ -89,7 +89,7 @@
               (unless (eq 0 (process-file executable nil t nil "--built" "headless-session" room log))
                 (error "Hazel construction batch failed: %s" (string-trim (buffer-string))))
               (goto-char (point-min))
-              (let* ((rows (hazel-mode--read-rows)) (row (car rows)))
+              (let* ((rows (haz-read-rows)) (row (car rows)))
                 (unless (and (= (length rows) 1) (equal (plist-get row :status) "looked")
                              (eql (plist-get row :revision) 0) (eq (plist-get row :open_holes) :false)
                              (equal (plist-get row :open) []) (stringp (plist-get row :program)))
@@ -161,7 +161,7 @@
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (format "Hazel check batch · generation %d\n\n" generation))
-        (hazel-mode-insert-projection row)
+        (haz-insert-projection row)
         (goto-char (point-min))
         (when id
           (let ((pattern (format "^[ \t]*check([^)]*)(\"%d\")" id)))

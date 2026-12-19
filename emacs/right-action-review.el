@@ -69,7 +69,7 @@
       (hazel-mode)
       (let ((inhibit-read-only t))
         (erase-buffer)
-        (hazel-mode-insert-source program)
+        (haz-insert-source program)
         (setq-local header-line-format (concat subject " · Hazel source · not evaluated here"))
         (goto-char (point-min))
         (when (search-forward "let focus : Entry =" nil t)
