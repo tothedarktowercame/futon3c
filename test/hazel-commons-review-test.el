@@ -44,4 +44,57 @@
     (should-error (hazel-commons-review--check
                    (list base step (plist-put snapshot :value "false"))))))
 
+(ert-deftest hazel-commons-review-menu-is-a-haz-tuning ()
+  "C-c C-m in the program pane is haz-dispatch with the commons-review tuning."
+  (require 'haz-transient)
+  (skip-unless (file-executable-p (expand-file-name "hazel" hazel-commons-review-hazel-root)))
+  (unwind-protect
+      (progn
+        (hazel-commons-review--run 'permit)
+        (hazel-commons-review-test--await)
+        (with-current-buffer hazel-commons-review--program
+          (should (eq (key-binding (kbd "C-c C-m")) #'haz-dispatch))
+          (should (equal haz-tunings '(commons-review)))
+          ;; Building the groups errors if any key is claimed twice.
+          (should (haz--dispatch-groups))
+          (call-interactively #'haz-dispatch)
+          (unwind-protect
+              (progn
+                (should (eq (lookup-key transient--transient-map "g")
+                            #'hazel-commons-review-rerun))
+                (should (eq (lookup-key transient--transient-map "v")
+                            #'hazel-commons-review-toggle))
+                (should (lookup-key transient--transient-map "n"))
+                (should (lookup-key transient--transient-map "p")))
+            (transient--do-exit))))
+    (dolist (name (list hazel-commons-review--panel hazel-commons-review--program))
+      (when-let* ((buffer (get-buffer name))) (kill-buffer buffer)))))
+
+(ert-deftest hazel-commons-source-tuning-follows-the-source-file ()
+  "The Commons source file gets the HUD verb h; another .hz file does not."
+  (require 'haz-transient)
+  (let ((other (make-temp-file "commons-other" nil ".hz" "let x = ¿ in x\n")))
+    (unwind-protect
+        (progn
+          (with-current-buffer (find-file-noselect hazel-commons-review--source)
+            (should (derived-mode-p 'hazel-mode))
+            (should (memq 'commons-source haz-tunings))
+            (should (hazel-commons-review-source-p))
+            (call-interactively #'haz-dispatch)
+            (unwind-protect
+                (should (eq (lookup-key transient--transient-map "h")
+                            #'hazel-commons-review))
+              (transient--do-exit)))
+          (with-current-buffer (find-file-noselect other)
+            (should (derived-mode-p 'hazel-mode))
+            (should-not (memq 'commons-source haz-tunings))
+            (should-not (hazel-commons-review-source-p))
+            (call-interactively #'haz-dispatch)
+            (unwind-protect
+                (should-not (lookup-key transient--transient-map "h"))
+              (transient--do-exit))))
+      (dolist (file (list hazel-commons-review--source other))
+        (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer)))
+      (delete-file other))))
+
 (provide 'hazel-commons-review-test)

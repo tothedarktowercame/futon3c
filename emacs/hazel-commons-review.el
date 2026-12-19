@@ -2,6 +2,7 @@
 
 (require 'button)
 (require 'hazel-mode)
+(require 'haz-transient)
 
 (defcustom hazel-commons-review-hazel-root (expand-file-name "~/hazel/")
   "Checkout containing the built Hazel CLI."
@@ -73,10 +74,33 @@
   "Inspect synthetic Commons Release cases and replay controls."
   (setq-local truncate-lines nil))
 
+;; Until P4 retires hazel-menu, its "h" HUD verb and this tuning's "h"
+;; coexist: hazel-menu reads the same predicate, so they never disagree.
+(haz-define-tuning commons-source
+  :groups
+  (("Commons Release"
+    ("h" "Open Commons review HUD" hazel-commons-review
+     :if hazel-commons-review-source-p))))
+
+(haz-define-tuning commons-review
+  :groups
+  (("Commons Release"
+    ("g" "Refresh / rerun" hazel-commons-review-rerun)
+    ("v" "Baseline / recorded replay" hazel-commons-review-toggle))))
+
+(defvar-keymap hazel-commons-review-program-mode-map
+  "C-c C-m" #'haz-dispatch)
+
 (define-derived-mode hazel-commons-review-program-mode hazel-mode "Commons Program"
   "Show the selected Commons Release projection."
-  (setq-local hazel-mode-room-view-command #'hazel-commons-review-toggle
-              hazel-mode-refresh-command #'hazel-commons-review-rerun))
+  (setq-local haz-tunings '(commons-review)))
+
+(defun hazel-commons-review--maybe-enable-source-tuning ()
+  "Enable the commons-source tuning on the Commons Release source file."
+  (when (hazel-commons-review-source-p)
+    (setq-local haz-tunings (cons 'commons-source haz-tunings))))
+
+(add-hook 'hazel-mode-hook #'hazel-commons-review--maybe-enable-source-tuning)
 
 (defun hazel-commons-review--button (label action)
   (insert-text-button label 'follow-link t 'action (lambda (_) (funcall action))))
