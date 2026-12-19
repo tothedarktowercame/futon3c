@@ -263,7 +263,7 @@ def bundle(db, ids, label=None):
     for r in rows:
         par = db.execute("select form from items where id=?", (r["parent"],)).fetchone() if r["parent"] else None
         lines.append(f"- {r['id']}: {par['form'] if par else '-'} | {r['form']} | {r['selector'] or '-'} "
-                     f"| {r['pages']}/{r['places']}")
+                     f"| {r['pages']}/{r['places']}" + (f" | places: {r['board_page']}" if r['board_page'] else ""))
     bid = add_item(db, BUNDLE + (label or f"{len(rows)} small families: " + " ".join(ids)), "bundle",
                    max(r["pages"] or 0 for r in rows), sum(r["places"] or 0 for r in rows),
                    min(r["rank"] or 0 for r in rows), None, None, "\n".join(lines))
