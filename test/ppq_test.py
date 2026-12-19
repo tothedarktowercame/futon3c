@@ -146,6 +146,18 @@ class PpqTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)
         self.assertEqual(self.state(bid)[0], "held")
 
+    def test_small_split_children_are_bundled(self):
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(outcome="split", evidence="x", children=[
+            {"form": "big", "selector": "s1", "places": 500},
+            {"form": "tiny1", "selector": "s2", "places": 5},
+            {"form": "tiny2", "selector": "s3", "places": 19}]))
+        ppq.tick(self.db, self.ag)
+        rows = {r["form"]: r["state"] for r in self.db.execute("select form, state from items where parent=?", (self.a,))}
+        self.assertEqual(rows, {"big": "running", "tiny1": "cancelled", "tiny2": "cancelled"})
+        b = self.db.execute("select selector from items where form like 'bundle: small subtypes%'").fetchone()
+        self.assertIn("s2", b[0]); self.assertIn("s3", b[0])
+
     def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
         self.db.execute("insert or replace into config values('max_split_depth','1')")
         kid = ppq.add_item(self.db, "A/sub", "hole", 5, 50, 1, parent=self.a)

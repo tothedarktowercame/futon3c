@@ -77,7 +77,9 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "kind": "paperprinter",
             # No new dispatch while the 1-minute load average is at or above this
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
-            "max_load": "26"}
+            "max_load": "26",
+            # A split's subtypes with fewer places than this are packed into one bundle.
+            "min_child_places": "20"}
 
 
 def cfg(db, key):
@@ -488,9 +490,13 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate):
                (state, result["outcome"], result.get("branch"), result.get("commit"),
                 result.get("evidence"), review, now(), item["id"]))
     children = (result.get("children") or []) if result["outcome"] == "split" else []
-    for child in children:
-        add_item(db, child.get("form", "?"), item["gap_kind"], child.get("pages"), child.get("places"),
-                 item["rank"], item["board_page"], parent=item["id"], selector=child.get("selector"))
+    kids = [(add_item(db, child.get("form", "?"), item["gap_kind"], child.get("pages"), child.get("places"),
+                      item["rank"], item["board_page"], parent=item["id"], selector=child.get("selector")),
+             child.get("places") or 0) for child in children]
+    # Subtypes below the floor do not get a session each: they go into one bundle (Joe 2026-12-19).
+    small = [k for k, places in kids if places < int(cfg(db, "min_child_places"))]
+    if len(small) >= 2:
+        bundle(db, small, f"small subtypes of {item['id']}: " + " ".join(small))
     return state
 
 
