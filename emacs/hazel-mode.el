@@ -1,6 +1,7 @@
 ;;; hazel-mode.el --- Thin compatibility layer over haz.el -*- lexical-binding: t; -*-
 
-;; futon3c's Hazel rooms predate haz.el (/home/joe/code/haz.el), which
+;; futon3c's Hazel rooms predate haz.el
+;; (https://github.com/tothedarktowercame/haz.el), which
 ;; was extracted from this file and has grown since (the hole glyph
 ;; display and per-hole menu, haz-transient tunings).  This file keeps
 ;; the `hazel-mode-' names the rooms and their tests use working, while
@@ -126,6 +127,9 @@ Thin layer over `haz-mode'; see hazel-mode.el's header.
   (setq-local font-lock-defaults '(hazel-mode--font-lock t)))
 
 ;;;###autoload
+;; .hz files open in hazel-mode, not haz-mode, so that C-c C-m keeps the
+;; room verbs of hazel-menu (e.g. the Commons review HUD on
+;; commons-release.hz) until the rooms move to haz tunings.
 (add-to-list 'auto-mode-alist '("\\.hz\\'" . hazel-mode))
 
 (provide 'hazel-mode)
