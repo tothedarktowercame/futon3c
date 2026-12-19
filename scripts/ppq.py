@@ -33,6 +33,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -79,7 +80,10 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
             "max_load": "26",
             # A split's subtypes with fewer places than this are packed into one bundle.
-            "min_child_places": "20"}
+            "min_child_places": "20",
+            # Quality checkpoint (Joe 2026-12-19): at this epoch second, or at this Claude weekly usage %
+            # (read from voxterm /usage), stop dispatch and bell checkpoint_agent once to run the batch render.
+            "checkpoint_at": "", "checkpoint_usage_pct": "", "checkpoint_agent": "", "checkpoint_fired": ""}
 
 
 def cfg(db, key):
@@ -514,7 +518,37 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate):
     return state
 
 
-def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None):
+def claude_weekly_used_pct():
+    try:
+        with urllib.request.urlopen("http://localhost:8081/usage", timeout=20) as r:
+            return float(json.load(r)["providers"]["claude"]["weekly_used_pct"])
+    except Exception:  # noqa: BLE001 - no reading means no usage trigger, not a stop
+        return None
+
+
+CHECKPOINT_PROMPT = """ppq quality checkpoint ({why}). Dispatch is stopped (target_cores 0); running items finish.
+1) Wait until `ppq.py status` shows 0 running. 2) `ppq.py ledger`: merge every PENDING fix onto a new branch
+ppq/integration-2 off base_ref in a worktree under ~/worktrees/mfuton-share/ (never in ~/code/mfuton-share).
+3) Render once, at most 4 cores: the 23-page sample plus each fix's expected pages, scored with the frozen
+checker (~/storage/paperprinter-queue/room/roomlib-r1.py) and instance answers (room/instance_answers.sh).
+4) Compare expected clears per fix, and any rises, against base. 5) Report to Joe: clears vs expected, rises,
+usage %, and whether to resume (ppq.py target 24 --cores-per-item 2)."""
+
+
+def checkpoint_due(db, t, usage_fn):
+    if cfg(db, "checkpoint_fired"):
+        return None
+    at, pct = cfg(db, "checkpoint_at"), cfg(db, "checkpoint_usage_pct")
+    if at and t >= float(at):
+        return "time limit reached"
+    if pct:
+        used = usage_fn()
+        if used is not None and used >= float(pct):
+            return f"Claude weekly usage {used:.0f}% >= {pct}%"
+    return None
+
+
+def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usage_fn=None):
     t = t or time.time()
     log = []
     for run in db.execute("select * from runs where finished_at is null").fetchall():
@@ -522,6 +556,13 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None):
         if (job.get("state") or job.get("status")) in LIVE:
             continue
         log.append((run["item_id"], finish_run(db, run, job, agency, t, gate_fn)))
+    why = checkpoint_due(db, t, usage_fn or claude_weekly_used_pct)
+    if why and not dry:
+        for k, v in (("target_cores", "0"), ("checkpoint_fired", why)):
+            db.execute("insert or replace into config values(?,?)", (k, v))
+        if cfg(db, "checkpoint_agent"):
+            agency.bell(cfg(db, "checkpoint_agent"), CHECKPOINT_PROMPT.format(why=why))
+        log.append(("checkpoint", why))
     per = int(cfg(db, "cores_per_item"))
     running = db.execute("select count(*) from runs where finished_at is null").fetchone()[0]
     slots = max(0, int(cfg(db, "target_cores")) // per - running)

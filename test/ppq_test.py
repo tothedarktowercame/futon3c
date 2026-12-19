@@ -170,6 +170,27 @@ class PpqTest(unittest.TestCase):
         rem = self.db.execute("select selector, places from items where form like 'remainder:%'").fetchone()
         self.assertIn("s0", rem[0]); self.assertEqual(rem[1], 100 + 101 + 102 + 103)
 
+    def test_checkpoint_on_usage_stops_dispatch_and_bells_once(self):
+        self.db.executemany("insert or replace into config values(?,?)",
+                            [("checkpoint_usage_pct", "40"), ("checkpoint_agent", "claude-44")])
+        ppq.tick(self.db, self.ag, usage_fn=lambda: 39.0)
+        self.assertEqual(self.ag.n, 1)                     # below the limit: normal dispatch
+        ppq.tick(self.db, self.ag, usage_fn=lambda: 41.0)
+        bells = [j for j in self.ag.jobs.values() if j["seat"] == "claude-44"]
+        self.assertEqual(len(bells), 1)
+        self.assertIn("quality checkpoint", bells[0]["prompt"])
+        self.assertEqual(ppq.cfg(self.db, "target_cores"), "0")
+        n = self.ag.n
+        self.ag.finish("job-1", result(outcome="held", evidence="x"))
+        ppq.tick(self.db, self.ag, usage_fn=lambda: 45.0)
+        self.assertEqual(self.ag.n, n)                     # no new dispatch, no second bell
+
+    def test_checkpoint_on_time(self):
+        self.db.executemany("insert or replace into config values(?,?)", [("checkpoint_at", "100")])
+        ppq.tick(self.db, self.ag, t=200.0, usage_fn=lambda: None)
+        self.assertEqual(self.ag.n, 0)
+        self.assertEqual(ppq.cfg(self.db, "checkpoint_fired"), "time limit reached")
+
     def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
         self.db.execute("insert or replace into config values('max_split_depth','1')")
         kid = ppq.add_item(self.db, "A/sub", "hole", 5, 50, 1, parent=self.a)
