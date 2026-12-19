@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Publish a ppq batch render as browsable printer pages, zero-gap pages first.
+"""Fold a ppq batch render into the aligned-proof corpus page, so progress shows in one place.
 
-Reads <render>/<page>.records.jsonl (render-page.sh output), counts printed gap marks
-(\\grammargap) per page and compares with the archive run R5-2c375a1. Writes one HTML
-reading copy per page and an index to <public>/<label>/. Incremental: a page is converted
-again only when its records change. This is a browsing copy of the printer's output, not an
-aligned or reviewed release; the reviewed corpus stays at paperprinter-aligned/current/.
+The release at paperprinter-aligned/current/ is plain HTML. This makes a new release beside it
+(hard links to the base release's pages, so it costs no space), adds the batch render's printer
+output under printer/, and adds a column "Gaps now" to the index: the printed gap marks
+(\\grammargap) per page at the render's producer commit, linked to that page, with the archive
+run R5-2c375a1's count beside it. A summary line reports how far the render has got. Then
+current/ is pointed at the new release. Incremental: a page is converted again only when its
+records change; rerun while the render is in progress to keep the page current.
 """
 
 import argparse
 import hashlib
 import html
 import json
+import os
+import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,14 +24,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paperprinter_browse  # noqa: E402
 
+ROOT = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned")
+BASE_RELEASE = "20261217T182250Z-ca817d947f0947bf"
+R5 = Path.home() / "storage/paperprinter-corpus/runs/R5-2c375a1/rows"
+STATE = Path.home() / "storage/paperprinter-queue/publish"
 LEAN = "https://github.com/tothedarktowercame/apm-lean/blob/bcdbf5832090f525d3ee89d45bca72c64024d09e/problems/{p}/lean/Main.lean"
-BASE = Path.home() / "storage/paperprinter-corpus/runs/R5-2c375a1/rows"
-PUBLIC = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/ppq")
 CONVERTER = Path.home() / ".local/bin/latexml_oxide"
 
 
 def marks(path):
-    """(gap marks, records, records with a proof error) for one records.jsonl."""
+    """(gap marks, records, records not printed) for one records.jsonl."""
     gaps = recs = errs = 0
     for line in path.read_text().splitlines():
         if not line.strip():
@@ -34,67 +41,107 @@ def marks(path):
         r = json.loads(line)
         recs += 1
         gaps += (r.get("proof") or "").count("\\grammargap{")
-        errs += bool(r.get("error") or r.get("proof_error") or r.get("walk_exhausted") or not (r.get("proof") or "").strip())
+        errs += bool(r.get("error") or r.get("proof_error") or r.get("walk_exhausted")
+                     or not (r.get("proof") or "").strip())
     return gaps, recs, errs
 
 
-def publish(render, label, public=PUBLIC, base=BASE):
-    out = public / label
-    (out / "pages").mkdir(parents=True, exist_ok=True)
-    state_path = out / "state.json"
+def convert(render, release, label):
+    """Convert new or changed pages; return {page: row} for every rendered page."""
+    STATE.mkdir(parents=True, exist_ok=True)
+    state_path = STATE / f"{label}.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
-    rows = []
+    out = release / "printer"
+    out.mkdir(exist_ok=True)
     for rec in sorted(render.glob("*.records.jsonl")):
         page = rec.name.split(".")[0]
         digest = hashlib.sha256(rec.read_bytes()).hexdigest()
+        if state.get(page, {}).get("sha") == digest and (out / f"{page}.html").exists():
+            continue
         gaps, recs, errs = marks(rec)
         if recs == 0:
             continue
-        b = base / rec.name
-        before = marks(b)[0] if b.exists() else None
-        html_ok = state.get(page, {}).get("sha") == digest and (out / "pages" / f"{page}.html").exists()
-        if not html_ok:
-            try:
-                doc, _ = paperprinter_browse.machine(page, rec, LEAN.format(p=page), CONVERTER)
-                (out / "pages" / f"{page}.html").write_text(doc)
-                html_ok = True
-            except Exception as exc:  # a page that will not convert is listed, not fatal
-                print(f"{page}: {exc}", file=sys.stderr)
-        state[page] = {"sha": digest if html_ok else None, "gaps": gaps, "before": before,
-                       "records": recs, "errors": errs}
-        rows.append((page, gaps, before, recs, errs, html_ok))
+        ok = False
+        try:
+            doc, _ = paperprinter_browse.machine(page, rec, LEAN.format(p=page), CONVERTER)
+            (out / f"{page}.html").write_text(doc)
+            ok = True
+        except Exception as exc:  # listed without a link, not fatal
+            print(f"{page}: {exc}", file=sys.stderr)
+        before = marks(R5 / rec.name)[0] if (R5 / rec.name).exists() else None
+        state[page] = {"sha": digest, "gaps": gaps, "records": recs, "not_printed": errs,
+                       "r5": before, "html": ok}
     state_path.write_text(json.dumps(state, indent=1))
-    zero = [r for r in rows if r[1] == 0 and r[4] == 0]
-    new_zero = [r for r in zero if r[2] not in (0, None)]
-    rows.sort(key=lambda r: (r[1] != 0 or r[4] != 0, not (r[2] not in (0, None) and r[1] == 0), r[1], r[0]))
+    return state
 
-    def cell(r):
-        page, gaps, before, recs, errs, ok = r
-        name = f'<a href="pages/{page}.html">{page}</a>' if ok else page
-        tag = " <b>new</b>" if r in new_zero else ""
-        cur = public.parent / "current"
-        aligned = next((f'<a href="../../current/{d}/{page}.html">{label}</a>'
-                        for d, label in (("pages", "aligned"), ("browse", "earlier view"))
-                        if (cur / d / f"{page}.html").exists()), "")
-        return (f"<tr><td>{name}{tag}</td><td>{gaps}</td><td>{'' if before is None else before}</td>"
-                f"<td>{recs}</td><td>{errs or ''}</td><td>{aligned}</td></tr>")
+
+def index(base_html, state, label, total):
+    rendered = len(state)
+    zero = sum(1 for s in state.values() if s["gaps"] == 0 and not s["not_printed"])
+    was_zero = sum(1 for s in state.values() if s["r5"] == 0)
+    newly = sum(1 for s in state.values() if s["gaps"] == 0 and not s["not_printed"] and s["r5"])
+    both = [v for v in state.values() if v["r5"] is not None]
+    gaps_now = sum(v["gaps"] for v in both)
+    gaps_r5 = sum(v["r5"] for v in both)
+    rose = sorted(p for p, v in state.items() if v["r5"] is not None and v["gaps"] > v["r5"])
+    fell = sum(1 for v in both if v["gaps"] < v["r5"])
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    index = (f'<!doctype html><meta charset="utf-8"><title>PaperPrinter batch render {html.escape(label)}</title>'
-             f'<style>body{{font-family:sans-serif;margin:2em}}td,th{{padding:2px 10px;text-align:left}}'
-             f'tr:nth-child(even){{background:#f4f4f4}}</style>'
-             f'<h1>PaperPrinter batch render {html.escape(label)}</h1>'
-             f'<p>Updated {stamp}. Printer output at the repair-queue integration head, rendered page by page; '
-             f'{len(rows)} pages so far. <b>{len(zero)} pages print no gap mark</b>, {len(new_zero)} of them '
-             f'had gap marks in the archive run R5-2c375a1 (marked <b>new</b>). Gap marks are the printer\'s own '
-             f'<code>[gap …]</code> notes; a page with none can still have defects a reader would catch. '
-             f'This is a browsing copy, not a reviewed release: <a href="../../current/">aligned proofs</a> · '
-             f'<a href="../../../paperprinter-board/ppq.html">repair queue</a>.</p>'
-             f'<table><tr><th>page</th><th>gap marks now</th><th>in R5</th><th>records</th>'
-             f'<th>records not printed</th><th></th></tr>{"".join(cell(r) for r in rows)}</table>')
-    tmp = out / "index.html.tmp"
-    tmp.write_text(index)
-    tmp.replace(out / "index.html")
-    return len(rows), len(zero), len(new_zero)
+    summary = (f'<p class="summary" id="batch-render">Batch render at printer commit <code>{label}</code>, '
+               f'{stamp}: <b>{rendered} of {total} pages rendered</b>'
+               f'{" (still rendering; this page updates every few minutes)" if rendered < total else ""}. '
+               f'{zero} print no gap mark ({newly} of them had gap marks in the archive run R5, '
+               f'where {was_zero} of these pages had none). On the {len(both)} rendered pages that R5 also printed, '
+               f'gap marks went from {gaps_r5} to {gaps_now}: {fell} pages fell, {len(rose)} rose'
+               f'{" (" + ", ".join(rose) + ")" if rose else ""}; '
+               f'{rendered - len(both)} pages have no R5 count to compare. The <b>Gaps now</b> column links each rendered page to '
+               f'its new printer output; a page with no gap mark can still have defects a reader would '
+               f'catch. <a href="../../paperprinter-board/ppq.html">Repair queue progress</a>.</p>')
+    t = base_html.replace('<div class="controls">', summary + '<div class="controls">', 1)
+    t = t.replace('<th>Next step</th>',
+                  '<th aria-sort="none"><button type="button" data-sort="now">Gaps now '
+                  f'<small>({html.escape(label)})</small></button></th><th>Next step</th>', 1)
+    t = t.replace('<option value="defects-zero">',
+                  '<option value="now-zero">No gap mark now</option>'
+                  '<option value="now-positive">Gap marks now</option>'
+                  '<option value="now-missing">Not rendered yet</option><option value="defects-zero">', 1)
+
+    def row(m):
+        tr = m.group(0)
+        page = re.search(r'data-page="([^"]+)"', tr).group(1)
+        s = state.get(page)
+        if s is None:
+            now, cell = "", '<td class="metric unavailable">rendering…</td>'
+        else:
+            now = "" if s["not_printed"] and s["gaps"] == 0 else str(s["gaps"])
+            shown = f'<a href="printer/{page}.html">{s["gaps"]}</a>' if s["html"] else str(s["gaps"])
+            cls = "metric zero" if s["gaps"] == 0 and not s["not_printed"] else "metric"
+            extra = f' <small>(R5 {s["r5"]})</small>' if s["r5"] is not None else ""
+            miss = f' <small>{s["not_printed"]} of {s["records"]} not printed</small>' if s["not_printed"] else ""
+            cell = f'<td class="{cls}">{shown}{extra}{miss}</td>'
+        tr = tr.replace(' data-action=', f' data-now="{now}" data-action=', 1)
+        cells = tr.rsplit("<td>", 1)  # the last cell is "Next step"
+        return cells[0] + cell + "<td>" + cells[1]
+    return re.sub(r'<tr data-status=.*?</tr>', row, t, flags=re.S)
+
+
+def publish(render, label, root=ROOT, base=BASE_RELEASE):
+    base_dir = root / "releases" / base
+    release = root / "releases" / f"{base}-ppq-{label}"
+    if not release.exists():
+        subprocess.run(["cp", "-al", str(base_dir), str(release)], check=True)
+        (release / "index.html").unlink()  # hard link to the base; replaced below, never edited in place
+    state = convert(render, release, label)
+    total = len(re.findall(r'<tr data-status=', (base_dir / "index.html").read_text()))
+    page = index((base_dir / "index.html").read_text(), state, label, total)
+    tmp = release / "index.html.tmp"
+    tmp.write_text(page)
+    tmp.replace(release / "index.html")
+    link = root / "current.tmp"
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    os.symlink(f"releases/{release.name}", link)
+    os.replace(link, root / "current")
+    return len(state), total
 
 
 def main(argv=None):
@@ -102,8 +149,8 @@ def main(argv=None):
     ap.add_argument("render", type=Path)
     ap.add_argument("label")
     a = ap.parse_args(argv)
-    n, z, nz = publish(a.render, a.label)
-    print(f"{n} pages, {z} with no gap mark, {nz} newly so")
+    n, total = publish(a.render, a.label)
+    print(f"{n} of {total} pages rendered and published in current/")
 
 
 if __name__ == "__main__":
