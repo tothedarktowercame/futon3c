@@ -115,6 +115,22 @@ class PpqTest(unittest.TestCase):
         self.assertEqual(self.state(kid)[0], "held")
         self.assertEqual(self.db.execute("select count(*) from items where parent=?", (kid,)).fetchone()[0], 0)
 
+    def test_prose_queue_gates_the_record_and_feeds_back_its_errors(self):
+        self.db.execute("insert or replace into config values('kind','prose-to-hole')")
+        rec = ppq.WORK / self.a / "record.json"
+        rec.parent.mkdir(parents=True); rec.write_text("{}")
+        verdicts = [["IZ-route: excerpt is not the text of x lines 1-2"], []]
+        gate = lambda record: verdicts.pop(0)
+        ppq.tick(self.db, self.ag, gate_fn=gate)
+        self.assertIn("CITED HOLES", self.ag.jobs["job-1"]["prompt"])
+        self.ag.finish("job-1", result(outcome="holes", record=str(rec), evidence="3 residuals"))
+        ppq.tick(self.db, self.ag, gate_fn=gate)
+        self.assertEqual(tuple(self.state(self.a)), ("running", 1, "gate-failed"))
+        self.assertIn("IZ-route: excerpt is not", self.ag.jobs["job-2"]["prompt"])
+        self.ag.finish("job-2", result(outcome="holes", record=str(rec), evidence="3 residuals"))
+        ppq.tick(self.db, self.ag, gate_fn=gate)
+        self.assertEqual(tuple(self.state(self.a)), ("done", 2, "holes"))
+
     def test_result_line_must_be_well_formed(self):
         self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"done"}'))
         self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"split","children":[]}'))

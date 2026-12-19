@@ -41,7 +41,9 @@ WORK = DB.parent / "items"
 BOARD = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-board")
 AGENCY = os.environ.get("PPQ_AGENCY", "http://127.0.0.1:7070")
 RESULT_PREFIX = "PPQ_RESULT:"
-OUTCOMES = {"split", "fix", "false-positive", "held"}
+OUTCOMES = {"split", "fix", "false-positive", "held", "holes"}
+QUEUE_ROOT = Path("/home/joe/storage/ppq-queues")
+GATE = Path(__file__).resolve().parent / "prose_to_hole_gate.py"
 MAX_ATTEMPTS = 2
 EXHAUSTED_SECONDS = 3600
 JOB_TIMEOUT_MS = 90 * 60 * 1000
@@ -69,7 +71,9 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             # it must fix, show a false positive, or hold.  Stops split-of-split chains.
             "max_split_depth": "2",
             # The producer commit fixes branch from; must contain the corpus run's tip.
-            "base_ref": "linux-parity"}
+            "base_ref": "linux-parity",
+            # paperprinter (gap types) or prose-to-hole (sources -> cited holes)
+            "kind": "paperprinter"}
 
 
 def cfg(db, key):
@@ -291,6 +295,68 @@ End your reply with exactly one line of this form (JSON on one line):
 children is non-empty only for split."""
 
 
+FACETS = """Arthur: composition, compatibility, complementarity
+Simondon: antagonism, corrective artifice, associated milieu, recurrence
+Cybersyn: viability, variety, channel, escalation, autonomy boundary
+Illich: access, user control, dependency, monopoly, limit
+Ostrom: boundary, rule fit, monitoring, conflict, revision, nesting
+MaxNeef: holder need, satisfier, synergy, inhibition, destruction
+Lucas: participation, alternative purpose, production knowledge
+Mondragon: education, member authority, capital, federation, maintenance
+AIF: observation, belief, selection, enactment, assurance
+BenefitHarm: holder effect, exposure, counterfactual, confirmation, persistence, harm review"""
+
+
+def prose_prompt(item, attempt, cores=1, last_error=None):
+    workdir = WORK / item["id"]
+    retry = (f"\nYour previous attempt failed the gate with:\n{last_error}\nFix exactly that.\n"
+             if last_error else "")
+    return f"""Requisition: E-prose-to-hole — prose-to-hole item {item['id']}
+Prose-to-hole item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
+{retry}
+Subject: {item['form']}
+Sources (paths under ~/code; read all of them, and only these plus files they link that you need):
+{item['selector']}
+
+Task: turn what these sources want, and what remains unsupplied, into an Account(FUTON) entry whose
+residuals are CITED HOLES. Coding agents are compilers for text: a hole must carry its source prose
+forward, never replace it with a one-line summary.
+
+Do not read RIGHT-ACTION-FUTON-ACCOUNT-V0.md, account.json, or E-prose-to-hole.md: this run is a
+blind calibration against entries written by hand.
+
+Rules:
+- One residual per distinct want or open question the sources state. Do not invent wants they do not
+  state, and do not turn activity or silence into a want.
+- Each residual's hole is one of:
+  value-missing: the source states the want; the residual's question names the typed value or
+    evidence that would satisfy it (not the want restated). E.g. a stated want "make X worth using" ->
+    question "whether X reduces total effort compared with the route people actually use".
+  want-unknown: the source does not yet say what is wanted (common at IDENTIFY). The question names
+    what the operator or the next phase must supply. Keep it open; do not guess.
+- Cite each residual: the exact file (path relative to ~/code), line range, the file's sha256, and the
+  verbatim excerpt of those lines (copy, do not paraphrase). Put your paraphrase in "reading".
+- Judgments record what the sources say, one per lens listed in "material" (exactly one each).
+  standing is one of: source, reported, historical, proposed, open.
+- Lens and facet must come from this vocabulary (lens: facets):
+{FACETS}
+
+Write {workdir}/record.json with this shape:
+{{"entry": {{"subject": "{item['form']}", "scope": "prose-to-hole/{item['id']}", "material": ["<lens>", ...],
+   "judgments": [{{"lens": "...", "facet": "...", "standing": "...", "source": "<path>#<anchor>", "statement": "<clause>"}}],
+   "receipts": [],
+   "residuals": [{{"id": "<SHORT-id>", "lens": "...", "facet": "...", "kind": "<slug>", "close_with": "",
+                  "question": "whether/which/how ..."}}]}},
+ "cites": {{"<SHORT-id>": {{"path": "...", "lines": [first, last], "sha256": "...", "excerpt": "...",
+                          "reading": "...", "hole": "value-missing|want-unknown"}}}}}}
+Then run:  python3 {GATE} {workdir}/record.json
+and correct the record until it prints PASS.
+
+Budget: about 15 minutes, at most {cores} core(s). No other agents.
+End your reply with exactly one line (JSON on one line):
+{RESULT_PREFIX}{{"outcome":"holes|held","record":"{workdir}/record.json","evidence":"N residuals: a value-missing, b want-unknown; one sentence on anything uncertain"}}"""
+
+
 def parse_result(text):
     lines = [l[len(RESULT_PREFIX):].strip() for l in (text or "").splitlines()
              if l.strip().startswith(RESULT_PREFIX)]
@@ -314,7 +380,14 @@ def provider_ok(db, provider, t):
     return not row or row[0] <= t
 
 
-def finish_run(db, run, job, agency, t):
+def default_gate(record):
+    spec = __import__("importlib.util").util.spec_from_file_location("prose_to_hole_gate", GATE)
+    mod = __import__("importlib.util").util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.gate(record)
+
+
+def finish_run(db, run, job, agency, t, gate_fn=default_gate):
     item = db.execute("select * from items where id=?", (run["item_id"],)).fetchone()
     text = job.get("result") or job.get("terminal-message") or job.get("error") or ""
     started = job.get("started-at") or run["started_at"]
@@ -344,6 +417,21 @@ def finish_run(db, run, job, agency, t):
         db.execute("update items set state=?, attempts=?, evidence=?, updated_at=? where id=?",
                    (state, attempts, f"no {RESULT_PREFIX} line; job state {job.get('state')}", now(), item["id"]))
         return state
+    if cfg(db, "kind") == "prose-to-hole" and result["outcome"] == "holes":
+        try:
+            record = json.loads(Path(result.get("record") or WORK / item["id"] / "record.json").read_text())
+            errors = gate_fn(record)
+        except (OSError, ValueError) as exc:
+            errors = [f"record unreadable: {exc}"]
+        if errors:
+            attempts = item["attempts"] + 1
+            state = "held" if attempts >= MAX_ATTEMPTS else "ready"
+            db.execute("update items set state=?, attempts=?, outcome='gate-failed', evidence=?, updated_at=? "
+                       "where id=?", (state, attempts, "\n".join(errors)[:4000], now(), item["id"]))
+            return state
+        db.execute("update items set state='done', outcome='holes', evidence=?, attempts=attempts+1, "
+                   "updated_at=? where id=?", (result.get("evidence"), now(), item["id"]))
+        return "done"
     if result["outcome"] == "split" and depth(db, item["id"]) >= int(cfg(db, "max_split_depth")):
         db.execute("update items set state='held', outcome='split-refused', evidence=?, attempts=attempts+1, "
                    "updated_at=? where id=?",
@@ -365,14 +453,14 @@ def finish_run(db, run, job, agency, t):
     return state
 
 
-def tick(db, agency, t=None, dry=False):
+def tick(db, agency, t=None, dry=False, gate_fn=default_gate):
     t = t or time.time()
     log = []
     for run in db.execute("select * from runs where finished_at is null").fetchall():
         job = agency.job(run["job_id"])
         if (job.get("state") or job.get("status")) in LIVE:
             continue
-        log.append((run["item_id"], finish_run(db, run, job, agency, t)))
+        log.append((run["item_id"], finish_run(db, run, job, agency, t, gate_fn)))
     per = int(cfg(db, "cores_per_item"))
     running = db.execute("select count(*) from runs where finished_at is null").fetchone()[0]
     slots = max(0, int(cfg(db, "target_cores")) // per - running)
@@ -392,9 +480,13 @@ def tick(db, agency, t=None, dry=False):
                           order by rank, parent is null, places desc""").fetchall()
     for seat, item in zip(seats, ready):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
-        prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1,
-                            can_split=depth(db, item["id"]) < int(cfg(db, "max_split_depth")),
-                            base=cfg(db, "base_ref"))
+        if cfg(db, "kind") == "prose-to-hole":
+            prompt = prose_prompt(item, item["attempts"] + 1, per,
+                                  item["evidence"] if item["outcome"] == "gate-failed" else None)
+        else:
+            prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1,
+                                can_split=depth(db, item["id"]) < int(cfg(db, "max_split_depth")),
+                                base=cfg(db, "base_ref"))
         if dry:
             log.append((item["id"], f"would dispatch to {seat['name']}"))
             continue
@@ -442,7 +534,9 @@ def status(db, out=sys.stdout):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--db", type=Path, default=DB)
+    ap.add_argument("--db", type=Path, default=None)
+    ap.add_argument("--queue", default="paperprinter",
+                    help="queue name; paperprinter uses the original database, others live under " + str(QUEUE_ROOT))
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("seed"); s.add_argument("--top", type=int, default=10)
     s.add_argument("--kind", action="append", help="hole, flag, reader, run (default all)")
@@ -463,7 +557,10 @@ def main(argv=None):
         s = sub.add_parser(name); s.add_argument("id"); s.add_argument("--why")
         s.add_argument("--subtree", action="store_true", help="also every descendant not yet running")
     a = ap.parse_args(argv)
-    db = connect(a.db)
+    global WORK
+    path = a.db or (DB if a.queue == "paperprinter" else QUEUE_ROOT / a.queue / "queue.sqlite")
+    WORK = Path(path).parent / "items"
+    db = connect(path)
     if a.cmd == "seed":
         # Most widespread first, as the board's index ranks them (queue.tsv's own
         # rank column orders by sole blockers).
