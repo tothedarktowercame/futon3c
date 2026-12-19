@@ -83,6 +83,7 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "min_child_places": "20",
             # Quality checkpoint (Joe 2026-12-19): at this epoch second, or at this Claude weekly usage %
             # (read from voxterm /usage), stop dispatch and bell checkpoint_agent once to run the batch render.
+            "integration_worktree": "",
             "checkpoint_at": "", "checkpoint_usage_pct": "", "checkpoint_agent": "", "checkpoint_fired": ""}
 
 
@@ -518,6 +519,51 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate):
     return state
 
 
+def _git(wt, *args, check=False):
+    return subprocess.run(["git", "-C", str(wt), *args], capture_output=True, text=True, check=check)
+
+
+def _union_json(wt, path):
+    """Readings tables are flat {name: reading} maps that every fix appends to: merge by key union."""
+    ours, theirs = (json.loads(_git(wt, "show", f":{n}:{path}").stdout or "{}") for n in (2, 3))
+    clash = [k for k in theirs if k in ours and ours[k] != theirs[k]]
+    merged = {**theirs, **ours}
+    (Path(wt) / path).write_text(json.dumps(merged, indent=1, ensure_ascii=False) + "\n")
+    _git(wt, "add", path)
+    return clash
+
+
+def integrate(db, item_id, sha, wt=None):
+    """Merge one fix onto the integration branch as soon as it lands (a merge queue), so the next
+    worker starts from every earlier fix. Readings-table conflicts are resolved by key union; any
+    other conflict sends the item back to be rebased by a fresh session. Returns a short status."""
+    wt = Path(wt or cfg(db, "integration_worktree") or "")
+    if not str(wt) or not wt.exists() or not sha:
+        return "no-integration"
+    if _git(wt, "merge-base", "--is-ancestor", sha, "HEAD").returncode == 0:
+        return "already"
+    r = _git(wt, "merge", "--no-edit", "-q", sha)
+    if r.returncode != 0:
+        files = _git(wt, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        if files and all(f.endswith("-readings.json") for f in files):
+            for f in files:
+                _union_json(wt, f)
+            r = _git(wt, "commit", "--no-edit", "-q")
+        if r.returncode != 0:
+            _git(wt, "merge", "--abort")
+            head = _git(wt, "rev-parse", "--short", "HEAD").stdout.strip()
+            db.execute("""update items set state='ready', outcome='rebase', selector=coalesce(selector,'')||?,
+                          updated_at=? where id=?""",
+                       (f"\nREBASE: your earlier fix {sha[:10]} conflicts with the integration branch in "
+                        f"{', '.join(files)}. Start a fresh branch from {head}, re-apply the same change "
+                        f"(git cherry-pick {sha[:10]} and resolve), keeping both sides' intent; report fix.",
+                        now(), item_id))
+            return "conflict: " + " ".join(files)
+    head = _git(wt, "rev-parse", "--short", "HEAD").stdout.strip()
+    db.execute("insert or replace into config values('base_ref',?)", (head,))
+    return "integrated " + head
+
+
 def claude_weekly_used_pct():
     try:
         with urllib.request.urlopen("http://localhost:8081/usage", timeout=20) as r:
@@ -555,7 +601,12 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
         job = agency.job(run["job_id"])
         if (job.get("state") or job.get("status")) in LIVE:
             continue
-        log.append((run["item_id"], finish_run(db, run, job, agency, t, gate_fn)))
+        state = finish_run(db, run, job, agency, t, gate_fn)
+        log.append((run["item_id"], state))
+        if state == "done" and cfg(db, "integration_worktree"):
+            row = db.execute("select outcome, commit_sha from items where id=?", (run["item_id"],)).fetchone()
+            if row["outcome"] == "fix":
+                log.append((run["item_id"], integrate(db, run["item_id"], row["commit_sha"])))
     why = checkpoint_due(db, t, usage_fn or claude_weekly_used_pct)
     if why and not dry:
         for k, v in (("target_cores", "0"), ("checkpoint_fired", why)):
@@ -669,6 +720,7 @@ def main(argv=None):
     sub.add_parser("status")
     s = sub.add_parser("bundle", help="pack small items into one item (members are cancelled)")
     s.add_argument("ids", nargs="+"); s.add_argument("--label")
+    s = sub.add_parser("integrate", help="merge pending fixes onto the integration worktree now")
     sub.add_parser("ledger", help="fixes made, and whether each is already in base_ref")
     s = sub.add_parser("target", help="set the core load-out; seats are minted to fit")
     s.add_argument("cores", type=int); s.add_argument("--cores-per-item", type=int)
@@ -722,6 +774,10 @@ def main(argv=None):
         status(db)
     elif a.cmd == "bundle":
         print(bundle(db, a.ids, a.label)); db.commit()
+    elif a.cmd == "integrate":
+        for r in db.execute("select id, commit_sha from items where outcome='fix' order by updated_at").fetchall():
+            print(r["id"], integrate(db, r["id"], r["commit_sha"]))
+        db.commit()
     elif a.cmd == "ledger":
         ledger(db)
     elif a.cmd == "config":

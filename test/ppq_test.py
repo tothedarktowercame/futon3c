@@ -191,6 +191,43 @@ class PpqTest(unittest.TestCase):
         self.assertEqual(self.ag.n, 0)
         self.assertEqual(ppq.cfg(self.db, "checkpoint_fired"), "time limit reached")
 
+    def _repo(self):
+        import subprocess as sp
+        d = Path(self.tmp.name) / "repo"; d.mkdir()
+        g = lambda *a: sp.run(["git", "-C", str(d), *a], capture_output=True, text=True, check=True).stdout.strip()
+        g("init", "-q", "-b", "main"); g("config", "user.email", "t@t"); g("config", "user.name", "t")
+        (d / "x-readings.json").write_text(json.dumps({"a": "A"}, indent=1) + "\n")
+        (d / "code.py").write_text("x = 1\n")
+        g("add", "."); g("commit", "-qm", "base")
+        def branch(name, edit):
+            g("checkout", "-q", "-b", name, "main"); edit(d); g("commit", "-qam", name)
+            sha = g("rev-parse", "HEAD"); g("checkout", "-q", "main"); return sha
+        def add_reading(k):
+            def f(d):
+                m = json.loads((d / "x-readings.json").read_text()); m[k] = k.upper()
+                (d / "x-readings.json").write_text(json.dumps(m, indent=1) + "\n")
+            return f
+        def code(v):
+            return lambda d: (d / "code.py").write_text(f"x = {v}\n")
+        return d, g, branch, add_reading, code
+
+    def test_integrate_unions_readings_and_requeues_code_conflicts(self):
+        d, g, branch, add_reading, code = self._repo()
+        r1, r2 = branch("r1", add_reading("b")), branch("r2", add_reading("c"))
+        c1, c2 = branch("c1", code(2)), branch("c2", code(3))
+        self.db.execute("insert or replace into config values('integration_worktree',?)", (str(d),))
+        for iid, sha in (("i1", r1), ("i2", r2), ("i3", c1), ("i4", c2)):
+            ppq.add_item(self.db, iid, "hole", 1, 1, 9)
+        ids = [r[0] for r in self.db.execute("select id from items where form in ('i1','i2','i3','i4') order by form")]
+        out = [ppq.integrate(self.db, i, sha) for i, sha in zip(ids, (r1, r2, c1, c2))]
+        self.assertTrue(out[0].startswith("integrated")); self.assertTrue(out[1].startswith("integrated"))
+        self.assertTrue(out[2].startswith("integrated")); self.assertTrue(out[3].startswith("conflict"))
+        self.assertEqual(json.loads((d / "x-readings.json").read_text()), {"a": "A", "b": "B", "c": "C"})
+        st = self.db.execute("select state, outcome, selector from items where id=?", (ids[3],)).fetchone()
+        self.assertEqual((st[0], st[1]), ("ready", "rebase")); self.assertIn("REBASE", st[2])
+        self.assertEqual(g("status", "--porcelain"), "")             # no merge left half-done
+        self.assertEqual(ppq.cfg(self.db, "base_ref"), g("rev-parse", "--short", "HEAD"))
+
     def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
         self.db.execute("insert or replace into config values('max_split_depth','1')")
         kid = ppq.add_item(self.db, "A/sub", "hole", 5, 50, 1, parent=self.a)
