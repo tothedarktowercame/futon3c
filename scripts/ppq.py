@@ -256,6 +256,7 @@ def job_usage(job):
 # ---------------------------------------------------------------- prompt
 
 BUNDLE = "bundle: "
+MAX_CHILDREN = 5  # Joe 2026-12-19: a seat fixes heterogeneous causes together; a split is not a leaf factory
 
 
 def bundle(db, ids, label=None):
@@ -288,10 +289,10 @@ def prompt_for(item, parent, attempt, can_split=True, base="linux-parity"):
                f"Families (parent type | subtype | selector | pages/places):\n{item['selector']}\n")
     workdir = WORK / item["id"]
     cores = item["cores"] if "cores" in item.keys() else 4
-    split_line = ("""- split: if the places do not share one cause, partition them by a typed attribute (as REPORT.md
-  splits G4 by immediate owner) into 2-8 subtypes with counts. Do not fix anything.
-""" if can_split else """(split is not available: this item is already a subtype of a subtype. If the places still
- have several causes, fix the largest cause and say in the evidence what is left.)
+    nmax = MAX_CHILDREN
+    split_line = (f"""- split: ONLY if the item is too large to start on at all. Partition by a typed attribute (as REPORT.md
+  splits G4 by immediate owner) into at most {nmax} subtypes with counts.
+""" if can_split else """(split is not available: this item is already a subtype of a subtype.)
 """)
     return f"""Requisition: E-paperprinter-cleanup — ppq item {item['id']}
 PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
@@ -307,8 +308,13 @@ Never edit ~/code/mfuton-share itself and do not merge. Put notes and evidence i
 Worked example of the method (read the REPORT first, it is short):
   /home/joe/storage/paperprinter-aligned/g4-readable.iHZI3g/REPORT.md and equality/FIX-24.md
 
+Several causes in one item are NORMAL, not a reason to split. Fix as many causes as you can in this
+session, largest first, one commit per cause on the same branch. Hand back only what you could not fix,
+as at most {nmax} remainder subtypes in "children" (outcome still "fix"). Splitting everything down to
+single-cause leaves costs a session per leaf; do not do it.
+
 Do exactly ONE of these:
-{split_line}- fix: one producer change on your branch. Do NOT verify it by rendering: fixes go into a ledger and
+{split_line}- fix: one or more producer changes on your branch. Do NOT verify it by rendering: fixes go into a ledger and
   are checked together in one batch render at the end of the cycle. Instead, in the commit message and
   in evidence, name the pages and places you expect the change to clear (from the archive rows), so the
   batch check can test that. Commit with a message that names this item id.
@@ -325,12 +331,13 @@ walk.jsonl per page). Renders are expensive on a shared machine: only when a fie
 neither (e.g. the lemma a gap mark names at the base), render at most 2 pages, render step only
 (~/storage/paperprinter-aligned/campaign/units/arg-proofs/bin/render-page.sh <worktree> <page> <outdir>),
 no dump.py, no score.py. No census or corpus-wide rerun.
-Budget: about 30 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
+Budget: about 40 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
 above. Report plainly; a short honest result is worth more than an exhaustive one.
 
 End your reply with exactly one line of this form (JSON on one line):
 {RESULT_PREFIX}{{"outcome":"{'split|' if can_split else ''}fix|false-positive|held","branch":null,"commit":null,"evidence":"one or two sentences","children":[{{"form":"short subtype name","selector":"typed rule for membership","pages":0,"places":0}}]}}
-children is non-empty only for split."""
+children: the subtypes of a split, or the unfixed remainder of a fix; at most {nmax}; empty otherwise.
+"commit" is the last commit on the branch."""
 
 
 FACETS = """Arthur: composition, compatibility, complementarity
@@ -489,7 +496,14 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate):
                   attempts=attempts+1, updated_at=? where id=?""",
                (state, result["outcome"], result.get("branch"), result.get("commit"),
                 result.get("evidence"), review, now(), item["id"]))
-    children = (result.get("children") or []) if result["outcome"] == "split" else []
+    children = (result.get("children") or []) if result["outcome"] in ("split", "fix") else []
+    if len(children) > MAX_CHILDREN:  # keep the largest, pack the rest into one remainder
+        children = sorted(children, key=lambda c: -(c.get("places") or 0))
+        rest = children[MAX_CHILDREN - 1:]
+        children = children[:MAX_CHILDREN - 1] + [{
+            "form": f"remainder: {len(rest)} subtypes", "pages": max(c.get("pages") or 0 for c in rest),
+            "places": sum(c.get("places") or 0 for c in rest),
+            "selector": "; ".join(f"{c.get('form')}: {c.get('selector')}" for c in rest)}]
     kids = [(add_item(db, child.get("form", "?"), item["gap_kind"], child.get("pages"), child.get("places"),
                       item["rank"], item["board_page"], parent=item["id"], selector=child.get("selector")),
              child.get("places") or 0) for child in children]

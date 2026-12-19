@@ -158,6 +158,18 @@ class PpqTest(unittest.TestCase):
         b = self.db.execute("select selector from items where form like 'bundle: small subtypes%'").fetchone()
         self.assertIn("s2", b[0]); self.assertIn("s3", b[0])
 
+    def test_fix_with_remainder_creates_children_capped(self):
+        ppq.tick(self.db, self.ag)
+        self.assertIn("Several causes in one item are NORMAL", self.ag.jobs["job-1"]["prompt"])
+        kids = [{"form": f"r{i}", "selector": f"s{i}", "places": 100 + i} for i in range(8)]
+        self.ag.finish("job-1", result(outcome="fix", branch="ppq/x", commit="abc", evidence="e", children=kids))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.state(self.a)[0], "done")
+        forms = [r[0] for r in self.db.execute("select form from items where parent=?", (self.a,))]
+        self.assertEqual(len(forms), ppq.MAX_CHILDREN)
+        rem = self.db.execute("select selector, places from items where form like 'remainder:%'").fetchone()
+        self.assertIn("s0", rem[0]); self.assertEqual(rem[1], 100 + 101 + 102 + 103)
+
     def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
         self.db.execute("insert or replace into config values('max_split_depth','1')")
         kid = ppq.add_item(self.db, "A/sub", "hole", 5, 50, 1, parent=self.a)
