@@ -692,6 +692,66 @@ def status(db, out=sys.stdout):
                   f"cache read {tot[3] or 0:,}, cache write {tot[4] or 0:,}, in {tot[5] or 0:,}\n")
 
 
+def board(db, out_dir=BOARD, checkpoint=Path.home() / "storage/paperprinter-queue/checkpoint-1/compare.out"):
+    """Write ppq.html beside the gap board: each queued gap type with what its subtree has done.
+    'Places' is the scope an item was given, not places cleared; clears are measured by renders."""
+    items = [dict(r) for r in db.execute("select * from items")]
+    kids = {}
+    for it in items:
+        kids.setdefault(it["parent"], []).append(it)
+    def leaves(it):
+        ch = [c for c in kids.get(it["id"], []) if c["state"] != "cancelled"]
+        return [it] if not ch else [x for c in ch for x in leaves(c)]
+    cols = ("fix", "false-positive", "held", "ready", "running")
+    def cat(x):
+        if x["state"] == "done":
+            return x["outcome"] or "done"
+        return "held" if x["state"] == "held" else ("running" if x["state"] == "running" else "ready")
+    rows, tot = [], {c: 0 for c in cols}
+    for it in items:
+        if it["parent"] is not None or it["state"] == "cancelled":
+            continue
+        n = {c: 0 for c in cols}
+        for x in leaves(it):
+            c = cat(x)
+            if c in n:
+                n[c] += 1
+                tot[c] += 1
+        rows.append((it, n))
+    rows.sort(key=lambda r: -(r[0]["places"] or 0))
+    esc = html.escape
+    def link(it):
+        bp = it["board_page"] or ""
+        name = esc(it["form"][:140])
+        if bp.startswith(str(out_dir) + "/"):
+            return f'<a href="{esc(bp[len(str(out_dir)) + 1:])}">{name}</a>'
+        return name
+    body = "".join(f"<tr><td>{link(it)}</td><td>{it['places']}</td>"
+                   + "".join(f"<td>{n[c] or ''}</td>" for c in cols) + "</tr>" for it, n in rows)
+    cp = esc(checkpoint.read_text()) if checkpoint.exists() else "(no checkpoint yet)"
+    page = (f'<!doctype html><meta charset="utf-8"><title>PaperPrinter repair queue</title>'
+            f'<style>body{{font-family:sans-serif;margin:2em}}td,th{{padding:2px 8px;text-align:left}}'
+            f'tr:nth-child(even){{background:#f4f4f4}}pre{{font-size:12px}}</style>'
+            f'<h1>PaperPrinter repair queue (ppq)</h1><p>Updated {now()}. <a href="index.html">Gap board</a> · '
+            f'<a href="../paperprinter-aligned/current/">Aligned proofs</a></p>'
+            f'<p>Each row is a gap type from the board as queued. Columns count the leaf items of its subtree '
+            f'(after splits) by outcome. Totals: ' + ", ".join(f"{c} {tot[c]}" for c in cols) + '. '
+            f'"Places" is the scope the type was given; fixes are checked by batch renders, not per item.</p>'
+            f'<table><tr><th>gap type</th><th>places</th>' + "".join(f"<th>{c}</th>" for c in cols)
+            + f'</tr>{body}</table><h2>Last checkpoint render (frozen checker r1)</h2><pre>{cp}</pre>')
+    tmp = out_dir / "ppq.html.tmp"
+    tmp.write_text(page)
+    tmp.replace(out_dir / "ppq.html")
+    idx = out_dir / "index.html"
+    t = idx.read_text()
+    if 'href="ppq.html"' not in t:
+        t = t.replace('<a href="../paperprinter-aligned/current/">Aligned proofs</a></p>',
+                      '<a href="../paperprinter-aligned/current/">Aligned proofs</a> · '
+                      '<a href="ppq.html"><b>Repair queue progress (ppq)</b></a></p>', 1)
+        idx.write_text(t)
+    return len(rows)
+
+
 def ledger(db, out=sys.stdout, repo=Path.home() / "code/mfuton-share"):
     """Every fix, its branch and commit, and whether base_ref already contains it.
     Fixes are not rendered one by one; the batch check at the end of a cycle merges the
@@ -725,6 +785,7 @@ def main(argv=None):
     s = sub.add_parser("bundle", help="pack small items into one item (members are cancelled)")
     s.add_argument("ids", nargs="+"); s.add_argument("--label")
     s = sub.add_parser("integrate", help="merge pending fixes onto the integration worktree now")
+    sub.add_parser("board", help="write ppq.html (queue progress) beside the gap board")
     sub.add_parser("ledger", help="fixes made, and whether each is already in base_ref")
     s = sub.add_parser("target", help="set the core load-out; seats are minted to fit")
     s.add_argument("cores", type=int); s.add_argument("--cores-per-item", type=int)
@@ -761,6 +822,8 @@ def main(argv=None):
     elif a.cmd == "tick":
         for iid, what in tick(db, Agency(), dry=a.dry_run):
             print(iid, what)
+        if a.queue == "paperprinter" and not a.dry_run and BOARD.is_dir():
+            board(db)  # keep the public progress page current, once a minute with the timer
     elif a.cmd == "target":
         sets = {"target_cores": a.cores}
         if a.cores_per_item:
@@ -782,6 +845,8 @@ def main(argv=None):
         for r in db.execute("select id, commit_sha from items where outcome='fix' order by updated_at").fetchall():
             print(r["id"], integrate(db, r["id"], r["commit_sha"]))
         db.commit()
+    elif a.cmd == "board":
+        print(board(db), "gap types on", BOARD / "ppq.html")
     elif a.cmd == "ledger":
         ledger(db)
     elif a.cmd == "config":
