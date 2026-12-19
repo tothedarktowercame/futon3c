@@ -14,6 +14,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -270,6 +271,61 @@ def backfill(v1_record, adapter, code=CODE):
     return records
 
 
+def _backfill_adapter(item, raw, code):
+    repo = code / "futon3c"
+    code_rev = _git(repo, "rev-parse", "HEAD").decode().strip()
+    digest = hashlib.sha256(raw).hexdigest()
+    return {"queue": "prose-to-hole", "item": item, "seat": "backfill",
+            "job": f"backfill-dir:{item}", "model": "mechanical-backfill",
+            "code_rev": code_rev, "prompt_digest": digest, "raw_result_digest": digest}
+
+
+def backfill_dir(items_dir, code=CODE, out=sys.stdout):
+    """Backfill each immediate item/record.json into item/v2 without changing the v1 record."""
+    items_dir = Path(items_dir)
+    totals = Counter(items=0, records=0, passed=0, failed=0)
+    for item_dir in sorted((path for path in items_dir.iterdir() if path.is_dir()),
+                           key=lambda path: path.name):
+        v1_path = item_dir / "record.json"
+        if not v1_path.is_file():
+            continue
+        totals["items"] += 1
+        first_error = None
+        records = []
+        try:
+            raw = v1_path.read_bytes()
+            v1_record = json.loads(raw)
+            records = backfill(v1_record, _backfill_adapter(item_dir.name, raw, code), code=code)
+            destination = item_dir / "v2"
+            destination.mkdir(exist_ok=True)
+            for n, record in enumerate(records, 1):
+                (destination / f"record-{n}.json").write_text(
+                    json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+                provenance = record["source"].get("provenance", "committed")
+                totals[provenance] += 1
+                totals["records"] += 1
+                errors = gate.gate(record, code=code)
+                if errors:
+                    totals["failed"] += 1
+                    first_error = first_error or errors[0]
+                else:
+                    totals["passed"] += 1
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            totals["failed"] += 1
+            first_error = str(exc)
+        provenances = Counter(r["source"].get("provenance", "committed") for r in records)
+        provenance_text = ",".join(f"{name}:{count}" for name, count in sorted(provenances.items())) or "-"
+        verdicts = Counter(r["checker"]["verdict"] for r in records)
+        verdict_text = ",".join(f"{name}:{count}" for name, count in sorted(verdicts.items())) or "-"
+        status = "PASS" if first_error is None else f"FAIL {first_error}"
+        out.write(f"{item_dir.name} records={len(records)} provenance={provenance_text} "
+                  f"verdict={verdict_text} {status}\n")
+    out.write("TOTAL " + " ".join(
+        f"{name}={totals[name]}" for name in
+        ("items", "records", "committed", "sha-only", "unplaced", "passed", "failed")) + "\n")
+    return dict(totals)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -277,7 +333,12 @@ def main(argv=None):
     final.add_argument("draft", type=Path)
     final.add_argument("--adapter", required=True, type=Path)
     final.add_argument("--out", required=True, type=Path)
+    directory = sub.add_parser("backfill-dir")
+    directory.add_argument("items_dir", type=Path)
     args = parser.parse_args(argv)
+    if args.command == "backfill-dir":
+        totals = backfill_dir(args.items_dir)
+        return 1 if totals.get("failed") else 0
     draft = json.loads(args.draft.read_text())
     adapter = json.loads(args.adapter.read_text())
     records = finalize(draft, adapter, require_judged=True)

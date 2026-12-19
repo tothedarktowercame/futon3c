@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 import subprocess
 import tempfile
@@ -158,6 +159,27 @@ class FinalizeTest(unittest.TestCase):
         self.assertEqual(record["source"]["provenance"], "unplaced")
         self.assertEqual(record["checker"]["verdict"], "historical")
         self.assertEqual(gate.check_v2(record, code=self.code), [])
+
+    def test_backfill_dir_writes_v2_and_summary_without_rewriting_v1(self):
+        items = self.code / "items"
+        item = items / "g1"; item.mkdir(parents=True)
+        gold = copy.deepcopy(json.loads((gate.ACCOUNT / "account.json").read_text())[0])
+        residual = copy.deepcopy(gold["residuals"][0])
+        gold["subject"] = "mission:M-demo"
+        gold["residuals"] = [residual]
+        self.draft["entry"] = gold
+        self.draft["cites"] = {residual["id"]: self.draft["cites"]["R1"]}
+        original = json.dumps(self.draft, indent=2) + "\n"
+        (item / "record.json").write_text(original)
+        output = io.StringIO()
+        totals = v2.backfill_dir(items, code=self.code, out=output)
+        self.assertEqual(totals["passed"], 1, output.getvalue())
+        self.assertEqual(totals["committed"], 1)
+        self.assertTrue((item / "v2/record-1.json").is_file())
+        self.assertEqual((item / "record.json").read_text(), original)
+        self.assertIn("g1 records=1 provenance=committed:1 verdict=proposal-valid:1 PASS",
+                      output.getvalue())
+        self.assertIn("TOTAL items=1 records=1 committed=1", output.getvalue())
 
 
 if __name__ == "__main__":
