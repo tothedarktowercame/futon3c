@@ -1,0 +1,154 @@
+import copy
+import hashlib
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+gate = load("prose_to_hole_gate", ROOT / "scripts/prose_to_hole_gate.py")
+v2 = load("prose_to_hole_v2", ROOT / "scripts/prose_to_hole_v2.py")
+
+DATA = b"# M-demo\n\nExact cited words are here.\n"
+ADAPTER = {key: "test" for key in ("queue", "item", "seat", "job", "model", "code_rev",
+                                           "prompt_digest", "raw_result_digest")}
+
+
+class FinalizeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.code = Path(self.tmp.name)
+        self._make_repo("futon3c", {
+            "scripts/prose_to_hole_gate.py": (ROOT / "scripts/prose_to_hole_gate.py").read_bytes(),
+            "holes/excursions/right-action-combiners/futon-account/check.hz":
+                (gate.ACCOUNT / "check.hz").read_bytes()})
+        self.repo = self._make_repo("r", {"holes/M-demo.md": DATA})
+        self.draft = self._draft("r/holes/M-demo.md")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _make_repo(self, name, files):
+        repo = self.code / name
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Finalizer Test"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.test"], check=True)
+        for path, data in files.items():
+            target = repo / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "fixture"], check=True)
+        return repo
+
+    def _draft(self, path, excerpt="Exact cited words are here."):
+        return {"entry": {"subject": "mission:M-demo", "scope": "test", "material": [],
+                          "judgments": [], "receipts": [], "residuals": [{
+                              "id": "R1", "lens": "AIF", "facet": "observation",
+                              "kind": "evidence", "close_with": "",
+                              "question": "Which evidence demonstrates the completed change?",
+                              "next_operation": "Run the evidence check",
+                              "completion_predicate": "The evidence check passes"}]},
+                "cites": {"R1": {"path": path, "lines": [3, 3],
+                                   "sha256": hashlib.sha256(DATA).hexdigest(),
+                                   "excerpt": excerpt, "reading": "a stated evidence need",
+                                   "hole": "value-missing"}}}
+
+    def finalize(self):
+        return v2.finalize(self.draft, ADAPTER, code=self.code)
+
+    def test_finalize_output_passes_gate(self):
+        records = self.finalize()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(gate.check_v2(records[0], code=self.code), [])
+        self.assertEqual(records[0]["cites"]["R1"]["anchor"], "M-demo")
+
+    def test_dirty_source_raises(self):
+        (self.repo / "holes/M-demo.md").write_bytes(DATA + b"dirty\n")
+        with self.assertRaisesRegex(ValueError, "dirty or uncommitted"):
+            self.finalize()
+
+    def test_whitespace_normalized_excerpt_becomes_exact_bytes(self):
+        self.draft["cites"]["R1"]["excerpt"] = "Exact   cited words\nare here."
+        record = self.finalize()[0]
+        self.assertEqual(record["cites"]["R1"]["excerpt"], "Exact cited words are here.")
+        self.assertEqual(gate.check_v2(record, code=self.code), [])
+
+    def test_unplaceable_excerpt_raises_with_residual(self):
+        self.draft["cites"]["R1"]["excerpt"] = "words not present"
+        with self.assertRaisesRegex(ValueError, "R1: excerpt cannot be placed uniquely"):
+            self.finalize()
+
+    def test_two_sources_produce_two_records(self):
+        self._make_repo("s", {"holes/M-demo.md": DATA})
+        second = copy.deepcopy(self.draft["entry"]["residuals"][0])
+        second["id"] = "R2"
+        self.draft["entry"]["residuals"].append(second)
+        self.draft["cites"]["R2"] = copy.deepcopy(self.draft["cites"]["R1"])
+        self.draft["cites"]["R2"]["path"] = "s/holes/M-demo.md"
+        records = self.finalize()
+        self.assertEqual({r["source"]["path"] for r in records},
+                         {"r/holes/M-demo.md", "s/holes/M-demo.md"})
+        self.assertTrue(all(not gate.check_v2(r, code=self.code) for r in records))
+
+    def test_worker_field_defaults(self):
+        first = self.draft["entry"]["residuals"][0]
+        first.pop("next_operation"); first.pop("completion_predicate")
+        first["checklist_links"] = [{"path": "r/holes/M-demo.md", "line": 3}]
+        second = copy.deepcopy(first); second["id"] = "R2"
+        second["question"] = "Who has authority to clarify this requirement?"
+        self.draft["entry"]["residuals"].append(second)
+        cite = copy.deepcopy(self.draft["cites"]["R1"])
+        cite["hole"] = "want-unknown"
+        self.draft["cites"]["R2"] = cite
+        record = self.finalize()[0]
+        residuals = {r["id"]: r for r in record["entry"]["residuals"]}
+        self.assertEqual(residuals["R1"]["actionability"], "preparation")
+        self.assertEqual(residuals["R2"]["actionability"], "required-operator")
+        self.assertEqual(residuals["R2"]["resolver"], "operator")
+        self.assertEqual(residuals["R1"]["lineage_id"], "mission:M-demo#R1")
+        self.assertEqual(residuals["R1"]["checklist_links"][0]["commit"],
+                         subprocess.check_output(
+                             ["git", "-C", str(self.repo), "rev-parse", "HEAD"], text=True).strip())
+        self.assertEqual(gate.check_v2(record, code=self.code), [])
+
+    def test_backfill_finds_old_commit_after_source_changes(self):
+        old_sha = hashlib.sha256(DATA).hexdigest()
+        (self.repo / "holes/M-demo.md").write_bytes(b"# M-demo\n\nChanged source.\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "holes/M-demo.md"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-qm", "change source"], check=True)
+        self.draft["cites"]["R1"]["sha256"] = old_sha
+        record = v2.backfill(self.draft, ADAPTER, code=self.code)[0]
+        self.assertEqual(record["source"]["provenance"], "committed")
+        self.assertEqual(record["checker"]["verdict"], "proposal-valid")
+        self.assertEqual(gate.check_v2(record, code=self.code), [])
+
+    def test_backfill_without_blob_is_sha_only_historical(self):
+        self.draft["cites"]["R1"]["sha256"] = "0" * 64
+        record = v2.backfill(self.draft, ADAPTER, code=self.code)[0]
+        self.assertEqual(record["source"]["provenance"], "sha-only")
+        self.assertEqual(record["checker"]["verdict"], "historical")
+        self.assertEqual(gate.check_v2(record, code=self.code), [])
+
+    def test_backfill_found_blob_with_unplaceable_excerpt_is_unplaced(self):
+        self.draft["cites"]["R1"]["excerpt"] = "not in the historical blob"
+        record = v2.backfill(self.draft, ADAPTER, code=self.code)[0]
+        self.assertEqual(record["source"]["provenance"], "unplaced")
+        self.assertEqual(record["checker"]["verdict"], "historical")
+        self.assertEqual(gate.check_v2(record, code=self.code), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
