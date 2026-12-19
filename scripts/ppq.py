@@ -390,6 +390,10 @@ def main(argv=None):
     s.add_argument("name"); s.add_argument("--provider")
     s = sub.add_parser("tick"); s.add_argument("--dry-run", action="store_true")
     sub.add_parser("status")
+    s = sub.add_parser("add", help="add an item by hand, e.g. a cause shared across types")
+    s.add_argument("form"); s.add_argument("--rank", type=int, default=0)
+    s.add_argument("--selector"); s.add_argument("--parent"); s.add_argument("--kind")
+    s.add_argument("--pages", type=int); s.add_argument("--places", type=int)
     for name in ("requeue", "hold"):
         s = sub.add_parser(name); s.add_argument("id")
     a = ap.parse_args(argv)
@@ -412,6 +416,9 @@ def main(argv=None):
     elif a.cmd == "tick":
         for iid, what in tick(db, Agency(), dry=a.dry_run):
             print(iid, what)
+    elif a.cmd == "add":
+        print(add_item(db, a.form, a.kind, a.pages, a.places, a.rank, None, a.parent, a.selector))
+        db.commit()
     elif a.cmd == "status":
         status(db)
     else:
