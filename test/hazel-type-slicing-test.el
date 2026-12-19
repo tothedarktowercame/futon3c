@@ -72,9 +72,10 @@
           (with-current-buffer hazel-type-slicing--program
             (should (eq (key-binding (kbd "C-c C-m")) #'haz-dispatch))
             (should (equal haz-tunings '(type-slicing)))
-            ;; The room writes the observation through the P1 alias; the
-            ;; write lands in haz's own binding.
-            (should (eq hazel-mode--observation haz--observation))
+            ;; The room clears the observation through the P1 alias (this is
+            ;; a source projection, not an editor revision), so haz.el sees
+            ;; none and offers no Reazon Query below.
+            (should-not haz--observation)
             ;; Building the groups errors if any key is claimed twice.
             (should (haz--dispatch-groups))
             (call-interactively #'haz-dispatch)
@@ -85,6 +86,7 @@
                   (should (eq (lookup-key transient--transient-map "c")
                               #'hazel-type-slicing-choose))
                   (should (lookup-key transient--transient-map "n"))
+                  (should-not (lookup-key transient--transient-map "r"))
                   (should (lookup-key transient--transient-map "p")))
               (transient--do-exit))))
       (dolist (name (list hazel-type-slicing--panel hazel-type-slicing--program))
