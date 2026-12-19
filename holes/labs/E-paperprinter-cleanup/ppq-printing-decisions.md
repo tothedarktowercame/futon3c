@@ -42,3 +42,16 @@ interference among seven fixes, so per-fix checking bought little. Still no cens
 `~/storage/paperprinter-queue/readings/missing-ranked.tsv` (library names only; project lemmas,
 generated lemmas and logic connectives are excluded and handled structurally). A reading is checked
 against the Mathlib statement in the apm-lean build before it is written.
+
+**D7. A regularity fact built from closure rules is elided when its owning sentence names the property**
+(2026-12-19). A chain such as `Continuous.comp'`/`.neg`/`.const_mul`/`.sub` under a continuity claim
+reads on paper as "continuous as a composite of continuous maps". The printer states the property; the
+checker treats the combinator chain like closure leaves. A theorem leaf inside the chain that is not a
+closure rule (`Real.continuous_sinc`) must still be named.
+
+**D8. The checker is revised once, then frozen (Joe, 2026-12-19).** Joe did not ask for a checker and will
+not pay for maintaining one as the queue runs. All checker defects found so far are fixed in one revision
+(C1-C7 in `checker-revision-1.md`), the result is pinned by sha256, and from then on queue workers do not
+change or propose changes to the checker. A place a worker believes is a checker false positive is
+returned as `false-positive` with its evidence, goes to the dispute list, and is looked at once, at the
+end-of-cycle batch check. The queue moves on.

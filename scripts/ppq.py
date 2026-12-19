@@ -310,8 +310,9 @@ Do exactly ONE of these:
   are checked together in one batch render at the end of the cycle. Instead, in the commit message and
   in evidence, name the pages and places you expect the change to clear (from the archive rows), so the
   batch check can test that. Commit with a message that names this item id.
-- false-positive: the diagnostic is wrong and the prose is fine. Give the evidence; a small
-  checker fix on your branch is welcome.
+- false-positive: the diagnostic is wrong and the prose is fine. Give the evidence and stop. The checker
+  (roomlib.py) is FROZEN (decision D8): do not patch, copy-and-patch, or propose changes to it; disputed
+  places are reviewed once at the end of the cycle.
 - held: you need a decision from Joe or are blocked. Say exactly what.
 
 Printing decisions already made (read before holding for a ruling; follow them):
