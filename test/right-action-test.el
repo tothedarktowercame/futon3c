@@ -53,6 +53,57 @@
       (right-action--completion-dispatch)
       (should opened))))
 
+(ert-deftest right-action-fallback-opens-commons-guide-read-only ()
+  (save-window-excursion
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _) "Open extension guide")))
+      (right-action--completion-dispatch)
+      (unwind-protect
+          (progn
+            (should buffer-read-only)
+            (should (string-suffix-p "commons-release/README.md" buffer-file-name))
+            (should (string-match-p "may_release" (buffer-string))))
+        (kill-buffer (current-buffer))))))
+
+(ert-deftest right-action-fallback-opens-hazel-crosswalk-read-only ()
+  (save-window-excursion
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _) "Open Hazel crosswalk")))
+      (right-action--completion-dispatch)
+      (unwind-protect
+          (progn
+            (should buffer-read-only)
+            (should (string-suffix-p "RIGHT-ACTION-HAZEL-CROSSWALK-V0.md" buffer-file-name))
+            (should (string-search "Theory-to-code crosswalk" (buffer-string))))
+        (kill-buffer (current-buffer))))))
+
+(ert-deftest right-action-uptake-queue-opens-read-only ()
+  (save-window-excursion
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _) "Open uptake queue")))
+      (right-action--completion-dispatch)
+      (unwind-protect
+          (progn
+            (should buffer-read-only)
+            (should (string-suffix-p "RIGHT-ACTION-UPTAKE-QUEUE-V0.md" buffer-file-name))
+            (should (string-search "Coverage tail" (buffer-string))))
+        (kill-buffer (current-buffer))))))
+
+(ert-deftest right-action-theory-vocabulary-distinguishes-theory-from-sentence-slots ()
+  (save-window-excursion
+    (right-action-browse-grammar)
+    (with-current-buffer "*Right action grammar*"
+      (should (= 20 (length tabulated-list-entries)))
+      (should (eq (key-binding (kbd "m")) 'right-action-browse-theory-vocabulary)))
+    (right-action-browse-theory-vocabulary)
+    (with-current-buffer "*Right action theory vocabulary*"
+      (should (= 10 (length tabulated-list-entries)))
+      (should (assoc "Simondon" tabulated-list-entries))
+      (should (search-forward "associated milieu" nil t)))
+    (dolist (row right-action-theory-vocabulary-v0)
+      (right-action-open-theory-module (car row))
+      (should (looking-at (regexp-quote (concat "### " (nth 1 row) " — ")))))))
+
 (ert-deftest right-action-grammar-has-all-ten-question-modules ()
   (should (= 10 (length (right-action--grammar-options :question))))
   (should (right-action--grammar-value-p :question "concretizes-as"))

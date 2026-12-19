@@ -1,0 +1,82 @@
+# CI checks representation and admissibility, not facts in the world. #
+type Judgment = (lens=String, facet=String, standing=String, source=String, statement=String) in
+type Facets = (lens=String, names=[String]) in
+type Receipt = (id=String, subject=String, scope=String, lens=String, kind=String, target=String, source=String) in
+type Residual = (id=String, lens=String, facet=String, kind=String, close_with=String, question=String) in
+type Entry = (subject=String, scope=String, material=[String], judgments=[Judgment], receipts=[Receipt], residuals=[Residual]) in
+
+let append_strings(xs : [String], ys : [String]) : [String] =
+  case xs
+  | [] => ys
+  | h :: t => h :: append_strings(t, ys)
+  end in
+let count(xs : [String], x : String) : Int =
+  case xs
+  | [] => 0
+  | h :: t => (if h == x then 1 else 0) + count(t, x)
+  end in
+# Seed facet vocabulary from the design judgments; not a complete ontology. #
+let facets : [Facets] = [
+  (lens="Arthur", names=["composition", "compatibility", "complementarity"]),
+  (lens="Simondon", names=["antagonism", "corrective artifice", "associated milieu", "recurrence"]),
+  (lens="Cybersyn", names=["viability", "variety", "channel", "escalation", "autonomy boundary"]),
+  (lens="Illich", names=["access", "user control", "dependency", "monopoly", "limit"]),
+  (lens="Ostrom", names=["boundary", "rule fit", "monitoring", "conflict", "revision", "nesting"]),
+  (lens="MaxNeef", names=["holder need", "satisfier", "synergy", "inhibition", "destruction"]),
+  (lens="Lucas", names=["participation", "alternative purpose", "production knowledge"]),
+  (lens="Mondragon", names=["education", "member authority", "capital", "federation", "maintenance"]),
+  (lens="AIF", names=["observation", "belief", "selection", "enactment", "assurance"]),
+  (lens="BenefitHarm", names=["holder effect", "exposure", "counterfactual", "confirmation", "persistence", "harm review"])
+] in
+let known = map(facets, fun (f : Facets) -> f.lens) in
+let facet_ok(lens : String, facet : String, rows : [Facets]) : Bool =
+  case rows
+  | [] => false
+  | h :: t => if h.lens == lens then count(h.names, facet) == 1 else facet_ok(lens, facet, t)
+  end in
+let lenses_ok(xs : [String], other : [String]) : Bool =
+  case xs
+  | [] => true
+  | h :: t => count(known, h) == 1 && count(t, h) == 0 && count(other, h) == 1 && lenses_ok(t, other)
+  end in
+let judgment_sources(xs : [Judgment]) : Bool =
+  case xs
+  | [] => true
+  | h :: t => h.source != "" && h.statement != "" && facet_ok(h.lens, h.facet, facets) && count(["source", "reported", "historical", "proposed", "open"], h.standing) == 1 && judgment_sources(t)
+  end in
+let bridge = fun (r : Residual, w : Receipt) ->
+  w.lens == "AIF" && w.kind == "enactment" && r.lens == "BenefitHarm" && r.kind == "exposure" in
+let valid_receipt = fun (a : Entry, r : Residual, w : Receipt) ->
+  w.subject == a.subject && w.scope == a.scope && w.target == r.id && !(w.source == "") &&
+  ((w.lens == r.lens && w.kind == r.kind) || bridge(r, w)) in
+let matches(a : Entry, r : Residual, ws : [Receipt]) : Int =
+  case ws
+  | [] => 0
+  | h :: t => (if h.id == r.close_with && valid_receipt(a, r, h) then 1 else 0) + matches(a, r, t)
+  end in
+let discharged = fun (a : Entry, r : Residual) ->
+  r.close_with != "" && count(map(a.receipts, fun (w : Receipt) -> w.id), r.close_with) == 1 && matches(a, r, a.receipts) == 1 in
+let check_residuals(a : Entry, rs : [Residual]) : [String] =
+  case rs
+  | [] => []
+  | h :: t =>
+    let problems =
+      if h.id == "" || h.kind == "" || h.question == "" || count(a.material, h.lens) != 1 then ["invalid-residual", h.id]
+      else if !(facet_ok(h.lens, h.facet, facets)) then ["invalid-residual-facet", h.id]
+      else if count(map(t, fun (r : Residual) -> r.id), h.id) > 0 then ["duplicate-residual", h.id]
+      else if h.close_with == "" || discharged(a, h) then []
+      else ["unsupported-discharge", h.id] in
+    append_strings(problems, check_residuals(a, t))
+  end in
+let open_residuals(a : Entry, rs : [Residual]) : [String] =
+  case rs
+  | [] => []
+  | h :: t => if discharged(a, h) then open_residuals(a, t) else h.id :: open_residuals(a, t)
+  end in
+let check = fun (a : Entry) ->
+  let supplied = map(a.judgments, fun (j : Judgment) -> j.lens) in
+  let shape = if a.subject == "" || a.scope == "" || a.material == [] then ["empty-account"] else [] in
+  let coverage = if lenses_ok(a.material, supplied) && lenses_ok(supplied, a.material) then [] else ["material-judgment-mismatch"] in
+  let sources = if judgment_sources(a.judgments) then [] else ["invalid-judgment-facet-standing-or-source"] in
+  let errors = append_strings(shape, append_strings(coverage, append_strings(sources, check_residuals(a, a.residuals)))) in
+  [errors, open_residuals(a, a.residuals)] in

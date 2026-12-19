@@ -164,6 +164,12 @@ empirical measurements, benefit magnitudes, or certificates of right action.")
     (format "(%s ⊕ %s)" (right-action--render-term (cadr term))
             (right-action--render-term (caddr term)))))
 
+(autoload 'right-action-evolve-constructions "right-action-evolution" nil t)
+(defvar-local right-action-construction-seed nil)
+(defvar-keymap right-action-construction-mode-map
+  "e" #'right-action-evolve-constructions)
+(keymap-set right-action-construction-mode-map "e" #'right-action-evolve-constructions)
+
 (define-derived-mode right-action-construction-mode special-mode
   "Right-Action-Construction"
   "Mode for inspecting a nested exploratory construction account.")
@@ -179,6 +185,7 @@ empirical measurements, benefit magnitudes, or certificates of right action.")
          (account (right-action--construction-account term)))
     (with-current-buffer (get-buffer-create "*Right action construction*")
       (right-action-construction-mode)
+      (setq right-action-construction-seed (copy-sequence names))
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (right-action--render-term term) "\n\n")
@@ -195,7 +202,8 @@ empirical measurements, benefit magnitudes, or certificates of right action.")
                             (mapconcat #'symbol-name
                                        (alist-get 'concretizations account) ", ")
                           "none")))
-        (insert "\nThese declared synergies are exploratory rewrite results, not observed outcomes.\n"))
+        (insert "\nThese declared synergies are exploratory rewrite results, not observed outcomes.\n"
+                "e: use this construction as a seed for the bounded Hazel experiment\n"))
       (goto-char (point-min))
       (display-buffer (current-buffer)))
     account))
@@ -264,9 +272,69 @@ empirical measurements, benefit magnitudes, or certificates of right action.")
       (display-buffer (current-buffer)))
     sentence))
 
+(defconst right-action-theory-vocabulary-v0
+  '(("Arthur" "Arthur" "combine-as" "recursive combination · compatibility · complementarity")
+    ("Simondon" "Simondon" "concretizes-as" "antagonism · corrective artifice · associated milieu · recurrence")
+    ("Cybersyn" "Cybersyn" "coordinates-as" "variety · channel · escalation · autonomy boundary")
+    ("Illich" "Illich" "affords conviviality" "access · user control · dependency · monopoly · limits")
+    ("Ostrom" "Ostrom" "governs" "rule fit · monitoring · conflict · revision · nesting")
+    ("MaxNeef" "Max-Neef" "affects need" "holder-specific need · satisfier · synergy · inhibition")
+    ("Lucas" "Lucas" "uses participant knowledge" "participation · alternative purpose · production knowledge")
+    ("Mondragon" "Mondragón" "participates in federation" "education · member authority · capital · maintenance")
+    ("AIF" "AIF/Xiaoxiang" "moves phase" "observation · belief · selection · enactment · assurance")
+    ("BenefitHarm" "Benefit and harm" "contributes to outcome" "counterfactual · confirmation · persistence · harm review"))
+  "Design terms indexed from section 3 of the Right Action type theory.
+Labels only: not a canonical sigil table or an executable theory ontology.")
+
+(defun right-action-open-theory-module (id)
+  "Visit the source judgment and residual vocabulary for module ID."
+  (let* ((spec (assoc id right-action-theory-vocabulary-v0))
+         (heading (nth 1 spec)))
+    (unless heading (user-error "No theory vocabulary for %s" id))
+    (find-file-read-only right-action-type-theory-file)
+    (goto-char (point-min))
+    (unless (re-search-forward (concat "^### " (regexp-quote heading) " — ") nil t)
+      (user-error "Theory heading not found: %s" heading))
+    (beginning-of-line)))
+
+(defun right-action-theory-vocabulary-visit ()
+  "Visit the type-theory judgment on the current vocabulary row."
+  (interactive)
+  (right-action-open-theory-module
+   (or (tabulated-list-get-id) (user-error "No theory row here"))))
+
+(defvar-keymap right-action-theory-vocabulary-mode-map
+  "RET" #'right-action-theory-vocabulary-visit
+  "g" #'right-action-browse-grammar)
+
+(define-derived-mode right-action-theory-vocabulary-mode tabulated-list-mode
+  "Right-Action-Theory"
+  "Browse proposed theory distinctions, not runtime claims."
+  (setq tabulated-list-format [("Module" 19 t) ("Judgment" 28 t) ("Design vocabulary" 80 nil)])
+  (setq tabulated-list-padding 2)
+  (setq-local mode-line-process '(" [design terms · RET source · g grammar]"))
+  (tabulated-list-init-header))
+
+;;;###autoload
+(defun right-action-browse-theory-vocabulary ()
+  "Browse theory-specific distinctions and their source judgments."
+  (interactive)
+  (with-current-buffer (get-buffer-create "*Right action theory vocabulary*")
+    (right-action-theory-vocabulary-mode)
+    (setq tabulated-list-entries
+          (mapcar (lambda (row) (list (car row) (vconcat (cdr row))))
+                  right-action-theory-vocabulary-v0))
+    (tabulated-list-print t)
+    (goto-char (point-min))
+    (display-buffer (current-buffer))))
+
+(defvar-keymap right-action-grammar-mode-map
+  "m" #'right-action-browse-theory-vocabulary)
+
 (define-derived-mode right-action-grammar-mode tabulated-list-mode
   "Right-Action-Grammar"
-  "Mode for browsing the right-action sentence vocabulary."
+  "Mode for browsing the sentence skeleton, not the theory vocabulary."
+  (setq-local mode-line-process '(" [sentence slots · m theory vocabulary]"))
   (setq tabulated-list-format [("Slot" 16 t) ("Token" 30 t) ("Meaning" 68 t)])
   (setq tabulated-list-padding 2)
   (tabulated-list-init-header))
@@ -399,41 +467,90 @@ a complete line beginning and ending with braces."
   (interactive)
   (find-file right-action-type-theory-file))
 
+;;;###autoload
+(defun right-action-open-extension-guide ()
+  "Open the browse, critique and extend guide for the disposable commons room."
+  (interactive)
+  (let ((guide (expand-file-name "right-action-combiners/commons-release/README.md"
+                                 (file-name-directory right-action-type-theory-file))))
+    (unless (file-readable-p guide) (user-error "Right-action extension guide not found: %s" guide))
+    (find-file-read-only guide)))
+
+;;;###autoload
+(defun right-action-open-hazel-crosswalk ()
+  "Open the read-only implementation audit for the right-action Hazel layer."
+  (interactive)
+  (let ((file (expand-file-name "RIGHT-ACTION-HAZEL-CROSSWALK-V0.md"
+                                (file-name-directory right-action-type-theory-file))))
+    (unless (file-readable-p file) (user-error "Right-action crosswalk not found: %s" file))
+    (find-file-read-only file)))
+
+;;;###autoload
+(defun right-action-open-uptake-queue ()
+  "Open the investigation queue for uptake of existing FUTON features."
+  (interactive)
+  (let ((file (expand-file-name "RIGHT-ACTION-UPTAKE-QUEUE-V0.md"
+                                (file-name-directory right-action-type-theory-file))))
+    (unless (file-readable-p file) (user-error "Uptake queue not found: %s" file))
+    (find-file-read-only file)))
+
+(autoload 'right-action-review-account "right-action-review" nil t)
+(autoload 'right-action-review-run-ci "right-action-review" nil t)
+
 (defun right-action--completion-dispatch ()
   "Fallback dispatcher when Transient is unavailable."
   (pcase (completing-read "Right action: "
                           '("Compose construction" "Compose sentence" "Browse grammar"
-                            "Inspect benefitPath" "Open type theory")
+                            "Inspect benefitPath" "Evolve Hazel constructions" "Open type theory"
+                            "Open Hazel crosswalk" "Open uptake queue" "Open extension guide"
+                            "Review Account(FUTON)" "Run Account CI" "Browse theory vocabulary")
                           nil t)
     ("Compose construction" (call-interactively #'right-action-compose-construction))
     ("Compose sentence" (call-interactively #'right-action-compose-sentence))
     ("Browse grammar" (right-action-browse-grammar))
     ("Inspect benefitPath" (right-action-run-benefit-path))
-    ("Open type theory" (right-action-open-type-theory))))
+    ("Evolve Hazel constructions" (call-interactively #'right-action-evolve-constructions))
+    ("Open type theory" (right-action-open-type-theory))
+    ("Open Hazel crosswalk" (right-action-open-hazel-crosswalk))
+    ("Open uptake queue" (right-action-open-uptake-queue))
+    ("Open extension guide" (right-action-open-extension-guide))
+    ("Review Account(FUTON)" (right-action-review-account))
+    ("Run Account CI" (right-action-review-run-ci))
+    ("Browse theory vocabulary" (right-action-browse-theory-vocabulary))))
+
+(declare-function haz-dispatch-with-tunings "haz-transient" (tunings))
 
 (defun right-action--ensure-transient ()
-  "Define the right-action Transient lazily and return non-nil on success."
-  (when (require 'transient nil t)
-    (unless (fboundp 'right-action-transient)
-      (eval
-       '(transient-define-prefix right-action-transient ()
-          "Inspect right-action theory through checked projections."
-          [["Sentence grammar"
-            ("c" "Compose sentence" right-action-compose-sentence)
-            ("g" "Browse vocabulary" right-action-browse-grammar)
-            ("n" "Nested construction" right-action-compose-construction)]
-           ["Checked accounts"
-            ("b" "Run benefitPath" right-action-run-benefit-path)]
-           ["Design objects"
-            ("t" "Open type theory" right-action-open-type-theory)]])))
+  "Register right-action as a haz.el tuning; return non-nil on success."
+  (when (and (require 'haz-transient nil t)
+             (fboundp 'haz-dispatch-with-tunings))
+    (eval
+     '(haz-define-tuning right-action
+        :groups
+        (("Sentence grammar"
+          ("c" "Compose sentence" right-action-compose-sentence)
+          ("g" "Browse sentence slots" right-action-browse-grammar)
+          ("m" "Browse theory vocabulary" right-action-browse-theory-vocabulary)
+          ("N" "Nested construction" right-action-compose-construction))
+         ("Checked accounts"
+          ("b" "Run benefitPath" right-action-run-benefit-path)
+          ("e" "Evolve Hazel constructions" right-action-evolve-constructions))
+         ("Review"
+          ("a" "Review claims and non-claims" right-action-review-account)
+          ("v" "Run Account CI" right-action-review-run-ci))
+         ("Design objects"
+          ("t" "Open type theory" right-action-open-type-theory)
+          ("i" "Index: Hazel implementation crosswalk" right-action-open-hazel-crosswalk)
+          ("u" "Open uptake queue" right-action-open-uptake-queue)
+          ("x" "Extend: commons example" right-action-open-extension-guide)))))
     t))
 
 ;;;###autoload
 (defun right-action-dispatch ()
-  "Open the right-action Transient or a completion fallback."
+  "Open the right-action menu through haz.el, or a completion fallback."
   (interactive)
   (if (right-action--ensure-transient)
-      (call-interactively #'right-action-transient)
+      (haz-dispatch-with-tunings '(right-action))
     (right-action--completion-dispatch)))
 
 (provide 'right-action)

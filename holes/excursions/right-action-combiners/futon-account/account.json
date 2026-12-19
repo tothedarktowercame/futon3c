@@ -1,0 +1,380 @@
+[
+  {
+    "subject": "Q01/Q04:inbox-zero",
+    "material": [
+      "Arthur",
+      "Cybersyn",
+      "Simondon",
+      "BenefitHarm"
+    ],
+    "judgments": [
+      {
+        "lens": "Arthur",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q01--q04--inbox-zero-and-recoverability",
+        "standing": "source",
+        "statement": "the Inbox Zero gate checks checkout state, file age, and upstream position; a clean verdict is not a restore receipt",
+        "facet": "composition"
+      },
+      {
+        "lens": "Cybersyn",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q01--q04--inbox-zero-and-recoverability",
+        "standing": "reported",
+        "statement": "Inbox Zero is not routinely used",
+        "facet": "channel"
+      },
+      {
+        "lens": "Simondon",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q01--q04--inbox-zero-and-recoverability",
+        "standing": "reported",
+        "statement": "he recalls six attempts to repair Inbox Zero",
+        "facet": "recurrence"
+      },
+      {
+        "lens": "BenefitHarm",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q01--q04--inbox-zero-and-recoverability",
+        "standing": "proposed",
+        "statement": "the hygiene workflow could protect maintainers’ work and reduce repeated repair effort",
+        "facet": "holder effect"
+      }
+    ],
+    "receipts": [],
+    "residuals": [
+      {
+        "id": "IZ-route",
+        "lens": "Cybersyn",
+        "kind": "disposition-route",
+        "close_with": "",
+        "question": "how an ordinary item reaches a responsible seat and a recorded disposition",
+        "facet": "escalation"
+      },
+      {
+        "id": "IZ-restore",
+        "lens": "BenefitHarm",
+        "kind": "restore",
+        "close_with": "",
+        "question": "which work can be restored without the original disk, and within what recovery window",
+        "facet": "persistence"
+      },
+      {
+        "id": "IZ-effort",
+        "lens": "BenefitHarm",
+        "kind": "comparative-effort",
+        "close_with": "",
+        "question": "whether Inbox Zero reduces total maintainer effort compared with the route they actually use",
+        "facet": "counterfactual"
+      }
+    ],
+    "scope": "account-snapshot/2026-12-19"
+  },
+  {
+    "subject": "Q02:test-registry",
+    "material": [
+      "Arthur",
+      "AIF",
+      "BenefitHarm"
+    ],
+    "judgments": [
+      {
+        "lens": "Arthur",
+        "source": "RIGHT-ACTION-PROOF-BEFORE-CREDIT-SPEC-V0.md",
+        "standing": "source",
+        "statement": "the registry distinguishes record currency from warrant; even a current failed run is not a warrant",
+        "facet": "compatibility"
+      },
+      {
+        "lens": "AIF",
+        "source": "RIGHT-ACTION-PROOF-BEFORE-CREDIT-SPEC-V0.md",
+        "standing": "historical",
+        "statement": "one independent R-K4 review found defects without relying on the registry",
+        "facet": "assurance"
+      },
+      {
+        "lens": "BenefitHarm",
+        "source": "RIGHT-ACTION-PROOF-BEFORE-CREDIT-SPEC-V0.md",
+        "standing": "open",
+        "statement": "reviewers do less work or make fewer errors when they can rely on a registry warrant",
+        "facet": "counterfactual"
+      }
+    ],
+    "receipts": [],
+    "residuals": [
+      {
+        "id": "TR-use",
+        "lens": "AIF",
+        "kind": "review-consumption",
+        "close_with": "",
+        "question": "what a reviewer actually relies on in an eligible handoff",
+        "facet": "assurance"
+      },
+      {
+        "id": "TR-effect",
+        "lens": "BenefitHarm",
+        "kind": "comparative-outcome",
+        "close_with": "",
+        "question": "whether registry use changes reviewer effort or error outcomes",
+        "facet": "counterfactual"
+      }
+    ],
+    "scope": "account-snapshot/2026-12-19"
+  },
+  {
+    "subject": "Q03:hazel-rooms",
+    "material": [
+      "Arthur",
+      "Illich",
+      "AIF",
+      "BenefitHarm"
+    ],
+    "judgments": [
+      {
+        "lens": "Arthur",
+        "source": "RIGHT-ACTION-HAZEL-CROSSWALK-V0.md",
+        "standing": "source",
+        "statement": "Hazel rooms include typed probes, checked fixtures, and views of outside receipts",
+        "facet": "composition"
+      },
+      {
+        "lens": "Illich",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q03--hazel-rooms-as-an-operator-surface",
+        "standing": "open",
+        "statement": "a reviewer can find, understand, and decline the room’s proposed action for the relevant revision",
+        "facet": "access"
+      },
+      {
+        "lens": "AIF",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q03--hazel-rooms-as-an-operator-surface",
+        "standing": "open",
+        "statement": "using the room changes a real review decision",
+        "facet": "selection"
+      },
+      {
+        "lens": "BenefitHarm",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q03--hazel-rooms-as-an-operator-surface",
+        "standing": "open",
+        "statement": "a room helps a reviewer find a real gap with less effort or rework",
+        "facet": "counterfactual"
+      }
+    ],
+    "receipts": [],
+    "residuals": [
+      {
+        "id": "HZ-access",
+        "lens": "Illich",
+        "kind": "participant-access",
+        "close_with": "",
+        "question": "whether a reviewer can find and use the room for the relevant revision",
+        "facet": "access"
+      },
+      {
+        "id": "HZ-use",
+        "lens": "AIF",
+        "kind": "review-consumption",
+        "close_with": "",
+        "question": "which actual review decision the room affects",
+        "facet": "selection"
+      },
+      {
+        "id": "HZ-effect",
+        "lens": "BenefitHarm",
+        "kind": "comparative-outcome",
+        "close_with": "",
+        "question": "whether the room reduces the effort or rework needed to diagnose a real gap",
+        "facet": "counterfactual"
+      }
+    ],
+    "scope": "account-snapshot/2026-12-19"
+  },
+  {
+    "subject": "Q11/Q18:war-machine",
+    "material": [
+      "Arthur",
+      "AIF",
+      "Cybersyn",
+      "Simondon",
+      "Ostrom",
+      "BenefitHarm"
+    ],
+    "judgments": [
+      {
+        "lens": "Arthur",
+        "source": "../missions/M-war-machine-first-outing.md",
+        "standing": "historical",
+        "statement": "the War Machine’s first outing drove a real queue across turns",
+        "facet": "composition"
+      },
+      {
+        "lens": "AIF",
+        "source": "../missions/M-war-machine-first-outing.md",
+        "standing": "historical",
+        "statement": "the first outing recorded decisions and earned discharges",
+        "facet": "enactment"
+      },
+      {
+        "lens": "Cybersyn",
+        "source": "RIGHT-ACTION-HAZEL-CROSSWALK-V0.md",
+        "standing": "source",
+        "statement": "holder alignment and runtime readiness are distinct checks",
+        "facet": "viability"
+      },
+      {
+        "lens": "Simondon",
+        "source": "RIGHT-ACTION-HAZEL-CROSSWALK-V0.md",
+        "standing": "source",
+        "statement": "the pinned holder account retains a runtime residual",
+        "facet": "recurrence"
+      },
+      {
+        "lens": "Ostrom",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q11--q18--war-machine-and-runs-overnight",
+        "standing": "open",
+        "statement": "the deployed loop has a recognised authority who can revise or stop an action",
+        "facet": "revision"
+      },
+      {
+        "lens": "BenefitHarm",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q11--q18--war-machine-and-runs-overnight",
+        "standing": "open",
+        "statement": "unattended work benefits the operator after oversight, recovery, and upkeep",
+        "facet": "holder effect"
+      }
+    ],
+    "receipts": [],
+    "residuals": [
+      {
+        "id": "WM-overnight",
+        "lens": "Cybersyn",
+        "kind": "overnight-run",
+        "close_with": "",
+        "question": "whether a named current workload qualifies as an unattended overnight run",
+        "facet": "viability"
+      },
+      {
+        "id": "WM-authority",
+        "lens": "Ostrom",
+        "kind": "recognized-authority",
+        "close_with": "",
+        "question": "who may revise or stop a particular action in the deployed loop",
+        "facet": "revision"
+      },
+      {
+        "id": "WM-effect",
+        "lens": "BenefitHarm",
+        "kind": "comparative-outcome",
+        "close_with": "",
+        "question": "what the unattended work buys the operator after oversight, recovery, and upkeep",
+        "facet": "counterfactual"
+      }
+    ],
+    "scope": "account-snapshot/2026-12-19"
+  },
+  {
+    "subject": "Q19:repl-circus",
+    "scope": "account-snapshot/2026-12-19",
+    "material": [
+      "Arthur",
+      "AIF",
+      "Cybersyn",
+      "BenefitHarm"
+    ],
+    "judgments": [
+      {
+        "lens": "Arthur",
+        "facet": "composition",
+        "standing": "source",
+        "source": "../../src/futon3c/circus/chain_record.clj",
+        "statement": "the Circus can join a named REPL turn to derived graph relations and a pinned Giraffe run; the light turn projection omits run verification"
+      },
+      {
+        "lens": "AIF",
+        "facet": "assurance",
+        "standing": "source",
+        "source": "../../src/futon3c/xiang/ma_occurrence.clj",
+        "statement": "the predecessor connection distinguishes session start, declared absence, pending work, and a specific preceding verdict linked by its digest"
+      },
+      {
+        "lens": "Cybersyn",
+        "facet": "channel",
+        "standing": "historical",
+        "source": "../missions/M-repl-circus.md#closure-2026-11-17",
+        "statement": "one named turn was traced to Giraffe top items and read in Mojira"
+      },
+      {
+        "lens": "BenefitHarm",
+        "facet": "counterfactual",
+        "standing": "open",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q19--repl-circus",
+        "statement": "the composition improves an operator’s decision or saves effort compared with their ordinary route"
+      }
+    ],
+    "receipts": [],
+    "residuals": [
+      {
+        "id": "RC-run-join",
+        "lens": "Arthur",
+        "facet": "compatibility",
+        "kind": "pinned-run-join",
+        "question": "which graph references and priority outcomes can be joined for a fresh named turn and run",
+        "close_with": ""
+      },
+      {
+        "id": "RC-correction",
+        "lens": "Cybersyn",
+        "facet": "channel",
+        "kind": "correction-readback",
+        "question": "whether a correction reaches the operator’s downstream view",
+        "close_with": ""
+      },
+      {
+        "id": "RC-effect",
+        "lens": "BenefitHarm",
+        "facet": "counterfactual",
+        "kind": "comparative-outcome",
+        "question": "whether the Circus improves a decision or reduces total effort in an ordinary task",
+        "close_with": ""
+      }
+    ]
+  },
+  {
+    "subject": "Q20:circus-overdue-view",
+    "scope": "account-snapshot/2026-12-19",
+    "material": [
+      "Arthur",
+      "Cybersyn"
+    ],
+    "judgments": [
+      {
+        "lens": "Arthur",
+        "facet": "compatibility",
+        "standing": "open",
+        "source": "RIGHT-ACTION-FUTON-ACCOUNT-V0.md#q20--proposed-circus-overdue-view",
+        "statement": "the existing turn, absence and run receipts provide the inputs for per-turn stage accounting without a second stream"
+      },
+      {
+        "lens": "Cybersyn",
+        "facet": "escalation",
+        "standing": "proposed",
+        "source": "E-circus-in-practice.md",
+        "statement": "the per-turn view should expose which specified stage is overdue against its service level"
+      }
+    ],
+    "receipts": [],
+    "residuals": [
+      {
+        "id": "RC-stage-receipts",
+        "lens": "Arthur",
+        "facet": "compatibility",
+        "kind": "stage-observation",
+        "question": "which records and time basis witness each stage on one eligible turn",
+        "close_with": ""
+      },
+      {
+        "id": "RC-overdue",
+        "lens": "Cybersyn",
+        "facet": "escalation",
+        "kind": "timing-discrimination",
+        "question": "whether the view can distinguish overdue from declared absence, pending predecessor, and unknown coverage",
+        "close_with": ""
+      }
+    ]
+  }
+]

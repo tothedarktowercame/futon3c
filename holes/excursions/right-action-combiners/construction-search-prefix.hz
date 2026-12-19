@@ -1,0 +1,22 @@
+type Ports = (events=Bool, trace=Bool, evidence=Bool, care=Bool, authority=Bool,
+              missing_events=Bool, missing_trace=Bool, missing_authority=Bool) in
+type Design = (Ports -> Ports) in
+let combine = fun (left : Design) -> fun (right : Design) -> fun (p : Ports) -> right(left(p)) in
+let work_events = fun (p : Ports) -> (events=true, trace=p.trace, evidence=p.evidence,
+    care=p.care, authority=p.authority, missing_events=p.missing_events,
+    missing_trace=p.missing_trace, missing_authority=p.missing_authority) in
+let trace = fun (p : Ports) -> (events=p.events, trace=p.trace || p.events, evidence=p.evidence,
+    care=p.care, authority=p.authority, missing_events=p.missing_events || (if p.events then false else true),
+    missing_trace=p.missing_trace, missing_authority=p.missing_authority) in
+let public_evidence = fun (p : Ports) -> (events=p.events, trace=p.trace, evidence=p.evidence || p.trace,
+    care=p.care, authority=p.authority, missing_events=p.missing_events,
+    missing_trace=p.missing_trace || (if p.trace then false else true), missing_authority=p.missing_authority) in
+let funded_care = fun (p : Ports) -> (events=p.events, trace=p.trace, evidence=p.evidence,
+    care=p.care || p.authority, authority=p.authority, missing_events=p.missing_events,
+    missing_trace=p.missing_trace, missing_authority=p.missing_authority || (if p.authority then false else true)) in
+let check = fun (authority : Bool) -> fun (name : String) -> fun (design : Design) ->
+  let p = design((events=false, trace=false, evidence=false, care=false, authority=authority,
+                  missing_events=false, missing_trace=false, missing_authority=false)) in
+  (case_name=name, evidence=p.evidence, care=p.care, missing_events=p.missing_events,
+   missing_trace=p.missing_trace, missing_authority=p.missing_authority) in
+[]
