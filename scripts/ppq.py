@@ -331,6 +331,10 @@ blind calibration against entries written by hand.
 Rules:
 - One residual per distinct want or open question the sources state. Do not invent wants they do not
   state, and do not turn activity or silence into a want.
+- A mission's "## Acceptance checklist (2026-09-30)" lines were written later by an agent as one-line
+  summaries; they are not the mission's own words. Cite the mission prose a checklist line summarises.
+  If no prose states it, you may cite the checklist line, but say so in "reading" ("checklist only;
+  the mission prose does not state this") and prefer want-unknown.
 - Each residual's hole is one of:
   value-missing: the source states the want; the residual's question names the typed value or
     evidence that would satisfy it (not the want restated). E.g. a stated want "make X worth using" ->
