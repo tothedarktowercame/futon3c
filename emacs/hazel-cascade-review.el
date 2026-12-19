@@ -3,6 +3,7 @@
 (require 'button)
 (require 'cl-lib)
 (require 'hazel-notice-pilot)
+(require 'haz-transient)
 
 (defconst hazel-cascade-review--room
   "demo/wm-aligned-build-current-v1.hz")
@@ -15,11 +16,17 @@
 
 (defvar-local hazel-cascade-review--job nil)
 (defvar-keymap hazel-cascade-review-mode-map
-  "g" #'hazel-cascade-review-refresh)
+  "g" #'hazel-cascade-review-refresh
+  "C-c C-m" #'haz-dispatch)
+
+(haz-define-tuning cascade-review
+  :groups
+  (("Cascade review"
+    ("g" "Refresh" hazel-cascade-review-refresh))))
 
 (define-derived-mode hazel-cascade-review-mode hazel-mode "Hazel Cascade Review"
   "Read-only review of one pinned Hazel manifest and its registry transition."
-  (setq-local hazel-mode-refresh-command #'hazel-cascade-review-refresh))
+  (setq-local haz-tunings '(cascade-review)))
 
 (defun hazel-cascade-review--transition (ledger)
   (with-temp-buffer
@@ -156,8 +163,12 @@
   (let ((buffer (get-buffer-create "*Hazel Cascade Review*")))
     (with-current-buffer buffer
       (when (or (not (derived-mode-p 'hazel-cascade-review-mode))
+                ;; Buffers made by an older definition predate the tuning;
+                ;; migrate them exactly once (re-running the mode refreshes,
+                ;; which respawns Hazel).  The tuning membership is the marker
+                ;; now that the room no longer sets the command variable.
                 (and (not hazel-cascade-review--job)
-                     (or (not hazel-mode-refresh-command)
+                     (or (not (memq 'cascade-review haz-tunings))
                          (not (eq (car font-lock-defaults) 'hazel-mode--font-lock)))))
         (hazel-cascade-review-mode)
         (hazel-cascade-review-refresh)))
