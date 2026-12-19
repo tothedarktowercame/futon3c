@@ -15,6 +15,9 @@ class FakeAgency:
         return jid
     def job(self, jid): return self.jobs[jid]
     def session_id(self, seat): return None
+    def mint(self, kind, model=None):
+        self.minted = getattr(self, "minted", 0) + 1
+        return f"{kind}-{100 + self.minted}"
     def finish(self, jid, text, state="done"):
         self.jobs[jid].update(state=state, result=text,
                               **{"started-at": "2026-12-19T10:00:00Z", "finished-at": "2026-12-19T10:20:00Z"})
@@ -83,6 +86,20 @@ class PpqTest(unittest.TestCase):
         run = self.db.execute("select wall_s, tok_out, tok_cache_read from runs").fetchone()
         self.assertEqual(tuple(run), (1200.0, 700, 90000))
         self.assertEqual(tuple(self.state(self.a)), ("done", 1, "fix"))
+
+    def test_target_cores_mints_seats_to_fill_slots_and_caps_dispatch(self):
+        for i in range(5):
+            ppq.add_item(self.db, f"T{i}", "flag", 10, 10, 10 + i)
+        self.db.executemany("insert or replace into config values(?,?)",
+                            [("target_cores", "12"), ("cores_per_item", "4"), ("mint_type", "claude")])
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.ag.n, 3)         # 12 cores / 4 = 3 items at once
+        self.assertEqual(self.ag.minted, 2)    # one seat existed, two minted
+        self.assertIn("at most 4 cores", self.ag.jobs["job-1"]["prompt"])
+        self.db.execute("update config set value='4' where key='target_cores'")
+        self.ag.finish("job-1", result(outcome="held", evidence="x"))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.ag.n, 3)         # ramped down: 2 still running >= 1 slot
 
     def test_result_line_must_be_well_formed(self):
         self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"done"}'))

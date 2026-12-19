@@ -62,7 +62,14 @@ create table if not exists runs(
   tok_in int, tok_cache_write int, tok_cache_read int, tok_out int, result text);
 create table if not exists seats(name text primary key, provider text, enabled int default 1);
 create table if not exists providers(name text primary key, exhausted_until real default 0);
+create table if not exists config(key text primary key, value text);
 """
+DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_model": ""}
+
+
+def cfg(db, key):
+    row = db.execute("select value from config where key=?", (key,)).fetchone()
+    return row[0] if row else DEFAULTS[key]
 
 
 def now():
@@ -136,6 +143,14 @@ class Agency:
 
     def job(self, job_id):
         return http(f"/api/alpha/invoke/jobs/{job_id}").get("job") or {}
+
+    def mint(self, seat_type, model=None):
+        body = {"type": seat_type, **({"model": model} if model else {})}
+        resp = http("/api/alpha/agents/auto", body)
+        seat = resp.get("agent-id")
+        if not seat:
+            raise RuntimeError(f"mint returned no agent-id: {resp}")
+        return seat
 
     def session_id(self, seat):
         return (http(f"/api/alpha/agents/{seat}").get("agent") or {}).get("session-id")
@@ -223,6 +238,7 @@ def prompt_for(item, parent, attempt):
         sub = (f"This is a subtype of the gap type: {parent['form']}\n"
                f"Subtype selector (which places belong to it): {item['selector']}\n")
     workdir = WORK / item["id"]
+    cores = item["cores"] if "cores" in item.keys() else 4
     return f"""Requisition: E-paperprinter-cleanup — ppq item {item['id']}
 PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
 
@@ -246,6 +262,9 @@ Do exactly ONE of these:
   checker fix on your branch is welcome.
 - held: you need a decision from Joe or are blocked. Say exactly what.
 
+Hard envelope: at most {cores} cores. Verify by replaying or re-scoring retained records for a small
+page sample (the g4-readable directory has the harness: run.sh, compare.py, rescore-final.sh), not by
+fresh full renders. No census or corpus-wide rerun.
 Budget: about 30 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
 above. Report plainly; a short honest result is worth more than an exhaustive one.
 
@@ -331,15 +350,26 @@ def tick(db, agency, t=None, dry=False):
         if (job.get("state") or job.get("status")) in LIVE:
             continue
         log.append((run["item_id"], finish_run(db, run, job, agency, t)))
+    per = int(cfg(db, "cores_per_item"))
+    running = db.execute("select count(*) from runs where finished_at is null").fetchone()[0]
+    slots = max(0, int(cfg(db, "target_cores")) // per - running)
     busy = {r[0] for r in db.execute("select seat from runs where finished_at is null")}
     seats = [s for s in db.execute("select * from seats where enabled=1 order by name")
              if s["name"] not in busy and provider_ok(db, s["provider"], t)]
+    n_ready = db.execute("select count(*) from items where state='ready'").fetchone()[0]
+    mint_type = cfg(db, "mint_type")
+    while mint_type and not dry and len(seats) < min(slots, n_ready) and provider_ok(db, mint_type, t):
+        name = agency.mint(mint_type, cfg(db, "mint_model") or None)
+        db.execute("insert or replace into seats(name,provider,enabled) values(?,?,1)", (name, mint_type))
+        seats.append(db.execute("select * from seats where name=?", (name,)).fetchone())
+        log.append((name, "minted"))
+    seats = seats[:slots]
     # Children inherit their parent's board rank, so a split type's subtypes come next.
     ready = db.execute("""select * from items where state='ready'
                           order by rank, parent is null, places desc""").fetchall()
     for seat, item in zip(seats, ready):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
-        prompt = prompt_for(item, parent, item["attempts"] + 1)
+        prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1)
         if dry:
             log.append((item["id"], f"would dispatch to {seat['name']}"))
             continue
@@ -358,6 +388,11 @@ def tick(db, agency, t=None, dry=False):
 
 def status(db, out=sys.stdout):
     counts = dict(db.execute("select state, count(*) from items group by state").fetchall())
+    running = db.execute("select count(*) from runs where finished_at is null").fetchone()[0]
+    per = int(cfg(db, "cores_per_item"))
+    out.write(f"target {cfg(db, 'target_cores')} cores at {per} per item; {running} running "
+              f"({running * per} cores); load average {os.getloadavg()[0]:.1f}; "
+              f"mint {cfg(db, 'mint_type') or 'off'} {cfg(db, 'mint_model')}\n")
     out.write("items: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + "\n")
     for p in db.execute("select * from providers where exhausted_until > ?", (time.time(),)):
         out.write(f"provider {p['name']} exhausted until "
@@ -390,6 +425,9 @@ def main(argv=None):
     s.add_argument("name"); s.add_argument("--provider")
     s = sub.add_parser("tick"); s.add_argument("--dry-run", action="store_true")
     sub.add_parser("status")
+    s = sub.add_parser("target", help="set the core load-out; seats are minted to fit")
+    s.add_argument("cores", type=int); s.add_argument("--cores-per-item", type=int)
+    s.add_argument("--mint", help="seat type[:model] to mint when short of seats, or 'off'")
     s = sub.add_parser("add", help="add an item by hand, e.g. a cause shared across types")
     s.add_argument("form"); s.add_argument("--rank", type=int, default=0)
     s.add_argument("--selector"); s.add_argument("--parent"); s.add_argument("--kind")
@@ -416,6 +454,16 @@ def main(argv=None):
     elif a.cmd == "tick":
         for iid, what in tick(db, Agency(), dry=a.dry_run):
             print(iid, what)
+    elif a.cmd == "target":
+        sets = {"target_cores": a.cores}
+        if a.cores_per_item:
+            sets["cores_per_item"] = a.cores_per_item
+        if a.mint:
+            kind, _, model = ("" if a.mint == "off" else a.mint).partition(":")
+            sets.update(mint_type=kind, mint_model=model)
+        for k, v in sets.items():
+            db.execute("insert or replace into config values(?,?)", (k, str(v)))
+        db.commit()
     elif a.cmd == "add":
         print(add_item(db, a.form, a.kind, a.pages, a.places, a.rank, None, a.parent, a.selector))
         db.commit()
