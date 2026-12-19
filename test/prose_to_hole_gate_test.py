@@ -229,6 +229,10 @@ class GateV2Test(unittest.TestCase):
         self.rec["checker"]["verdict"] = "historical"; self.seal()
         self.assertTrue(any("requires verdict proposal-valid" in e for e in self.errs()))
 
+    def test_whole_gate_passes_v2_record_through_hazel(self):
+        # check_v2 alone skipped Hazel; the v2 residual fields once made every real record fail there
+        self.assertEqual(gate.gate(self.rec, code=self.code), [])
+
     def test_v9_supersedes_shape_is_checked(self):
         self.rec["entry"]["residuals"][0]["supersedes"] = {
             "residual_key": "bad", "receipt_digest": "bad"}
@@ -240,7 +244,7 @@ class GateV2Test(unittest.TestCase):
         record_path.write_text(json.dumps(self.rec))
         old_check_v2, old_hazel = gate.check_v2, gate.check_hazel
         try:
-            gate.check_v2 = lambda record: []
+            gate.check_v2 = lambda record, code=None: []
             gate.check_hazel = lambda entry: []
             output = io.StringIO()
             with contextlib.redirect_stdout(output):

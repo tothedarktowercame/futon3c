@@ -86,9 +86,8 @@ def _heading_at(data, byte_offset):
         match = re.match(r"^#{1,6}\s+(.+?)\s*$", line)
         if match:
             heading = match.group(1)
-    if heading is None:
-        raise ValueError("citation has no anchor and no preceding markdown heading")
-    return heading
+    # A file with no heading above the excerpt (lexicon entries, plain notes) anchors at its top.
+    return heading if heading is not None else "(top of file)"
 
 
 def _occurrence(data, excerpt, anchor, byte_offset):

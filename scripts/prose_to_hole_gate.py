@@ -326,11 +326,22 @@ def check_v2(record, code=CODE):
     return errors
 
 
-def gate(record):
+ACCOUNT_RESIDUAL_FIELDS = ("id", "lens", "facet", "kind", "close_with", "question")
+
+
+def account_entry(entry):
+    """The Account(FUTON) literal Hazel checks: v2's provenance and actionability fields on a
+    residual are the gate's business, not the account's, so they are left out of the literal."""
+    out = dict(entry)
+    out["residuals"] = [{k: r[k] for k in ACCOUNT_RESIDUAL_FIELDS if k in r} for r in entry["residuals"]]
+    return out
+
+
+def gate(record, code=None):
     if record.get("schema") == SCHEMA_V2:
-        errors = check_v2(record)
+        errors = check_v2(record, code=code or CODE)
         if not errors:
-            errors = check_hazel(record["entry"])
+            errors = check_hazel(account_entry(record["entry"]))
         return errors
     if "schema" in record:
         return [f"unsupported schema {record.get('schema')!r}"]
