@@ -70,24 +70,11 @@
 (defvaralias 'hazel-mode--candidate-fills 'haz--candidate-fills
   "Alias for `haz--candidate-fills'.")
 
-;;;; Per-room command slots (kept until the rooms move to haz tunings)
-
-(defvar-local hazel-mode-refresh-command nil)
-(defvar-local hazel-mode-fill-command nil)
-(defvar-local hazel-mode-stale-command nil)
-(defvar-local hazel-mode-source-command nil)
-(defvar-local hazel-mode-case-command nil)
-(defvar-local hazel-mode-residual-command nil)
-(defvar-local hazel-mode-room-view-command nil)
-
-(declare-function hazel-menu "hazel-menu" ())
-
-(defun hazel-mode-dispatch ()
-  "Open the contextual controls for the current Hazel room."
-  (interactive)
-  (unless (require 'hazel-menu nil t)
-    (user-error "Hazel's Transient menu is not on load-path"))
-  (call-interactively #'hazel-menu))
+(define-obsolete-function-alias 'hazel-mode-dispatch
+  #'haz-dispatch "2026-12-19"
+  "Open the contextual controls for this buffer.
+Every room's menu is a haz.el tuning since the P3 packets; hazel-menu
+is retired.  Kept as an obsolete alias for code that still names it.")
 
 ;;;; Font lock
 
@@ -114,8 +101,7 @@
 (defvar-keymap hazel-mode-map
   "M-n" #'hazel-mode-next-hole
   "M-p" #'hazel-mode-previous-hole
-  "C-c C-q" #'hazel-mode-query
-  "C-c C-m" #'hazel-mode-dispatch)
+  "C-c C-q" #'hazel-mode-query)
 
 ;;;###autoload
 (define-derived-mode hazel-mode haz-mode "Hazel"
@@ -125,12 +111,6 @@ Thin layer over `haz-mode'; see hazel-mode.el's header.
 \\{hazel-mode-map}"
   :group 'hazel
   (setq-local font-lock-defaults '(hazel-mode--font-lock t)))
-
-;;;###autoload
-;; .hz files open in hazel-mode, not haz-mode, so that C-c C-m keeps the
-;; room verbs of hazel-menu (e.g. the Commons review HUD on
-;; commons-release.hz) until the rooms move to haz tunings.
-(add-to-list 'auto-mode-alist '("\\.hz\\'" . hazel-mode))
 
 (provide 'hazel-mode)
 ;;; hazel-mode.el ends here

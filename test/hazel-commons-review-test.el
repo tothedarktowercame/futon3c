@@ -71,13 +71,15 @@
       (when-let* ((buffer (get-buffer name))) (kill-buffer buffer)))))
 
 (ert-deftest hazel-commons-source-tuning-follows-the-source-file ()
-  "The Commons source file gets the HUD verb h; another .hz file does not."
+  "The Commons source file gets the HUD verb h; another .hz file does not.
+Since P4 retired the .hz -> hazel-mode auto-mode entry, find-file puts
+both buffers in haz-mode, and the tuning hook runs from haz-mode-hook."
   (require 'haz-transient)
   (let ((other (make-temp-file "commons-other" nil ".hz" "let x = ¿ in x\n")))
     (unwind-protect
         (progn
           (with-current-buffer (find-file-noselect hazel-commons-review--source)
-            (should (derived-mode-p 'hazel-mode))
+            (should (eq major-mode 'haz-mode))
             (should (memq 'commons-source haz-tunings))
             (should (hazel-commons-review-source-p))
             (call-interactively #'haz-dispatch)
@@ -86,7 +88,7 @@
                             #'hazel-commons-review))
               (transient--do-exit)))
           (with-current-buffer (find-file-noselect other)
-            (should (derived-mode-p 'hazel-mode))
+            (should (eq major-mode 'haz-mode))
             (should-not (memq 'commons-source haz-tunings))
             (should-not (hazel-commons-review-source-p))
             (call-interactively #'haz-dispatch)

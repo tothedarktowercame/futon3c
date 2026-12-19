@@ -24,10 +24,12 @@
       (should (= (point) second)))))
 
 (ert-deftest hazel-mode-selects-mode-for-hz-files ()
+  ;; Since P4 retired the shim's .hz -> hazel-mode entry, haz.el's own
+  ;; .hz -> haz-mode entry applies.
   (with-temp-buffer
     (setq buffer-file-name "/tmp/hazel-auto-mode-test.hz")
     (set-auto-mode)
-    (should (eq major-mode 'hazel-mode))
+    (should (eq major-mode 'haz-mode))
     (should buffer-read-only)))
 
 (ert-deftest hazel-mode-highlights-directly-visited-source-without-an-observation ()

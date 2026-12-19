@@ -54,5 +54,16 @@ through the alias."
                  (haz-reazon-query "named holes"
                                    '(:open ("x") :open_holes t) nil))))
 
+(ert-deftest hazel-shim-dispatch-is-haz-dispatch-and-hazel-menu-is-gone ()
+  "C-c C-m in a hazel-mode buffer is haz-dispatch, inherited from
+haz-mode-map; loading every room never pulls in the retired hazel-menu."
+  (with-temp-buffer
+    (hazel-mode)
+    (should (eq (key-binding (kbd "C-c C-m")) #'haz-dispatch)))
+  (dolist (feature '(hazel-reazon hazel-notice-pilot hazel-cascade-review
+                     hazel-commons-review hazel-type-slicing hazel-wm-room))
+    (require feature))
+  (should-not (featurep 'hazel-menu)))
+
 (provide 'hazel-shim-test)
 ;;; hazel-shim-test.el ends here

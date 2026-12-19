@@ -74,8 +74,6 @@
   "Inspect synthetic Commons Release cases and replay controls."
   (setq-local truncate-lines nil))
 
-;; Until P4 retires hazel-menu, its "h" HUD verb and this tuning's "h"
-;; coexist: hazel-menu reads the same predicate, so they never disagree.
 (haz-define-tuning commons-source
   :groups
   (("Commons Release"
@@ -100,7 +98,7 @@
   (when (hazel-commons-review-source-p)
     (setq-local haz-tunings (cons 'commons-source haz-tunings))))
 
-(add-hook 'hazel-mode-hook #'hazel-commons-review--maybe-enable-source-tuning)
+(add-hook 'haz-mode-hook #'hazel-commons-review--maybe-enable-source-tuning)
 
 (defun hazel-commons-review--button (label action)
   (insert-text-button label 'follow-link t 'action (lambda (_) (funcall action))))
