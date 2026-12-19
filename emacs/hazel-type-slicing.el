@@ -2,6 +2,7 @@
 
 (require 'button)
 (require 'hazel-mode)
+(require 'haz-transient)
 
 (declare-function hazel-incubator-definition "hazel-incubator-review" ())
 
@@ -28,20 +29,26 @@
 (defvar-local hazel-type-slicing--job nil)
 (defvar-local hazel-type-slicing--selected nil)
 
+(haz-define-tuning type-slicing
+  :groups
+  (("Type slicing"
+    ("g" "Refresh" hazel-type-slicing-refresh)
+    ("c" "Choose model case" hazel-type-slicing-choose))))
+
 (defun hazel-type-slicing--controls ()
-  (setq-local hazel-mode-case-command #'hazel-type-slicing-choose
-              hazel-mode-refresh-command #'hazel-type-slicing-refresh))
+  (setq-local haz-tunings '(type-slicing)))
 
 (defvar-keymap hazel-type-slicing-panel-mode-map
   "c" #'hazel-type-slicing-choose "g" #'hazel-type-slicing-refresh
-  "C-c C-m" #'hazel-mode-dispatch
+  "C-c C-m" #'haz-dispatch
   "TAB" #'forward-button "<backtab>" #'backward-button "RET" #'push-button)
 (define-derived-mode hazel-type-slicing-panel-mode special-mode "Hazel Slice Review"
   "Display the direction, diagnostic, and controls of the type-slicing demo."
   (hazel-type-slicing--controls))
 
 (defvar-keymap hazel-type-slicing-program-mode-map
-  "c" #'hazel-type-slicing-choose "g" #'hazel-type-slicing-refresh)
+  "c" #'hazel-type-slicing-choose "g" #'hazel-type-slicing-refresh
+  "C-c C-m" #'haz-dispatch)
 (define-derived-mode hazel-type-slicing-program-mode hazel-mode "Hazel Slice"
   "Show a hand-selected type-slicing example as a read-only Hazel projection."
   (hazel-type-slicing--controls))

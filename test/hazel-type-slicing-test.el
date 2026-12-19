@@ -30,4 +30,64 @@
       (dolist (name (list hazel-type-slicing--panel hazel-type-slicing--program))
         (when (get-buffer name) (kill-buffer name))))))
 
+(ert-deftest hazel-type-slicing-panel-menu-has-no-built-ins ()
+  "The panel is not a haz-mode buffer: its menu shows the tuning only."
+  (require 'haz-transient)
+  (save-window-excursion
+    (unwind-protect
+        (progn
+          (hazel-type-slicing)
+          (with-current-buffer hazel-type-slicing--panel
+            (let ((until (+ (float-time) 20)))
+              (while (and hazel-type-slicing--job (< (float-time) until))
+                (accept-process-output nil 0.05)))
+            (should-not hazel-type-slicing--job)
+            (should-not (derived-mode-p 'haz-mode))
+            (should (eq (key-binding (kbd "C-c C-m")) #'haz-dispatch))
+            (should (equal haz-tunings '(type-slicing)))
+            (call-interactively #'haz-dispatch)
+            (unwind-protect
+                (progn
+                  (should (eq (lookup-key transient--transient-map "g")
+                              #'hazel-type-slicing-refresh))
+                  (should (eq (lookup-key transient--transient-map "c")
+                              #'hazel-type-slicing-choose))
+                  ;; No built-in Navigate group outside haz-mode.
+                  (should-not (lookup-key transient--transient-map "n")))
+              (transient--do-exit))))
+      (dolist (name (list hazel-type-slicing--panel hazel-type-slicing--program))
+        (when (get-buffer name) (kill-buffer name))))))
+
+(ert-deftest hazel-type-slicing-program-menu-is-a-haz-tuning ()
+  "The program buffer's menu shows the tuning plus the haz built-ins."
+  (require 'haz-transient)
+  (save-window-excursion
+    (unwind-protect
+        (progn
+          (hazel-type-slicing)
+          (with-current-buffer hazel-type-slicing--panel
+            (let ((until (+ (float-time) 20)))
+              (while (and hazel-type-slicing--job (< (float-time) until))
+                (accept-process-output nil 0.05))))
+          (with-current-buffer hazel-type-slicing--program
+            (should (eq (key-binding (kbd "C-c C-m")) #'haz-dispatch))
+            (should (equal haz-tunings '(type-slicing)))
+            ;; The room writes the observation through the P1 alias; the
+            ;; write lands in haz's own binding.
+            (should (eq hazel-mode--observation haz--observation))
+            ;; Building the groups errors if any key is claimed twice.
+            (should (haz--dispatch-groups))
+            (call-interactively #'haz-dispatch)
+            (unwind-protect
+                (progn
+                  (should (eq (lookup-key transient--transient-map "g")
+                              #'hazel-type-slicing-refresh))
+                  (should (eq (lookup-key transient--transient-map "c")
+                              #'hazel-type-slicing-choose))
+                  (should (lookup-key transient--transient-map "n"))
+                  (should (lookup-key transient--transient-map "p")))
+              (transient--do-exit))))
+      (dolist (name (list hazel-type-slicing--panel hazel-type-slicing--program))
+        (when (get-buffer name) (kill-buffer name))))))
+
 ;;; hazel-type-slicing-test.el ends here
