@@ -64,7 +64,12 @@ create table if not exists seats(name text primary key, provider text, enabled i
 create table if not exists providers(name text primary key, exhausted_until real default 0);
 create table if not exists config(key text primary key, value text);
 """
-DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_model": ""}
+DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_model": "",
+            # An item this many levels below a board gap type may not split again:
+            # it must fix, show a false positive, or hold.  Stops split-of-split chains.
+            "max_split_depth": "2",
+            # The producer commit fixes branch from; must contain the corpus run's tip.
+            "base_ref": "linux-parity"}
 
 
 def cfg(db, key):
@@ -87,6 +92,15 @@ def connect(path=None):
 
 def item_id(form, parent=None):
     return "g" + hashlib.sha1(((parent or "") + "\0" + form).encode()).hexdigest()[:8]
+
+
+def depth(db, iid):
+    d = 0
+    while True:
+        row = db.execute("select parent from items where id=?", (iid,)).fetchone()
+        if not row or not row[0]:
+            return d
+        d, iid = d + 1, row[0]
 
 
 def add_item(db, form, gap_kind=None, pages=None, places=None, rank=None,
@@ -231,7 +245,7 @@ def job_usage(job):
 
 # ---------------------------------------------------------------- prompt
 
-def prompt_for(item, parent, attempt):
+def prompt_for(item, parent, attempt, can_split=True, base="linux-parity"):
     where = item["board_page"] or (parent and parent["board_page"]) or str(BOARD / "index.html")
     sub = ""
     if parent:
@@ -239,23 +253,27 @@ def prompt_for(item, parent, attempt):
                f"Subtype selector (which places belong to it): {item['selector']}\n")
     workdir = WORK / item["id"]
     cores = item["cores"] if "cores" in item.keys() else 4
+    split_line = ("""- split: if the places do not share one cause, partition them by a typed attribute (as REPORT.md
+  splits G4 by immediate owner) into 2-8 subtypes with counts. Do not fix anything.
+""" if can_split else """(split is not available: this item is already a subtype of a subtype. If the places still
+ have several causes, fix the largest cause and say in the evidence what is left.)
+""")
     return f"""Requisition: E-paperprinter-cleanup — ppq item {item['id']}
 PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
 
 Gap type: {item['form']}
 {sub}Kind: {item['gap_kind']}. In the archived corpus run it affects {item['pages']} pages and {item['places']} places.
 Every place, grouped by page: {where}
-The printer (producer) is mfuton-share: ~/code/mfuton-share, branch linux-parity, src/mfuton/lean/blueprint_render/.
+The printer (producer) is mfuton-share: ~/code/mfuton-share, src/mfuton/lean/blueprint_render/, at commit {base}.
+The archived run R5-2c375a1 was printed at 2c375a158, an ancestor of {base}.
 Work only in your own worktree:
-  git -C ~/code/mfuton-share worktree add ~/worktrees/mfuton-share/ppq-{item['id']} -b ppq/{item['id']} linux-parity
+  git -C ~/code/mfuton-share worktree add ~/worktrees/mfuton-share/ppq-{item['id']} -b ppq/{item['id']} {base}
 Never edit ~/code/mfuton-share itself and do not merge. Put notes and evidence in {workdir}/.
 Worked example of the method (read the REPORT first, it is short):
   /home/joe/storage/paperprinter-aligned/g4-readable.iHZI3g/REPORT.md and equality/FIX-24.md
 
 Do exactly ONE of these:
-- split: if the places do not share one cause, partition them by a typed attribute (as REPORT.md
-  splits G4 by immediate owner) into 2-8 subtypes with counts. Do not fix anything.
-- fix: one producer change on your branch. Verify by re-rendering at most 5 affected pages and
+{split_line}- fix: one producer change on your branch. Verify by re-rendering at most 5 affected pages and
   2 unaffected ones: the targeted places clear and no new holes appear. Run one negative control.
   Commit with a message that names this item id.
 - false-positive: the diagnostic is wrong and the prose is fine. Give the evidence; a small
@@ -269,7 +287,7 @@ Budget: about 30 minutes. No corpus-wide runs, no other agents, no review rounds
 above. Report plainly; a short honest result is worth more than an exhaustive one.
 
 End your reply with exactly one line of this form (JSON on one line):
-{RESULT_PREFIX}{{"outcome":"split|fix|false-positive|held","branch":null,"commit":null,"evidence":"one or two sentences","children":[{{"form":"short subtype name","selector":"typed rule for membership","pages":0,"places":0}}]}}
+{RESULT_PREFIX}{{"outcome":"{'split|' if can_split else ''}fix|false-positive|held","branch":null,"commit":null,"evidence":"one or two sentences","children":[{{"form":"short subtype name","selector":"typed rule for membership","pages":0,"places":0}}]}}
 children is non-empty only for split."""
 
 
@@ -326,6 +344,11 @@ def finish_run(db, run, job, agency, t):
         db.execute("update items set state=?, attempts=?, evidence=?, updated_at=? where id=?",
                    (state, attempts, f"no {RESULT_PREFIX} line; job state {job.get('state')}", now(), item["id"]))
         return state
+    if result["outcome"] == "split" and depth(db, item["id"]) >= int(cfg(db, "max_split_depth")):
+        db.execute("update items set state='held', outcome='split-refused', evidence=?, attempts=attempts+1, "
+                   "updated_at=? where id=?",
+                   ("split refused at max depth: " + (result.get("evidence") or ""), now(), item["id"]))
+        return "held"
     state = {"split": "split", "fix": "done", "false-positive": "done", "held": "held"}[result["outcome"]]
     review = 0
     if result["outcome"] == "fix":
@@ -369,7 +392,9 @@ def tick(db, agency, t=None, dry=False):
                           order by rank, parent is null, places desc""").fetchall()
     for seat, item in zip(seats, ready):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
-        prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1)
+        prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1,
+                            can_split=depth(db, item["id"]) < int(cfg(db, "max_split_depth")),
+                            base=cfg(db, "base_ref"))
         if dry:
             log.append((item["id"], f"would dispatch to {seat['name']}"))
             continue
@@ -432,8 +457,11 @@ def main(argv=None):
     s.add_argument("form"); s.add_argument("--rank", type=int, default=0)
     s.add_argument("--selector"); s.add_argument("--parent"); s.add_argument("--kind")
     s.add_argument("--pages", type=int); s.add_argument("--places", type=int)
-    for name in ("requeue", "hold"):
-        s = sub.add_parser(name); s.add_argument("id")
+    s = sub.add_parser("config", help="set a config key, e.g. base_ref or max_split_depth")
+    s.add_argument("key", choices=sorted(DEFAULTS)); s.add_argument("value")
+    for name in ("requeue", "hold", "cancel"):
+        s = sub.add_parser(name); s.add_argument("id"); s.add_argument("--why")
+        s.add_argument("--subtree", action="store_true", help="also every descendant not yet running")
     a = ap.parse_args(argv)
     db = connect(a.db)
     if a.cmd == "seed":
@@ -469,9 +497,18 @@ def main(argv=None):
         db.commit()
     elif a.cmd == "status":
         status(db)
+    elif a.cmd == "config":
+        db.execute("insert or replace into config values(?,?)", (a.key, a.value)); db.commit()
     else:
-        state = "ready" if a.cmd == "requeue" else "held"
-        db.execute("update items set state=?, attempts=0, updated_at=? where id=?", (state, now(), a.id))
+        state = {"requeue": "ready", "hold": "held", "cancel": "cancelled"}[a.cmd]
+        ids, frontier = [a.id], [a.id]
+        while a.subtree and frontier:
+            frontier = [r[0] for f in frontier for r in db.execute("select id from items where parent=?", (f,))]
+            ids += frontier
+        for iid in ids:
+            db.execute("""update items set state=?, attempts=0, evidence=coalesce(?, evidence), updated_at=?
+                          where id=? and state not in ('running','split','done')""",
+                       (state, a.why, now(), iid))
         db.commit()
     return 0
 

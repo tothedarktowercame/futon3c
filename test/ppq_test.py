@@ -101,6 +101,20 @@ class PpqTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)
         self.assertEqual(self.ag.n, 3)         # ramped down: 2 still running >= 1 slot
 
+    def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
+        self.db.execute("insert or replace into config values('max_split_depth','1')")
+        kid = ppq.add_item(self.db, "A/sub", "hole", 5, 50, 1, parent=self.a)
+        self.db.execute("update items set state='split' where id=?", (self.a,))
+        ppq.tick(self.db, self.ag)
+        prompt = self.ag.jobs["job-1"]["prompt"]
+        self.assertIn("A/sub", prompt)
+        self.assertIn("split is not available", prompt)
+        self.ag.finish("job-1", result(outcome="split", evidence="more causes",
+                                       children=[{"form": "A/sub/x", "selector": "s"}]))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.state(kid)[0], "held")
+        self.assertEqual(self.db.execute("select count(*) from items where parent=?", (kid,)).fetchone()[0], 0)
+
     def test_result_line_must_be_well_formed(self):
         self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"done"}'))
         self.assertIsNone(ppq.parse_result(ppq.RESULT_PREFIX + '{"outcome":"split","children":[]}'))
