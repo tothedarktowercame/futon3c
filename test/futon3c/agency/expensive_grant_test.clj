@@ -135,6 +135,51 @@
                      (slurp (io/file grant/*grants-dir* "audit.jsonl"))))]
     (is (= ["grant" "allowed" "revoke" "refusal"] events))))
 
+(deftest auto-bellback-to-own-dispatch-does-not-need-or-consume-grant
+  (let [own-job {:job-id "invoke-own" :caller "claude-fable-seat"}
+        other-job {:job-id "invoke-other" :caller "claude-other"}
+        jobs {"invoke-own" own-job "invoke-other" other-job}
+        agents {"claude-fable-seat" {:agent/type :claude
+                                      :agent/session-id "fable-session"
+                                      :agent/metadata {:model "claude-fable-5-2"}}}
+        opts {:get-agent (fake-registry agents) :get-job jobs}
+        bellback {:caller "auto-bellback"
+                  :agent-id "claude-fable-seat"
+                  :bellback-of "invoke-own"}]
+    (is (nil? (grant/check-job bellback opts))
+        "a Fable seat may receive the reply to its own dispatch")
+    (is (= :grant/required
+           (:error/code (grant/check-job (assoc bellback :bellback-of "invoke-other") opts)))
+        "a forged correlation to another agent's dispatch is refused")
+    (is (= :grant/required
+           (:error/code (grant/check-job (dissoc bellback :bellback-of) opts)))
+        "an uncorrelated auto-bellback is refused")
+    (is (= :grant/required
+           (:error/code (grant/check-job (assoc bellback :bellback-of "invoke-unknown") opts)))
+        "an unknown original job is refused")
+    (grant/grant! "auto-bellback" "bellback-session" 2)
+    (is (nil? (grant/check-job bellback
+                               (assoc opts :get-agent
+                                      (fake-registry
+                                       (assoc agents "auto-bellback"
+                                              {:agent/session-id "bellback-session"})))))
+        "the own-dispatch exception also passes when a grant exists")
+    (is (= 2 (:uses-left (first (:grants (json/parse-string
+                                          (:body (grant/handle-list nil)) true)))))
+        "receiving a reply consumes no grant use")
+    (is (= :grant/required
+           (:error/code
+            (grant/check-job {:caller "claude-other" :agent-id "claude-fable-seat"}
+                             opts)))
+        "an ordinary expensive dispatch is still refused")
+    (let [event (->> (str/split-lines
+                      (slurp (io/file grant/*grants-dir* "audit.jsonl")))
+                     (map #(json/parse-string % true))
+                     (filter #(= "allowed" (:event %)))
+                     first)]
+      (is (= "reply-to-own-dispatch" (:reason event)))
+      (is (= "invoke-own" (:original-job-id event))))))
+
 ;; ---------------------------------------------------------------------------
 ;; The http.clj hook: a job on an expensive model from an ungranted session
 ;; ends failed with terminal-code "grant/required" before any invoke runs.

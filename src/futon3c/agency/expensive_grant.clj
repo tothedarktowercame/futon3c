@@ -240,9 +240,10 @@
 (defn check-job
   "Admit or refuse one job on the expensive-model grant gate.
 
-   JOB is {:caller :agent-id :model} where :model is the payload model (may
-   be nil). OPTS may supply :get-agent (registry lookup, defaults to
-   futon3c.agency.registry/get-agent) and :codex-config-path for tests.
+   JOB is {:caller :agent-id :model :bellback-of} where :model is the payload
+   model (may be nil). OPTS may supply :get-agent (registry lookup, defaults
+   to futon3c.agency.registry/get-agent), :get-job (invoke-ledger lookup), and
+   :codex-config-path for tests.
 
    Returns nil when the job may run. When the effective model is expensive
    and the caller's current session holds no live grant, returns
@@ -250,16 +251,31 @@
    classify-terminal (transport/http.clj) maps to terminal-code
    \"grant/required\"."
   ([job] (check-job job {}))
-  ([{:keys [caller agent-id model]}
-    {:keys [get-agent codex-config-path]
+  ([{:keys [caller agent-id model bellback-of]}
+    {:keys [get-agent get-job codex-config-path]
      :or {get-agent registry-get-agent}}]
    (let [target (some-> agent-id get-agent)
          effective (effective-model
                     {:model model
                      :agent-type (:agent/type target)
                      :metadata-model (get-in target [:agent/metadata :model])
-                     :codex-config-path codex-config-path})]
+                     :codex-config-path codex-config-path})
+         original-job (when (and (= "auto-bellback" (some-> caller str str/trim))
+                                 (some? bellback-of)
+                                 get-job)
+                        (get-job (str bellback-of)))
+         reply-to-own-dispatch?
+         (and original-job
+              (= (str agent-id) (some-> (:caller original-job) str str/trim)))]
      (when (expensive-model? effective)
+       (if reply-to-own-dispatch?
+         (do (audit! {:event "allowed"
+                      :reason :reply-to-own-dispatch
+                      :agent-id (str agent-id)
+                      :caller "auto-bellback"
+                      :model effective
+                      :original-job-id (str bellback-of)})
+             nil)
        (let [caller-id (some-> caller str str/trim not-empty)
              caller-agent (when caller-id (get-agent caller-id))
              session (some-> caller-agent :agent/session-id str)
@@ -282,7 +298,7 @@
                       :session-id session
                       :model effective})
              {:error/code :grant/required
-              :error/message message})))))))
+              :error/message message}))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Password (Joe's sign-off): PBKDF2WithHmacSHA256, one EDN record on disk

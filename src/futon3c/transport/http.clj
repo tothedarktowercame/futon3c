@@ -6418,8 +6418,12 @@
    reached a terminal state while they sat in the queue."
   [{:keys [job-id agent-id prompt caller surface timeout-ms mission-id evidence-store
            model reasoning-effort warrants]}]
-  (if-let [grant-refusal (expensive-grant/check-job
-                          {:caller caller :agent-id agent-id :model model})]
+  (if-let [grant-refusal
+           (let [job (get-in (ensure-invoke-jobs-ledger!) [:jobs job-id])]
+             (expensive-grant/check-job
+              {:caller caller :agent-id agent-id :model model
+               :bellback-of (:bellback-of job)}
+              {:get-job #(get-in (ensure-invoke-jobs-ledger!) [:jobs (str %)])}))]
     ;; Expensive model without a live session grant: refuse before the job
     ;; starts, in the same terminal shape as the Kimi requisition refusal
     ;; (failed + typed terminal-code; see E-expensive-model-grant).
