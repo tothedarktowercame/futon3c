@@ -34,6 +34,80 @@
 
 (defn recorded-or [x] (if (some? x) x not-recorded))
 
+(def certificate-families
+  {:selection {:kind "receipt-only" :eligible :cascade-built
+               :paths [[:decision :selection-certificate]]}
+   :g {:kind "clojure-mirror" :eligible :cascade-built
+       :paths [[:decision :g-certificate]
+               [:want-selection :after-selection :entry :g-certificate]]}
+   :application-order {:kind "clojure-mirror" :eligible :cascade-built
+                       :paths [[:decision :application-order-certificate]]}
+   :execution-journal {:kind "receipt-only" :eligible :cascade-built
+                       :paths [[:answer-delivery :journal-certificate]]}
+   :f-zero-history {:kind "clojure-mirror" :eligible :cascade-built
+                    :paths [[:decision :f-certificate]]}
+   :r20-apparatus {:kind "clojure-mirror" :eligible :started
+                   :paths [[:apparatus-certificates]]}
+   :construction-runtime {:kind "lean-checked" :eligible :implementation-commit
+                          :paths [[:construction-runtime-certificate]]}
+   :wm-profile {:kind "lean-checked" :eligible :implementation-commit
+                :paths [[:wm-profile-certificate]]}})
+
+(defn- canonical-certificate [record family]
+  (or (get-in record [:certificates family])
+      (get-in record [:certificates (name family)])))
+
+(defn- first-path-value [record paths]
+  (some (fn [path] (when-let [value (get-in record path)] [path value])) paths))
+
+(defn- lean-exit [receipt]
+  (or (get-in receipt [:checker :exit-status])
+      (get-in receipt [:checker :exit-code])
+      (get-in receipt [:result :exit-status])
+      (get-in receipt [:result :exit-code])
+      (:exit-status receipt)
+      (:exit-code receipt)))
+
+(defn- refused? [receipt]
+  (or (= false (:certified? receipt))
+      (contains? #{:refused "refused"} (:status receipt))))
+
+(defn- r20-missing [receipt]
+  (mapv #(select-keys % [:node :missing :reason])
+        (filter #(= :not-recorded (:verdict %)) (:rows receipt))))
+
+(defn certificate-summary
+  "Prefer the canonical C5 block; otherwise report legacy per-family evidence."
+  [record stage-presence]
+  (into (sorted-map)
+        (for [[family {:keys [kind eligible paths]}] certificate-families
+              :let [eligible? (true? (get stage-presence eligible))
+                    canonical (canonical-certificate record family)
+                    [path legacy] (when-not canonical (first-path-value record paths))
+                    receipt (or canonical legacy)
+                    exit (when receipt (lean-exit receipt))
+                    refused (and receipt (refused? receipt))
+                    produced (cond (not eligible?) "absent"
+                                   refused "refused"
+                                   receipt "present"
+                                   :else "absent")]]
+          [(name family)
+           {:kind (or (some-> (:kind canonical) name) kind)
+            :eligibility (if eligible? "eligible" "not-eligible")
+            :produced produced
+            :refusal-detail (if (= family :r20-apparatus)
+                              (r20-missing receipt)
+                              (or (:reason receipt) not-recorded))
+            :lean-executed (and (= "lean-checked" (or (some-> (:kind canonical) name) kind))
+                                (integer? exit))
+            :lean-result (if (integer? exit)
+                           (if (zero? exit) "passed" (str "exit-" exit))
+                           not-recorded)
+            :evidence-path (or (get-in canonical [:artifact :path])
+                               (:path canonical)
+                               path
+                               not-recorded)}])))
+
 (defn prediction-score
   "Predictions are admissible only when their written timestamp precedes the run."
   [predictions started-at]

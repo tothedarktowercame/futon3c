@@ -87,6 +87,13 @@
      :applications-computed (vector? (get-in record [:cascade-feedback :patterns :applications]))
      :prior-published (= :recorded (get-in record [:cascade-feedback :publication :status]))}))
 
+(defn certificate-counts [certificates]
+  {:eligible (count (filter #(= "eligible" (:eligibility %)) (vals certificates)))
+   :produced (count (filter #(and (= "eligible" (:eligibility %))
+                                  (contains? #{"present" "refused"} (:produced %)))
+                            (vals certificates)))
+   :lean-checked (count (filter :lean-executed (vals certificates)))})
+
 (let [[model-path locator-path tsv-path out-dir] *command-line-args*
       model (json/parse-string (slurp model-path) true)
       locators (edn/read-string (slurp locator-path))
@@ -107,6 +114,7 @@
                stage-presence (stage-presence rec)
                chain-result (chart/main-chain-depth chart/main-chain stage-presence
                                                      chart/main-chain-record-gaps)
+               certificates (chart/certificate-summary rec stage-presence)
                usage (:registered-run/model-usage rec)
                counts (zipmap [:reached :progressed :blocked :untouched :checkbox-only] (map nval (subvec r 3 8)))
                selected (when (every? some? (vals counts)) (reduce + (vals counts)))
@@ -126,8 +134,10 @@
             :depth (:depth chain-result)
             :out-of-order-present (:out-of-order-present chain-result)
             :main-chain-record-gaps (:record-gaps chain-result)
+            :certificates certificates
             :arrows (into (sorted-map) (map-indexed (fn [i loc]
-                         [(ids i) (cell (nth r (+ 10 i)) (reached? r idx (:from loc)) loc)]) locators))
+                         [(ids i) (cell (nth r (+ 10 i) "not-recorded")
+                                        (reached? r idx (:from loc)) loc)]) locators))
             :counts (merge {:wants-selected (chart/recorded-or selected)
                             :cascade-occurrences (chart/recorded-or occurrences)
                             :use-rows chart/not-recorded :applications applications
@@ -149,15 +159,17 @@
         (str "# WM chart trend\n\n"
              "Caveat: locator inconsistencies remain unaudited for `" (str/join "`, `" caveat-arrows) "`.\n\n"
              "Main-chain record gap: `wants-censused` has no at-stage record and is skipped for depth.\n\n"
-             "| Run | Final stage | Outcome | Reached/selected | Blocked | Applications | Prior changed | Tokens |\n|---|---|---|---:|---:|---:|---:|---:|\n"
+             "| Run | Final stage | Outcome | Reached/selected | Blocked | Applications | Prior changed | Certs produced/eligible | Lean-checked | Tokens |\n|---|---|---|---:|---:|---:|---:|---:|---:|---:|\n"
              (str/join "\n" (for [r rows :let [c (:counts r) cost (:cost r)
+                                                certs (certificate-counts (:certificates r))
                                                 tokens (reduce + 0 (keep #(when (number? %) %)
                                                                          [(get-in cost [:author :total-tokens])
                                                                           (get-in cost [:reviewer :total-tokens])]))]]
-                                  (format "| %s | %s | %s | %s/%s | %s | %s | %s | %d |" (:run-id r) (get-in r [:depth :stage]) (:terminal-outcome r)
+                                  (format "| %s | %s | %s | %s/%s | %s | %s | %s | %d/%d | %d | %d |" (:run-id r) (get-in r [:depth :stage]) (:terminal-outcome r)
                                           (shown-number (:reached c)) (shown-number (:wants-selected c))
                                           (shown-number (:blocked c)) (shown-number (:applications c))
-                                          (if (boolean? (:pattern-prior-changed c)) (if (:pattern-prior-changed c) 1 0) "") tokens)))
+                                          (if (boolean? (:pattern-prior-changed c)) (if (:pattern-prior-changed c) 1 0) "")
+                                          (:produced certs) (:eligible certs) (:lean-checked certs) tokens)))
              "\n\n## Per-day final-stage counts\n\n| Day | Final stage | Runs | Early terminal outcomes / stop reasons |\n|---|---|---:|---|\n"
              (str/join "\n" (for [[d rs] (sort by-day)
                                     [stage stage-rows] (sort-by key (group-by #(get-in % [:depth :stage]) rs))]

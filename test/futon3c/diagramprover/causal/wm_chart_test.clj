@@ -42,3 +42,36 @@
     (is (= {:stage "squares-answered" :index 4} (:depth result)))
     (is (= ["wants-censused"] (:record-gaps result)))
     (is (empty? (:out-of-order-present result)))))
+
+(deftest early-stop-certificates-are-ineligible-except-r20
+  (let [summary (sut/certificate-summary
+                 {:apparatus-certificates {:certified? false :rows []}}
+                 {:started true})]
+    (is (= "eligible" (get-in summary ["r20-apparatus" :eligibility])))
+    (is (= "refused" (get-in summary ["r20-apparatus" :produced])))
+    (is (every? #(= "not-eligible" (:eligibility %))
+                (vals (dissoc summary "r20-apparatus"))))))
+
+(deftest r20-not-recorded-rows-are-a-refusal
+  (let [summary (sut/certificate-summary
+                 {:apparatus-certificates
+                  {:certified? false
+                   :rows [{:node :precision :verdict :not-recorded
+                           :missing [:prior] :reason :missing-input}]}}
+                 {:started true})]
+    (is (= "refused" (get-in summary ["r20-apparatus" :produced])))
+    (is (= [{:node :precision :missing [:prior] :reason :missing-input}]
+           (get-in summary ["r20-apparatus" :refusal-detail])))))
+
+(deftest canonical-lean-receipt-records-execution
+  (let [summary (sut/certificate-summary
+                 {:certificates
+                  {:construction-runtime
+                   {:kind :lean-checked :status :present
+                    :artifact {:path "/runs/r/generated.lean"}
+                    :checker {:exit-status 0}}}}
+                 {:started true :implementation-commit true})]
+    (is (true? (get-in summary ["construction-runtime" :lean-executed])))
+    (is (= "passed" (get-in summary ["construction-runtime" :lean-result])))
+    (is (= "/runs/r/generated.lean"
+           (get-in summary ["construction-runtime" :evidence-path])))))
