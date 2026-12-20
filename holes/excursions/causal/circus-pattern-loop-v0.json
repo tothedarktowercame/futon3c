@@ -1,0 +1,414 @@
+{
+ "meta": {
+  "model_id": "circus-pattern-loop-v0",
+  "title": "One interactive operator turn: from pattern offer to pattern feedback, and what changes what",
+  "status": "v0, 2026-12-20, claude-67. Companion to wm-click (futon2 holes/excursions/causal). Drawn from futon3c holes/excursions/E-pattern-monkey.md, codex-78's reports in ~/storage/c67 (PM-1, PM-2c dry run, G1), and the code sites named. 'established' = record or code read (by me or reported with file and line by codex-78); 'derived' = unit test or docstring only; 'conjectured' = no evidence; 'planned' = not built. The 'health' field on an arrow records a period in which the arrow carried nothing, with the cause; this is what a per-day count of each arrow's records would have shown without anyone looking."
+ },
+ "assumptions": [
+  "One operator turn is drawn as acyclic; the effect on the NEXT turn's ranking is a separate node next_rerank.",
+  "Only operator-origin turns are in scope: non-operator turns get no retrieval, rerank or block (lu_rerank.clj:423, transport/http.clj 5817-5824).",
+  "As of 2026-12-20 17:00Z: parser fix and text gate live; focus publication still stopped.",
+  "First draft drew recent_rejections -> rerank and maintenance_receipt -> pattern_text in the same turn; the engine rejected it as a cycle. The loop is real (this turn's use changes later offers and later pattern text); it is drawn across turns with prior_rejections and next_pattern_text."
+ ],
+ "variables": [
+  {
+   "id": "operator_turn",
+   "kind": "context",
+   "label": "operator turn text",
+   "description": "What Joe typed."
+  },
+  {
+   "id": "pattern_text",
+   "kind": "context",
+   "label": "pattern library text\n(pinned sha)",
+   "description": "futon3/library flexiargs; the shown revision is pinned by sha256."
+  },
+  {
+   "id": "candidates",
+   "kind": "state",
+   "label": "candidate pool\n(驴 retrieval, ~20 ids)",
+   "description": "lu_ranked.candidate_ids, kept since 12-16."
+  },
+  {
+   "id": "rerank",
+   "kind": "decision",
+   "label": "rerank\n(primary + candidates)",
+   "description": "lu_ranked ranked rows with score and source."
+  },
+  {
+   "id": "prompt_block",
+   "kind": "design",
+   "label": "pattern block in the prompt\n+ fixed-form line instruction",
+   "description": "transport/http.clj prompt-line header."
+  },
+  {
+   "id": "agent_reply",
+   "kind": "author",
+   "label": "agent reply",
+   "description": "The work of the turn."
+  },
+  {
+   "id": "use_line",
+   "kind": "author",
+   "label": "final use line",
+   "description": "Pattern <id>: applied|adapted|rejected|rejected (text)|obvious, or Pattern choice: none."
+  },
+  {
+   "id": "parsed_use",
+   "kind": "measure",
+   "label": "parsed use\n(pattern_use source=line)",
+   "description": "agency/pattern_use.clj line-re / choice-line-re."
+  },
+  {
+   "id": "giraffe_needs",
+   "kind": "state",
+   "label": "Giraffe needs evidence",
+   "description": "arxana/giraffe_needs.clj read-needs; attestations query on :7073."
+  },
+  {
+   "id": "focus_header",
+   "kind": "measure",
+   "label": "猴 focus header\n[:hou/focus 1]",
+   "description": "Immutable; one per settled operator turn."
+  },
+  {
+   "id": "feedback_record",
+   "kind": "measure",
+   "label": "feedback record\n[:pattern/feedback 2]",
+   "description": "Links focus header, turn evidence and the shown pattern revision."
+  },
+  {
+   "id": "recent_rejections",
+   "kind": "state",
+   "label": "recent scope rejections\n(per session)",
+   "description": "lu-rerank/recent-rejections reads the stored turn use."
+  },
+  {
+   "id": "next_rerank",
+   "kind": "decision",
+   "label": "next turn's rerank",
+   "description": "Not observed in a paired replay."
+  },
+  {
+   "id": "text_gate",
+   "kind": "design",
+   "label": "text-consumer gate\n(off by default)",
+   "description": "pattern_maintenance *text-consumer-enabled?*, since 480312613."
+  },
+  {
+   "id": "maintenance_receipt",
+   "kind": "measure",
+   "label": "maintenance receipt\n(applied / withheld / refused)",
+   "description": "pattern_maintenance on the turn record."
+  },
+  {
+   "id": "board",
+   "kind": "state",
+   "label": "pattern board",
+   "description": "Planned: per-pattern counts by outcome, session, focus."
+  },
+  {
+   "id": "proposals",
+   "kind": "state",
+   "label": "threshold proposals",
+   "description": "Planned: records only."
+  },
+  {
+   "id": "prior_rejections",
+   "kind": "context",
+   "label": "rejections from earlier turns",
+   "description": "The same store as recent_rejections, as it stood before this turn."
+  },
+  {
+   "id": "next_pattern_text",
+   "kind": "state",
+   "label": "pattern text after this turn",
+   "description": "The library revision later turns will be shown."
+  }
+ ],
+ "arrows": [
+  {
+   "from": "operator_turn",
+   "to": "candidates",
+   "status": "established",
+   "mechanism": "Retrieval from the turn text.",
+   "evidence": "PM-2c-dry-run.tsv candidate-count 20 on my turns"
+  },
+  {
+   "from": "candidates",
+   "to": "rerank",
+   "status": "established",
+   "mechanism": "Rerank over the retained pool.",
+   "evidence": "lu_ranked; PM-1"
+  },
+  {
+   "from": "prior_rejections",
+   "to": "rerank",
+   "status": "derived",
+   "mechanism": "Rejections shown to the reranker.",
+   "evidence": "unit test typed-pattern-use-feedback-moves-the-rerank-result; no live paired replay"
+  },
+  {
+   "from": "rerank",
+   "to": "prompt_block",
+   "status": "established",
+   "mechanism": "Primary and candidates are rendered into the prompt.",
+   "evidence": "every operator prompt in this session",
+   "health": "one observed race: 2026-12-20 15:40Z the prompt was built with patterns [] and the rerank arrived at 15:44Z by embedding fallback after HTTP 502 (PM-1)"
+  },
+  {
+   "from": "pattern_text",
+   "to": "prompt_block",
+   "status": "established",
+   "mechanism": "The shown text is the pinned revision.",
+   "evidence": "shown-sha256 column in PM-2c-dry-run.tsv"
+  },
+  {
+   "from": "operator_turn",
+   "to": "agent_reply",
+   "status": "established",
+   "mechanism": "The agent answers the turn.",
+   "evidence": "every turn"
+  },
+  {
+   "from": "prompt_block",
+   "to": "agent_reply",
+   "status": "conjectured",
+   "mechanism": "The offered pattern changes what the agent does. This is the claim that the offer is used.",
+   "evidence": "agents' own use lines only; 'A use report is an observation, not proof that the pattern caused the outcome' (E-pattern-monkey invariant)"
+  },
+  {
+   "from": "agent_reply",
+   "to": "use_line",
+   "status": "established",
+   "mechanism": "The agent reports its own use.",
+   "evidence": "turn records"
+  },
+  {
+   "from": "prompt_block",
+   "to": "use_line",
+   "status": "established",
+   "mechanism": "The instruction fixes the line's form; its wording decided whether lines parsed.",
+   "evidence": "transport/http.clj 5741 before and after 9b42cea96"
+  },
+  {
+   "from": "use_line",
+   "to": "parsed_use",
+   "status": "established",
+   "mechanism": "Regex parse of the last line.",
+   "evidence": "agency/pattern_use.clj",
+   "health": "2026-12-16 to 2026-12-20 16:07Z: lines written with the 'candidate:' label as the prompt showed were dropped; 318 of 566 shown-pattern turns affected (PM-2c dry run). Fixed 9b42cea96."
+  },
+  {
+   "from": "operator_turn",
+   "to": "focus_header",
+   "status": "established",
+   "mechanism": "猴 reads the settled frame.",
+   "evidence": "E-pattern-monkey 'Existing seam'"
+  },
+  {
+   "from": "giraffe_needs",
+   "to": "focus_header",
+   "status": "established",
+   "mechanism": "Focus construction requires the needs evidence; a refusal means no header.",
+   "evidence": "circus/operator_focus.clj:390; giraffe_needs.clj:317",
+   "health": "stopped 2026-12-13T02:56:31Z and still stopped: claim E-paperprinter-full-run reached exactly 200 attestations, the query's page limit; the reader refuses a full page and :7073 has no cursor (codex-78 G1). Headers per day 12-10..12-13: 16, 13, 108, 38; then 0."
+  },
+  {
+   "from": "parsed_use",
+   "to": "feedback_record",
+   "status": "established",
+   "mechanism": "A settled fixed-form use is written as a feedback record.",
+   "evidence": "arxana/pattern_feedback.clj",
+   "health": "0 records since 2026-12-13T02:58:45Z (278 before)"
+  },
+  {
+   "from": "focus_header",
+   "to": "feedback_record",
+   "status": "established",
+   "mechanism": "The writer waits for the focus header and never invents one.",
+   "evidence": "E-pattern-monkey first live slice; reconcile added d280caadb, fc60fcfe2",
+   "health": "101 turns attempted by reconcile, 0 written"
+  },
+  {
+   "from": "parsed_use",
+   "to": "recent_rejections",
+   "status": "established",
+   "mechanism": "The reranker's reader takes the stored turn use directly, not the feedback record.",
+   "evidence": "xiang/lu_rerank.clj recent-rejections (codex-78)"
+  },
+  {
+   "from": "recent_rejections",
+   "to": "next_rerank",
+   "status": "derived",
+   "mechanism": "As above.",
+   "evidence": "unit test only"
+  },
+  {
+   "from": "feedback_record",
+   "to": "maintenance_receipt",
+   "status": "established",
+   "mechanism": "An adapted use reaches the text consumer after feedback lands.",
+   "evidence": "agency/pattern_use.clj start-live!"
+  },
+  {
+   "from": "text_gate",
+   "to": "maintenance_receipt",
+   "status": "established",
+   "mechanism": "Gate off: a :withheld receipt and no edit.",
+   "evidence": "480312613 test with a real temp file"
+  },
+  {
+   "from": "maintenance_receipt",
+   "to": "next_pattern_text",
+   "status": "established",
+   "mechanism": "Compare-and-swap edit of the flexiarg when the gate is on.",
+   "evidence": "agency/pattern_maintenance.clj",
+   "health": "no edit has ever been made from a live turn (PM-1)"
+  },
+  {
+   "from": "feedback_record",
+   "to": "board",
+   "status": "planned",
+   "mechanism": "Per-pattern counts.",
+   "evidence": "E-pattern-monkey board section; interim build reads stored turn uses instead"
+  },
+  {
+   "from": "parsed_use",
+   "to": "board",
+   "status": "planned",
+   "mechanism": "Interim source while focus is stopped (:basis :turn-use).",
+   "evidence": "PM-G1 decision"
+  },
+  {
+   "from": "board",
+   "to": "proposals",
+   "status": "planned",
+   "mechanism": "Threshold rules write proposal records.",
+   "evidence": "E-pattern-monkey board section"
+  },
+  {
+   "from": "pattern_text",
+   "to": "next_pattern_text",
+   "status": "established",
+   "mechanism": "Unchanged unless a maintenance edit is applied.",
+   "evidence": "compare-and-swap on the shown sha"
+  }
+ ],
+ "checks": [
+  {
+   "id": "C1",
+   "x": "prompt_block",
+   "y": "agent_reply",
+   "given": [],
+   "expected": false,
+   "status": "untested",
+   "claim": "The offered pattern changes the reply. Same question as wm-click W1.",
+   "evidence": "Use lines only."
+  },
+  {
+   "id": "C2",
+   "x": "candidates",
+   "y": "agent_reply",
+   "given": [
+    "operator_turn",
+    "prompt_block"
+   ],
+   "expected": true,
+   "status": "untested",
+   "claim": "With the operator's text held fixed, retrieval reaches the reply only through the block that was shown.",
+   "evidence": "Structural. The operator turn is a common cause of the offer and of the reply, so an 'applied' line on a pattern that fits the turn does not show the pattern did anything; 'obvious' is the agent's own report of that case."
+  },
+  {
+   "id": "C3",
+   "x": "use_line",
+   "y": "feedback_record",
+   "given": [
+    "parsed_use",
+    "operator_turn"
+   ],
+   "expected": true,
+   "status": "supported",
+   "claim": "With the operator's turn held fixed, a use line reaches the feedback record only by being parsed.",
+   "evidence": "318 dropped lines produced no feedback."
+  },
+  {
+   "id": "C4",
+   "x": "giraffe_needs",
+   "y": "recent_rejections",
+   "given": [],
+   "expected": true,
+   "status": "supported",
+   "claim": "Scope rejections reach the next rerank without 猴's focus: that route kept working while focus was stopped, for lines that parsed.",
+   "evidence": "recent-rejections reads the turn record; codex-78's question on catch-up rejections."
+  },
+  {
+   "id": "C5",
+   "x": "giraffe_needs",
+   "y": "feedback_record",
+   "given": [],
+   "expected": false,
+   "status": "supported",
+   "claim": "Feedback depends on Giraffe's needs evidence, through the focus header. A fault in an attestations query stops pattern feedback.",
+   "evidence": "Both stop within two minutes of each other on 2026-12-13."
+  },
+  {
+   "id": "C6",
+   "x": "use_line",
+   "y": "next_pattern_text",
+   "given": [
+    "maintenance_receipt",
+    "pattern_text"
+   ],
+   "expected": true,
+   "status": "supported",
+   "claim": "An agent's word changes pattern text only through a maintenance receipt.",
+   "evidence": "pattern_maintenance is the only writer; gate off."
+  },
+  {
+   "id": "C7",
+   "x": "text_gate",
+   "y": "next_pattern_text",
+   "given": [],
+   "expected": true,
+   "status": "control",
+   "claim": "CONTROL: 'the gate has no effect on pattern text' must NOT hold; the gate decides whether an adapted use edits the text.",
+   "evidence": "480312613"
+  }
+ ],
+ "open_edges": [
+  {
+   "id": "H1",
+   "edge": "per-arrow health",
+   "status": "hand-written",
+   "prediction": "Each 'health' note above was found by a person or an agent days late. A generator that counts each arrow's records per day (as DP-1 did for wm-click) would have shown focus_header at 0 on 12-14 and parsed_use/feedback_record diverging on 12-16."
+  },
+  {
+   "id": "H2",
+   "edge": "prompt_block -> agent_reply",
+   "status": "conjectured",
+   "prediction": "Diagnostic only: compare turns ending obvious/none with turns ending applied/adapted on offer features (board, offer comparison). No ablation."
+  },
+  {
+   "id": "H3",
+   "edge": "recent_rejections -> next_rerank",
+   "status": "unit test only",
+   "prediction": "Paired replay of one real focus, typed channel present and withheld (room facts 1 and 2)."
+  },
+  {
+   "id": "H4",
+   "edge": "giraffe_needs -> focus_header",
+   "status": "stopped",
+   "prediction": "Needs a cursor on the :7073 attestations query (futon1b) and a paging reader; and the reread timer should publish needs and refresh the party file (R2)."
+  }
+ ],
+ "removed_arrows": [],
+ "removed_checks": [
+  {
+   "id": "C3-draft",
+   "query": "use_line _||_ feedback_record | parsed_use",
+   "removed": "v0 draft",
+   "reason": "The engine failed it: use_line - agent_reply - operator_turn - focus_header - feedback_record. The operator's turn feeds both the reply and 猴's focus, so the two are linked even when no line parses."
+  }
+ ]
+}

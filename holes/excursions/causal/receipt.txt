@@ -1,0 +1,10 @@
+circus-pattern-loop-v0: 19 variables, 23 arrows {"established" 17, "derived" 2, "conjectured" 1, "planned" 3}; acyclic, all references known
+C1  holds     prompt_block _||_ agent_reply                                  graph says connected   via prompt_block - agent_reply
+C2  holds     candidates _||_ agent_reply | operator_turn, prompt_block      graph says separated   
+C3  holds     use_line _||_ feedback_record | parsed_use, operator_turn      graph says separated   
+C4  holds     giraffe_needs _||_ recent_rejections                           graph says separated   
+C5  holds     giraffe_needs _||_ feedback_record                             graph says connected   via giraffe_needs - focus_header - feedback_record
+C6  holds     use_line _||_ next_pattern_text | maintenance_receipt, pattern_text graph says separated   
+C7  CONTROL   text_gate _||_ next_pattern_text                               graph says connected   via text_gate - maintenance_receipt - next_pattern_text
+MODEL CHECK OK
+engine: futon3c 57ac4bc68; model sha256 676de59be92f140e; run 2026-12-20T16:49:59Z
