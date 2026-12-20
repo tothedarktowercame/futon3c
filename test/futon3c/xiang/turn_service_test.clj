@@ -69,7 +69,31 @@
     (is (= "象-1" (svc/analysis-seat (:svc h))))
     (is (= "象-1" (svc/other-seat (:svc h) "象-sonnet")))))
 
-(declare turn!)
+(declare turn! run-next!)
+
+(deftest production-defaults-fall-through-to-the-openai-seat
+  ;; 2026-12-20: 象-sonnet hit the $200 Platform cap and Kimi its monthly
+  ;; quota; with no alternate every turn went to a benched 象-1 and failed.
+  (let [h (harness {:seat (:seat svc/defaults) :alternate (:alternate svc/defaults)
+                    :pool (:pool svc/defaults) :pool-primary? (:pool-primary? svc/defaults)})
+        s (:svc h)]
+    (is (= "象-openai" (:alternate svc/defaults)))
+    (svc/bench-seat! s "象-sonnet")
+    (svc/bench-seat! s "象-1")
+    (is (= "象-openai" (svc/analysis-seat s)) "Platform and pool benched: the alternate")
+    (is (= "象-openai" (svc/other-seat s "象-1")) "a pool quota failure fails over to it")
+    (is (= "象-openai" (svc/other-seat s "象-sonnet")))))
+
+(deftest a-pool-quota-failure-with-platform-benched-dispatches-to-the-alternate
+  (let [h (harness {:seat "象-sonnet" :alternate "象-openai" :pool-primary? false})
+        s (:svc h)]
+    (svc/bench-seat! s "象-sonnet")
+    (let [{:keys [id]} (turn! h {:dispatch :now})]
+      (is (= "象-1" (:agent-id (first @(:bells h)))))
+      (swap! (:jobs h) assoc "job-1" {:state "failed" :events [{:type "error" :error "usage limit reached"}]})
+      (is (= :benched (:outcome (second (run-next! h)))))
+      (is (= "象-openai" (:agent-id (second @(:bells h)))))
+      (is (= "requested" (:analysis_status (ts/read-record (get-in s [:config :store]) id)))))))
 
 (deftest invoke-terminal-reply-absence-is-typed-and-cleared-by-a-later-reply
   (let [h (harness)

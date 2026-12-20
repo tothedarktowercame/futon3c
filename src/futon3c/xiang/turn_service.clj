@@ -66,7 +66,7 @@
 (def defaults
   "The Emacs defcustoms, by their Emacs names."
   {:seat "象-sonnet"                            ; Claude Platform primary
-   :alternate nil                               ; pool is the fallback
+   :alternate "象-openai"                        ; OpenAI API, after the pool (Joe, 2026-12-20)
    :pool ["象-1" "象-2" "象-3" "象-4"]           ; Kimi fallback pool
    :pool-primary? false                         ; old deployments may opt back in
    :bench-minutes 60                            ; session-mode-analysis-bench-minutes
