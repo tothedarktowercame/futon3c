@@ -51,15 +51,32 @@
       (is (= {:source "line" :pattern "p/a" :outcome "applied"}
              (:pattern_use (turn-store/read-record store "turn-b")))))))
 
-(deftest absent-focus-is-listed-and-does-not-write-a-record
+(deftest absent-focus-writes-only-the-turn-use-and-withheld-receipt
   (let [store (temp-store)
-        before (turn "candidate: Pattern p/a: rejected — wrong scope")]
+        before (turn "candidate: Pattern p/a: adapted — used narrowly")]
     (turn-store/write-record-id! store "turn-a" before)
     (let [result (execute store :focus-turn-ids #{} :write? true
-                       :feedback-write-fn (fn [& _]
-                                            (throw (AssertionError. "write called"))))]
+                          :feedback-write-fn (fn [& _]
+                                               (throw (AssertionError. "write called"))))
+          saved (turn-store/read-record store "turn-a")]
       (is (= :focus-header-absent (get-in result [:rows 0 :status])))
-      (is (= before (turn-store/read-record store "turn-a"))))))
+      (is (= {:turn-use-written 1} (:write-results result)))
+      (is (= "adapted" (get-in saved [:pattern_use :outcome])))
+      (is (true? (get-in saved [:pattern_use :catch-up?])))
+      (is (= "withheld" (get-in saved [:pattern_maintenance :status])))
+      (is (nil? (:pattern_feedback saved))))))
+
+(deftest none-choice-is-caught-up-once-without-inventing-a-use
+  (let [store (temp-store)]
+    (turn-store/write-record-id! store "turn-a" (turn "none: Pattern choice: none — no fit"))
+    (let [first-run (execute store :focus-turn-ids #{} :write? true)
+          second-run (execute store :focus-turn-ids #{} :write? true)
+          saved (turn-store/read-record store "turn-a")]
+      (is (= {:choice-written 1} (:write-results first-run)))
+      (is (empty? (:write-results second-run)))
+      (is (= "none" (get-in saved [:pattern_choice :choice])))
+      (is (true? (get-in saved [:pattern_choice :catch-up?])))
+      (is (nil? (:pattern_use saved))))))
 
 (deftest enabled-text-consumer-refuses-the-whole-run
   (let [store (temp-store)]
@@ -81,7 +98,7 @@
           first-run (execute store opts)
           second-run (execute store opts)
           saved (turn-store/read-record store "turn-a")]
-      (is (= {:written 1} (:write-results first-run)))
+      (is (= {:feedback-written 1} (:write-results first-run)))
       (is (empty? (:write-results second-run)))
       (is (= 1 @writes))
       (is (= "line" (get-in saved [:pattern_use :source])))

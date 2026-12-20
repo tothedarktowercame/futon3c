@@ -74,15 +74,23 @@
              :parser-commit parser-commit
              :catch-up/key (str turn-id "|" (:pattern use))))
 
+(defn- catch-up-choice [turn-id choice reparsed-at]
+  (assoc choice :source "line" :catch-up? true :reparsed-at reparsed-at
+                :parser-commit parser-commit
+                :catch-up/key (str turn-id "|none")))
+
 (defn classify-turn
   "Classify one retained turn without writing. FOCUS? is an exact focus-header
    census result, never a reconstructed relation."
   [{:keys [id record]} {:keys [focus? reparsed-at active-session?]}]
   (let [existing (:pattern_use record)
+        existing-choice (:pattern_choice record)
         shown? (seq (renders record))
         parsed (when shown? (pattern-use/use-for record))
         choice (when shown? (pattern-use/choice-for record))
         use (when (= "line" (:source parsed)) (catch-up-use id parsed reparsed-at))
+        none-choice (when (and (= "line" (:source choice)) (= "none" (:choice choice)))
+                      (catch-up-choice id choice reparsed-at))
         shown (when use (shown-reference record (:pattern use)))
         base {:turn-id id :session-id (:session_id record) :agent-id (:agent_id record)
               :at (turn-at record) :last-line (last-line (:reply_text record))
@@ -94,8 +102,11 @@
       (= "line" (:source existing))
       (merge base {:status :unchanged :pattern (:pattern existing)
                    :outcome (:outcome existing) :rejection-kind (:rejection_kind existing)})
+      (and (= "line" (:source existing-choice)) (= "none" (:choice existing-choice)))
+      (merge base {:status :unchanged :outcome "none"})
       (and (= "line" (:source choice)) (= "none" (:choice choice)))
-      (assoc base :status :new-none :outcome "none" :reason :choice-none)
+      (assoc base :status :new-none :outcome "none" :reason :choice-none
+                  :proposed-choice none-choice)
       (nil? use)
       (assoc base :status :unparsed :reason (keyword (or (:source parsed)
                                                          (:source choice)
@@ -107,7 +118,9 @@
       (merge base {:status :focus-header-absent :reason :focus-header-absent
                    :pattern (:pattern use) :shown-sha256 (:sha256 shown)
                    :outcome (:outcome use) :rejection-kind (:rejection_kind use)
-                   :text (:text use) :proposed-use use})
+                   :text (:text use) :proposed-use use
+                   :maintenance (maintenance/withheld-receipt
+                                 (assoc record :id id :pattern_use use))})
       :else
       (merge base {:status :would-write :pattern (:pattern use)
                    :shown-sha256 (:sha256 shown) :outcome (:outcome use)
@@ -117,21 +130,37 @@
                                  (assoc record :id id :pattern_use use))}))))
 
 (defn- apply-row! [{:keys [turn-store feedback-config feedback-write-fn]} row]
-  (when (= :would-write (:status row))
+  (when (contains? #{:would-write :focus-header-absent :new-none} (:status row))
     (let [id (:turn-id row)
           original (turn-store/read-record turn-store id)]
-      (if (= "line" (get-in original [:pattern_use :source]))
+      (if (or (= "line" (get-in original [:pattern_use :source]))
+              (and (= :new-none (:status row))
+                   (= "line" (get-in original [:pattern_choice :source]))
+                   (= "none" (get-in original [:pattern_choice :choice]))))
         :unchanged
-        (let [turn (assoc original :id id :pattern_use (:proposed-use row))
-              result ((or feedback-write-fn feedback/write!) feedback-config turn)]
-          (when-not (:written result)
-            (throw (ex-info "catch-up feedback write refused"
-                            {:reason :feedback-write-refused :turn-id id :result result})))
-          (turn-store/update-record!
-           turn-store id #(assoc % :pattern_use (:proposed-use row)
-                                   :pattern_feedback result
-                                   :pattern_maintenance (:maintenance row)))
-          :written)))))
+        (case (:status row)
+          :new-none
+          (do (turn-store/update-record! turn-store id
+                                         #(assoc % :pattern_choice (:proposed-choice row)))
+              :choice-written)
+
+          :focus-header-absent
+          (do (turn-store/update-record!
+               turn-store id #(assoc % :pattern_use (:proposed-use row)
+                                       :pattern_maintenance (:maintenance row)))
+              :turn-use-written)
+
+          :would-write
+          (let [turn (assoc original :id id :pattern_use (:proposed-use row))
+                result ((or feedback-write-fn feedback/write!) feedback-config turn)]
+            (when-not (:written result)
+              (throw (ex-info "catch-up feedback write refused"
+                              {:reason :feedback-write-refused :turn-id id :result result})))
+            (turn-store/update-record!
+             turn-store id #(assoc % :pattern_use (:proposed-use row)
+                                     :pattern_feedback result
+                                     :pattern_maintenance (:maintenance row)))
+            :feedback-written))))))
 
 (defn reprocess!
   "Plan, or explicitly apply, historical pattern-use catch-up.
