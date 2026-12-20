@@ -291,6 +291,8 @@
                   {:role :pattern :endpoint/kinds #{:external-ref}
                    :endpoint/semantic-kinds #{:pattern}}]
                  [:intent])
+   (clusion-type :pattern/threshold-proposal 1 []
+                 [:basis :proposal/kind :pattern-id :diagnosis :threshold :evidence-ids])
    (clusion-type :pattern/occurrence 1
                  [{:role :pattern :endpoint/kinds #{:external-ref}
                    :endpoint/semantic-kinds #{:pattern}}

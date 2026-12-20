@@ -94,10 +94,11 @@
 
 (deftest c1-declarations-are-resolved
   ;; C1's declarations plus the later formal-Arxana relation types.
-  ;; 103 since pattern/feedback v2 added exact shown rank/score provenance.
-  (is (= 103 (count types/registry-v1)))
+  ;; 104 since pattern threshold proposals became immutable records.
+  (is (= 104 (count types/registry-v1)))
   (is (every? #(contains? types/registry-v1 %)
               [[:pattern/feedback 1] [:pattern/feedback 2]
+               [:pattern/threshold-proposal 1]
                [:code-definition 1] [:doc-entry 1] [:lean-declaration 1]
                [:scope-in-revision 1]
                [:kernel-builds 1] [:declaration-location 1]
