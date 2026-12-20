@@ -164,6 +164,14 @@
    linked feedback write when focus has not landed yet; never guess its id."
   [0 5 30 120])
 
+(def reconcile-delay-seconds
+  "Delay between durable reconciliation passes after bounded sibling retries."
+  300)
+
+(defonce ^:private !reconcile-scheduled? (atom false))
+
+(declare reconcile-focus-absent! schedule-reconcile!)
+
 (defn- write-feedback!
   [opts store id delays]
   (when-let [writer (:feedback-writer opts)]
@@ -181,7 +189,43 @@
       (when (and (:pending result) (seq (next delays)) (:schedule! opts))
         ((:schedule! opts) (second delays)
          #(write-feedback! opts store id (next delays))))
+      (when (and (:pending result) (empty? (next delays))
+                 (not (:reconcile-pass? opts)))
+        (schedule-reconcile! opts))
       result)))
+
+(defn- focus-header-absent? [record]
+  (contains? #{:focus-header-absent "focus-header-absent"}
+             (get-in record [:pattern_feedback :pending])))
+
+(defn reconcile-focus-absent!
+  "Retry every durable :focus-header-absent turn once, without inventing a
+   header or starting nested retries. Returns exact remaining reasons."
+  [opts]
+  (let [store (let [s (:store opts)] (if (fn? s) (s) s))
+        ids (if store
+              (->> (turn-store/list-records store :limit Long/MAX_VALUE)
+                   (filter (comp focus-header-absent? :record))
+                   (mapv :id))
+              [])
+        results (mapv #(write-feedback! (assoc opts :reconcile-pass? true)
+                                        store % [0]) ids)
+        written (count (filter :written results))
+        pending-results (filter :pending results)]
+    {:attempted (count ids)
+     :written written
+     :pending (count pending-results)
+     :reasons (frequencies (map :pending pending-results))}))
+
+(defn- schedule-reconcile! [opts]
+  (when (and (:schedule! opts)
+             (compare-and-set! !reconcile-scheduled? false true))
+    ((:schedule! opts) reconcile-delay-seconds
+     (fn []
+       (reset! !reconcile-scheduled? false)
+       (let [result (reconcile-focus-absent! opts)]
+         (when (pos? (:pending result))
+           (schedule-reconcile! opts)))))))
 
 (defn handle-event
   "Turn-service listener body: on :settled, unless the mode is off. Never throws."
@@ -204,19 +248,30 @@
    (fn [event] ((resolve `handle-event) opts event)))
   nil)
 
+(defn- live-service []
+  (try (some-> (requiring-resolve 'futon3c.transport.http/xiang-bell-service)
+               deref (apply []))
+       (catch Throwable _ nil)))
+
+(defn live-options
+  "The canonical serving configuration shared by the listener and reconciler."
+  []
+  {:store #(get-in (live-service) [:config :store])
+   :schedule! (fn [delay thunk]
+                (when-let [schedule (get-in (live-service) [:config :schedule!])]
+                  (schedule delay thunk)))
+   :feedback-writer pattern-feedback/write!
+   :maintenance-writer maintenance/consume!
+   :pattern-library "/home/joe/code/futon3/library"
+   :feedback-config (fn []
+                      (assoc (pattern-feedback/default-config)
+                             :turn-store
+                             (get-in (live-service) [:config :store])))})
+
+(defn reconcile-live!
+  "Run one reconciliation pass using the canonical serving configuration."
+  []
+  (reconcile-focus-absent! (live-options)))
+
 (defn start-live! []
-  (let [service (fn []
-                  (try (some-> (requiring-resolve 'futon3c.transport.http/xiang-bell-service)
-                               deref (apply []))
-                       (catch Throwable _ nil)))]
-    (start! {:store #(get-in (service) [:config :store])
-             :schedule! (fn [delay thunk]
-                          (when-let [schedule (get-in (service) [:config :schedule!])]
-                            (schedule delay thunk)))
-             :feedback-writer pattern-feedback/write!
-             :maintenance-writer maintenance/consume!
-             :pattern-library "/home/joe/code/futon3/library"
-             :feedback-config (fn []
-                                (assoc (pattern-feedback/default-config)
-                                       :turn-store
-                                       (get-in (service) [:config :store])))})))
+  (start! (live-options)))

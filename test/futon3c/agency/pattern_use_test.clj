@@ -163,6 +163,28 @@
       (is (= "applied" (:outcome (:pattern_use (turn-store/read-record store "turn-a")))))
       (is (nil? (pattern-use/handle-event {:store store} {:event :settled :id "turn-gone"}))))))
 
+(deftest focus-absent-feedback-is-reconciled-after-the-header-lands
+  (let [store (temp-store)
+        writes (atom 0)
+        row (assoc (record "x/y" "Pattern x/y: adapted — narrower")
+                   :pattern_use {:source "line" :pattern "x/y" :outcome "adapted"
+                                 :text "narrower"}
+                   :pattern_feedback {:pending :focus-header-absent})]
+    (turn-store/write-record-id! store "turn-reconcile" row)
+    (let [result (pattern-use/reconcile-focus-absent!
+                  {:store store
+                   :feedback-config {}
+                   :feedback-writer (fn [_ turn]
+                                      (swap! writes inc)
+                                      {:written (str "feedback/" (:id turn))})
+                   :maintenance-writer maintenance/consume!
+                   :pattern-library "/unused"})
+          saved (turn-store/read-record store "turn-reconcile")]
+      (is (= {:attempted 1 :written 1 :pending 0 :reasons {}} result))
+      (is (= 1 @writes))
+      (is (= "feedback/turn-reconcile" (get-in saved [:pattern_feedback :written])))
+      (is (= "withheld" (get-in saved [:pattern_maintenance :status]))))))
+
 (deftest shown-text-lands-on-the-render-of-its-job
   (let [store (temp-store)]
     (turn-store/write-record-id!
