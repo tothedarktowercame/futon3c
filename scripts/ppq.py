@@ -362,8 +362,9 @@ def qc_prompt(item, attempt, cores=1):
 PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
 
 Read one printed proof as a mathematician would, and write scholia: page {page}.
-  Printed proof, aligned with Lean line by line: {ALIGNED}/pages/{page}.html
-  The same proof as printed alone: {ALIGNED}/printer/{page}.html
+  The proof as printed now (read THIS one): {ALIGNED}/printer/{page}.html
+  An older printing aligned with Lean line by line (printer ea428664a, may differ; use it only to find
+  which Lean line a sentence comes from): {ALIGNED}/pages/{page}.html
   Lean source: ~/code/apm-lean/problems/{page}/lean/Main.lean
   Defect classes (C1 name collision, C2 dropped map or coercion, C3 citation, C4 omitted step,
   C5 over-printing, ...): ~/storage/paperprinter-aligned/red-note-catalogue.md (read its catalogue table).
