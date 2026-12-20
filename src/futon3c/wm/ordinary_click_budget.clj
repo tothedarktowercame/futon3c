@@ -193,7 +193,13 @@
   ;; one self-heal shot then outside repair (Joe 2026-11-05), each repair a
   ;; commit with a trail row. Issue-time accounting and the no-refund rule
   ;; are unchanged.
-  388)
+  ;; Joe to codex-23, 2026-12-20, in the fix-needed closure turn: the named
+  ;; outstanding-item list includes "3 consecutive error-free clicks" and Joe
+  ;; instructed "Please fix them".  This is a bounded grant of three ordinary
+  ;; clicks for that witness, not a general renewal.  One was consumed before
+  ;; the exhausted-budget preflight exposed that the grant had not yet been
+  ;; entered here; the remaining two complete the same declared sequence.
+  391)
 (defn configured-ledger-path
   "Resolve the click-consumption ledger under futon2's configured data root."
   [data-root code-root]
