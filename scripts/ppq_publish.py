@@ -124,6 +124,61 @@ def index(base_html, state, label, total):
     return re.sub(r'<tr data-status=.*?</tr>', row, t, flags=re.S)
 
 
+QUEUE = Path.home() / "storage/paperprinter-queue/queue.sqlite"
+
+
+def queue_line():
+    """One line of repair-queue progress, read-only from ppq's database."""
+    import sqlite3
+    try:
+        db = sqlite3.connect(f"file:{QUEUE}?mode=ro", uri=True)
+        n = dict(db.execute("select state, count(*) from items group by state").fetchall())
+        fixes = db.execute("select count(*) from items where outcome='fix'").fetchone()[0]
+    except sqlite3.Error:
+        return ""
+    return (f'Repair queue: {n.get("running", 0)} items running, {n.get("ready", 0)} waiting, '
+            f'{n.get("held", 0)} held; {fixes} fixes made so far. '
+            f'<a href="../../paperprinter-board/ppq.html">Queue detail</a>.')
+
+
+def summary_page(state, label):
+    """The Joe-facing index: one current summary and one table, fewest gap marks first."""
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    clean = lambda s: s["gaps"] == 0 and not s["not_printed"]
+    zero = sorted(p for p, s in state.items() if clean(s))
+    rest = [s for s in state.values() if not clean(s)]
+    marks_left = sum(s["gaps"] for s in rest)
+    unprinted = sum(1 for s in rest if s["not_printed"])
+    rows = []
+    for i, (p, s) in enumerate(sorted(state.items(), key=lambda kv: (kv[1]["gaps"] + (0.5 if kv[1]["not_printed"] else 0), kv[0])), 1):
+        link = f'<a href="printer/{p}.html">{p}</a>' if s["html"] else p
+        gaps = "0" if clean(s) else str(s["gaps"])
+        note = f'{s["not_printed"]} of {s["records"]} proofs not printed' if s["not_printed"] else ""
+        rows.append(f'<tr{" class=zero" if clean(s) else ""}><td>{i}</td><td>{link}</td>'
+                    f'<td class=n>{gaps}</td><td>{note}</td>'
+                    f'<td><a href="{LEAN.format(p=p)}">Lean</a></td></tr>')
+    zlinks = " ".join(f'<a href="printer/{p}.html">{p}</a>' for p in zero)
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>PaperPrinter: current status</title>
+<style>body{{font:16px/1.4 system-ui;max-width:900px;margin:1.5rem auto;padding:0 1rem;color:#192635}}
+table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;padding:.3rem .5rem;border-bottom:1px solid #dce4ed}}
+td.n{{text-align:right;font-variant-numeric:tabular-nums}}tr.zero td{{color:#075c39;font-weight:600}}small{{color:#506074}}</style>
+</head><body>
+<h1>PaperPrinter: current status</h1>
+<p>Printer commit <code>{html.escape(label)}</code>, rendered {stamp}. {len(state)} pages.</p>
+<p><b>{len(zero)} pages print with no gap mark.</b> The other {len(rest)} have {marks_left} gap marks between them{f", and {unprinted} of them have proofs that did not print" if unprinted else ""}.</p>
+<p>{queue_line()}</p>
+<h2 id="zero">Pages with no gap mark ({len(zero)})</h2>
+<p>{zlinks}</p>
+<h2 id="all">All pages, fewest gap marks first</h2>
+<table><thead><tr><th>#</th><th>Page</th><th>Gap marks</th><th>Note</th><th>Source</th></tr></thead><tbody>
+{chr(10).join(rows)}
+</tbody></table>
+<p><small>A gap mark is a place where the printer could not write a readable step. A page with no gap mark can still have mistakes a reader would catch.</small></p>
+</body></html>
+"""
+
+
 def publish(render, label, root=ROOT, base=BASE_RELEASE):
     base_dir = root / "releases" / base
     release = root / "releases" / f"{base}-ppq-{label}"
@@ -133,8 +188,9 @@ def publish(render, label, root=ROOT, base=BASE_RELEASE):
     state = convert(render, release, label)
     total = len(re.findall(r'<tr data-status=', (base_dir / "index.html").read_text()))
     page = index((base_dir / "index.html").read_text(), state, label, total)
+    (release / "index-full.html").write_text(page)  # the full historical table, kept for agents
     tmp = release / "index.html.tmp"
-    tmp.write_text(page)
+    tmp.write_text(summary_page(state, label))
     tmp.replace(release / "index.html")
     link = root / "current.tmp"
     if link.is_symlink() or link.exists():
