@@ -351,6 +351,36 @@ children: the subtypes of a split, or the unfixed remainder of a fix; at most {n
 "commit" is the last commit on the branch."""
 
 
+ALIGNED = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned/current")
+
+
+def qc_prompt(item, attempt, cores=1):
+    """Proofreading: a reader's pass over one aligned page, beside the gap repairs (Joe 2026-12-20)."""
+    page = item["form"].split()[-1]
+    workdir = WORK / item["id"]
+    return f"""Requisition: E-paperprinter-cleanup — ppq proofreading item {item['id']}
+PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
+
+Read one printed proof as a mathematician would, and write scholia: page {page}.
+  Printed proof, aligned with Lean line by line: {ALIGNED}/pages/{page}.html
+  The same proof as printed alone: {ALIGNED}/printer/{page}.html
+  Lean source: ~/code/apm-lean/problems/{page}/lean/Main.lean
+  Defect classes (C1 name collision, C2 dropped map or coercion, C3 citation, C4 omitted step,
+  C5 over-printing, ...): ~/storage/paperprinter-aligned/red-note-catalogue.md (read its catalogue table).
+  Printing decisions already made: ~/code/futon3c/holes/labs/E-paperprinter-cleanup/ppq-printing-decisions.md
+{item['selector'] or ''}
+Ask of each printed step: is it true as written, does it follow from what is cited, would a reader
+know which fact is meant, and is anything the argument needs left out? Gap marks are already counted
+elsewhere; do not list them. Write one JSON line per scholium to {workdir}/scholia.jsonl:
+  {{"page":"{page}","lean_line":0,"class":"C3 citation","printed":"the words as printed","note":"what is wrong and what a reader needs","severity":"defect|style"}}
+Do not edit the printer or any page. Do not render. Budget: about 25 minutes, at most {cores} cores.
+
+End your reply with exactly one line of this form (JSON on one line):
+{RESULT_PREFIX}{{"outcome":"split|false-positive","evidence":"one or two sentences","children":[{{"form":"short defect name","selector":"page, Lean line, class, printed words","pages":1,"places":1}}]}}
+false-positive: the page reads correctly (scholia may still hold style notes; no children).
+split: each child is one defect class on this page for the printer to fix, at most {MAX_CHILDREN};
+  places = how many places on the page show it."""
+
 FACETS = """Arthur: composition, compatibility, complementarity
 Simondon: antagonism, corrective artifice, associated milieu, recurrence
 Cybersyn: viability, variety, channel, escalation, autonomy boundary
@@ -588,7 +618,8 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
             "form": f"remainder: {len(rest)} subtypes", "pages": max(c.get("pages") or 0 for c in rest),
             "places": sum(c.get("places") or 0 for c in rest),
             "selector": "; ".join(f"{c.get('form')}: {c.get('selector')}" for c in rest)}]
-    kids = [(add_item(db, child.get("form", "?"), item["gap_kind"], child.get("pages"), child.get("places"),
+    kind = "red-note" if item["gap_kind"] == "qc-read" else item["gap_kind"]  # a reader's finding is a repair
+    kids = [(add_item(db, child.get("form", "?"), kind, child.get("pages"), child.get("places"),
                       item["rank"], item["board_page"], parent=item["id"], selector=child.get("selector")),
              child.get("places") or 0) for child in children]
     # Subtypes below the floor do not get a session each: they go into one bundle (Joe 2026-12-19).
@@ -758,6 +789,8 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             make = rejudge_prompt if (item["selector"] or "").startswith("rejudge:") else prose_prompt
             prompt = make(item, item["attempts"] + 1, per,
                           item["evidence"] if item["outcome"] == "gate-failed" else None)
+        elif item["gap_kind"] == "qc-read":
+            prompt = qc_prompt(item, item["attempts"] + 1, per)
         else:
             prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1,
                                 can_split=(depth(db, item["id"]) < int(cfg(db, "max_split_depth"))

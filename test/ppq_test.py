@@ -77,6 +77,18 @@ class PpqTest(unittest.TestCase):
         self.assertIn("A/eq", self.ag.jobs["job-2"]["prompt"])  # larger child before TYPE B
         self.assertIn("subtype of the gap type: TYPE A", self.ag.jobs["job-2"]["prompt"])
 
+    def test_proofreading_findings_come_back_as_repair_items(self):
+        q = ppq.add_item(self.db, "QC read a01J02", "qc-read", 1, 1, 0)
+        ppq.tick(self.db, self.ag)
+        self.assertIn("scholia.jsonl", self.ag.jobs["job-1"]["prompt"])      # the reading prompt, not repair
+        self.assertIn("pages/a01J02.html", self.ag.jobs["job-1"]["prompt"])
+        self.ag.finish("job-1", result(outcome="split", evidence="two defects", children=[
+            {"form": "citation names the wrong fact", "selector": "a01J02 l.31 C3", "pages": 1, "places": 1}]))
+        ppq.tick(self.db, self.ag)
+        kid = self.db.execute("select gap_kind from items where parent=?", (q,)).fetchone()
+        self.assertEqual(kid[0], "red-note")  # not another reading, so the stream stays thin
+        self.assertIn("subtype of the gap type: QC read a01J02", self.ag.jobs["job-2"]["prompt"])
+
     def test_usage_limit_requeues_without_attempt_and_pauses_provider(self):
         ppq.tick(self.db, self.ag)
         self.ag.finish("job-1", "Exit 1: You've hit your usage limit.", state="failed")
