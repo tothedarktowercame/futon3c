@@ -236,6 +236,18 @@ class PpqTest(unittest.TestCase):
             return lambda d: (d / "code.py").write_text(f"x = {v}\n")
         return d, g, branch, add_reading, code
 
+    def test_fix_citing_a_commit_already_in_the_counted_printer_is_sent_back(self):
+        d, g, branch, add_reading, code = self._repo()
+        old = g("rev-parse", "HEAD")                      # in the printer the places were counted at
+        new = branch("ppq/new", code(2))                  # a genuine new change
+        self.db.execute("insert or replace into config values(?,?)", ("pass_ref", "main"))
+        self.assertIsNone(ppq.stale_fix(self.db, {"outcome": "fix", "commit": new}, repo=d))
+        self.assertIsNone(ppq.stale_fix(self.db, {"outcome": "false-positive", "commit": old}, repo=d))
+        note = ppq.stale_fix(self.db, {"outcome": "fix", "commit": old}, repo=d)
+        self.assertIn(old, note)
+        self.db.execute("insert or replace into config values(?,?)", ("pass_ref", ""))
+        self.assertIsNone(ppq.stale_fix(self.db, {"outcome": "fix", "commit": old}, repo=d))
+
     def test_integrate_unions_readings_and_requeues_code_conflicts(self):
         d, g, branch, add_reading, code = self._repo()
         r1, r2 = branch("r1", add_reading("b")), branch("r2", add_reading("c"))

@@ -78,6 +78,8 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "base_ref": "linux-parity",
             # paperprinter (gap types), prose-to-hole (sources -> cited holes) or admission-review
             "kind": "paperprinter",
+            # printer the current pass_dir counts were taken at; a fix already in it is refused
+            "pass_ref": "",
             # No new dispatch while the 1-minute load average is at or above this
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
             "max_load": "26", "qc_max_running": "1",
@@ -620,6 +622,22 @@ def default_finalize(draft, adapter):
     return mod.finalize(draft, adapter, require_judged=True)
 
 
+def stale_fix(db, result, repo=None):
+    """A 'fix' whose commit is already in the printer the places were counted at (config pass_ref)
+    cannot clear them: the count was taken with that commit in. Returns the note for the next
+    session, or None."""
+    ref, sha = cfg(db, "pass_ref"), result.get("commit")
+    if result.get("outcome") != "fix" or not ref or not sha:
+        return None
+    repo = repo or Path.home() / "code/mfuton-share"
+    if subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, ref],
+                      capture_output=True).returncode != 0:
+        return None
+    return (f"REJECTED EARLIER ATTEMPT: a session reported 'fix' citing commit {sha}, but {sha} is already "
+            f"in printer {ref}, where these places were counted, so it cannot clear them. Find what the "
+            f"printer still does wrong at the listed places and commit a change that is not in {ref}.")
+
+
 def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=default_finalize):
     item = db.execute("select * from items where id=?", (run["item_id"],)).fetchone()
     text = job.get("result") or job.get("terminal-message") or job.get("error") or ""
@@ -697,6 +715,14 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
                    "updated_at=? where id=?",
                    ("split refused at max depth: " + (result.get("evidence") or ""), now(), item["id"]))
         return "held"
+    stale = stale_fix(db, result)
+    if stale:
+        attempts = item["attempts"] + 1
+        state = "held" if attempts >= MAX_ATTEMPTS else "ready"
+        db.execute("update items set state=?, attempts=?, outcome='fix-stale', selector=?, evidence=?, "
+                   "updated_at=? where id=?", (state, attempts, (item["selector"] or "") + "\n" + stale,
+                                                stale, now(), item["id"]))
+        return state
     state = {"split": "split", "fix": "done", "false-positive": "done", "held": "held"}[result["outcome"]]
     review = 0
     if result["outcome"] == "fix":
