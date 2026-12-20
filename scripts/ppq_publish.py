@@ -28,7 +28,7 @@ ROOT = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-aligned")
 BASE_RELEASE = "20261217T182250Z-ca817d947f0947bf"
 R5 = Path.home() / "storage/paperprinter-corpus/runs/R5-2c375a1/rows"
 STATE = Path.home() / "storage/paperprinter-queue/publish"
-LEAN = "https://github.com/tothedarktowercame/apm-lean/blob/bcdbf5832090f525d3ee89d45bca72c64024d09e/problems/{p}/lean/Main.lean"
+LEAN = "https://github.com/tothedarktowercame/apm-lean/blob/ee7cb625228cac8fde018ce9ceed3db2b9a9c06b/problems/{p}/lean/Main.lean"
 CONVERTER = Path.home() / ".local/bin/latexml_oxide"
 
 
