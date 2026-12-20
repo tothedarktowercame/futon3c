@@ -429,6 +429,48 @@ End your reply with exactly one line (JSON on one line):
 {RESULT_PREFIX}{{"outcome":"holes|held","record":"{workdir}/record.json","evidence":"N residuals: a value-missing, b want-unknown; one sentence on anything uncertain"}}"""
 
 
+def rejudge_prompt(item, attempt, cores=1, last_error=None):
+    """Re-judge a v1 record under v2: keep its citations, add the judgments v2 needs. Much cheaper
+    than re-extracting: the worker reads only the cited passages (codex-23 round 3: a backfilled,
+    defaulted residual is inadmissible until re-judged)."""
+    workdir = WORK / item["id"]
+    old = WORK / item["selector"].split(":", 1)[1]
+    retry = (f"\nYour previous attempt failed with:\n{last_error}\nFix exactly that.\n" if last_error else "")
+    return f"""Requisition: E-prose-to-hole — re-judge item {item['id']} under record v2
+Re-judge {item['form']}, attempt {attempt}. You are a fresh session with no prior context.
+{retry}
+An earlier run wrote {old}/record.json: cited holes for this subject. A mechanical backfill made
+{old}/v2/record-*.json from it, with judgment fields DEFAULTED (see each residual's "defaulted"), so
+the War Machine cannot admit them. Your job is to supply those judgments, not to redo the extraction.
+
+Steps:
+1. Copy {old}/record.json to {workdir}/draft.json. Keep every residual, citation path, line range and
+   excerpt unless step 3 applies. Do not add or drop residuals unless one plainly restates another.
+2. For each residual, read its cited passage (and the surrounding section, nothing more) and add:
+   - resolver, REQUIRED for want-unknown, optional for value-missing:
+       agent: another agent can settle it by reading or asking (e.g. locate a named benchmark result);
+       operator: only Joe can supply the preference or authority (e.g. choose between two stated policies);
+       source-author: the mission's author/reviewer must clarify its own contract (e.g. an ambiguous bar).
+     Do not default to operator: choose operator only when the prose says Joe decides or only Joe knows.
+   - actionability: "advanceable" only with BOTH next_operation (a bounded action someone can take)
+     and completion_predicate (an observable postcondition); "required-operator" only with resolver
+     operator; otherwise "preparation".
+   - lineage_id: "{item['form']}#<residual id>".
+   - If a question merely restates its excerpt, rewrite it to name the missing value or decision.
+3. Then run:
+     python3 {V2} finalize {workdir}/draft.json --adapter {workdir}/adapter.json --out {workdir}/record.json
+     python3 {GATE} {workdir}/record.json
+   If finalize says an excerpt cannot be placed, the source changed since the earlier run: re-cite the
+   same want from the current file (new lines and verbatim excerpt). If a source is dirty or
+   uncommitted, return held and name the file; do not commit other people's files.
+   Fix the draft until the gate prints PASS for every record.
+
+Budget: about 10 minutes, at most {cores} core(s). Read only the cited files. No other agents, no
+searches over ~/storage, ~/code or ~ as a whole.
+End your reply with exactly one line (JSON on one line):
+{RESULT_PREFIX}{{"outcome":"holes|held","record":"{workdir}/record.json","evidence":"N residuals re-judged: resolvers a agent, b operator, c source-author; d advanceable; one sentence on anything uncertain"}}"""
+
+
 def parse_result(text):
     lines = [l[len(RESULT_PREFIX):].strip() for l in (text or "").splitlines()
              if l.strip().startswith(RESULT_PREFIX)]
@@ -673,8 +715,9 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
     for seat, item in zip(seats, ready):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
         if cfg(db, "kind") == "prose-to-hole":
-            prompt = prose_prompt(item, item["attempts"] + 1, per,
-                                  item["evidence"] if item["outcome"] == "gate-failed" else None)
+            make = rejudge_prompt if (item["selector"] or "").startswith("rejudge:") else prose_prompt
+            prompt = make(item, item["attempts"] + 1, per,
+                          item["evidence"] if item["outcome"] == "gate-failed" else None)
         else:
             prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1,
                                 can_split=(depth(db, item["id"]) < int(cfg(db, "max_split_depth"))

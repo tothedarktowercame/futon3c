@@ -308,3 +308,16 @@ class PpqTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RejudgePromptTest(unittest.TestCase):
+    def test_rejudge_prompt_points_at_old_record_and_forbids_operator_default(self):
+        old = ppq.WORK
+        try:
+            ppq.WORK = Path("/q/items")
+            text = ppq.rejudge_prompt({"id": "gNEW", "form": "mission:M-x", "selector": "rejudge:gOLD"}, 1)
+        finally:
+            ppq.WORK = old
+        self.assertIn("/q/items/gOLD/record.json", text)
+        self.assertIn("/q/items/gNEW/draft.json", text)
+        self.assertIn("Do not default to operator", text)
