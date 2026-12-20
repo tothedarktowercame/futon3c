@@ -1260,6 +1260,16 @@ CALLBACK is called with the final response text on completion."
                          (kill-buffer (process-buffer p)))
                        (when (buffer-live-p chat-buffer)
                          (with-current-buffer chat-buffer
+                          ;; Hold the turn slot until this turn is fully
+                          ;; closed.  The evidence posts and turn-end hooks
+                          ;; below spin the event loop; with the slot free,
+                          ;; the queued-turn watchdog started the next queued
+                          ;; turn in the middle, and the
+                          ;; `agent-chat--finish-pending-turn' below then
+                          ;; cleared that turn's origin.  On 2026-12-20 a
+                          ;; queued operator turn reached claude-69 as
+                          ;; "From: unknown" with no pattern prompt.
+                          (let ((agent-chat--finishing-turn t))
                            (when (eq agent-chat--pending-process p)
                              (setq agent-chat--pending-process nil))
                            (cond
@@ -1335,7 +1345,10 @@ CALLBACK is called with the final response text on completion."
                            ;; Handle retry
                            (when retried
                              (claude-repl--call-claude-streaming-with-retry
-                              text callback (1+ retry-attempt))))))
+                              text callback (1+ retry-attempt))))
+                          ;; Slot released: start the next queued turn now.
+                          (when (fboundp 'agent-chat--drain-queued-operator-turns)
+                            (agent-chat--drain-queued-operator-turns)))))
                    (error
                     (message "claude-repl streaming sentinel error: %s" (error-message-string err))
                     (when (buffer-live-p chat-buffer)

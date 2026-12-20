@@ -3532,9 +3532,29 @@ insertion remains the sole turn/evidence insertion when ENTRY is promoted."
 (defvar-local agent-chat--finishing-turn nil
   "Non-nil while closing a turn's UI, even after its transport has exited.")
 
+(defcustom agent-chat-exited-transport-grace 2.0
+  "Seconds an exited transport still holds the turn slot.
+Emacs marks a process dead before it runs the process sentinel, and the
+sentinel is what closes the turn.  Draining in that gap started the next
+queued turn, and the late sentinel then cleared that turn's origin
+\(claude-69, 2026-12-20).  After the grace a transport that died without
+its sentinel closing the turn no longer blocks the queue."
+  :type 'number
+  :group 'agent-chat)
+
+(defun agent-chat--exited-transport-pending-p (proc)
+  "Non-nil while PROC has exited but may still be awaiting its sentinel."
+  (when (and (processp proc) (not (process-live-p proc)))
+    (let ((seen (process-get proc 'agent-chat-seen-exited)))
+      (unless seen
+        (setq seen (float-time))
+        (process-put proc 'agent-chat-seen-exited seen))
+      (< (- (float-time) seen) agent-chat-exited-transport-grace))))
+
 (defun agent-chat--turn-busy-p ()
   (or agent-chat--finishing-turn
-      (process-live-p agent-chat--pending-process)))
+      (process-live-p agent-chat--pending-process)
+      (agent-chat--exited-transport-pending-p agent-chat--pending-process)))
 
 (defun agent-chat--drain-queued-operator-turns ()
   "Start the next queued turn (operator or unsolicited), if any."
