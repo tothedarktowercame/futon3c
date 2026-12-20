@@ -321,6 +321,37 @@ class PpqTest(unittest.TestCase):
                          __import__("hashlib").sha256(text2.encode()).hexdigest())
         self.assertEqual(json.loads((workdir / "record.v2.json").read_text()), {"computed": True})
 
+    def test_admission_review_must_cover_each_residual_once_and_admit_only_when_all_checks_hold(self):
+        self.db.execute("insert or replace into config values('kind','admission-review')")
+        workdir = ppq.WORK / self.a
+        workdir.mkdir(parents=True)
+        rs = [{"receipt_digest": "r1", "residual_key": "k1", "residual_id": "A"},
+              {"receipt_digest": "r1", "residual_key": "k2", "residual_id": "B"}]
+        (workdir / "residuals.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs))
+        ok = dict.fromkeys(ppq.REVIEW_CHECKS, True)
+        line = lambda k, disp, checks, reason="cite and operation checked": json.dumps(
+            {"receipt_digest": "r1", "residual_key": k, "disposition": disp, "reason": reason, "checks": checks})
+        ppq.tick(self.db, self.ag)
+        self.assertIn("Requisition: E-prose-to-hole", self.ag.jobs["job-1"]["prompt"])
+        self.assertIn("residuals.jsonl", self.ag.jobs["job-1"]["prompt"])
+        # k2 missing, and k1 admitted although one check failed
+        (workdir / "review.jsonl").write_text(line("k1", "admit", {**ok, "not_invented": False}) + "\n")
+        self.ag.finish("job-1", result(outcome="reviewed", evidence="1 admit"))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(tuple(self.state(self.a)), ("running", 1, "review-invalid"))
+        self.assertIn("admitted although a check is false", self.ag.jobs["job-2"]["prompt"])
+        self.assertIn("residual not reviewed: ('r1', 'k2')", self.ag.jobs["job-2"]["prompt"])
+        (workdir / "review.jsonl").write_text(
+            line("k1", "admit", ok) + "\n" + line("k2", "refuse", {**ok, "operation_bounded": False},
+                                                   "the operation is the whole mission") + "\n")
+        self.ag.finish("job-2", result(outcome="reviewed", evidence="1 admit, 1 refuse"))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(tuple(self.state(self.a)), ("done", 2, "reviewed"))
+        reviewer = json.loads((workdir / "reviewer.json").read_text())
+        self.assertEqual((reviewer["seat"], reviewer["job"]), ("claude-90", "job-2"))
+        self.assertEqual(reviewer["review_sha256"],
+                         __import__("hashlib").sha256((workdir / "review.jsonl").read_bytes()).hexdigest())
+
     def test_prose_finish_writes_each_computed_source_record(self):
         self.db.execute("insert or replace into config values('kind','prose-to-hole')")
         workdir = ppq.WORK / self.a

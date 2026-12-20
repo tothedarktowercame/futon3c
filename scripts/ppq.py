@@ -44,7 +44,7 @@ WORK = DB.parent / "items"
 BOARD = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-board")
 AGENCY = os.environ.get("PPQ_AGENCY", "http://127.0.0.1:7070")
 RESULT_PREFIX = "PPQ_RESULT:"
-OUTCOMES = {"split", "fix", "false-positive", "held", "holes"}
+OUTCOMES = {"split", "fix", "false-positive", "held", "holes", "reviewed"}
 QUEUE_ROOT = Path("/home/joe/storage/ppq-queues")
 GATE = Path(__file__).resolve().parent / "prose_to_hole_gate.py"
 V2 = Path(__file__).resolve().parent / "prose_to_hole_v2.py"
@@ -76,7 +76,7 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "max_split_depth": "2",
             # The producer commit fixes branch from; must contain the corpus run's tip.
             "base_ref": "linux-parity",
-            # paperprinter (gap types) or prose-to-hole (sources -> cited holes)
+            # paperprinter (gap types), prose-to-hole (sources -> cited holes) or admission-review
             "kind": "paperprinter",
             # No new dispatch while the 1-minute load average is at or above this
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
@@ -503,6 +503,77 @@ End your reply with exactly one line (JSON on one line):
 {RESULT_PREFIX}{{"outcome":"holes|held","record":"{workdir}/record.json","evidence":"N residuals re-judged: resolvers a agent, b operator, c source-author; d advanceable; one sentence on anything uncertain"}}"""
 
 
+REVIEW_CHECKS = ("cite_matches_source", "operation_bounded", "predicate_observable", "not_invented")
+
+
+def review_prompt(item, attempt, cores=1, last_error=None):
+    """Independent review of a subject's advanceable residuals before WM admission (Joe 2026-12-20:
+    all of them in, Kimi reviewing). The reviewer reads each proposal and the cited source lines and
+    writes one disposition per residual; it admits nothing itself."""
+    workdir = WORK / item["id"]
+    retry = (f"\nYour previous attempt failed with:\n{last_error}\nFix exactly that.\n" if last_error else "")
+    return f"""Requisition: E-prose-to-hole — admission review {item['id']}
+Admission review {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
+{retry}
+Subject: {item['form']}
+Residuals to review, one JSON object per line: {workdir}/residuals.jsonl
+Each line gives the proposal record path ("record"), its receipt_digest, the residual_key and
+residual_id, the cited source file (source_path, relative to ~/code) and span, the question, the
+next_operation and the completion_predicate.
+
+You are the independent reviewer. Another agent proposed these residuals from the source prose; the
+War Machine will take each one you admit as a concrete piece of work on this subject. For EACH residual:
+1. Open the record and find the residual (by residual_id) and its citation; open the cited source file
+   at the cited lines. cite_matches_source: the excerpt is really there and says what the residual's
+   reading claims.
+2. operation_bounded: next_operation is one bounded piece of work an agent could do and finish, not a
+   programme or "continue the mission".
+3. predicate_observable: completion_predicate is something a later reader could check by looking at a
+   file, a commit, a test or a record, not a feeling.
+4. not_invented: the want is stated by the source, not supplied by the proposer.
+Admit only when all four hold. Otherwise refuse, and say in "reason" which check failed and why, in one
+sentence a person can act on. Do not edit the records, the sources or anything under ~/code.
+
+Write {workdir}/review.jsonl, exactly one line per residual in residuals.jsonl, no others:
+{{"receipt_digest": "...", "residual_key": "...", "residual_id": "...", "disposition": "admit|refuse",
+ "reason": "<one sentence>", "checks": {{"cite_matches_source": true, "operation_bounded": true,
+ "predicate_observable": true, "not_invented": true}}}}
+
+Budget: about 10 minutes. No other agents.
+End your reply with exactly one line (JSON on one line):
+{RESULT_PREFIX}{{"outcome":"reviewed","record":"{workdir}/review.jsonl","evidence":"N residuals: a admit, b refuse; one sentence on the commonest refusal"}}"""
+
+
+def review_errors(workdir):
+    """Why a review file cannot be accepted: it must cover each residual exactly once, with a
+    disposition, a reason, all four checks, and admit only when every check holds."""
+    want = [json.loads(l) for l in (workdir / "residuals.jsonl").read_text().splitlines() if l.strip()]
+    keys = {(r["receipt_digest"], r["residual_key"]) for r in want}
+    try:
+        got = [json.loads(l) for l in (workdir / "review.jsonl").read_text().splitlines() if l.strip()]
+    except (OSError, ValueError) as exc:
+        return [f"review.jsonl unreadable: {exc}"]
+    errors, seen = [], set()
+    for g in got:
+        k = (g.get("receipt_digest"), g.get("residual_key"))
+        if k not in keys:
+            errors.append(f"line for a residual not in residuals.jsonl: {k}")
+        elif k in seen:
+            errors.append(f"residual reviewed twice: {k}")
+        seen.add(k)
+        checks = g.get("checks") or {}
+        if g.get("disposition") not in ("admit", "refuse"):
+            errors.append(f"{k}: disposition must be admit or refuse")
+        if not str(g.get("reason") or "").strip():
+            errors.append(f"{k}: reason is empty")
+        if any(not isinstance(checks.get(c), bool) for c in REVIEW_CHECKS):
+            errors.append(f"{k}: checks must give true/false for each of {', '.join(REVIEW_CHECKS)}")
+        elif g.get("disposition") == "admit" and not all(checks[c] for c in REVIEW_CHECKS):
+            errors.append(f"{k}: admitted although a check is false")
+    errors.extend(f"residual not reviewed: {k}" for k in sorted(keys - seen))
+    return errors
+
+
 def parse_result(text):
     lines = [l[len(RESULT_PREFIX):].strip() for l in (text or "").splitlines()
              if l.strip().startswith(RESULT_PREFIX)]
@@ -594,6 +665,21 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
                        "where id=?", (state, attempts, "\n".join(errors)[:4000], now(), item["id"]))
             return state
         db.execute("update items set state='done', outcome='holes', evidence=?, attempts=attempts+1, "
+                   "updated_at=? where id=?", (result.get("evidence"), now(), item["id"]))
+        return "done"
+    if cfg(db, "kind") == "admission-review" and result["outcome"] == "reviewed":
+        errors = review_errors(WORK / item["id"])
+        if errors:
+            attempts = item["attempts"] + 1
+            state = "held" if attempts >= MAX_ATTEMPTS else "ready"
+            db.execute("update items set state=?, attempts=?, outcome='review-invalid', evidence=?, updated_at=? "
+                       "where id=?", (state, attempts, "\n".join(errors)[:4000], now(), item["id"]))
+            return state
+        (WORK / item["id"] / "reviewer.json").write_text(json.dumps(
+            {"seat": run["seat"], "provider": run["provider"], "job": run["job_id"],
+             "review_sha256": hashlib.sha256((WORK / item["id"] / "review.jsonl").read_bytes()).hexdigest()},
+            indent=2) + "\n")
+        db.execute("update items set state='done', outcome='reviewed', evidence=?, attempts=attempts+1, "
                    "updated_at=? where id=?", (result.get("evidence"), now(), item["id"]))
         return "done"
     if result["outcome"] == "split" and (depth(db, item["id"]) >= int(cfg(db, "max_split_depth"))
@@ -790,6 +876,9 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             make = rejudge_prompt if (item["selector"] or "").startswith("rejudge:") else prose_prompt
             prompt = make(item, item["attempts"] + 1, per,
                           item["evidence"] if item["outcome"] == "gate-failed" else None)
+        elif cfg(db, "kind") == "admission-review":
+            prompt = review_prompt(item, item["attempts"] + 1, per,
+                                   item["evidence"] if item["outcome"] == "review-invalid" else None)
         elif item["gap_kind"] == "qc-read":
             prompt = qc_prompt(item, item["attempts"] + 1, per)
         else:
