@@ -36,6 +36,7 @@ import argparse
 import heapq
 import json
 import os
+import tempfile
 import re
 import sys
 from datetime import datetime, timezone
@@ -43,6 +44,23 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gcc_preview  # edn_load, read_lines, doc_title, load_corpus  (same dir)
 from giraffe_run_data import load_run_file
+
+
+def atomic_write_json(path, value, replace=os.replace):
+    """Write JSON beside PATH, then atomically replace PATH."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".party-", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 STORAGE = os.path.expanduser("~/storage")
 NOTES = os.path.expanduser("~/notes")
@@ -483,9 +501,7 @@ def main(argv=None):
     out["party"].update(party_dependencies(out["party"]["top"], inputs))
     os.makedirs(args.out, exist_ok=True)
     path = os.path.join(args.out, "party.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(out, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+    atomic_write_json(path, out)
     print("wrote", path)
     print("run:", run_id)
     for ch in out["characters"]:

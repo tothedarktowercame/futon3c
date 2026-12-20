@@ -78,20 +78,49 @@
         {:conformance (select-keys report [:summary :failing])})
       (catch Exception e {:error (str "conformance: " (.getMessage e))}))))
 
+(defn- install-file! [source target]
+  (java.nio.file.Files/move (.toPath (io/file source)) (.toPath (io/file target))
+                            (into-array java.nio.file.CopyOption
+                                        [java.nio.file.StandardCopyOption/ATOMIC_MOVE
+                                         java.nio.file.StandardCopyOption/REPLACE_EXISTING])))
+
+(defn- delete-tree! [root]
+  (when (.exists (io/file root))
+    (doseq [file (reverse (file-seq (io/file root)))]
+      (io/delete-file file true))))
+
 (defn refresh!
   "Party, conformance, then preview. A conformance FAIL is a reported result;
    a crashed checker/unreadable report is an error, but preview still runs."
   [{:keys [out-dir] :as cfg} run-dir items]
   (if-not run-dir
     {:ok? false :items [] :error "no giraffe run id for preview refresh"}
-    (let [party (run-party! cfg run-dir)]
-      (if-not (:ok? party)
-        {:ok? false :items [] :error (str "giraffe_party.py failed: " (:error party))}
-        (let [conformance (run-conformance! cfg run-dir)
-              items (vec (distinct (concat items (party-top-items out-dir))))
-              preview (if (seq items) (run-preview! cfg items) {:ok? true})
-              errors (remove nil? [(:error conformance)
-                                   (when (:error preview) (str "gcc_preview.py failed: " (:error preview)))])]
-          (cond-> (merge {:ok? (and (:ok? preview) (empty? errors)) :items items}
-                         (select-keys conformance [:conformance]))
-            (seq errors) (assoc :error (str/join "; " errors))))))))
+    (let [parent (.toPath (.getAbsoluteFile (io/file out-dir)))
+          _ (java.nio.file.Files/createDirectories parent (make-array java.nio.file.attribute.FileAttribute 0))
+          staging (java.nio.file.Files/createTempDirectory parent ".party-refresh-"
+                                                            (make-array java.nio.file.attribute.FileAttribute 0))
+          staged-out (str staging)
+          staged-cfg (assoc cfg :out-dir staged-out)]
+      (try
+        (let [party (run-party! staged-cfg run-dir)]
+          (if-not (:ok? party)
+            {:ok? false :items [] :error (str "giraffe_party.py failed: " (:error party))}
+            (let [conformance (run-conformance! staged-cfg run-dir)
+                  items (vec (distinct (concat items (party-top-items staged-out))))
+                  preview (if (seq items) (run-preview! cfg items) {:ok? true})
+                  errors (remove nil? [(:error conformance)
+                                       (when (:error preview)
+                                         (str "gcc_preview.py failed: " (:error preview)))])]
+              (if (seq errors)
+                (cond-> {:ok? false :items items :error (str/join "; " errors)}
+                  (:conformance conformance) (assoc :conformance (:conformance conformance)))
+                (do
+                  (install-file! (io/file staged-out "party.json")
+                                 (io/file out-dir "party.json"))
+                  (when (.isFile (io/file staged-out "conformance.json"))
+                    (install-file! (io/file staged-out "conformance.json")
+                                   (io/file out-dir "conformance.json")))
+                  (merge {:ok? true :items items}
+                         (select-keys conformance [:conformance])))))))
+        (catch Exception e {:ok? false :items [] :error (.getMessage e)})
+        (finally (delete-tree! staged-out))))))

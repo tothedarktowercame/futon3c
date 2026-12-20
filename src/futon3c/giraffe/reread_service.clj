@@ -243,20 +243,27 @@
       (swap! state assoc :refresh-requested? false :refresh-items #{})
       ;; The minted run's needs go to the GCC before the party is repointed
       ;; at it, so 猴's GCC needs reader never sees a party run it lacks.
-      (when-let [w (and refresh-run-id (:needs-writer! config))]
-        (let [r (try (w refresh-run-id)
-                     (catch Exception e {:failed :needs-write-exception :detail (.getMessage e)}))]
-          (when (active? token)
-            (swap! state assoc :last-needs-write
-                   (assoc (select-keys r [:run :written :skipped :failed :detail])
-                          :run refresh-run-id :at-ms (System/currentTimeMillis))))))
-      (let [summary (try
-                      (preview/refresh! (:preview config)
-                                        (when refresh-run-id
-                                          (str (io/file (:giraffe-root config) refresh-run-id)))
-                                        refresh-items)
-                      (catch Exception e
-                        {:ok? false :items [] :error (.getMessage e)}))]
+      (let [needs-result
+            (when-let [w (and refresh-run-id (:needs-writer! config))]
+              (let [r (try (w refresh-run-id)
+                           (catch Exception e
+                             {:failed :needs-write-exception :detail (.getMessage e)}))]
+                (when (active? token)
+                  (swap! state assoc :last-needs-write
+                         (assoc (select-keys r [:run :written :skipped :failed :detail])
+                                :run refresh-run-id :at-ms (System/currentTimeMillis))))
+                r))
+            needs-ok? (or (nil? refresh-run-id)
+                          (cli/needs-result-complete? needs-result))
+            summary (if-not needs-ok?
+                      {:ok? false :step :needs-publication :run-id refresh-run-id}
+                      (try
+                        (preview/refresh! (:preview config)
+                                          (when refresh-run-id
+                                            (str (io/file (:giraffe-root config) refresh-run-id)))
+                                          refresh-items)
+                        (catch Exception e
+                          {:ok? false :items [] :error (.getMessage e)})))]
         (when (active? token)
           (swap! state assoc :last-refresh (assoc summary :at-ms (System/currentTimeMillis))))))
     ;; Check and release under the same lock schedule-preview-refresh! takes

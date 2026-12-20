@@ -400,17 +400,19 @@
                 ;; refresh behind the test's back and race its second mint.
                 (when gate (deliver entered true) @gate)
                 (swap! calls conj (vec args))
+                (let [arg-after (fn [flag] (nth args (inc (.indexOf args flag))))]
                 (if (and fail-party? (some #(str/ends-with? % "giraffe_party.py") args))
                   {:exit 1 :out "" :err "party fixture failure"}
                   (do (when (some #(str/ends-with? % "giraffe_party.py") args)
-                        (.mkdirs out)
-                        (spit (io/file out "party.json")
+                        (let [party-out (io/file (arg-after "--out"))]
+                          (.mkdirs party-out)
+                          (spit (io/file party-out "party.json")
                               (json/generate-string
-                               {:party {:top [{:rank 1 :item "M-party-top"}]}})))
+                               {:party {:top [{:rank 1 :item "M-party-top"}]}}))))
                       (when (some #(str/ends-with? % "giraffe_party_conformance.py") args)
-                        (spit (io/file out "conformance.json")
+                        (spit (io/file (arg-after "--json-out"))
                               (json/generate-string {:summary {:PASS 1 :FAIL 0 :ABSENT 0} :failing []})))
-                      {:exit 0 :out "" :err ""})))}))
+                      {:exit 0 :out "" :err ""}))))}))
 
 (defn- party-calls [calls]
   (filter #(some (fn [a] (str/ends-with? a "giraffe_party.py")) %) @calls))

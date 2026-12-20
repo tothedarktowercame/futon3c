@@ -54,18 +54,85 @@
   (let [mints (atom 0)
         mint! #(do (swap! mints inc) {:status :minted :run-id "field-2"})]
     (is (= :current
-           (:status (cli/ensure-current-field!
-                     {:field-freshness-fn (constantly {:fresh? true})
-                      :mint-fn mint!}))))
+           (:status (:field (cli/ensure-current-field!
+                     {:field-freshness-fn (constantly {:fresh? true :run-id "field-1"})
+                      :published-run-fn (constantly "field-1")
+                      :party-run-fn (constantly "field-1")
+                      :mint-fn mint!})))))
     (is (zero? @mints))
     (let [result (cli/ensure-current-field!
                   {:field-freshness-fn (constantly {:fresh? false
                                                     :newest-run-id "field-1"})
+                   :published-run-fn (constantly "field-2")
+                   :party-run-fn (constantly "field-2")
                    :mint-fn mint!})]
-      (is (= :refreshed (:status result)))
-      (is (= "field-1" (get-in result [:before :newest-run-id])))
-      (is (= "field-2" (get-in result [:mint :run-id])))
+      (is (= :refreshed (get-in result [:field :status])))
+      (is (= "field-1" (get-in result [:field :before :newest-run-id])))
+      (is (= "field-2" (get-in result [:field :mint :run-id])))
       (is (= 1 @mints)))))
+
+(deftest oneshot-publication-stops-before-party-on-needs-failure
+  (let [root (temp-dir)
+        party (io/file root "party.json")
+        before "old-party-bytes\n"
+        refreshes (atom 0)]
+    (spit party before)
+    (let [result (cli/complete-run-publication!
+                  "run-2" {:published-run-fn (constantly "run-1")
+                           :party-run-fn (constantly "run-1")
+                           :needs-writer! (constantly {:run "run-2" :failed :refused})
+                           :refresh-fn (fn [& _] (swap! refreshes inc) {:ok? true})})]
+      (is (= {:status :failed :step :needs-publication :run-id "run-2"}
+             (select-keys result [:status :step :run-id])))
+      (is (zero? @refreshes))
+      (is (= before (slurp party))))))
+
+(deftest per-reading-needs-failure-refuses-publication
+  (is (false? (cli/needs-result-complete?
+               {:run "run-2" :readings [{:member "M-a" :failed :needs-write-refused}]}))))
+
+(deftest successful-oneshot-orders-mint-publish-refresh-and-is-idempotent
+  (let [calls (atom [])
+        published (atom "run-1")
+        party (atom "run-1")
+        opts {:field-freshness-fn (constantly {:fresh? false :newest-run-id "run-1"})
+              :mint-fn #(do (swap! calls conj :mint) {:status :minted :run-id "run-2"})
+              :published-run-fn #(deref published)
+              :party-run-fn #(deref party)
+              :needs-writer! (fn [run]
+                               (swap! calls conj [:publish run])
+                               (reset! published run)
+                               {:run run :readings [] :written 0})
+              :refresh-fn (fn [_ _ _]
+                            (swap! calls conj :refresh)
+                            (reset! party "run-2")
+                            {:ok? true})}]
+    (is (= :published (:status (cli/ensure-current-field! opts))))
+    (is (= [:mint [:publish "run-2"] :refresh] @calls))
+    (reset! calls [])
+    (is (= :current (:status (cli/complete-run-publication! "run-2" opts))))
+    (is (empty? @calls))))
+
+(deftest current-and-published-oneshot-does-no-publication-or-refresh
+  (let [calls (atom [])
+        result (cli/ensure-current-field!
+                {:field-freshness-fn (constantly {:fresh? true :run-id "run-2"})
+                 :published-run-fn (constantly "run-2")
+                 :party-run-fn (constantly "run-2")
+                 :needs-writer! (fn [_] (swap! calls conj :publish))
+                 :refresh-fn (fn [& _] (swap! calls conj :refresh))})]
+    (is (= :already-published (:step result)))
+    (is (empty? @calls))))
+
+(deftest published-needs-with-stale-party-retries-only-party
+  (let [calls (atom [])
+        result (cli/complete-run-publication!
+                "run-2" {:published-run-fn (constantly "run-2")
+                         :party-run-fn (constantly "run-1")
+                         :needs-writer! (fn [_] (swap! calls conj :publish))
+                         :refresh-fn (fn [& _] (swap! calls conj :refresh) {:ok? true})})]
+    (is (= :published (:status result)))
+    (is (= [:refresh] @calls))))
 
 (deftest landed-worker-result-requests-and-awaits-mint
   (let [calls (atom 0)]

@@ -183,6 +183,19 @@ class ExistingPartyChecks(unittest.TestCase):
     def test_existing_checks(self):
         self.assertEqual([], failed)
 
+    def test_atomic_writer_preserves_old_party_when_replace_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "party.json")
+            old = b'{"sources":{"giraffe_run":"old"}}\n'
+            with open(path, "wb") as stream:
+                stream.write(old)
+            with self.assertRaises(RuntimeError):
+                gp.atomic_write_json(path, {"sources": {"giraffe_run": "new"}},
+                                     replace=lambda *_: (_ for _ in ()).throw(RuntimeError("mid-write")))
+            with open(path, "rb") as stream:
+                self.assertEqual(old, stream.read())
+            self.assertEqual(["party.json"], os.listdir(root))
+
 
 class PartyNeedsTests(unittest.TestCase):
     def test_pinned_direction_and_stable_linearisation(self):

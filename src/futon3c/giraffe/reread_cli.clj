@@ -1,7 +1,9 @@
 (ns futon3c.giraffe.reread-cli
   "Reconcile one Giraffe re-read, optionally dispatch it, and report health."
   (:require [clojure.java.io :as io]
+            [clojure.edn :as edn]
             [clojure.string :as str]
+            [futon3c.arxana.giraffe-needs :as giraffe-needs]
             [futon3c.agency.registry :as registry]
             [futon3c.giraffe.corpus-generation :as generation]
             [futon3c.giraffe.excursions :as excursions]
@@ -11,6 +13,7 @@
             [futon3c.giraffe.reread-mint-batch :as mint-batch]
             [futon3c.giraffe.reread-queue :as queue]
             [futon3c.giraffe.reread-worker :as worker]
+            [futon3c.giraffe.preview-refresh :as preview]
             [futon3c.giraffe.run :as giraffe-run]))
 
 (def default-pointer
@@ -75,28 +78,85 @@
 
 (defonce usage-pauses (atom {}))
 
+(defn needs-result-complete?
+  "True only when a needs publication has no top-level or per-reading failure."
+  [result]
+  (and (map? result)
+       (nil? (:failed result))
+       (nil? (:publication-error result))
+       (not-any? :failed (:readings result))))
+
+(defn- receipt-run [path]
+  (try
+    (:run (edn/read-string (slurp path)))
+    (catch Exception _ nil)))
+
+(defn complete-run-publication!
+  "Publish needs for RUN-ID, then and only then repoint the party/preview.
+   A matching publication receipt makes the operation a no-op. Dependencies
+   are injectable so the same ordering is used by the oneshot and service."
+  [run-id {:keys [giraffe-root needs-writer! published-run-fn refresh-fn
+                  party-run-fn needs-receipt-path preview-config refresh-items]
+           :or {giraffe-root default-root
+                needs-writer! giraffe-needs/write-run!
+                preview-config preview/default-config
+                refresh-items []}}]
+  (let [needs-receipt-path (or needs-receipt-path
+                               (:receipt-path (giraffe-needs/default-config)))
+        published-run ((or published-run-fn #(receipt-run needs-receipt-path)))
+        party-run ((or party-run-fn
+                       #(try (giraffe-needs/party-run (giraffe-needs/default-config))
+                             (catch Exception _ nil))))]
+    (if (and (= run-id published-run) (= run-id party-run))
+      {:status :current :step :already-published :run-id run-id}
+      (let [needs (if (= run-id published-run)
+                    {:run run-id :status :already-published :readings []}
+                    (try (needs-writer! run-id)
+                         (catch Exception e
+                           {:run run-id :failed :needs-write-exception
+                            :detail (.getMessage e)})))]
+        (if-not (needs-result-complete? needs)
+          {:status :failed :step :needs-publication :run-id run-id :needs needs}
+          (let [refresh (try
+                          ((or refresh-fn preview/refresh!) preview-config
+                           (str (io/file giraffe-root run-id)) refresh-items)
+                          (catch Exception e {:ok? false :error (.getMessage e)}))]
+            (if (:ok? refresh)
+              {:status :published :step :party-refreshed :run-id run-id
+               :needs needs :refresh refresh}
+              {:status :failed :step :party-refresh :run-id run-id
+               :needs needs :refresh refresh})))))))
+
 (defn ensure-current-field!
   "Mint one verified field when the current missions field is stale.
 
    This is the oneshot/systemd counterpart of reread-service's backstop.  It
    deliberately bypasses the reread mint batch window: logical input drift is
    a freshness obligation even when no reader request landed in this round."
-  [{:keys [giraffe-root pointer edges field-freshness-fn mint-fn]
+  [{:keys [giraffe-root pointer edges field-freshness-fn mint-fn] :as opts
     :or {giraffe-root default-root pointer default-pointer edges default-edges}}]
   (let [freshness ((or field-freshness-fn
-                       #(giraffe-run/current-missions-freshness giraffe-root)))]
-    (if (true? (:fresh? freshness))
-      {:status :current :freshness freshness}
-      (let [minted ((or mint-fn
-                        #(mint/supported-mint!
-                          {:readings-root pointer
-                           :giraffe-root giraffe-root
-                           :edges edges})))]
-        {:status (if (= :minted (:status minted))
-                   :refreshed
-                   :refresh-failed)
-         :before freshness
-         :mint minted}))))
+                       #(giraffe-run/current-missions-freshness giraffe-root)))
+        field (if (true? (:fresh? freshness))
+                  {:status :current :freshness freshness}
+                  (let [minted ((or mint-fn
+                                    #(mint/supported-mint!
+                                      {:readings-root pointer
+                                       :giraffe-root giraffe-root
+                                       :edges edges})))]
+                    {:status (if (= :minted (:status minted))
+                               :refreshed
+                               :refresh-failed)
+                     :before freshness
+                     :mint minted}))
+          run-id (or (get-in field [:mint :run-id])
+                     (get-in field [:freshness :run-id])
+                     (get-in field [:before :newest-run-id])
+                     (:run-id (giraffe-run/newest-field-run giraffe-root)))]
+      (if (or (nil? run-id) (= :refresh-failed (:status field)))
+        (assoc field :step :field :run-id run-id)
+        (assoc (complete-run-publication! run-id (assoc opts :giraffe-root giraffe-root))
+               :field field))))
 
 (defn usage-health
   "Process-local, reload-safe seat cooldowns. Expired seats can claim again."
