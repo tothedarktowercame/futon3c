@@ -4,6 +4,30 @@
 
 (def not-recorded {:status "not-recorded"})
 
+(def main-chain
+  "Chronological click stages, unlike the causal DAG's topological order.
+   Accounting follows implementation review; applications and their published
+   prior follow accounting.  Selection-time next-choice inputs are not stages."
+  [:started :wants-censused :selection-made :cascade-built
+   :squares-answered :decisions-made :patch-reviewed
+   :implementation-commit :want-accounting :applications-computed
+   :prior-published])
+
+(defn main-chain-depth
+  "Return the contiguous prefix depth and any later evidence after its first gap."
+  [chain present]
+  (let [first-missing (or (first (keep-indexed (fn [i stage]
+                                                 (when-not (true? (get present stage)) i))
+                                               chain))
+                          (count chain))
+        depth-index (dec first-missing)
+        later (->> (drop first-missing chain)
+                   (filter #(true? (get present %)))
+                   (mapv name))]
+    {:depth {:stage (some-> (get chain depth-index) name)
+             :index depth-index}
+     :out-of-order-present later}))
+
 (defn recorded-or [x] (if (some? x) x not-recorded))
 
 (defn prediction-score

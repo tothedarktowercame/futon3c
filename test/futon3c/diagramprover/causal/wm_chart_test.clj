@@ -18,3 +18,13 @@
   (is (= [{:run-id "r"}] (sut/assert-row-count! [{:run-id "r"}] ["r.edn"])))
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"terminal-run count"
                         (sut/assert-row-count! [] ["r.edn"]))))
+
+(deftest depth-stops-at-first-missing-main-chain-stage
+  (let [chain [:started :wants-censused :selection-made :cascade-built]
+        result (sut/main-chain-depth chain
+                                     {:started true
+                                      :wants-censused true
+                                      :selection-made false
+                                      :cascade-built true})]
+    (is (= {:stage "wants-censused" :index 1} (:depth result)))
+    (is (= ["cascade-built"] (:out-of-order-present result)))))

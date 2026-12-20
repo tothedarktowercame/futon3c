@@ -54,16 +54,6 @@
     :else "not-recorded"))
 (defn nval [s] (when (re-matches #"\d+" (str s)) (parse-long s)))
 (defn shown-number [x] (if (number? x) x ""))
-(defn median [xs] (when (seq xs) (let [v (vec (sort xs)) n (count v)]
-                                   (if (odd? n) (v (quot n 2)) (/ (+ (v (dec (quot n 2))) (v (quot n 2))) 2.0)))))
-(defn topo-order [model]
-  (let [nodes (set (map (comp keyword :id) (:variables model)))
-        edges (map (fn [{:keys [from to]}] [(keyword from) (keyword to)]) (:arrows model))]
-    (loop [left nodes out []]
-      (if (empty? left) out
-        (let [ready (sort (filter (fn [n] (not-any? (fn [[a b]] (and (left a) (= n b))) edges)) left))]
-          (if (empty? ready) (into out (sort left))
-            (recur (apply disj left ready) (into out ready))))))))
 
 (let [[model-path locator-path tsv-path out-dir] *command-line-args*
       model (json/parse-string (slurp model-path) true)
@@ -71,7 +61,6 @@
       [_header & tsv-rows] (split-tsv (slurp tsv-path))
       ids (mapv #(health/arrow-id (update-keys % keyword)) locators)
       idx (zipmap ids (range))
-      topo (topo-order model)
       predictions (:predictions model)
       record-dir "/home/joe/code/futon2/data/wm-runs"
       terminal-files (chart/terminal-record-files record-dir)
@@ -83,8 +72,19 @@
        (fn [r]
          (let [run-id (first r) path (str record-dir "/tick-run-record-" run-id ".edn") rec (read-run path)
                timing (:registered-run/timing rec) start (or (:started-at timing) (:startedAt rec))
-               node-map (into {} (map (fn [n] [n (boolean (reached? r idx n))]) topo))
-               furthest (last (filter node-map topo))
+               stage-presence
+               {:started true
+                :wants-censused (reached? r idx :open_wants)
+                :selection-made (reached? r idx :selection_g)
+                :cascade-built (reached? r idx :cascade)
+                :squares-answered (reached? r idx :occurrence_squares)
+                :decisions-made (reached? r idx :occurrence_decisions)
+                :patch-reviewed (reached? r idx :reviewer_patch)
+                :implementation-commit (= ":grounded-progress" (nth r 2))
+                :want-accounting (reached? r idx :want_outcome)
+                :applications-computed (reached? r idx :pattern_applications)
+                :prior-published (reached? r idx :pattern_evidence_prior)}
+               chain-result (chart/main-chain-depth chart/main-chain stage-presence)
                usage (:registered-run/model-usage rec)
                counts (zipmap [:reached :progressed :blocked :untouched :checkbox-only] (map nval (subvec r 3 8)))
                selected (when (every? some? (vals counts)) (reduce + (vals counts)))
@@ -101,7 +101,8 @@
             :pins (chart/pins rec nil)
             :evaluator-pins {:futon3c-commit evaluator-pin :model-version (get-in model [:meta :version])
                              :locators-sha256 locator-sha}
-            :depth {:node (some-> furthest name) :index (.indexOf topo furthest)}
+            :depth (:depth chain-result)
+            :out-of-order-present (:out-of-order-present chain-result)
             :arrows (into (sorted-map) (map-indexed (fn [i loc]
                          [(ids i) (cell (nth r (+ 10 i)) (reached? r idx (:from loc)) loc)]) locators))
             :counts (merge {:wants-selected (chart/recorded-or selected)
@@ -124,16 +125,17 @@
   (spit trend
         (str "# WM chart trend\n\n"
              "Caveat: locator inconsistencies remain unaudited for `" (str/join "`, `" caveat-arrows) "`.\n\n"
-             "| Run | Depth | Reached/selected | Blocked | Applications | Prior changed | Tokens |\n|---|---:|---:|---:|---:|---:|---:|\n"
+             "| Run | Final stage | Outcome | Reached/selected | Blocked | Applications | Prior changed | Tokens |\n|---|---|---|---:|---:|---:|---:|---:|\n"
              (str/join "\n" (for [r rows :let [c (:counts r) cost (:cost r)
                                                 tokens (reduce + 0 (keep #(when (number? %) %)
                                                                          [(get-in cost [:author :total-tokens])
                                                                           (get-in cost [:reviewer :total-tokens])]))]]
-                                  (format "| %s | %d | %s/%s | %s | %s | %s | %d |" (:run-id r) (get-in r [:depth :index])
+                                  (format "| %s | %s | %s | %s/%s | %s | %s | %s | %d |" (:run-id r) (get-in r [:depth :stage]) (:terminal-outcome r)
                                           (shown-number (:reached c)) (shown-number (:wants-selected c))
                                           (shown-number (:blocked c)) (shown-number (:applications c))
                                           (if (boolean? (:pattern-prior-changed c)) (if (:pattern-prior-changed c) 1 0) "") tokens)))
-             "\n\n## Per-day median depth\n\n| Day | Runs | Median depth |\n|---|---:|---:|\n"
-             (str/join "\n" (for [[d rs] (sort by-day)]
-                                  (format "| %s | %d | %s |" d (count rs) (median (map #(get-in % [:depth :index]) rs))))) "\n"))
+             "\n\n## Per-day final-stage counts\n\n| Day | Final stage | Runs |\n|---|---|---:|\n"
+             (str/join "\n" (for [[d rs] (sort by-day)
+                                    [stage n] (sort (frequencies (map #(get-in % [:depth :stage]) rs)))]
+                                  (format "| %s | %s | %d |" d stage n))) "\n"))
   (prn {:rows (count rows) :jsonl (str jsonl) :trend (str trend)}))
