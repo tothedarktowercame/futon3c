@@ -80,6 +80,8 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "kind": "paperprinter",
             # printer the current pass_dir counts were taken at; a fix already in it is refused
             "pass_ref": "",
+            # end-of-cycle script (render, score, census refill); empty = bell checkpoint_agent instead
+            "cycle_script": "", "cycle_running": "", "cycle_target": "22",
             # No new dispatch while the 1-minute load average is at or above this
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
             "max_load": "26", "qc_max_running": "1",
@@ -853,8 +855,29 @@ def checkpoint_due(db, t, usage_fn):
     return None
 
 
+def cycle_busy(db, t):
+    """A cycle is running (config cycle_running = its start time) unless that is over 12 h old."""
+    started = cfg(db, "cycle_running")
+    return bool(started) and t - float(started) < 12 * 3600
+
+
+def integration_head(db):
+    """Short sha of the integration worktree's HEAD ('' if unknown): a drained queue is only
+    re-measured when fixes have landed since the last pass (pass_ref)."""
+    wt = cfg(db, "integration_worktree")
+    if not wt:
+        return ""
+    return _git(Path(wt), "rev-parse", "--short=9", "HEAD").stdout.strip()
+
+
+def launch_cycle(script, why):
+    """Start the end-of-cycle script detached from the tick, in its own systemd unit."""
+    subprocess.Popen(["systemd-run", "--user", "--collect", "--unit", f"ppq-cycle-{int(time.time())}",
+                      "bash", script, why], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usage_fn=None,
-         finalize_fn=default_finalize):
+         finalize_fn=default_finalize, launch_fn=None, head_fn=None):
     t = t or time.time()
     log = []
     for run in db.execute("select * from runs where finished_at is null").fetchall():
@@ -868,7 +891,21 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             if row["outcome"] == "fix":
                 log.append((run["item_id"], integrate(db, run["item_id"], row["commit_sha"])))
     why = checkpoint_due(db, t, usage_fn or claude_weekly_used_pct)
-    if why and not dry:
+    script = cfg(db, "cycle_script")
+    if script and not dry and not cycle_busy(db, t):
+        # Measure and refill without waiting for anyone: on the checkpoint time, or as soon as
+        # no repair item is left to dispatch (a drained queue must not sit idle).
+        repair_ready = db.execute("select count(*) from items where state='ready' "
+                                  "and coalesce(gap_kind,'')!='qc-read'").fetchone()[0]
+        drained = (int(cfg(db, "target_cores")) > 0 and repair_ready == 0
+                   and (head_fn or integration_head)(db) not in ("", cfg(db, "pass_ref")))
+        if why or drained:
+            why = why or "queue drained"
+            db.execute("insert or replace into config values('cycle_running',?)", (str(int(t)),))
+            db.execute("insert or replace into config values('checkpoint_fired',?)", (why,))
+            (launch_fn or launch_cycle)(script, why)
+            log.append(("cycle", why))
+    elif why and not dry and not script:
         for k, v in (("target_cores", "0"), ("checkpoint_fired", why)):
             db.execute("insert or replace into config values(?,?)", (k, v))
         if cfg(db, "checkpoint_agent"):

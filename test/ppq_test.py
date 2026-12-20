@@ -236,6 +236,28 @@ class PpqTest(unittest.TestCase):
             return lambda d: (d / "code.py").write_text(f"x = {v}\n")
         return d, g, branch, add_reading, code
 
+    def test_drained_queue_or_checkpoint_launches_one_cycle_and_never_idles(self):
+        put = lambda k, v: self.db.execute("insert or replace into config values(?,?)", (k, v))
+        launched = []
+        tick = lambda t, head="h2": ppq.tick(self.db, self.ag, t=t, usage_fn=lambda: None,
+                                             launch_fn=lambda s, w: launched.append(w),
+                                             head_fn=lambda db: head)
+        put("cycle_script", "/x/cycle.sh"); put("pass_ref", "h1"); put("target_cores", "4")
+        tick(100.0)                                     # repair items ready: no cycle
+        self.assertEqual(launched, [])
+        self.db.execute("update items set state='done'")
+        ppq.add_item(self.db, "QC read p", "qc-read", 1, 0, 9)   # proofreading does not count
+        tick(200.0)
+        self.assertEqual(launched, ["queue drained"])
+        tick(300.0)                                     # cycle running: not launched twice
+        self.assertEqual(launched, ["queue drained"])
+        put("cycle_running", "")
+        tick(400.0, head="h1")                          # nothing new since the last pass
+        self.assertEqual(len(launched), 1)
+        put("checkpoint_at", "450"); put("checkpoint_fired", "")
+        tick(500.0, head="h1")                          # the checkpoint time still launches one
+        self.assertEqual(launched[-1], "time limit reached")
+
     def test_fix_citing_a_commit_already_in_the_counted_printer_is_sent_back(self):
         d, g, branch, add_reading, code = self._repo()
         old = g("rev-parse", "HEAD")                      # in the printer the places were counted at
