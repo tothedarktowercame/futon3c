@@ -87,6 +87,36 @@ editing the library. Explicitly enabling that consumer restores the existing
 compare-and-swap and validation path. This establishes the fact for the text
 consumer only; no selection-consumer gate or diagnosis record is claimed here.
 
+## Pattern board and threshold proposals (Joe, 2026-12-20; noted by claude-67)
+
+Joe: "in general I feel like we need some kind of pattern leaderboard or whatever. So, let's imagine that 'adapted' 3x would cause 猴 to propose a rewrite, 'rejected' 3x would cause 猴 to change the selection criteria (somehow), etc." He approved the design below ("OK to this whole design") and assigned codex-78 to build it, with claude-67 reviewing.
+
+**State found on live turns (codex-78, PM-1, `~/storage/c67/PM-1-pattern-monkey-state.md`).** From 12-16 to 12-20, 552 operator turns showed a pattern, 218 had a parsed use line, and no feedback record was written after 12-13. Causes: the prompt showed `candidate: Pattern ...` while the parser accepted only a line beginning `Pattern` (fixed, `9b42cea96`: parser accepts the label, prompt reworded); 99 parsed turns had no focus header when feedback was written (open); and automatic adaptation ran unconditionally in `start-live!` (gated off by default, `480312613`). Joe approved a catch-up of turns since 12-16 and chose that caught-up scope rejections may enter future reranks through the existing reader; each reprocessed use is marked as catch-up for analysis only.
+
+**The board.** A read-only view over feedback records, one row per pattern: times shown; applied; adapted; rejected (scope); rejected (text); obvious; and "none chosen while this pattern was the shown primary". Counts are also given by distinct session and by focus (mission), because the rules below depend on both.
+
+**Threshold rules.** Each rule writes a proposal record for 猴 (a diagnosis in the sense of `:hou/pattern-feedback-v1`: `:pattern-text`, `:selection` or `:both`, citing the turns counted). A proposal changes nothing by itself; applying it is the separate, independently gated step described under "Application protocol".
+
+| Evidence | Proposal |
+|---|---|
+| adapted 3 times | rewrite of the pattern text; the three explanations (the `:withheld` receipts carry them) are the material |
+| rejected (scope) 3 times within one focus | selection change for that focus (demote or exclude) |
+| rejected (scope) 3 times across unrelated focuses | text change to the IF clause (too broad) |
+| rejected (text) once | text fault; no threshold needed |
+| obvious 3 times | retire, or sharpen the IF clause: the pattern adds nothing to what the agent would do anyway |
+| "none" chosen 3 times while it was the shown primary | selection fault with no rejection recorded (example: `iiching/exotype-*` encoding records shown on unrelated turns of claude-67 on 2026-12-20) |
+
+Counting rules: a threshold counts distinct sessions, not turns (one agent rejecting a pattern three times in one afternoon on one topic is one observation about that topic). The number 3 is a starting value, to be revised from the board. A pattern with an open proposal does not get a second one of the same kind until the first is adjudicated.
+
+**Order of work (one behaviour per packet; codex-78).**
+1. Catch-up of turns since 12-16 (dry run, review, real run), text gate off.
+2. Feedback waits or reconciles until the focus header exists, so the 99 turns and their successors are not missing from the board.
+3. The board (read-only).
+4. Threshold proposal records (no edits, no selection change).
+5. The paired replay for the first two room facts (typed channel present versus withheld).
+6. Adjudication receipts and the separately gated selection consumer; then the room's last two facts.
+7. A job-keyed writer for War Machine occurrence use rows (futon2 `58b7e7e01`, diagnostic only by Joe's ruling), using the same outcome vocabulary, so War Machine author jobs appear on the same board without becoming a machine input.
+
 ## Invariants
 
 - The donkey's per-frame pick/show/use loop is an input and is not reopened here.
