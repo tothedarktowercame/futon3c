@@ -335,6 +335,82 @@
     (cond-> (drop-record state rid)
       key (update :coalesced dissoc key))))
 
+(defn- queued-ready-entry
+  [state park-id]
+  (some (fn [[key items]]
+          (when-let [item (some #(when (= park-id (:park-id %)) %) items)]
+            {:key key :item item}))
+        (:ready-inbox state)))
+
+(defn cancel!
+  "Cancel PARK-ID when AGENT and SESSION own it. Active parks are removed from
+   their dependency index; released-but-unleased parks are removed from the
+   ready inbox. A leased prompt cannot be revoked because the polling client
+   may already hold it, so that state is refused unchanged. Records one
+   :promise/cancelled transition and returns {:status :cancelled :park-id ...}."
+  ([park-id agent session reason]
+   (cancel! park-id agent session reason {}))
+  ([park-id agent session reason {:keys [now-ms]
+                                  :or {now-ms (System/currentTimeMillis)}}]
+   (history/capture! :parked
+     (fn []
+       (ensure!)
+       (let [old @!parked
+             allocator (history/allocator-snapshot)
+             outcome (atom nil)
+             owner? (fn [record]
+                      (and (= (str agent) (str (:agent record)))
+                           (= (str session) (str (:session record)))))]
+         (capture/swap-state!
+          :parked !parked
+          (fn [state]
+            (reset! outcome nil)
+            (let [active (get-in state [:records park-id])
+                  leased (get-in state [:leased park-id])
+                  queued (queued-ready-entry state park-id)]
+              (cond
+                active
+                (if (owner? active)
+                  (do (reset! outcome {:status :cancelled :record active})
+                      (forget-record state park-id))
+                  (do (reset! outcome {:error :park/owner-mismatch}) state))
+
+                leased
+                (if (owner? leased)
+                  (do (reset! outcome {:error :park/already-leased}) state)
+                  (do (reset! outcome {:error :park/owner-mismatch}) state))
+
+                queued
+                (let [items-key (:key queued)
+                      [queued-agent queued-session] items-key
+                      record (merge (:item queued)
+                                    {:id park-id :agent queued-agent
+                                     :session queued-session})]
+                  (if (owner? record)
+                    (do
+                      (reset! outcome {:status :cancelled :record record})
+                      (let [remaining (filterv #(not= park-id (:park-id %))
+                                               (get-in state [:ready-inbox items-key]))]
+                        (cond-> (-> state
+                                    (assoc-in [:ready-inbox items-key] remaining)
+                                    (update :coalesced
+                                            (fn [entries]
+                                              (into {} (remove (fn [[_ rid]]
+                                                                 (= park-id rid)))
+                                                    entries))))
+                          (empty? remaining) (update :ready-inbox dissoc items-key))))
+                    (do (reset! outcome {:error :park/owner-mismatch}) state)))
+
+                :else
+                (do (reset! outcome {:error :park/not-cancellable}) state)))))
+         (if-let [error (:error @outcome)]
+           (throw (ex-info "Park cannot be cancelled" {:reason error :park-id park-id}))
+           (let [record (:record @outcome)]
+             (persist-parked-transitions!
+              old allocator
+              [[:promise/cancelled record now-ms {:reason reason}]])
+             {:status :cancelled :park-id park-id})))))))
+
 ;; ---------------------------------------------------------------------------
 ;; completion -> dep-keyed JOIN release (the genuine new logic, §3.3)
 ;; ---------------------------------------------------------------------------

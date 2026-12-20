@@ -6997,6 +6997,43 @@
 
             :else (throw e)))))))
 
+(defn- handle-park-cancel
+  "POST /api/alpha/park/cancel — withdraw an active or ready-but-unleased park.
+   Body: {\"park-id\":..., \"agent\":..., \"session\":..., \"reason\":...}."
+  [request _config]
+  (if-not (parked-on-enabled?)
+    (json-response 503 {:ok false :error "parked-on-disabled"})
+    (let [payload (parse-json-map (read-body request))
+          value #(or (get payload %) (get payload (name %)))
+          park-id (value :park-id)
+          agent (value :agent)
+          session (value :session)
+          reason (value :reason)]
+      (cond
+        (nil? payload) (json-response 400 {:ok false :error "invalid-json"})
+        (str/blank? (str park-id)) (json-response 400 {:ok false :error "park-id-required"})
+        (str/blank? (str agent)) (json-response 400 {:ok false :error "agent-required"})
+        (str/blank? (str session)) (json-response 400 {:ok false :error "session-required"})
+        (str/blank? (str reason)) (json-response 400 {:ok false :error "reason-required"})
+        :else
+        (try
+          (let [result (parked-on/cancel! (str park-id) (str agent) (str session)
+                                          (str reason))]
+            (try (bb/project-agents! (reg/registry-status)) (catch Throwable _ nil))
+            (json-response 200 (assoc result :ok true)))
+          (catch clojure.lang.ExceptionInfo e
+            (let [reason (:reason (ex-data e))]
+              (case reason
+                :park/owner-mismatch
+                (json-response 403 {:ok false :error "park-owner-mismatch"})
+                :park/already-leased
+                (json-response 409 {:ok false :error "park-already-leased"})
+                :park/not-cancellable
+                (json-response 409 {:ok false :error "park-not-cancellable"})
+                :state-persist-failed
+                (json-response 503 {:ok false :error "state-persist-failed"})
+                (throw e)))))))))
+
 (defn complete-park-dep!
   "Mark parked-on DEP-ID complete on behalf of an in-process producer (WM
    click end, WM debugger stop), so an agent can park on events that are not
@@ -14086,6 +14123,9 @@
 
       (and (= :post method) (= "/api/alpha/park/complete" uri))
       (handle-park-complete request config)
+
+      (and (= :post method) (= "/api/alpha/park/cancel" uri))
+      (handle-park-cancel request config)
 
       ;; E-repl-continuations Car 2b: repl buffer polls for ready resumes.
       (and (= :get method) (= "/api/alpha/parked/ready" uri))

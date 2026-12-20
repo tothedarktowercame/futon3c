@@ -331,6 +331,41 @@
     (is (= 503 (:status response)))
     (is (= "state-persist-failed" (:error body)))))
 
+(deftest park-cancel-route-preserves-typed-results
+  (let [calls (atom [])
+        request (fn [body]
+                  ((var-get #'http/handle-park-cancel)
+                   {:body (json/generate-string body)} nil))]
+    (with-redefs [http/parked-on-enabled? (constantly true)
+                  parked-on/cancel!
+                  (fn [park-id agent session reason]
+                    (swap! calls conj [park-id agent session reason])
+                    (case park-id
+                      "owned" {:status :cancelled :park-id park-id}
+                      "wrong-owner" (throw (ex-info "no" {:reason :park/owner-mismatch}))
+                      "leased" (throw (ex-info "no" {:reason :park/already-leased}))
+                      (throw (ex-info "no" {:reason :park/not-cancellable}))))
+                  reg/registry-status (constantly {})]
+      (let [response (request {:park-id "owned" :agent "claude-1"
+                               :session "session-1" :reason "done"})
+            body (json/parse-string (:body response) true)]
+        (is (= 200 (:status response)))
+        (is (true? (:ok body)))
+        (is (= "cancelled" (:status body))))
+      (doseq [[park-id status error] [["wrong-owner" 403 "park-owner-mismatch"]
+                                      ["leased" 409 "park-already-leased"]
+                                      ["unknown" 409 "park-not-cancellable"]]]
+        (let [response (request {:park-id park-id :agent "claude-1"
+                                 :session "session-1" :reason "done"})
+              body (json/parse-string (:body response) true)]
+          (is (= status (:status response)))
+          (is (= error (:error body)))))
+      (is (= [["owned" "claude-1" "session-1" "done"]
+              ["wrong-owner" "claude-1" "session-1" "done"]
+              ["leased" "claude-1" "session-1" "done"]
+              ["unknown" "claude-1" "session-1" "done"]]
+             @calls)))))
+
 (deftest parked-background-record-does-not-defer-within-turn-finalization
   (testing "background parks are excluded from /parked more-pending"
     (let [response (with-redefs [http/parked-on-enabled? (constantly true)

@@ -323,3 +323,68 @@ no-dep timer park resumes plainly"
                    (p/note-completion! "dep-stage" {:ok true} {:now-ms 2000}))))
     (is (= before (p/snapshot)))
     (is (contains? (:records (p/snapshot)) id))))
+
+(deftest cancel-park-removes-active-and-ready-delivery
+  (let [cancel! (or (ns-resolve 'futon3c.agency.parked-on 'cancel!)
+                    (fn [& _] {:status :unsupported}))
+        fired (collector)
+        staged (atom [])
+        original-stage! history/stage!]
+    (with-redefs [history/stage!
+                  (fn [state type rec now-ms details]
+                    (swap! staged conj [type rec details])
+                    (original-stage! state type rec now-ms details))]
+      (let [park (p/park! {:agent "claude-1" :session "session-1"
+                           :surface "emacs-repl" :awaiting ["job-1"]
+                           :payload "obsolete" :deadline-ms 2000}
+                          {:ledger-lookup (constantly nil) :now-ms 1000})
+            park-id (:id park)
+            cancelled (cancel! park-id "claude-1" "session-1" "operator wound down"
+                               {:now-ms 1100})]
+        (is (= :cancelled (:status cancelled)))
+        (is (nil? (get-in (p/snapshot) [:records park-id])))
+        (is (= {:released [] :released-records []}
+               (p/note-completion! "job-1" "done"
+                                   {:resume! (resume-into fired) :now-ms 1200})))
+        (is (= {:expired [] :timer-fired []}
+               (p/sweep-deadlines! {:resume! (resume-into fired) :now-ms 3000})))
+        (is (empty? @fired) "cancelled dependency and deadline cannot wake")
+        (is (some (fn [[type rec details]]
+                    (and (= :promise/cancelled type)
+                         (= park-id (:id rec))
+                         (= "operator wound down" (:reason details))))
+                  @staged)
+            "cancellation and its reason are promise history"))
+
+      (let [park (p/park! {:agent "claude-1" :session "session-1"
+                           :awaiting ["job-2"] :payload "owned"}
+                          {:ledger-lookup (constantly nil) :now-ms 2000})
+            park-id (:id park)]
+        (doseq [[agent session reason] [["claude-2" "session-1" :park/owner-mismatch]
+                                        ["claude-1" "wrong-session" :park/owner-mismatch]]]
+          (let [error (try (cancel! park-id agent session "forged" {:now-ms 2100})
+                           nil (catch clojure.lang.ExceptionInfo e e))]
+            (is (= reason (:reason (ex-data error))))
+            (is (contains? (:records (p/snapshot)) park-id))))
+        (is (= :cancelled (:status (cancel! park-id "claude-1" "session-1" "done"
+                                            {:now-ms 2200}))))
+        (doseq [id [park-id "unknown-park"]]
+          (let [error (try (cancel! id "claude-1" "session-1" "again" {:now-ms 2300})
+                           nil (catch clojure.lang.ExceptionInfo e e))]
+            (is (= :park/not-cancellable (:reason (ex-data error)))))))
+
+      (p/ready-push! "claude-1" "session-1" "released-park" "obsolete prompt")
+      (is (= :cancelled (:status (cancel! "released-park" "claude-1" "session-1"
+                                          "job completed; work redirected" {:now-ms 3000}))))
+      (is (nil? (p/ready-lease-one! "claude-1" "session-1" 3100 90000))
+          "completion-before-delivery race leaves no prompt to lease")
+
+      (p/ready-push! "claude-1" "session-1" "leased-park" "possibly delivered")
+      (is (= "leased-park" (:park-id (p/ready-lease-one! "claude-1" "session-1"
+                                                          4000 90000))))
+      (let [error (try (cancel! "leased-park" "claude-1" "session-1" "too late"
+                                {:now-ms 4100})
+                       nil (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :park/already-leased (:reason (ex-data error))))
+        (is (true? (p/ready-ack! "leased-park"))
+            "a leased prompt is left intact because the client may already hold it")))))

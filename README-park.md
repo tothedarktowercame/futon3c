@@ -178,6 +178,24 @@ the same defect class the rest of this stack keeps producing -- a reference whos
 shape is fine and whose referent does not exist -- committed in the coordination
 layer instead of the code.
 
+### Cancel a park
+
+The creating agent/session may withdraw an active park, or a released resume that
+is still waiting in the ready inbox:
+
+```
+curl -X POST localhost:7070/api/alpha/park/cancel -d '{
+  "park-id":"park-...", "agent":"claude-1", "session":"<sid>",
+  "reason":"operator wound this work down"}'
+```
+
+Cancellation removes dependency/deadline delivery and records
+`:promise/cancelled` with the reason. A ready item that has already been leased is
+refused as `park-already-leased`: the poll response may already be in the client,
+so claiming to revoke it would be false. Cancelling an active park restores normal
+completion bellbacks for dependencies that finish afterwards; cancellation does
+not synthesize a bellback for a dependency that had already completed.
+
 The boot hook (`start-parked-on!`) runs `rehydrate!` + a 30s `sweep-deadlines!` daemon (NOT the
 Arxana Clock). The Emacs side auto-enables on load of `claude-repl-park.el`.
 
