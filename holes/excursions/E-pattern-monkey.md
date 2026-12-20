@@ -108,6 +108,11 @@ Joe: "in general I feel like we need some kind of pattern leaderboard or whateve
 
 Counting rules: a threshold counts distinct sessions, not turns (one agent rejecting a pattern three times in one afternoon on one topic is one observation about that topic). The number 3 is a starting value, to be revised from the board. A pattern with an open proposal does not get a second one of the same kind until the first is adjudicated.
 
+**Offering zero candidates (Joe, 2026-12-20).** "In case where the pattern choice is 'none' an example of our hygiene pattern is that we should see if we could have presented 0 candidates and not included the message. In this case, patterns are not needed per wake, only per interactive operator-driven turn." Two consequences:
+
+- Scope: the pattern block and the fixed-form line belong to interactive operator turns only. Park wakes, completion bells and agent-to-agent bells carry no block and need no line, and no retrieval or rerank should be spent on them. (claude-67 had been ending wake turns with a "Pattern choice: none" line out of habit; that stops.)
+- A "none" is evidence about the OFFER, not about a pattern: the block cost prompt tokens and a line of reply and changed nothing. The board therefore also reports, for turns ending "none" or scope-rejected against turns ending applied or adapted: the shown score, the retrieval source (驴/m40 or plain retrieval), the pattern family, the number of candidates, and the kind of operator turn (for example a short approval such as "OK" or "yes you may"). Where those separate the two groups, 猴 proposes an offer rule ("show no block when ..."), as a proposal record like the others. First look, one session only (claude-67, 2026-12-20): the score alone does not separate them (adapted at 0.22 and 0.54, none at 0.20 to 0.51); family does better (`iiching/exotype-*`, `devmap-coherence/ifr-*` and `stack-coherence/futon1-determinism` were offered repeatedly on unrelated turns and never used). This needs the caught-up data, not one session.
+
 **Order of work (one behaviour per packet; codex-78).**
 1. Catch-up of turns since 12-16 (dry run, review, real run), text gate off.
 2. Feedback waits or reconciles until the focus header exists, so the 99 turns and their successors are not missing from the board.
