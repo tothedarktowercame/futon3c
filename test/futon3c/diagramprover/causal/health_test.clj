@@ -45,3 +45,29 @@
 
 (deftest last-arrow-present
   (is (= "b__c" (sut/last-present ["a__b" "b__c"] {"a__b" :present "b__c" :present}))))
+
+(deftest zero-eligible-is-not-evaluated
+  (let [a (first (:arrows (result [{:from :a :to :b :kind :field :buckets
+                                    [{:bucket "d" :eligible 0 :present 0 :complete? true}]}])))]
+    (is (= :not-evaluated (:state a)))
+    (is (not= :carrying (:state a)))))
+
+(deftest stopped-run-does-not-condemn-downstream-arrow
+  (let [a (first (:arrows
+                  (result [{:from :a :to :b :kind :field :buckets
+                            [{:bucket "stopped" :eligible 0 :present 0 :complete? true}
+                             {:bucket "reached" :eligible 1 :present 1 :complete? true}]}]
+                          {:unit :wm-run})))]
+    (is (= :carrying (:state a)))
+    (is (empty? (filter #(= :silent (:kind %)) (:flags a))))))
+
+(deftest partial-rate-and-row-accounting
+  (let [a (first (:arrows
+                  (result [{:from :a :to :b :kind :field :buckets
+                            [{:bucket "d" :eligible 10 :present 6 :absent 3 :unknown 1
+                              :complete? true}]}])))]
+    (is (= :partial (:state a)))
+    (is (= 0.6 (:rate a)))
+    (is (= (:eligible (:totals a))
+           (+ (:present (:totals a)) (:absent (:totals a))
+              (:could-not-determine (:totals a)))))))

@@ -2,7 +2,7 @@
  {:from :candidates :to :rerank :kind :turn-field :path [:lu_ranked :candidate_ids] :metric :rerank}
  {:from :prior_rejections :to :rerank :kind :turn-field :path [:lu_ranked :rejections_shown]}
  {:from :rerank :to :prompt_block :kind :derived :metric :shown}
- {:from :pattern_text :to :prompt_block :kind :turn-field :path [:proposed_patterns :* :shown_text :sha256]}
+ {:from :pattern_text :to :prompt_block :kind :turn-field :path [:proposed_patterns :* :shown_text :sha256] :metric :pattern-sha}
  {:from :operator_turn :to :agent_reply :kind :turn-field :path [:reply_text] :metric :reply}
  {:from :prompt_block :to :agent_reply :kind :no-record}
  {:from :agent_reply :to :use_line :kind :derived :metric :use-line}
@@ -13,13 +13,16 @@
  {:from :giraffe_needs :to :focus_header :kind :incomplete-read :reason :attestation-cursor-unavailable}
  {:from :parsed_use :to :feedback_record :kind :graph-record :type-revision [:pattern/feedback 2]
   :metric :feedback :keyed? true :daily {"2026-12-10" 13 "2026-12-11" 8 "2026-12-12" 82 "2026-12-13" 37}}
- {:from :focus_header :to :feedback_record :kind :graph-record :type-revision [:pattern/feedback 2] :metric :feedback}
- {:from :parsed_use :to :recent_rejections :kind :turn-field :path [:lu_ranked :rejections_shown]}
- {:from :recent_rejections :to :next_rerank :kind :turn-field :path [:lu_ranked]}
- {:from :feedback_record :to :maintenance_receipt :kind :turn-field :path [:pattern_maintenance]}
+ {:from :focus_header :to :feedback_record :kind :graph-record :type-revision [:pattern/feedback 2] :metric :feedback
+  :eligible-daily {"2026-12-10" 16 "2026-12-11" 13 "2026-12-12" 108 "2026-12-13" 38}
+  :daily {"2026-12-10" 13 "2026-12-11" 8 "2026-12-12" 82 "2026-12-13" 37}}
+ {:from :parsed_use :to :recent_rejections :kind :incomplete-read :reason :same-session-linkage-not-materialized}
+ {:from :recent_rejections :to :next_rerank :kind :incomplete-read :reason :paired-replay-not-recorded}
+ {:from :feedback_record :to :maintenance_receipt :kind :turn-field :path [:pattern_maintenance] :metric :maintenance
+  :eligible-daily {"2026-12-10" 13 "2026-12-11" 8 "2026-12-12" 82 "2026-12-13" 37}}
  {:from :text_gate :to :maintenance_receipt :kind :code-only}
- {:from :maintenance_receipt :to :next_pattern_text :kind :turn-field :path [:pattern_maintenance :new-sha256]}
- {:from :feedback_record :to :board :kind :derived}
- {:from :parsed_use :to :board :kind :derived}
- {:from :board :to :proposals :kind :graph-record :type-revision [:pattern/threshold-proposal 1]}
- {:from :pattern_text :to :next_pattern_text :kind :turn-field :path [:pattern_maintenance :new-sha256]}]
+ {:from :maintenance_receipt :to :next_pattern_text :kind :incomplete-read :reason :no-applied-live-receipts}
+ {:from :feedback_record :to :board :kind :incomplete-read :reason :board-not-durable}
+ {:from :parsed_use :to :board :kind :incomplete-read :reason :interim-snapshot-not-window-linked}
+ {:from :board :to :proposals :kind :incomplete-read :reason :proposal-query-not-materialized}
+ {:from :pattern_text :to :next_pattern_text :kind :incomplete-read :reason :no-applied-live-receipts}]

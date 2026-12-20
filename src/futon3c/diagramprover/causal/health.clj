@@ -3,7 +3,8 @@
    namespace neither reads stores nor changes machine behaviour."
   (:require [clojure.set :as set]))
 
-(def default-policy {:trailing-buckets 3 :drop-margin 0.10 :minimum-eligible 20})
+(def default-policy {:trailing-buckets 3 :drop-margin 0.10 :minimum-eligible 20
+                     :carrying-minimum 1 :carrying-rate 1.0})
 
 (defn arrow-id [{:keys [from to]}] (str (name from) "__" (name to)))
 (defn- ratio [{:keys [eligible present]}]
@@ -25,11 +26,19 @@
            (let [loc (get by-arrow (arrow-id arrow) {:kind :no-record})
                  kind (keyword (:kind loc)) buckets (vec (:buckets loc))
                  cells (mapv (fn [b]
-                               (assoc b :cell
-                                      (cond (false? (:complete? b)) :could-not-determine
-                                            (pos? (long (or (:present b) 0))) :present
-                                            (pos? (long (or (:eligible b) 0))) :absent
-                                            :else :n-a))) buckets)
+                               (let [eligible (long (or (:eligible b) 0))
+                                     present (long (or (:present b) 0))
+                                     unknown (long (or (:unknown b)
+                                                       (when (false? (:complete? b))
+                                                         (max 0 (- eligible present))) 0))
+                                     absent (long (or (:absent b)
+                                                      (max 0 (- eligible present unknown))))]
+                                 (assoc b :eligible eligible :present present
+                                        :unknown unknown :absent absent
+                                        :cell (cond (zero? eligible) :n-a
+                                                    (pos? unknown) :could-not-determine
+                                                    (= eligible present) :present
+                                                    :else :absent)))) buckets)
                  blind (when (= kind :no-record) [(flag :blind arrow nil {})])
                  unknown (when (= kind :incomplete-read)
                            [(flag :could-not-determine arrow nil {:reason (:reason loc)})])
@@ -63,16 +72,28 @@
                                         {:trailing-rate base :rate cur :eligible (:eligible b)}))))
                             cells))
                  flags (vec (concat blind unknown silent diverged dropped))
-                 totals {:eligible (reduce + 0 (map #(or (:eligible %) 0) cells))
-                         :present (reduce + 0 (map #(or (:present %) 0) cells))
-                         :absent (reduce + 0 (map #(if (= :absent (:cell %)) (:eligible %) 0) cells))}
+                 totals {:eligible (reduce + 0 (map :eligible cells))
+                         :present (reduce + 0 (map :present cells))
+                         :absent (reduce + 0 (map :absent cells))
+                         :could-not-determine (reduce + 0 (map :unknown cells))}
+                 window-rate (when (pos? (:eligible totals))
+                               (/ (double (:present totals)) (:eligible totals)))
                  state (cond (= kind :code-only) :code-only (= kind :no-record) :blind
                              (= kind :incomplete-read) :could-not-determine
-                             (some #(= :silent (:kind %)) flags) :silent
                              (some #(= :diverged (:kind %)) flags) :diverged
-                             (some #(= :dropped (:kind %)) flags) :dropped :else :carrying)]
+                             (some #(= :dropped (:kind %)) flags) :dropped
+                             (zero? (:eligible totals)) :not-evaluated
+                             (zero? (:present totals)) :silent
+                             (and (>= (:eligible totals) (:carrying-minimum policy))
+                                  (>= window-rate (:carrying-rate policy))) :carrying
+                             :else :partial)]
              {:arrow (arrow-id arrow) :from (:from arrow) :to (:to arrow) :kind kind
-              :state state :cells cells :totals totals :flags flags :health (:health arrow)}))
+              :state state :rate window-rate
+              :not-evaluated-reason (when (= state :not-evaluated)
+                                      (or (:reason loc)
+                                          (if (seq buckets) :no-observations-in-window
+                                              :locator-not-implemented)))
+              :cells cells :totals totals :flags flags :health (:health arrow)}))
          arrows)
         flags (vec (mapcat :flags results))
         noted (set (keep #(when (:health %) (:arrow %)) results))
