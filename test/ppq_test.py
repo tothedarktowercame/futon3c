@@ -228,6 +228,26 @@ class PpqTest(unittest.TestCase):
         self.assertEqual(g("status", "--porcelain"), "")             # no merge left half-done
         self.assertEqual(ppq.cfg(self.db, "base_ref"), g("rev-parse", "--short", "HEAD"))
 
+    def test_integrate_undoes_a_clean_merge_that_leaves_an_undefined_name(self):
+        # checkpoint 2: fix A dropped a local that fix B still read; both merged without conflict
+        d, g, branch, add_reading, code = self._repo()
+        base = "expected = 2\n\n\ndef f(steps):\n    return len(steps)\n\n\ndef h():\n    return 0\n"
+        (d / "f.py").write_text(base); g("add", "f.py"); g("commit", "-qm", "f")
+        drop = branch("drop", lambda d: (d / "f.py").write_text(base.replace("expected = 2\n", "")))
+        use = branch("use", lambda d: (d / "f.py").write_text(base + "\n\ndef g(steps):\n    return expected\n"))
+        self.db.execute("insert or replace into config values('integration_worktree',?)", (str(d),))
+        ppq.add_item(self.db, "drop", "hole", 1, 1, 9); ppq.add_item(self.db, "use", "hole", 1, 1, 9)
+        ids = dict(self.db.execute("select form, id from items where form in ('drop','use')").fetchall())
+        before = g("rev-parse", "HEAD")
+        self.assertTrue(ppq.integrate(self.db, ids["drop"], drop).startswith("integrated"))
+        tip = g("rev-parse", "HEAD")
+        out = ppq.integrate(self.db, ids["use"], use)
+        self.assertTrue(out.startswith("undefined names"), out)
+        self.assertEqual(g("rev-parse", "HEAD"), tip)                 # the bad merge is undone
+        self.assertNotEqual(tip, before)
+        st = self.db.execute("select state, outcome, selector from items where id=?", (ids["use"],)).fetchone()
+        self.assertEqual((st[0], st[1]), ("ready", "rebase")); self.assertIn("undefined", st[2])
+
     def test_split_below_max_depth_is_refused_and_prompt_says_so(self):
         self.db.execute("insert or replace into config values('max_split_depth','1')")
         kid = ppq.add_item(self.db, "A/sub", "hole", 5, 50, 1, parent=self.a)

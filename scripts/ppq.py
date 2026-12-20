@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sqlite3
+import shutil
 import subprocess
 import sys
 import time
@@ -637,9 +638,36 @@ def integrate(db, item_id, sha, wt=None):
                         f"(git cherry-pick {sha[:10]} and resolve), keeping both sides' intent; report fix.",
                         now(), item_id))
             return "conflict: " + " ".join(files)
+    broken = undefined_names(wt)
+    if broken:
+        # Two fixes can each be sound and still merge into a NameError (checkpoint 2: one removed a
+        # local another still read; 91 declarations stopped printing). Undo the merge, send it back.
+        _git(wt, "reset", "--hard", "-q", "HEAD^1")
+        head = _git(wt, "rev-parse", "--short", "HEAD").stdout.strip()
+        db.execute("""update items set state='ready', outcome='rebase', selector=coalesce(selector,'')||?,
+                      updated_at=? where id=?""",
+                   (f"\nREBASE: merging your fix {sha[:10]} into the integration branch leaves undefined "
+                    f"names ({'; '.join(broken[:5])}). Start a fresh branch from {head}, re-apply the change "
+                    f"so it works with what is there now, check with pyflakes; report fix.", now(), item_id))
+        return "undefined names: " + "; ".join(broken[:3])
     head = _git(wt, "rev-parse", "--short", "HEAD").stdout.strip()
     db.execute("insert or replace into config values('base_ref',?)", (head,))
     return "integrated " + head
+
+
+def undefined_names(wt):
+    """pyflakes 'undefined name' findings in the .py files the last merge changed (a fraction of a
+    second; no tests, no render). pyflakes also reports names in unreachable code; those count too
+    (gap_class.py had one, removed on the integration branch)."""
+    files = [f for f in _git(wt, "diff", "--name-only", "HEAD^1", "HEAD").stdout.split()
+             if f.endswith(".py") and (Path(wt) / f).exists()]
+    if not files:
+        return []
+    exe = shutil.which("pyflakes") or str(Path.home() / ".local/bin/pyflakes")
+    if not Path(exe).exists():
+        return []
+    r = subprocess.run([exe, *files], cwd=wt, capture_output=True, text=True)
+    return [ln for ln in r.stdout.splitlines() if "undefined name" in ln]
 
 
 def claude_weekly_used_pct():
