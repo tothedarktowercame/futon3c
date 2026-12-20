@@ -10924,6 +10924,10 @@
                      (contains? payload :aligned-source-pins)
                      (assoc :wm/aligned-source-pins (:aligned-source-pins payload))
 
+                     (map? (:author-reach-preview payload))
+                     (assoc :preclick/author-reach-preview
+                            (:author-reach-preview payload))
+
                      (true? (:replay-recording payload))
                      (assoc :replay-recording? true)
 
