@@ -529,24 +529,26 @@ residual_id, the cited source file (source_path, relative to ~/code) and span, t
 next_operation and the completion_predicate.
 
 You are the independent reviewer. Another agent proposed these residuals from the source prose; the
-War Machine will take each one you admit as a concrete piece of work on this subject. For EACH residual:
-1. Open the record and find the residual (by residual_id) and its citation; open the cited source file
-   at the cited lines. cite_matches_source: the excerpt is really there and says what the residual's
-   reading claims.
-2. operation_bounded: next_operation is one bounded piece of work an agent could do and finish, not a
-   programme or "continue the mission".
-3. predicate_observable: completion_predicate is something a later reader could check by looking at a
-   file, a commit, a test or a record, not a feeling.
-4. not_invented: the want is stated by the source, not supplied by the proposer.
-Admit only when all four hold. Otherwise refuse, and say in "reason" which check failed and why, in one
-sentence a person can act on. Do not edit the records, the sources or anything under ~/code.
+War Machine will take each one you admit as a concrete piece of work on this subject. The proposal gate
+has ALREADY checked mechanically that each citation's excerpt is the source's text at those lines, so do
+not re-read whole source files. Read each residual and its cited excerpt in the record (open the source
+only if the excerpt is too short to judge), and ask two things:
+- not_invented: does the residual ask only for what the excerpt states? The commonest fault is a proposer
+  adding detail the source never asked for (extra paths, fields, gates, measurements, reports).
+- operation_bounded / predicate_observable: is next_operation one piece of work an agent could finish
+  (not a whole campaign), and is completion_predicate something a later reader could check in a file,
+  commit, test or record?
+Set cite_matches_source true unless the excerpt plainly does not support the residual's reading.
+Admit only when all four checks hold; otherwise refuse with one sentence a person can act on. Be quick:
+this is a filter for scope inflation, not an audit. Do not edit the records, the sources or anything
+under ~/code.
 
 Write {workdir}/review.jsonl, exactly one line per residual in residuals.jsonl, no others:
 {{"receipt_digest": "...", "residual_key": "...", "residual_id": "...", "disposition": "admit|refuse",
  "reason": "<one sentence>", "checks": {{"cite_matches_source": true, "operation_bounded": true,
  "predicate_observable": true, "not_invented": true}}}}
 
-Budget: about 10 minutes. No other agents.
+Budget: about 5 minutes. Keep command output small (| head -c 4000). No other agents.
 End your reply with exactly one line (JSON on one line):
 {RESULT_PREFIX}{{"outcome":"reviewed","record":"{workdir}/review.jsonl","evidence":"N residuals: a admit, b refuse; one sentence on the commonest refusal"}}"""
 
