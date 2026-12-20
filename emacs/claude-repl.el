@@ -1659,7 +1659,12 @@ answers 202 with its turn id instead of refusing."
                       (string-remove-suffix "/" claude-repl-api-url)
                       (url-hexify-string claude-repl-agent-id))))
     (agent-chat-insert-message "system" "[compact] requested…")
-    (agent-chat-turnline-start 'compacting "context")
+    ;; A compaction requested during a live REPL turn queues behind that turn.
+    ;; Do not let its cosmetic status line take ownership of (and thereby
+    ;; overwrite) the live turn's progress line.  The response/follower paths
+    ;; already update or finish the line only when it is recognisably theirs.
+    (unless (process-live-p agent-chat--pending-process)
+      (agent-chat-turnline-start 'compacting "context"))
     (condition-case err
         (url-retrieve url #'claude-repl--compact-response
                       (list chat-buffer) t t)

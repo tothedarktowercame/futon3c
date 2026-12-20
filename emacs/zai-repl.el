@@ -449,24 +449,15 @@ the id is display-only, so a failed read must never break buffer setup."
                                   :null-object nil
                                   :false-object nil)))
                    (with-current-buffer chat-buffer
-                     (zai-repl--handle-agency-event
-                      json-obj final-text-cell streamed-text-cell)))
+                     (when (eq p agent-chat--pending-process)
+                       (zai-repl--handle-agency-event
+                        json-obj final-text-cell streamed-text-cell))))
                (error nil))))))
      :sentinel
      (lambda (p _event)
        (when (memq (process-status p) '(exit signal))
-         (when (buffer-live-p chat-buffer)
-           (with-current-buffer chat-buffer
-             (when agent-chat--streaming-started
-               (agent-chat-end-streaming-message))
-             (if (car streamed-text-cell)
-                 (progn
-                   (agent-chat-remove-thinking)
-                   (agent-chat-finish-turn!)
-                   (agent-chat-scroll-to-bottom))
-               (funcall callback (car final-text-cell)))))
-         (when (buffer-live-p (process-buffer p))
-           (kill-buffer (process-buffer p))))))))
+         (agent-chat--finish-agency-stream
+          p chat-buffer callback (car final-text-cell) (car streamed-text-cell)))))))
 
 ;;; Mode
 

@@ -3323,6 +3323,41 @@ Operator turns queue here behind any in-flight turn, and unsolicited
 turns queue here behind an in-flight operator turn — each entry keeps its own
 :speaker and :origin so nothing is mis-attributed when it drains.")
 
+(defvar-local agent-chat--queued-turn-watchdog nil
+  "Timer that promotes accepted queued turns after a dead transport.")
+
+(defcustom agent-chat-queued-turn-watchdog-interval 0.25
+  "Seconds between checks for a turn stranded behind a dead process."
+  :type 'number
+  :group 'agent-chat)
+
+(defun agent-chat--stop-queued-turn-watchdog ()
+  "Stop this buffer's queued-turn recovery timer."
+  (when (timerp agent-chat--queued-turn-watchdog)
+    (cancel-timer agent-chat--queued-turn-watchdog))
+  (setq agent-chat--queued-turn-watchdog nil))
+
+(defun agent-chat--queued-turn-watchdog-tick (buffer)
+  "Promote BUFFER's oldest accepted turn when no transport is still live."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (if (null agent-chat--queued-operator-turns)
+          (agent-chat--stop-queued-turn-watchdog)
+        (unless (agent-chat--turn-busy-p)
+          (agent-chat--drain-queued-operator-turns))
+        (when (null agent-chat--queued-operator-turns)
+          (agent-chat--stop-queued-turn-watchdog))))))
+
+(defun agent-chat--ensure-queued-turn-watchdog ()
+  "Ensure accepted turns cannot wait indefinitely for another operator send."
+  (unless (timerp agent-chat--queued-turn-watchdog)
+    (setq agent-chat--queued-turn-watchdog
+          (run-at-time agent-chat-queued-turn-watchdog-interval
+                       agent-chat-queued-turn-watchdog-interval
+                       #'agent-chat--queued-turn-watchdog-tick
+                       (current-buffer)))
+    (add-hook 'kill-buffer-hook #'agent-chat--stop-queued-turn-watchdog nil t)))
+
 (defcustom agent-chat-queued-turns-file
   (expand-file-name "agent-chat/queued-turns.el" user-emacs-directory)
   "Durable store for turns accepted behind an in-flight turn.
@@ -3479,7 +3514,8 @@ insertion remains the sole turn/evidence insertion when ENTRY is promoted."
     (setq agent-chat--queued-operator-turns
           (append agent-chat--queued-operator-turns (list entry)))
     (agent-chat--persist-queued-turns)
-    (agent-chat--insert-queued-display entry)))
+    (agent-chat--insert-queued-display entry)
+    (agent-chat--ensure-queued-turn-watchdog)))
 
 (defun agent-chat--queue-operator-turn (call-async-fn agent-name hooks)
   "Queue current input as an operator turn behind an in-flight turn."
@@ -3493,9 +3529,16 @@ insertion remains the sole turn/evidence insertion when ENTRY is promoted."
       (message "%s queued behind the current turn"
                (capitalize agent-name)))))
 
+(defvar-local agent-chat--finishing-turn nil
+  "Non-nil while closing a turn's UI, even after its transport has exited.")
+
+(defun agent-chat--turn-busy-p ()
+  (or agent-chat--finishing-turn
+      (process-live-p agent-chat--pending-process)))
+
 (defun agent-chat--drain-queued-operator-turns ()
   "Start the next queued turn (operator or unsolicited), if any."
-  (when (and (not (process-live-p agent-chat--pending-process))
+  (when (and (not (agent-chat--turn-busy-p))
              agent-chat--queued-operator-turns)
     (let* ((entry (car agent-chat--queued-operator-turns))
            (text (plist-get entry :text))
@@ -3516,6 +3559,37 @@ insertion remains the sole turn/evidence insertion when ENTRY is promoted."
   (setq agent-chat--pending-turn-origin nil
         agent-turn-origin-current nil)
   (agent-chat--drain-queued-operator-turns))
+
+(defun agent-chat--complete-turn (finish-ui)
+  "Run FINISH-UI while holding the turn slot, then release and drain it.
+Turn-end hooks can spin the Emacs event loop; a send arriving then must
+queue, even though the previous process is already dead."
+  (unwind-protect
+      (let ((agent-chat--finishing-turn t))
+        (setq agent-chat--pending-process nil)
+        (funcall finish-ui))
+    (agent-chat--finish-pending-turn)))
+
+(defun agent-chat--finish-agency-stream
+    (proc chat-buffer callback response streamed-text-p)
+  "Finish PROC's streamed turn, ignoring a superseded or interrupted PROC.
+Only call CALLBACK for a reply that wasn't already displayed by the filter."
+  (unwind-protect
+      (when (buffer-live-p chat-buffer)
+        (with-current-buffer chat-buffer
+          (when (eq proc agent-chat--pending-process)
+            (if streamed-text-p
+                (agent-chat--complete-turn
+                 (lambda ()
+                   (agent-chat-end-streaming-message)
+                   (agent-chat-remove-thinking)
+                   (agent-chat-finish-turn!)
+                   (agent-chat-scroll-to-bottom)))
+              (when agent-chat--streaming-started
+                (agent-chat-end-streaming-message))
+              (funcall callback response)))))
+    (when (buffer-live-p (process-buffer proc))
+      (kill-buffer (process-buffer proc)))))
 
 (defun agent-chat--start-turn
     (call-async-fn agent-name hooks text speaker origin)
@@ -3592,15 +3666,14 @@ operator input arriving while they run is queued for the next turn."
 				  (lambda (response)
 				    (when (buffer-live-p chat-buffer)
 				      (with-current-buffer chat-buffer
-					(setq agent-chat--pending-process nil)
-					(agent-chat-remove-thinking)
-					(agent-chat-insert-message agent-name response)
-					(when (functionp on-response)
-					  (funcall on-response response))
-					;; Turn timing, invariants, and transcript flair.
-					(agent-chat-finish-turn!)
-					(agent-chat-scroll-to-bottom)
-					(agent-chat--finish-pending-turn))))))))
+                                        (agent-chat--complete-turn
+                                         (lambda ()
+                                           (agent-chat-remove-thinking)
+                                           (agent-chat-insert-message agent-name response)
+                                           (when (functionp on-response)
+                                             (funcall on-response response))
+                                           (agent-chat-finish-turn!)
+                                           (agent-chat-scroll-to-bottom))))))))))
 	      (error
 	       (setq agent-chat--pending-process nil)
 	       (setq agent-chat--pending-turn-origin nil)
@@ -3662,13 +3735,14 @@ finishes — never signal an error here: the caller (e.g. the park delivery
 path) may already have recorded the delivery, so refusing would lose it."
   (let ((agent-turn-origin-input
          (or provenance (agent-turn-origin-decide 'unsolicited speaker))))
-  (if (process-live-p agent-chat--pending-process)
-      (progn
-        (agent-chat--queue-turn call-async-fn agent-name hooks text
-                                (or speaker "continuation") 'unsolicited)
-        (message "[%s] background turn queued behind the current turn" agent-name))
-    (agent-chat--start-turn call-async-fn agent-name hooks text
-                            (or speaker "continuation") 'unsolicited))))
+    (agent-chat--hydrate-queued-transports call-async-fn agent-name hooks)
+    (if (or (agent-chat--turn-busy-p) agent-chat--queued-operator-turns)
+        (progn
+          (agent-chat--queue-turn call-async-fn agent-name hooks text
+                                  (or speaker "continuation") 'unsolicited)
+          (agent-chat--drain-queued-operator-turns))
+      (agent-chat--start-turn call-async-fn agent-name hooks text
+                              (or speaker "continuation") 'unsolicited))))
 
 (defun agent-chat--undo-command (text)
   "Return nil, `undo', or the explicit effect id named by TEXT."
@@ -3927,7 +4001,7 @@ additionally posted to the evidence HTTP endpoint."
   ;; Restored entries contain data only.  Reattach this buffer's current
   ;; transport before the oldest accepted turn can be drained.
   (agent-chat--hydrate-queued-transports call-async-fn agent-name hooks)
-  (if (or (process-live-p agent-chat--pending-process)
+  (if (or (agent-chat--turn-busy-p)
           agent-chat--queued-operator-turns)
       ;; Unified queueing (Joe, 2026-10-19): operator input queues behind any
       ;; in-flight turn, not only a background/unsolicited one. The refusal
@@ -3942,9 +4016,7 @@ additionally posted to the evidence HTTP endpoint."
         ;; state the buffer-local FIFO used to survive, but a later operator
         ;; send bypassed it and launched immediately.  Recover the oldest
         ;; accepted turn before the new one instead of starving the queue.
-        (unless (process-live-p agent-chat--pending-process)
-          (setq agent-chat--pending-process nil)
-          (agent-chat--drain-queued-operator-turns)))
+        (agent-chat--drain-queued-operator-turns))
     (let ((text (buffer-substring-no-properties
                  (marker-position agent-chat--input-start)
                  (point-max))))
@@ -3992,9 +4064,10 @@ CHAT-BUFFER is the chat buffer. HOOKS is the hooks plist."
 
 (defun agent-chat-clear (init-fn)
   "Kill pending process, erase buffer, call INIT-FN."
-  (when (process-live-p agent-chat--pending-process)
-    (kill-process agent-chat--pending-process)
-    (setq agent-chat--pending-process nil))
+  (let ((proc agent-chat--pending-process))
+    (setq agent-chat--pending-process nil)
+    (when (process-live-p proc)
+      (kill-process proc)))
   (let ((inhibit-read-only t))
     (erase-buffer))
   (funcall init-fn))

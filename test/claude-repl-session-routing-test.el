@@ -284,6 +284,23 @@
                        '("[compact] lost track of turn compact-10 — check the next Cooked line")))
         (should-not claude-repl--compact-follow)))))
 
+(ert-deftest claude-repl-compact-does-not-overwrite-live-turnline ()
+  (with-temp-buffer
+    (let ((agent-chat--pending-process 'live-turn)
+          inserted
+          started)
+      (cl-letf (((symbol-function 'process-live-p)
+                 (lambda (process) (eq process 'live-turn)))
+                ((symbol-function 'agent-chat-insert-message)
+                 (lambda (name text) (push (list name text) inserted)))
+                ((symbol-function 'agent-chat-turnline-start)
+                 (lambda (&rest args) (setq started args)))
+                ((symbol-function 'url-retrieve)
+                 (lambda (&rest _args) 'compact-request)))
+        (claude-repl-compact)
+        (should (equal inserted '(("system" "[compact] requested…"))))
+        (should-not started)))))
+
 (ert-deftest claude-repl-compact-follow-holds-outcome-while-a-turn-streams ()
   (with-temp-buffer
     (let (inserted)

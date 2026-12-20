@@ -804,6 +804,61 @@ claude-vs-codex behavior arbitrarily different."
         (should (equal calls '("accepted first" "submitted later")))
         (should-not agent-chat--queued-operator-turns)))))
 
+(ert-deftest agent-chat-queued-turn-watchdog-drains-dead-transport ()
+  "An accepted turn must not need a later operator send to wake it."
+  (with-temp-buffer
+    (agent-chat-test--init-buffer)
+    (let ((agent-chat-queued-turn-watchdog-interval 0.01)
+          (agent-chat--pending-process 'dead-process)
+          calls)
+      (cl-letf (((symbol-function 'process-live-p) (lambda (_proc) nil))
+                ((symbol-function 'agent-chat-start-turn-commit-window!)
+                 (lambda (&rest _) nil))
+                ((symbol-function 'agent-chat-scroll-to-bottom) #'ignore)
+                ((symbol-function 'redisplay) #'ignore))
+        (unwind-protect
+            (progn
+              (agent-chat--queue-turn
+               (lambda (text _callback)
+                 (push text calls)
+                 nil)
+               "agent" nil "wake without a newer turn" "joe" 'operator)
+              (let ((deadline (+ (float-time) 1.0)))
+                (while (and (null calls) (< (float-time) deadline))
+                  (accept-process-output nil 0.02)))
+              (should (equal '("wake without a newer turn") calls))
+              (should-not agent-chat--queued-operator-turns))
+          (agent-chat--stop-queued-turn-watchdog))))))
+
+(ert-deftest agent-chat-continuation-cannot-overtake-queued-operator ()
+  (with-temp-buffer
+    (let (sent)
+      (cl-letf (((symbol-function 'agent-chat--queue-store-key) #'ignore)
+                ((symbol-function 'agent-chat--start-turn)
+                 (lambda (_call _agent _hooks text _speaker _origin)
+                   (push text sent))))
+        (agent-chat-test--init-buffer)
+        (agent-chat--queue-turn #'ignore "agent" nil "older operator" "joe" 'operator)
+        (agent-chat-send-unsolicited-input #'ignore "agent" "new continuation")
+        (should (equal sent '("older operator")))
+        (should (equal (mapcar (lambda (entry) (plist-get entry :text))
+                               agent-chat--queued-operator-turns)
+                       '("new continuation")))))))
+
+(ert-deftest agent-chat-finish-ui-keeps-queue-closed-until-cleanup ()
+  (with-temp-buffer
+    (let (sent)
+      (cl-letf (((symbol-function 'agent-chat--queue-store-key) #'ignore)
+                ((symbol-function 'agent-chat--start-turn)
+                 (lambda (_call _agent _hooks text _speaker _origin)
+                   (push text sent))))
+        (agent-chat-test--init-buffer)
+        (agent-chat--complete-turn
+         (lambda ()
+           (agent-chat-send-unsolicited-input #'ignore "agent" "during finish")
+           (should-not sent)))
+        (should (equal sent '("during finish")))))))
+
 (ert-deftest agent-chat-accepted-turn-survives-buffer-and-process-recreation ()
   "A queued operator turn is restored and precedes a later send in a new buffer."
   (let ((agent-chat-queued-turns-file (make-temp-file "agent-chat-turns-"))
