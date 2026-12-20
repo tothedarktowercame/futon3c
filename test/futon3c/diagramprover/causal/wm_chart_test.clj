@@ -1,0 +1,20 @@
+(ns futon3c.diagramprover.causal.wm-chart-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [futon3c.diagramprover.causal.wm-chart :as sut]))
+
+(deftest run-local-commit-pin
+  (testing "recorded pin"
+    (is (= "abc" (:futon2-commit (sut/pins {:registered-run/chronology
+                                             {:source-revisions-before {"futon2" "abc"}}} nil)))))
+  (testing "missing pin is not today's HEAD"
+    (is (= sut/not-recorded (:futon2-commit (sut/pins {} nil))))))
+
+(deftest later-predictions-are-not-scored
+  (is (= {:status "no-prior-prediction"}
+         (sut/prediction-score {:written "2026-12-20T17:40Z" :items [{:id "P1"}]}
+                               "2026-12-20T05:00Z"))))
+
+(deftest chart-count-matches-terminal-runs
+  (is (= [{:run-id "r"}] (sut/assert-row-count! [{:run-id "r"}] ["r.edn"])))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"terminal-run count"
+                        (sut/assert-row-count! [] ["r.edn"]))))

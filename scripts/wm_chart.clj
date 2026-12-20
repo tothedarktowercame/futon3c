@@ -1,0 +1,135 @@
+(ns scripts.wm-chart
+  (:require [cheshire.core :as json]
+            [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.string :as str]
+            [futon3c.diagramprover.causal.health :as health]
+            [futon3c.diagramprover.causal.wm-chart :as chart]))
+
+(def caveat-arrows ["selection_g__selected_wants" "selection_g__selection_path"
+                    "pattern_evidence_prior__next_cascade_choice"])
+(defn split-tsv [s] (mapv #(str/split % #"\t" -1) (str/split-lines s)))
+(defn read-run [path] (edn/read-string {:default (fn [_ v] v)} (slurp path)))
+(defn sha256 [path]
+  (with-open [in (java.io.FileInputStream. (io/file path))]
+    (let [d (java.security.MessageDigest/getInstance "SHA-256") b (byte-array 65536)]
+      (loop [] (let [n (.read in b)] (when (pos? n) (.update d b 0 n) (recur))))
+      (format "%064x" (java.math.BigInteger. 1 (.digest d))))))
+(defn git-head [dir] (str/trim (:out (shell/sh "git" "rev-parse" "HEAD" :dir dir))))
+
+(defn present? [r idx arrow] (= "present" (nth r (+ 10 (idx arrow)))))
+(defn reached? [r idx node]
+  (let [p #(present? r idx %)]
+    (case node
+      :mission_file true :pattern_library true
+      :open_wants (p "mission_file__open_wants")
+      :selection_g (or (p "open_wants__selection_g") (p "selection_g__selected_wants"))
+      :selected_wants (p "selected_wants__cascade")
+      :cascade (or (p "selected_wants__cascade") (p "pattern_library__cascade"))
+      :occurrence_squares (p "cascade__occurrence_squares")
+      :occurrence_decisions (p "cascade__occurrence_decisions")
+      :reviewer_patch (p "occurrence_decisions__reviewer_patch")
+      :implementation_commit (some #(contains? #{"present" "absent"} (nth r (+ 10 (idx %))))
+                                   ["implementation_commit__author_use_claim" "implementation_commit__checkbox_state"
+                                    "implementation_commit__demo_receipt" "implementation_commit__reviewer_note"
+                                    "implementation_commit__terminal_outcome"])
+      :checkbox_state (p "implementation_commit__checkbox_state")
+      :demo_receipt (p "implementation_commit__demo_receipt")
+      :reviewer_note (p "implementation_commit__reviewer_note")
+      :terminal_outcome (p "implementation_commit__terminal_outcome")
+      :want_outcome (p "checkbox_state__want_outcome")
+      :pattern_applications (or (p "want_outcome__pattern_applications") (p "terminal_outcome__pattern_applications"))
+      :d_task_enactment (p "selection_path__d_task_enactment")
+      :pattern_evidence_prior (p "pattern_applications__pattern_evidence_prior")
+      :selection_path (p "selection_g__selection_path")
+      :next_cascade_choice (p "pattern_evidence_prior__next_cascade_choice")
+      false)))
+
+(defn cell [raw eligible? locator]
+  (cond
+    (contains? #{:code-only :no-record} (:locator locator)) "not-recorded"
+    (not eligible?) "not-eligible"
+    (contains? #{"present" "absent" "could-not-determine"} raw) raw
+    :else "not-recorded"))
+(defn nval [s] (when (re-matches #"\d+" (str s)) (parse-long s)))
+(defn shown-number [x] (if (number? x) x ""))
+(defn median [xs] (when (seq xs) (let [v (vec (sort xs)) n (count v)]
+                                   (if (odd? n) (v (quot n 2)) (/ (+ (v (dec (quot n 2))) (v (quot n 2))) 2.0)))))
+(defn topo-order [model]
+  (let [nodes (set (map (comp keyword :id) (:variables model)))
+        edges (map (fn [{:keys [from to]}] [(keyword from) (keyword to)]) (:arrows model))]
+    (loop [left nodes out []]
+      (if (empty? left) out
+        (let [ready (sort (filter (fn [n] (not-any? (fn [[a b]] (and (left a) (= n b))) edges)) left))]
+          (if (empty? ready) (into out (sort left))
+            (recur (apply disj left ready) (into out ready))))))))
+
+(let [[model-path locator-path tsv-path out-dir] *command-line-args*
+      model (json/parse-string (slurp model-path) true)
+      locators (edn/read-string (slurp locator-path))
+      [_header & tsv-rows] (split-tsv (slurp tsv-path))
+      ids (mapv #(health/arrow-id (update-keys % keyword)) locators)
+      idx (zipmap ids (range))
+      topo (topo-order model)
+      predictions (:predictions model)
+      record-dir "/home/joe/code/futon2/data/wm-runs"
+      terminal-files (chart/terminal-record-files record-dir)
+      evaluator-dir "/home/joe/code/futon3c"
+      evaluator-pin (git-head evaluator-dir)
+      locator-sha (sha256 locator-path)
+      rows
+      (mapv
+       (fn [r]
+         (let [run-id (first r) path (str record-dir "/tick-run-record-" run-id ".edn") rec (read-run path)
+               timing (:registered-run/timing rec) start (or (:started-at timing) (:startedAt rec))
+               node-map (into {} (map (fn [n] [n (boolean (reached? r idx n))]) topo))
+               furthest (last (filter node-map topo))
+               usage (:registered-run/model-usage rec)
+               counts (zipmap [:reached :progressed :blocked :untouched :checkbox-only] (map nval (subvec r 3 8)))
+               selected (when (every? some? (vals counts)) (reduce + (vals counts)))
+               application-path (cond (contains? (:d-task-enactment rec) :applications) [:d-task-enactment :applications]
+                                      (contains? (:enactment-record rec) :applications) [:enactment-record :applications])
+               applications (if application-path (count (get-in rec application-path)) chart/not-recorded)
+               cascade (get-in rec [:want-selection :after-selection :entry :canonical-cascade])]
+           {:run-id run-id :start-time (chart/recorded-or start) :terminal-outcome (nth r 2)
+            :stop-reason (chart/recorded-or (or (get-in rec [:failure :reason]) (get-in rec [:terminal-receipt :reason])))
+            :pins (chart/pins rec nil)
+            :evaluator-pins {:futon3c-commit evaluator-pin :model-version (get-in model [:meta :version])
+                             :locators-sha256 locator-sha}
+            :depth {:node (some-> furthest name) :index (.indexOf topo furthest)}
+            :arrows (into (sorted-map) (map-indexed (fn [i loc]
+                         [(ids i) (cell (nth r (+ 10 i)) (reached? r idx (:from loc)) loc)]) locators))
+            :counts (merge {:wants-selected (chart/recorded-or selected)
+                            :cascade-occurrences (chart/recorded-or (some-> cascade :precedence count))
+                            :use-rows chart/not-recorded :applications applications
+                            :pattern-prior-changed
+                            (if-let [diff (:pattern-graph-diff rec)]
+                              (boolean (or (pos? (or (:uses diff) 0)) (pos? (or (:links diff) 0))))
+                              chart/not-recorded)}
+                           (update-vals counts chart/recorded-or))
+            :cost {:author (chart/job-cost usage "wm-author" (get-in timing [:phase-wall-timings-ms :author-wait]))
+                   :reviewer (chart/job-cost usage "wm-reviewer" (get-in timing [:phase-wall-timings-ms :reviewer-wait]))}
+            :predictions (chart/prediction-score predictions start)}))
+       tsv-rows)
+      _ (chart/assert-row-count! rows terminal-files)
+      out (io/file out-dir) _ (.mkdirs out)
+      jsonl (io/file out "wm-chart.jsonl") trend (io/file out "wm-chart-trend.md")
+      by-day (group-by #(subs (:start-time %) 0 10) (filter #(string? (:start-time %)) rows))]
+  (spit jsonl (str (str/join "\n" (map json/generate-string rows)) "\n"))
+  (spit trend
+        (str "# WM chart trend\n\n"
+             "Caveat: locator inconsistencies remain unaudited for `" (str/join "`, `" caveat-arrows) "`.\n\n"
+             "| Run | Depth | Reached/selected | Blocked | Applications | Prior changed | Tokens |\n|---|---:|---:|---:|---:|---:|---:|\n"
+             (str/join "\n" (for [r rows :let [c (:counts r) cost (:cost r)
+                                                tokens (reduce + 0 (keep #(when (number? %) %)
+                                                                         [(get-in cost [:author :input-tokens])
+                                                                          (get-in cost [:reviewer :input-tokens])]))]]
+                                  (format "| %s | %d | %s/%s | %s | %s | %s | %d |" (:run-id r) (get-in r [:depth :index])
+                                          (shown-number (:reached c)) (shown-number (:wants-selected c))
+                                          (shown-number (:blocked c)) (shown-number (:applications c))
+                                          (if (boolean? (:pattern-prior-changed c)) (if (:pattern-prior-changed c) 1 0) "") tokens)))
+             "\n\n## Per-day median depth\n\n| Day | Runs | Median depth |\n|---|---:|---:|\n"
+             (str/join "\n" (for [[d rs] (sort by-day)]
+                                  (format "| %s | %d | %s |" d (count rs) (median (map #(get-in % [:depth :index]) rs))))) "\n"))
+  (prn {:rows (count rows) :jsonl (str jsonl) :trend (str trend)}))
