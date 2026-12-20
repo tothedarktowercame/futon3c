@@ -80,7 +80,7 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "kind": "paperprinter",
             # No new dispatch while the 1-minute load average is at or above this
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
-            "max_load": "26",
+            "max_load": "26", "qc_max_running": "1",
             # A split's subtypes with fewer places than this are packed into one bundle.
             "min_child_places": "20",
             # Quality checkpoint (Joe 2026-12-19): at this epoch second, or at this Claude weekly usage %
@@ -740,6 +740,18 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
     # Children inherit their parent's board rank, so a split type's subtypes come next.
     ready = db.execute("""select * from items where state='ready'
                           order by rank, parent is null, places desc""").fetchall()
+    # Proofreading (QC) is a thin stream beside the repairs: at most qc_max_running at once.
+    qc_free = int(cfg(db, "qc_max_running") or 1) - db.execute(
+        """select count(*) from runs r join items i on i.id=r.item_id
+           where r.finished_at is null and i.gap_kind='qc-read'""").fetchone()[0]
+    keep = []
+    for it in ready:
+        if it["gap_kind"] == "qc-read":
+            if qc_free <= 0:
+                continue
+            qc_free -= 1
+        keep.append(it)
+    ready = keep
     for seat, item in zip(seats, ready):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
         if cfg(db, "kind") == "prose-to-hole":

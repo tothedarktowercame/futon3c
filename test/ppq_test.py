@@ -53,6 +53,18 @@ class PpqTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)  # seat busy: no second dispatch
         self.assertEqual(self.ag.n, 1)
 
+    def test_proofreading_items_run_as_a_thin_stream(self):
+        q1 = ppq.add_item(self.db, "QC read a01J02", "qc-read", 1, 1, 0)
+        q2 = ppq.add_item(self.db, "QC read a01J04", "qc-read", 1, 1, 0)
+        for n in range(91, 95):
+            self.db.execute("insert into seats values(?, 'claude', 1)", (f"claude-{n}",))
+        self.db.execute("insert or replace into config values('target_cores','20')")
+        ppq.tick(self.db, self.ag)
+        qc = [self.state(q)[0] for q in (q1, q2)]
+        self.assertEqual(sorted(qc), ["ready", "running"])           # one QC read at a time
+        self.assertEqual(self.state(self.a)[0], "running")           # repairs still fill the rest
+        self.assertEqual(self.state(self.b)[0], "running")
+
     def test_split_creates_children_that_run_next(self):
         ppq.tick(self.db, self.ag)
         self.ag.finish("job-1", result(outcome="split", evidence="two owners", children=[
