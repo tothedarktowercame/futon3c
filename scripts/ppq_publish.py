@@ -42,7 +42,8 @@ def marks(path):
         recs += 1
         gaps += (r.get("proof") or "").count("\\grammargap{")
         errs += bool(r.get("error") or r.get("proof_error") or r.get("walk_exhausted")
-                     or not (r.get("proof") or "").strip())
+                     or (not (r.get("proof") or "").strip() and r.get("proof_walk_nodes") != 1))
+        # an anchor declaration proved by a single term (e.g. True) has nothing to print
     return gaps, recs, errs
 
 
