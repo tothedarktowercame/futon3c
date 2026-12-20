@@ -11,6 +11,10 @@
             [futon3c.arxana.store-http :as http]
             [futon3c.arxana.turn-mention-writer :as mentions]))
 
+(defn complete-attestation-page [ids]
+  {:ok {:status :ok :watermark 1 :total (count ids) :limit 200
+        :truncated? false :attestation-ids (vec ids) :next-after nil}})
+
 (defn- fixture []
   (let [dir (.toFile (java.nio.file.Files/createTempDirectory
                       "giraffe-needs-" (make-array java.nio.file.attribute.FileAttribute 0)))
@@ -40,7 +44,7 @@
   (let [{:keys [run]} (fixture) calls (atom [])
         cfg {:graph-store :stub :item-ids ["M-a" "M-b"] :written-at "2026-11-16T20:00:00Z"}]
     (with-redefs [sut/current-run (constantly run)
-                  store/bounded-query! (fn [_ _] {:ok {:status :ok :attestation-ids []}})
+                  store/bounded-query! (fn [_ _] (complete-attestation-page []))
                   http/append-batch! (fn [_ id rows] (swap! calls conj [id rows]) {:ok {}})]
       (let [out (sut/write! cfg)
             rows (second (first @calls))
@@ -67,10 +71,10 @@
                                        (filter #(= [:needs 1] (:type-revision %)))
                                        (mapv :id))}}
                   :attestations
-                  {:ok {:status :ok :attestation-ids
-                        (->> @entities vals
-                             (filter #(= (:subject-id q) (:subject-clusion-id %)))
-                             (mapv :id))}}))]
+                  (complete-attestation-page
+                   (->> @entities vals
+                        (filter #(= (:subject-id q) (:subject-clusion-id %)))
+                        (mapv :id)))))]
     (with-redefs [sut/current-run (fn [_] run)
                   store/bounded-query! query
                   store/get-entity (fn [_ id] {:ok (get @entities id)})
@@ -118,8 +122,8 @@
                   (fn [_ q]
                     (case (:query/type q)
                       :role-reverse {:ok {:status :ok :truncated? false :edge-ids [(:id claim)]}}
-                      :attestations {:ok {:status :ok
-                                          :attestation-ids (conj (mapv :id old) (:id current))}}))
+                      :attestations (complete-attestation-page
+                                     (conj (mapv :id old) (:id current)))))
                   store/get-entity (fn [_ id] {:ok (get entities id)})]
       (is (= [["M-a" "M-b"]]
              (mapcat :needs
@@ -159,7 +163,7 @@
                                                                  (:id (inventory/item-record "M-a")))
                                                             [(:id claim)] [])}}
                             :attestations (do (is (= (:id claim) (:subject-id q)))
-                                              {:ok {:status :ok :attestation-ids att-ids}})))
+                                              (complete-attestation-page att-ids))))
                         store/get-entity (fn [_ id] {:ok (get entities id)})]
             (sut/read-needs-gcc {:graph-store :stub :item-ids ["M-a" "M-b"]})))]
     (doseq [order [[(:id old) (:id new)] [(:id new) (:id old)]]]
@@ -197,7 +201,7 @@
                                               :edge-ids (if (= (:endpoint-id q)
                                                                (:id (inventory/item-record "M-a")))
                                                           [(:id claim)] [])}})
-                      :attestations {:ok {:status :ok :attestation-ids [(:id att)]}}))
+                      :attestations (complete-attestation-page [(:id att)])))
                   store/get-entity (fn [_ id] {:ok (get {(:id claim) claim (:id att) att} id)})]
       (is (= [["M-a" "M-b"]] (mapcat :needs (:readings (sut/read-needs-gcc cfg))))
           "run-1's attestation serves run-2 because its reading pin is unchanged")
@@ -228,7 +232,7 @@
                                           :edge-ids (if (= (:endpoint-id q)
                                                            (:id (inventory/item-record "M-a")))
                                                       (mapv :id claims) [])}}
-                      :attestations {:ok {:status :ok :attestation-ids [(:id (att-of (:subject-id q)))]}}))
+                      :attestations (complete-attestation-page [(:id (att-of (:subject-id q)))])))
                   store/get-entity (fn [_ id] {:ok (get entities id)})]
       (is (= #{["M-a" "M-b"] ["M-a" "M-c"]}
              (set (mapcat :needs (:readings (sut/read-needs-gcc
@@ -254,7 +258,7 @@
                                           :edge-ids (if (= (:endpoint-id q)
                                                            (:id (inventory/item-record "M-a")))
                                                       [(:id claim)] [])}}
-                      :attestations {:ok {:status :ok :attestation-ids ["att-b" (:id att-a)]}}))
+                      :attestations (complete-attestation-page ["att-b" (:id att-a)])))
                   store/get-entity (fn [_ id] {:ok (get entities id)})]
       (is (= #{"giraffe-reading/reading-a" "giraffe-reading/reading-b"}
              (set (map (comp :id :record)
@@ -300,13 +304,64 @@
       (is (= :needs-unavailable
              (try (run-attestations {:graph-store :stub} {:id "claim"} nil) nil
                   (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
-      (reset! answers [{:ok {:status :stale-index}} {:ok {:status :ok :attestation-ids []}}])
+      (reset! answers [{:ok {:status :stale-index}} (complete-attestation-page [])])
       (is (= [] (vec (run-attestations {:graph-store :stub} {:id "claim"} nil))))
       ;; The query caps silently; a full page may hide the party run's.
       (reset! answers [{:ok {:status :ok :attestation-ids (mapv str (range 200))}}])
       (is (= :needs-unavailable
              (try (run-attestations {:graph-store :stub} {:id "claim"} nil) nil
                   (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))))
+
+(deftest paged-attestation-history-is-complete-or-refused
+  (let [run-attestations #'sut/run-attestations
+        matching {:id "att-match" :content {:reading-member "member-a"
+                                              :record-pin {:sha256 "pin-a"}
+                                              :written-at "2026-12-20T00:00:00Z"}}
+        page1 {:ok {:status :ok :watermark 7 :total 201 :limit 200
+                    :truncated? true :attestation-ids (mapv #(str "old-" %) (range 200))
+                    :next-after ["2026-12-19T00:00:00Z" "old-199"]}}
+        page2 {:ok {:status :ok :watermark 7 :total 201 :limit 200
+                    :truncated? true :attestation-ids ["att-match"] :next-after nil}}
+        answers (atom [page1 page2])
+        queries (atom [])]
+    (with-redefs [store/bounded-query! (fn [_ q] (swap! queries conj q)
+                                                   (let [a (first @answers)]
+                                                   (swap! answers next) a))
+                  store/get-entity (fn [_ id] {:ok (if (= id "att-match") matching
+                                                        {:id id :content {:reading-member id}})})]
+      (is (= [matching]
+             (vec (run-attestations {:graph-store :stub} {:id "claim"}
+                                    {"member-a" {:sha256 "pin-a"}})))
+          "the only matching attestation may be beyond page one")
+      (is (= ["2026-12-19T00:00:00Z" "old-199"] (:after (second @queries))))
+
+      (reset! answers [{:ok {:status :ok :watermark 7 :total 200 :limit 200
+                             :truncated? false :attestation-ids (mapv str (range 200))
+                             :next-after nil}}])
+      (is (= 200 (count (run-attestations {:graph-store :stub} {:id "claim"} nil))))
+
+      (reset! queries [])
+      (reset! answers [page1 (assoc-in page2 [:ok :total] 202)])
+      (is (= {:reason :needs-unavailable :detail :attestation-history-changed}
+             (try (run-attestations {:graph-store :stub} {:id "claim"} nil) nil
+                  (catch clojure.lang.ExceptionInfo e
+                    (select-keys (ex-data e) [:reason :detail])))))
+
+      (reset! answers [{:ok {:status :ok :watermark 7 :total 200 :limit 200
+                             :truncated? false :attestation-ids (mapv str (range 200))}}])
+      (is (= {:reason :needs-unavailable :detail :attestation-cursor-unavailable}
+             (try (run-attestations {:graph-store :stub} {:id "claim"} nil) nil
+                  (catch clojure.lang.ExceptionInfo e
+                    (select-keys (ex-data e) [:reason :detail])))))
+
+      (reset! answers
+              (vec (repeat 51 {:ok {:status :ok :watermark 7 :total 10200 :limit 200
+                                    :truncated? true :attestation-ids (mapv str (range 200))
+                                    :next-after ["2026-12-19T00:00:00Z" "old-199"]}})))
+      (is (= {:reason :needs-unavailable :detail :attestation-page-bound}
+             (try (run-attestations {:graph-store :stub} {:id "claim"} nil) nil
+                  (catch clojure.lang.ExceptionInfo e
+                    (select-keys (ex-data e) [:reason :detail]))))))))
 
 
 (deftest needs-cache-keys-on-store-identity-and-keeps-one-run
@@ -353,9 +408,11 @@
                       :transport {:error {:error/code :fixture/unavailable}}
                       :stale {:ok {:status :stale-index}}
                       :truncated {:ok {:status :ok :truncated? true}}
-                      :capped {:ok {:status :ok :attestation-ids (mapv str (range 200))}}
-                      {:ok {:status :ok :watermark 1 :attestation-ids
-                            (mapv :id (filter #(= (:subject-id q) (:subject-clusion-id %)) (vals @entities)))}}))
+                      :capped {:ok {:status :ok :watermark 1 :total 200
+                                    :attestation-ids (mapv str (range 200))}}
+                      (complete-attestation-page
+                       (mapv :id (filter #(= (:subject-id q) (:subject-clusion-id %))
+                                         (vals @entities))))))
                   store/get-entity
                   (fn [_ id]
                     (swap! calls update :get inc)

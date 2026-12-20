@@ -299,28 +299,60 @@
   can assert the same edge: one clusion, one attestation each, and each
   reading keeps it (its incident items depend on it)."
   [cfg claim member-pins]
-  (let [q (loop [tries 0]
-            ;; A lagging index answers :stale-index with no ids. Read as "no
-            ;; attestations" it silently dropped readings from the projection
-            ;; (CL-46: 70 or 85 of 92), and priority bands flipped.
-            ;; The attestations query caps at 200 and does not flag
-            ;; truncation; every run appends one attestation per reading per
-            ;; claim, so a full page means the party run's may be cut off
-            ;; (seen live: 58 on one claim, limit 50 dropped a reading).
-            (let [limit 200
-                  r (store/bounded-query! (:graph-store cfg)
-                                          {:query/type :attestations
-                                           :subject-id (:id claim) :limit limit})
-                  status (get-in r [:ok :status])]
-              (if (and (= :stale-index status) (< tries 3))
-                (do (Thread/sleep 50) (recur (inc tries)))
-                (do (require! (and (nil? (:error r)) (= :ok status)
-                                   (not (get-in r [:ok :truncated?]))
-                                   (< (count (get-in r [:ok :attestation-ids])) limit))
-                              :needs-unavailable)
-                    (:ok r)))))]
+  (let [limit 200
+        refuse! (fn [detail]
+                  (throw (ex-info "Giraffe needs evidence refused"
+                                  {:reason :needs-unavailable :detail detail})))
+        read-page (fn [after]
+                    (loop [tries 0]
+                      ;; A lagging index answers :stale-index with no ids. Read
+                      ;; as "no attestations" it silently dropped readings
+                      ;; (CL-46: 70 or 85 of 92), and priority bands flipped.
+                      (let [request (cond-> {:query/type :attestations
+                                             :subject-id (:id claim) :limit limit}
+                                      after (assoc :after after))
+                            response (store/bounded-query! (:graph-store cfg) request)
+                            status (get-in response [:ok :status])]
+                        (if (and (= :stale-index status) (< tries 3))
+                          (do (Thread/sleep 50) (recur (inc tries)))
+                          (do
+                            (when-not (and (nil? (:error response)) (= :ok status))
+                              (refuse! :attestation-query-unavailable))
+                            (:ok response))))))
+        q (loop [page-number 1 after nil all-ids [] expected-total nil expected-watermark nil]
+            (let [page (read-page after)
+                  ids (vec (:attestation-ids page))
+                  total (:total page)
+                  watermark (:watermark page)
+                  all-ids (into all-ids ids)
+                  next-after (:next-after page)
+                  cursor-key? (contains? page :next-after)]
+              (when-not (and (integer? total) (not (neg? total)))
+                (refuse! :attestation-total-unavailable))
+              (when-not (integer? watermark)
+                (refuse! :attestation-watermark-unavailable))
+              (when (and expected-total (not= expected-total total))
+                (refuse! :attestation-history-changed))
+              (when (and (some? expected-watermark) (not= expected-watermark watermark))
+                (refuse! :attestation-history-changed))
+              (cond
+                next-after
+                (if (>= page-number 50)
+                  (refuse! :attestation-page-bound)
+                  (recur (inc page-number) next-after all-ids
+                         (or expected-total total) (or expected-watermark watermark)))
+
+                (and (not cursor-key?) (= limit (count ids)))
+                (refuse! :attestation-cursor-unavailable)
+
+                (not= total (count (distinct all-ids)))
+                (refuse! :attestation-history-incomplete)
+
+                :else
+                (assoc page :attestation-ids (vec (distinct all-ids))
+                       :pages page-number))))]
     (when-let [observed! (:history-query-observed! cfg)]
-      (observed! (select-keys q [:status :watermark :limit :truncated?])))
+      (observed! (select-keys q [:status :watermark :limit :truncated? :total :pages])))
     (->> (:attestation-ids q)
          (keep #(-> (store/get-entity (:graph-store cfg) %) :ok))
          (filter (fn [att]
