@@ -122,6 +122,46 @@ class FinalizeTest(unittest.TestCase):
                          {"r/holes/M-demo.md", "s/holes/M-demo.md"})
         self.assertTrue(all(not gate.check_v2(r, code=self.code) for r in records))
 
+    def test_supporting_document_gets_doc_subject_linked_to_mission(self):
+        self._make_repo("d", {"docs/notes.md": DATA})
+        second = copy.deepcopy(self.draft["entry"]["residuals"][0]); second["id"] = "R2"
+        self.draft["entry"]["residuals"].append(second)
+        self.draft["cites"]["R2"] = copy.deepcopy(self.draft["cites"]["R1"])
+        self.draft["cites"]["R2"]["path"] = "d/docs/notes.md"
+        by_path = {r["source"]["path"]: r for r in self.finalize()}
+        doc = by_path["d/docs/notes.md"]
+        self.assertEqual(doc["subject_id"], "doc:d/docs/notes.md")
+        self.assertEqual(doc["derived_for"], ["mission:M-demo"])
+        self.assertEqual(by_path["r/holes/M-demo.md"]["subject_id"], "mission:M-demo")
+        self.assertEqual(gate.check_v2(doc, code=self.code), [])
+        doc["subject_id"] = "doc:elsewhere.md"; doc["receipt_digest"] = gate._canonical_digest(doc)
+        self.assertTrue(any("doc subject_id" in e for e in gate.check_v2(doc, code=self.code)))
+
+    def test_keys_do_not_depend_on_residual_order(self):
+        second = copy.deepcopy(self.draft["entry"]["residuals"][0]); second["id"] = "R0"
+        second["question"] = "Who maintains the completed change afterwards?"
+        self.draft["entry"]["residuals"].append(second)
+        self.draft["cites"]["R0"] = copy.deepcopy(self.draft["cites"]["R1"])
+        keys = lambda rec: {r["id"]: r["residual_key"] for r in rec["entry"]["residuals"]}
+        first = keys(self.finalize()[0])
+        self.draft["entry"]["residuals"].reverse()
+        self.assertEqual(first, keys(self.finalize()[0]))
+
+    def test_backfill_defaults_are_preparation_and_record_parent(self):
+        r = self.draft["entry"]["residuals"][0]
+        del r["next_operation"], r["completion_predicate"]
+        self.draft["cites"]["R1"]["hole"] = "want-unknown"
+        r["question"] = "Which acceptance bar does the author intend for this change?"
+        parent = {"path": "/x/record.json", "sha256": "a" * 64}
+        rec = v2.backfill(self.draft, ADAPTER, code=self.code, parent=parent)[0]
+        res = rec["entry"]["residuals"][0]
+        self.assertEqual((res["resolver"], res["actionability"]), ("operator", "preparation"))
+        self.assertIn("resolver", res["defaulted"])
+        self.assertEqual(rec["parent_v1"], parent)
+        self.assertEqual(gate.check_v2(rec, code=self.code), [])
+        rec["parent_v1"] = {"path": "/x"}; rec["receipt_digest"] = gate._canonical_digest(rec)
+        self.assertTrue(any("parent_v1" in e for e in gate.check_v2(rec, code=self.code)))
+
     def test_worker_field_defaults(self):
         first = self.draft["entry"]["residuals"][0]
         first.pop("next_operation"); first.pop("completion_predicate")

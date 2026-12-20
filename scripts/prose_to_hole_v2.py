@@ -146,15 +146,22 @@ def _source_groups(draft):
 
 
 def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced=False,
-            require_judged=False, mark_defaults=False):
+            require_judged=False, mark_defaults=False, parent=None):
     subject_id = draft["entry"]["subject"]
+    derived_for = None
+    if subject_id.startswith("mission:") and not path.endswith("/" + subject_id.split(":", 1)[1] + ".md"):
+        # codex-23 round 3 (C): a proposal's subject is the authority its cited bytes describe; a
+        # supporting document cited for a mission is its own subject, linked back to the mission.
+        derived_for, subject_id = [subject_id], "doc:" + path
     entry = copy.deepcopy(draft["entry"])
     entry["residuals"] = []
     cites = {}
     provenance = source.get("provenance", "committed")
     verdict = "historical" if provenance in {"sha-only", "unplaced"} else "proposal-valid"
     used_keys = set()
-    for original_residual, original_cite in pairs:
+    # codex-23 round 3 (D): keys, and so occurrence bumps, are assigned in residual-id order, so a
+    # rerun over the same draft gives the same keys whatever order the residuals arrive in.
+    for original_residual, original_cite in sorted(pairs, key=lambda pair: str(pair[0].get("id"))):
         residual = copy.deepcopy(original_residual)
         cite = copy.deepcopy(original_cite)
         rid = residual["id"]
@@ -187,7 +194,9 @@ def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced
                 residual["resolver"] = "operator"
                 defaulted.append("resolver")
             if not residual.get("actionability"):
-                residual["actionability"] = "required-operator"
+                # a defaulted resolver is inadmissible (codex-23 round 3, B), so backfill does not
+                # claim the operator must act: the residual waits as preparation until re-judged
+                residual["actionability"] = "preparation" if mark_defaults else "required-operator"
                 defaulted.append("actionability")
         elif not (residual.get("next_operation") and residual.get("completion_predicate")):
             # only an unbounded "advanceable" (or none) is forced down; a judged required-operator stands
@@ -218,6 +227,10 @@ def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced
               "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
               "adapter": copy.deepcopy(adapter), "checker": _checker(code, verdict),
               "standing": "proposed", "entry": entry, "cites": cites}
+    if derived_for:
+        record["derived_for"] = derived_for
+    if parent:
+        record["parent_v1"] = parent
     record["receipt_digest"] = gate._canonical_digest(record)
     return record
 
@@ -259,7 +272,7 @@ def _historical_source(path, sha256, code):
              "encoding": "utf-8", "newline": "lf", "provenance": "sha-only"}, None)
 
 
-def backfill(v1_record, adapter, code=CODE):
+def backfill(v1_record, adapter, code=CODE, parent=None):
     """Create v2 derivatives using cited historical blobs, never current worktree bytes."""
     records = []
     for path, pairs in _source_groups(v1_record).items():
@@ -276,7 +289,7 @@ def backfill(v1_record, adapter, code=CODE):
                 unplaced = True
                 source["provenance"] = "unplaced"
         records.append(_record(v1_record, adapter, path, pairs, source, data, code,
-                               historical_unplaced=unplaced, mark_defaults=True))
+                               historical_unplaced=unplaced, mark_defaults=True, parent=parent))
     return records
 
 
@@ -304,7 +317,9 @@ def backfill_dir(items_dir, code=CODE, out=sys.stdout):
         try:
             raw = v1_path.read_bytes()
             v1_record = json.loads(raw)
-            records = backfill(v1_record, _backfill_adapter(item_dir.name, raw, code), code=code)
+            parent = {"path": str(v1_path), "sha256": hashlib.sha256(raw).hexdigest()}
+            records = backfill(v1_record, _backfill_adapter(item_dir.name, raw, code), code=code,
+                               parent=parent)
             destination = item_dir / "v2"
             destination.mkdir(exist_ok=True)
             for n, record in enumerate(records, 1):

@@ -215,6 +215,16 @@ def check_v2(record, code=CODE):
         mission = record["subject_id"].split(":", 1)[1]
         if not source["path"].endswith("/" + mission + ".md"):
             errors.append("mission subject_id does not match source.path")
+    if record["subject_id"].startswith("doc:") and record["subject_id"][4:] != source["path"]:
+        errors.append("doc subject_id must be doc:<source.path>")
+    derived = record.get("derived_for")
+    if derived is not None and (not isinstance(derived, list) or not derived or
+                                not all(isinstance(d, str) and d.startswith("mission:") for d in derived)):
+        errors.append("derived_for must be a non-empty list of mission: subjects")
+    parent = record.get("parent_v1")
+    if parent is not None and (not isinstance(parent, dict) or not isinstance(parent.get("path"), str)
+                               or not HEX64.fullmatch(str(parent.get("sha256", "")))):
+        errors.append("parent_v1 must be {path, sha256}")
 
     data = None
     expected_verdict = "historical" if provenance in {"sha-only", "unplaced"} else "proposal-valid"
