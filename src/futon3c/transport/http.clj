@@ -13547,6 +13547,21 @@
   (let [method (:request-method request)
         uri    (:uri request)]
     (cond
+      ;; Qualified-click admission runs inside this serving JVM so its inert
+      ;; replay has exactly the verifier/classpath used by a click.
+      (and (= :get method) (= "/api/alpha/wm/author-reach-preview" uri))
+      (let [preview (requiring-resolve
+                     'futon2.aif.full-loop-runtime/preview-author-reach)]
+        (json-response 200 (preview {:run-id (str "preclick-" (java.util.UUID/randomUUID))})))
+
+      ;; Separate admission mutation: Giraffe owns publication; the WM client
+      ;; merely advances its pin to the newest verified publication. Keeping
+      ;; this separate preserves the GET preview's write-free contract.
+      (and (= :post method) (= "/api/alpha/wm/giraffe-pin/refresh" uri))
+      (let [refresh! (requiring-resolve
+                      'futon2.aif.full-loop-runtime/refresh-giraffe-pin!)]
+        (json-response 200 (refresh! {})))
+
       ;; E-expensive-model-grant: Joe's password-gated session grants. Here
       ;; rather than in make-handler's cond so a plain Drawbridge reload
       ;; activates them.
