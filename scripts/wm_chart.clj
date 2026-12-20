@@ -54,6 +54,38 @@
     :else "not-recorded"))
 (defn nval [s] (when (re-matches #"\d+" (str s)) (parse-long s)))
 (defn shown-number [x] (if (number? x) x ""))
+(defn before-cascade-summary [rows stage]
+  (when (< (.indexOf chart/main-chain (keyword stage))
+           (.indexOf chart/main-chain :cascade-built))
+    (->> rows
+         (map (fn [row]
+                (str (:terminal-outcome row)
+                     (when (string? (:stop-reason row))
+                       (str "/" (:stop-reason row))))))
+         frequencies
+         sort
+         (map (fn [[label n]] (str label "=" n)))
+         (str/join "; "))))
+
+(defn stage-presence [record]
+  (let [canonical (get-in record [:want-selection :after-selection :entry :canonical-cascade])
+        nodes (get-in canonical [:structural :nodes])]
+    {:started (string? (:startedAt record))
+     ;; No durable observation is written when the want census completes.
+     :wants-censused false
+     :selection-made
+     (boolean (or (get-in record [:decision :chosen :id])
+                  (get-in record [:decision :g-term-decomposition :chosen])
+                  (get-in record [:outer/selection :cascade-id])))
+     :cascade-built (map? canonical)
+     :squares-answered (and (seq nodes) (every? #(map? (:square %)) nodes))
+     :decisions-made (map? (:answer-delivery record))
+     :patch-reviewed (map? (get-in record [:answer-delivery :patch]))
+     :implementation-commit (string? (get-in record [:grounded-commit :sha]))
+     :want-accounting (= :verified (get-in record [:cascade-feedback :mission-state
+                                                    :execution-outcomes :status]))
+     :applications-computed (vector? (get-in record [:cascade-feedback :patterns :applications]))
+     :prior-published (= :recorded (get-in record [:cascade-feedback :publication :status]))}))
 
 (let [[model-path locator-path tsv-path out-dir] *command-line-args*
       model (json/parse-string (slurp model-path) true)
@@ -72,19 +104,9 @@
        (fn [r]
          (let [run-id (first r) path (str record-dir "/tick-run-record-" run-id ".edn") rec (read-run path)
                timing (:registered-run/timing rec) start (or (:started-at timing) (:startedAt rec))
-               stage-presence
-               {:started true
-                :wants-censused (reached? r idx :open_wants)
-                :selection-made (reached? r idx :selection_g)
-                :cascade-built (reached? r idx :cascade)
-                :squares-answered (reached? r idx :occurrence_squares)
-                :decisions-made (reached? r idx :occurrence_decisions)
-                :patch-reviewed (reached? r idx :reviewer_patch)
-                :implementation-commit (= ":grounded-progress" (nth r 2))
-                :want-accounting (reached? r idx :want_outcome)
-                :applications-computed (reached? r idx :pattern_applications)
-                :prior-published (reached? r idx :pattern_evidence_prior)}
-               chain-result (chart/main-chain-depth chart/main-chain stage-presence)
+               stage-presence (stage-presence rec)
+               chain-result (chart/main-chain-depth chart/main-chain stage-presence
+                                                     chart/main-chain-record-gaps)
                usage (:registered-run/model-usage rec)
                counts (zipmap [:reached :progressed :blocked :untouched :checkbox-only] (map nval (subvec r 3 8)))
                selected (when (every? some? (vals counts)) (reduce + (vals counts)))
@@ -103,6 +125,7 @@
                              :locators-sha256 locator-sha}
             :depth (:depth chain-result)
             :out-of-order-present (:out-of-order-present chain-result)
+            :main-chain-record-gaps (:record-gaps chain-result)
             :arrows (into (sorted-map) (map-indexed (fn [i loc]
                          [(ids i) (cell (nth r (+ 10 i)) (reached? r idx (:from loc)) loc)]) locators))
             :counts (merge {:wants-selected (chart/recorded-or selected)
@@ -125,6 +148,7 @@
   (spit trend
         (str "# WM chart trend\n\n"
              "Caveat: locator inconsistencies remain unaudited for `" (str/join "`, `" caveat-arrows) "`.\n\n"
+             "Main-chain record gap: `wants-censused` has no at-stage record and is skipped for depth.\n\n"
              "| Run | Final stage | Outcome | Reached/selected | Blocked | Applications | Prior changed | Tokens |\n|---|---|---|---:|---:|---:|---:|---:|\n"
              (str/join "\n" (for [r rows :let [c (:counts r) cost (:cost r)
                                                 tokens (reduce + 0 (keep #(when (number? %) %)
@@ -134,8 +158,9 @@
                                           (shown-number (:reached c)) (shown-number (:wants-selected c))
                                           (shown-number (:blocked c)) (shown-number (:applications c))
                                           (if (boolean? (:pattern-prior-changed c)) (if (:pattern-prior-changed c) 1 0) "") tokens)))
-             "\n\n## Per-day final-stage counts\n\n| Day | Final stage | Runs |\n|---|---|---:|\n"
+             "\n\n## Per-day final-stage counts\n\n| Day | Final stage | Runs | Early terminal outcomes / stop reasons |\n|---|---|---:|---|\n"
              (str/join "\n" (for [[d rs] (sort by-day)
-                                    [stage n] (sort (frequencies (map #(get-in % [:depth :stage]) rs)))]
-                                  (format "| %s | %s | %d |" d stage n))) "\n"))
+                                    [stage stage-rows] (sort-by key (group-by #(get-in % [:depth :stage]) rs))]
+                                  (format "| %s | %s | %d | %s |" d stage (count stage-rows)
+                                          (or (before-cascade-summary stage-rows stage) "")))) "\n"))
   (prn {:rows (count rows) :jsonl (str jsonl) :trend (str trend)}))

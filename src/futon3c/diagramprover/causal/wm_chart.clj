@@ -13,20 +13,24 @@
    :implementation-commit :want-accounting :applications-computed
    :prior-published])
 
+(def main-chain-record-gaps #{:wants-censused})
+
 (defn main-chain-depth
   "Return the contiguous prefix depth and any later evidence after its first gap."
-  [chain present]
-  (let [first-missing (or (first (keep-indexed (fn [i stage]
+  [chain present record-gaps]
+  (let [effective (vec (remove record-gaps chain))
+        first-missing (or (first (keep-indexed (fn [i stage]
                                                  (when-not (true? (get present stage)) i))
-                                               chain))
-                          (count chain))
-        depth-index (dec first-missing)
-        later (->> (drop first-missing chain)
+                                               effective))
+                          (count effective))
+        depth-stage (get effective (dec first-missing))
+        later (->> (drop first-missing effective)
                    (filter #(true? (get present %)))
                    (mapv name))]
-    {:depth {:stage (some-> (get chain depth-index) name)
-             :index depth-index}
-     :out-of-order-present later}))
+    {:depth {:stage (some-> depth-stage name)
+             :index (.indexOf chain depth-stage)}
+     :out-of-order-present later
+     :record-gaps (mapv name (filter record-gaps chain))}))
 
 (defn recorded-or [x] (if (some? x) x not-recorded))
 

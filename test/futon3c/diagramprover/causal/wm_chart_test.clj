@@ -25,6 +25,20 @@
                                      {:started true
                                       :wants-censused true
                                       :selection-made false
-                                      :cascade-built true})]
+                                      :cascade-built true}
+                                     #{})]
     (is (= {:stage "wants-censused" :index 1} (:depth result)))
     (is (= ["cascade-built"] (:out-of-order-present result)))))
+
+(deftest unrecorded-stage-does-not-break-depth
+  (let [chain [:started :wants-censused :selection-made :cascade-built
+               :squares-answered :decisions-made]
+        result (sut/main-chain-depth chain
+                                     {:started true
+                                      :selection-made true
+                                      :cascade-built true
+                                      :squares-answered true}
+                                     #{:wants-censused})]
+    (is (= {:stage "squares-answered" :index 4} (:depth result)))
+    (is (= ["wants-censused"] (:record-gaps result)))
+    (is (empty? (:out-of-order-present result)))))
