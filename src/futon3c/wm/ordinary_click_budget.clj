@@ -199,7 +199,12 @@
   ;; clicks for that witness, not a general renewal.  One was consumed before
   ;; the exhausted-budget preflight exposed that the grant had not yet been
   ;; entered here; the remaining two complete the same declared sequence.
-  391)
+  ;; Joe to codex-23, 2026-12-20: "Click allocation is up to me, please add 50
+  ;; available click credits to the counter now". At issue time the durable
+  ;; counter was 391 allocated / 391 consumed / 0 available, so this raises
+  ;; cumulative allocation by 50 to 441 without resetting or relabelling any
+  ;; historical charge. No click is issued by this administrative change.
+  441)
 (defn configured-ledger-path
   "Resolve the click-consumption ledger under futon2's configured data root."
   [data-root code-root]
