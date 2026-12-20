@@ -63,3 +63,13 @@
                  (proposal basis :offer-zero-candidates (str family "/*")
                            :negative-only-family session-threshold negative))]
     (vec (sort-by :id (concat basic offers)))))
+
+(defn proposal-key [record]
+  (let [c (:asserted-content record)]
+    [(:basis c) (:proposal/kind c) (:pattern-id c)]))
+
+(defn without-open
+  "Keep only proposals whose basis/kind/pattern key has no open record."
+  [proposals open-records]
+  (let [open (set (map proposal-key open-records))]
+    (filterv #(not (contains? open (proposal-key %))) proposals)))

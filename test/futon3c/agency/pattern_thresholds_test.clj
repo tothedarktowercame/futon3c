@@ -32,3 +32,7 @@
   (is (= :text-fault
          (get-in (first (sut/proposals :turn-use [(obs "t1" "s1" :rejected-text)]))
                  [:asserted-content :proposal/kind]))))
+
+(deftest an-open-kind-and-pattern-is-not-proposed-again
+  (let [p (first (sut/proposals :turn-use [(obs "t1" "s1" :rejected-text)]))]
+    (is (empty? (sut/without-open [p] [p])))))
