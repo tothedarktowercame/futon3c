@@ -78,6 +78,15 @@ The changed canonical namespaces were reloaded into the master futon3c JVM and t
 
 The follow-up slice adds `futon3c.agency.pattern-maintenance`. An `adapted` use adds a `?evidence(adaptation)` line carrying the turn id and explanation inside the shown pattern's THEN clause. It resolves both standalone flexiargs and an exact `@arg` section in a multiarg; compares the section bytes with the sha shown to the agent; parses every resulting block through `futon.flexiarg.projection`; and atomically replaces the file only after those checks pass. The turn record retains an applied or typed-refusal receipt under `pattern_maintenance`. A stale revision and a pattern that was not actually shown are tested bad cases. This editor was reloaded and the live listener re-registered on 2026-12-16.
 
+**2026-12-20 correction.** `automatic_application_is_gated` was false from
+2026-12-16 until this correction: live listener wiring passed `adapt!`
+unconditionally. The pattern-text consumer is now independently off by default;
+an adapted observation receives a `:withheld :text-consumer-gate-off` receipt
+containing the proposed pattern id, shown digest, and evidence line without
+editing the library. Explicitly enabling that consumer restores the existing
+compare-and-swap and validation path. This establishes the fact for the text
+consumer only; no selection-consumer gate or diagnosis record is claimed here.
+
 ## Invariants
 
 - The donkey's per-frame pick/show/use loop is an input and is not reopened here.

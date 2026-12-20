@@ -25,12 +25,35 @@
     (let [shown-lines (->> (str/split-lines (slurp file))
                            (drop-while #(not= "@arg p/a" (str/trim %))) rest
                            (take-while #(not (str/starts-with? (str/triml %) "@arg "))))
-          result (sut/adapt! (.getPath root) (turn "p/patterns.multiarg, @arg p/a" (sha shown-lines)))
+          result (binding [sut/*text-consumer-enabled?* true]
+                   (sut/consume! (.getPath root)
+                                 (turn "p/patterns.multiarg, @arg p/a" (sha shown-lines))))
           after (slurp file)]
       (is (= :applied (:status result)))
       (is (str/includes? after "?evidence(adaptation): turn-adapt — used the rule for a narrower case"))
       (is (= 1 (count (re-seq #"leave me alone" after)))))
     (let [before (slurp file)
-          result (sut/adapt! (.getPath root) (turn "p/patterns.multiarg, @arg p/a" "stale"))]
+          result (binding [sut/*text-consumer-enabled?* true]
+                   (sut/consume! (.getPath root)
+                                 (turn "p/patterns.multiarg, @arg p/a" "stale")))]
       (is (= :refused-stale (:status result)))
       (is (= before (slurp file)) "a stale adaptation cannot change the library"))))
+
+(deftest text-consumer-is-off-by-default-and-retains-the-proposed-change
+  (let [root (.toFile (java.nio.file.Files/createTempDirectory
+                       "pattern-maintenance-gated-"
+                       (make-array java.nio.file.attribute.FileAttribute 0)))
+        dir (io/file root "p") file (io/file dir "a.flexiarg")
+        lines ["@arg p/a" "! conclusion: A" "  + IF: situation" "  + THEN: act"]
+        body (str (str/join "\n" lines) "\n")]
+    (.mkdirs dir)
+    (spit file body)
+    (let [receipt (sut/consume! (.getPath root) (turn "p/a.flexiarg" (sha lines)))]
+      (is (= {:status :withheld
+              :reason :text-consumer-gate-off
+              :pattern-id "p/a"
+              :shown-sha256 (sha lines)
+              :evidence-line
+              "?evidence(adaptation): turn-adapt — used the rule for a narrower case"}
+             receipt))
+      (is (= body (slurp file)) "the off gate leaves canonical pattern text byte-identical"))))

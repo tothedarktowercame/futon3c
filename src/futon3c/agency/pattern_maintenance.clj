@@ -8,6 +8,33 @@
 
 (def ^:private write-lock (Object.))
 
+(def ^:dynamic *text-consumer-enabled?*
+  "Off until the typed/withheld inference result and diagnosis replay required
+   by E-pattern-monkey exist. Tests and an explicit live activation may bind or
+   alter this var; merely publishing feedback never enables canonical edits."
+  false)
+
+(defn text-consumer-enabled? [] (true? *text-consumer-enabled?*))
+
+(defn- evidence-line [turn]
+  (str "?evidence(adaptation): " (:id turn) " — "
+       (str/replace (str (get-in turn [:pattern_use :text])) #"\s+" " ")))
+
+(defn withheld-receipt
+  "Describe the canonical text change that the disabled consumer withheld."
+  [turn]
+  (let [use (:pattern_use turn)
+        pattern (:pattern use)
+        render (last (filter #(= pattern (get-in % [:shown_text :pattern]))
+                             (:proposed_patterns turn)))]
+    (if-not (and (= "line" (:source use)) (= "adapted" (:outcome use)))
+      {:status :not-applicable}
+      {:status :withheld
+       :reason :text-consumer-gate-off
+       :pattern-id pattern
+       :shown-sha256 (get-in render [:shown_text :sha256])
+       :evidence-line (evidence-line turn)})))
+
 (defn- sha [lines]
   (digest/sha256-hex (.getBytes (str/join "\n" lines) "UTF-8")))
 
@@ -96,3 +123,11 @@
                              :new-sha256 (sha (if (str/includes? (str (:path shown)) ", @arg ")
                                                revised all))}
                             (finally (Files/deleteIfExists tmp))))))))))))))))
+
+(defn consume!
+  "Apply one text adaptation only when its independent consumer gate is on.
+   The off path is still a durable, inspectable decision for the turn record."
+  [library turn]
+  (if (text-consumer-enabled?)
+    (adapt! library turn)
+    (withheld-receipt turn)))

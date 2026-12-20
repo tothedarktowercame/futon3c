@@ -1,5 +1,6 @@
 (ns futon3c.agency.pattern-use-test
   (:require [clojure.test :refer [deftest is testing]]
+            [futon3c.agency.pattern-maintenance :as maintenance]
             [futon3c.agency.pattern-use :as pattern-use]
             [futon3c.agency.prompt-line :as prompt-line]
             [futon3c.xiang.turn-store :as turn-store]))
@@ -25,6 +26,31 @@
 ;; written to the fixed form.
 (def live-line
   "Pattern devmap-coherence/ifr-f0-sati: adapted — its THEN asks that the mindful ground be \"observable rather than assumed\"; the pilot log applies that to 驴's work, though the pattern itself is about FUTON0's vitality signals.")
+
+(deftest start-live-withholds-the-text-consumer-by-default
+  (let [configured (atom nil)
+        adapt-calls (atom 0)]
+    (with-redefs [pattern-use/start! #(reset! configured %)
+                  maintenance/adapt! (fn [_ _]
+                                       (swap! adapt-calls inc)
+                                       {:status :applied})]
+      (pattern-use/start-live!)
+      (let [receipt ((:maintenance-writer @configured)
+                     "/unused"
+                     {:id "turn-gated"
+                      :pattern_use {:source "line" :pattern "p/a"
+                                    :outcome "adapted" :text "narrower case"}
+                      :proposed_patterns
+                      [{:shown_text {:pattern "p/a" :path "p/a.flexiarg"
+                                     :sha256 "shown-sha"}}]})]
+        (is (= {:status :withheld
+                :reason :text-consumer-gate-off
+                :pattern-id "p/a"
+                :shown-sha256 "shown-sha"
+                :evidence-line
+                "?evidence(adaptation): turn-gated — narrower case"}
+               receipt))
+        (is (zero? @adapt-calls) "the canonical text writer was not invoked")))))
 
 (deftest the-fixed-form-is-read-from-the-end-of-a-reply
   (let [use (pattern-use/use-for

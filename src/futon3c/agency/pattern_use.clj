@@ -214,7 +214,7 @@
                           (when-let [schedule (get-in (service) [:config :schedule!])]
                             (schedule delay thunk)))
              :feedback-writer pattern-feedback/write!
-             :maintenance-writer maintenance/adapt!
+             :maintenance-writer maintenance/consume!
              :pattern-library "/home/joe/code/futon3/library"
              :feedback-config (fn []
                                 (assoc (pattern-feedback/default-config)
