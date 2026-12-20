@@ -36,10 +36,10 @@
   ;; tolerated; the words and their order are fixed, and the id must be a
   ;; library id with a slash ("Pattern use: applied x/y" named a pattern
   ;; called "use" before this was required).
-  #"^[*_`>\s]*Pattern\s+[`~]?([\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+)`?\s*:\s*[*_`]*(applied|adapted|rejected\s*\(text\)|rejected|obvious)[*_`]*\s*(?:[—–:-]+\s*)?(.*)$")
+  #"^[*_`>\s]*(?:(?i:(candidate|none))\s*:[*_`\s]*)?Pattern\s+[`~]?([\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+)`?\s*:\s*[*_`]*(applied|adapted|rejected\s*\(text\)|rejected|obvious)[*_`]*\s*(?:[—–:-]+\s*)?(.*)$")
 
 (def ^:private choice-line-re
-  #"^[*_`>\s]*Pattern\s+choice\s*:\s*[`~]?([^\s`]+)`?\s*(?:[—–:-]+\s*)?(.*)$")
+  #"^[*_`>\s]*(?:(?i:(candidate|none))\s*:[*_`\s]*)?Pattern\s+choice\s*:\s*[`~]?([^\s`]+)`?\s*(?:[—–:-]+\s*)?(.*)$")
 
 (defn- plain-id [v]
   (some-> v str (str/replace #"^~" "") (str/replace #"\?$" "")))
@@ -52,7 +52,7 @@
 
 (defn parse-choice-line [reply]
   (some (fn [line]
-          (when-let [[_ raw text] (re-matches choice-line-re (str/trim line))]
+          (when-let [[_ _label raw text] (re-matches choice-line-re (str/trim line))]
             {:choice (if (= "none" raw) "none" "pattern")
              :pattern (when-not (= "none" raw) (plain-id raw))
              :text (str/trim (str/replace (str text) #"[*_`]+$" ""))}))
@@ -63,7 +63,7 @@
    Text faults retain outcome \"rejected\" and add :rejection_kind \"text\"."
   [reply]
   (some (fn [line]
-          (when-let [[_ id raw-outcome text] (re-matches line-re (str/trim line))]
+          (when-let [[_ _label id raw-outcome text] (re-matches line-re (str/trim line))]
             (let [text-fault? (str/ends-with? raw-outcome "(text)")]
               (cond-> {:pattern id
                        :outcome (if text-fault? "rejected" raw-outcome)

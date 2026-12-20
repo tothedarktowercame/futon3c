@@ -27,6 +27,12 @@
 (def live-line
   "Pattern devmap-coherence/ifr-f0-sati: adapted — its THEN asks that the mindful ground be \"observable rather than assumed\"; the pilot log applies that to 驴's work, though the pattern itself is about FUTON0's vitality signals.")
 
+(def claude-67-turn-12-line
+  "candidate: Pattern devmap-coherence/ifr-f0-sati: rejected — it concerns FUTON0 vitality telemetry; this turn was a permission grant for KVM access.")
+
+(def claude-51-turn-27-line
+  "candidate: Pattern self-heal/locate-the-producer-first: applied — I read the launcher to find the one `timeout` call before proposing a fix, and the fix makes the command optional instead of assuming macOS has it.")
+
 (deftest start-live-withholds-the-text-consumer-by-default
   (let [configured (atom nil)
         adapt-calls (atom 0)]
@@ -60,6 +66,32 @@
     (is (= "devmap-coherence/ifr-f0-sati" (:pattern use)))
     (is (re-find #"^its THEN asks" (:text use)))
     (is (= "驴/previous-round" (:pick_source use)))))
+
+(deftest prompt-labelled-live-lines-are-fixed-form-uses
+  (doseq [[pattern line outcome]
+          [["devmap-coherence/ifr-f0-sati" claude-67-turn-12-line "rejected"]
+           ["self-heal/locate-the-producer-first" claude-51-turn-27-line "applied"]]]
+    (let [use (pattern-use/use-for (record pattern line))]
+      (is (= "line" (:source use)) line)
+      (is (= pattern (:pattern use)) line)
+      (is (= outcome (:outcome use)) line))))
+
+(deftest labelled-and-unlabelled-none-lines-are-the-same-choice
+  (doseq [line ["Pattern choice: none — no candidate fits"
+                "none: Pattern choice: none — no candidate fits"
+                "`NONE:` Pattern choice: none — no candidate fits"]]
+    (let [choice (pattern-use/choice-for (record "x/y" line))]
+      (is (= "line" (:source choice)) line)
+      (is (= "none" (:choice choice)) line))))
+
+(deftest prompt-label-is-optional-case-insensitive-and-does-not-change-the-line-kind
+  (let [use (pattern-use/use-for
+             (record "x/y" "**Candidate:** Pattern x/y: adapted — narrower"))
+        mismatched (pattern-use/choice-for
+                    (record "x/y" "candidate: Pattern choice: none — no fit"))]
+    (is (= "line" (:source use)))
+    (is (= "adapted" (:outcome use)))
+    (is (= "none" (:choice mismatched)))))
 
 (deftest each-outcome-word-and-light-markup-are-accepted
   (doseq [[line outcome] [["Pattern x/y: applied — did it" "applied"]

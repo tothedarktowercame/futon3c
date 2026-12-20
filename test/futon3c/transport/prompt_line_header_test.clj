@@ -284,10 +284,12 @@
         header (header-for library "x/real")]
     (is (str/includes?
          header
-         (str "End your reply with exactly one fixed-form line:\n"
-              "  candidate: Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
+         (str "End your reply with exactly one fixed-form line.\n"
+              "If you chose a candidate, the line is:\n"
+              "  Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
               " — <what it changed, or why you rejected it>\n"
-              "  none: Pattern choice: none — <why no candidate fits>\n")))
+              "If no candidate fits, the line is:\n"
+              "  Pattern choice: none — <why no candidate fits>\n")))
     (is (not (str/includes? header "Pattern choice: <candidate-id>")))))
 
 (deftest three-ranked-cards-and-none-are-presented
