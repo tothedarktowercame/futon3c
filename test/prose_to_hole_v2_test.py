@@ -70,6 +70,24 @@ class FinalizeTest(unittest.TestCase):
     def finalize(self):
         return v2.finalize(self.draft, ADAPTER, code=self.code)
 
+    def test_two_residuals_on_one_excerpt_get_distinct_keys(self):
+        import copy as _c
+        second = _c.deepcopy(self.draft["entry"]["residuals"][0]); second["id"] = "R2"
+        second["question"] = "Whose maintenance keeps the completed change working?"
+        self.draft["entry"]["residuals"].append(second)
+        self.draft["cites"]["R2"] = _c.deepcopy(self.draft["cites"]["R1"])
+        record = self.finalize()[0]
+        keys = [r["residual_key"] for r in record["entry"]["residuals"]]
+        self.assertEqual(len(set(keys)), 2)
+        self.assertEqual(gate.check_v2(record, code=self.code), [])
+
+    def test_judged_required_operator_on_value_missing_stands(self):
+        r = self.draft["entry"]["residuals"][0]
+        del r["next_operation"], r["completion_predicate"]
+        r["actionability"], r["resolver"] = "required-operator", "operator"
+        record = self.finalize()[0]
+        self.assertEqual(record["entry"]["residuals"][0]["actionability"], "required-operator")
+
     def test_finalize_output_passes_gate(self):
         records = self.finalize()
         self.assertEqual(len(records), 1)

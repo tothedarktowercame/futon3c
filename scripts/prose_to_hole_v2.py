@@ -153,6 +153,7 @@ def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced
     cites = {}
     provenance = source.get("provenance", "committed")
     verdict = "historical" if provenance in {"sha-only", "unplaced"} else "proposal-valid"
+    used_keys = set()
     for original_residual, original_cite in pairs:
         residual = copy.deepcopy(original_residual)
         cite = copy.deepcopy(original_cite)
@@ -189,7 +190,8 @@ def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced
                 residual["actionability"] = "required-operator"
                 defaulted.append("actionability")
         elif not (residual.get("next_operation") and residual.get("completion_predicate")):
-            if residual.get("actionability") != "preparation":
+            # only an unbounded "advanceable" (or none) is forced down; a judged required-operator stands
+            if residual.get("actionability") in (None, "", "advanceable"):
                 residual["actionability"] = "preparation"
                 defaulted.append("actionability")
         else:
@@ -200,8 +202,15 @@ def _record(draft, adapter, path, pairs, source, data, code, historical_unplaced
             residual["defaulted"] = defaulted
         if "checklist_links" in residual:
             residual["checklist_links"] = _checklist_links(residual["checklist_links"], code)
-        residual["residual_key"] = _residual_key(
-            subject_id, path, cite["anchor"], hole, cite["excerpt"], cite["occurrence"])
+        # Two residuals may cite the same excerpt (one passage, two distinct wants). The occurrence
+        # counter is the agreed discriminator, so it is bumped past any key already taken here.
+        while True:
+            residual["residual_key"] = _residual_key(
+                subject_id, path, cite["anchor"], hole, cite["excerpt"], cite["occurrence"])
+            if residual["residual_key"] not in used_keys:
+                break
+            cite["occurrence"] += 1
+        used_keys.add(residual["residual_key"])
         entry["residuals"].append(residual)
         cites[rid] = cite
     record = {"schema": gate.SCHEMA_V2, "vocab_version": VOCAB_VERSION,
