@@ -88,10 +88,14 @@
                usage (:registered-run/model-usage rec)
                counts (zipmap [:reached :progressed :blocked :untouched :checkbox-only] (map nval (subvec r 3 8)))
                selected (when (every? some? (vals counts)) (reduce + (vals counts)))
-               application-path (cond (contains? (:d-task-enactment rec) :applications) [:d-task-enactment :applications]
+               application-path (cond (contains? (get-in rec [:cascade-feedback :patterns]) :applications)
+                                      [:cascade-feedback :patterns :applications]
+                                      (contains? (:d-task-enactment rec) :applications) [:d-task-enactment :applications]
                                       (contains? (:enactment-record rec) :applications) [:enactment-record :applications])
                applications (if application-path (count (get-in rec application-path)) chart/not-recorded)
-               cascade (get-in rec [:want-selection :after-selection :entry :canonical-cascade])]
+               cascade (get-in rec [:want-selection :after-selection :entry :canonical-cascade])
+               occurrences (or (some-> cascade :structural :nodes count)
+                               (some-> cascade :precedence count))]
            {:run-id run-id :start-time (chart/recorded-or start) :terminal-outcome (nth r 2)
             :stop-reason (chart/recorded-or (or (get-in rec [:failure :reason]) (get-in rec [:terminal-receipt :reason])))
             :pins (chart/pins rec nil)
@@ -101,7 +105,7 @@
             :arrows (into (sorted-map) (map-indexed (fn [i loc]
                          [(ids i) (cell (nth r (+ 10 i)) (reached? r idx (:from loc)) loc)]) locators))
             :counts (merge {:wants-selected (chart/recorded-or selected)
-                            :cascade-occurrences (chart/recorded-or (some-> cascade :precedence count))
+                            :cascade-occurrences (chart/recorded-or occurrences)
                             :use-rows chart/not-recorded :applications applications
                             :pattern-prior-changed
                             (if-let [diff (:pattern-graph-diff rec)]
@@ -123,8 +127,8 @@
              "| Run | Depth | Reached/selected | Blocked | Applications | Prior changed | Tokens |\n|---|---:|---:|---:|---:|---:|---:|\n"
              (str/join "\n" (for [r rows :let [c (:counts r) cost (:cost r)
                                                 tokens (reduce + 0 (keep #(when (number? %) %)
-                                                                         [(get-in cost [:author :input-tokens])
-                                                                          (get-in cost [:reviewer :input-tokens])]))]]
+                                                                         [(get-in cost [:author :total-tokens])
+                                                                          (get-in cost [:reviewer :total-tokens])]))]]
                                   (format "| %s | %d | %s/%s | %s | %s | %s | %d |" (:run-id r) (get-in r [:depth :index])
                                           (shown-number (:reached c)) (shown-number (:wants-selected c))
                                           (shown-number (:blocked c)) (shown-number (:applications c))

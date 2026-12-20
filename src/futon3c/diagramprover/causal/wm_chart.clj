@@ -35,6 +35,7 @@
     {:jobs (count jobs)
      :input-tokens (if (seq jobs) (reduce + 0 (map #(or (:input-tokens %) 0) jobs)) not-recorded)
      :output-tokens (if (seq jobs) (reduce + 0 (map #(or (:output-tokens %) 0) jobs)) not-recorded)
+     :total-tokens (if (seq jobs) (reduce + 0 (map #(or (:total-tokens %) 0) jobs)) not-recorded)
      :wall-ms (recorded-or wait-ms)}))
 
 (defn pins [record mission-path]
