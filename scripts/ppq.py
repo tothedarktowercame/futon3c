@@ -299,6 +299,8 @@ def prompt_for(item, parent, attempt, can_split=True, base="linux-parity", pass_
     if parent:
         sub = (f"This is a subtype of the gap type: {parent['form']}\n"
                f"Subtype selector (which places belong to it): {item['selector']}\n")
+    elif item["gap_kind"] == "gapmark" and item["selector"]:
+        sub = f"What this item is (printed gap marks, Joe 2026-12-20: these come first): {item['selector']}\n"
     if item["form"].startswith(BUNDLE):
         sub = ("This is a BUNDLE of small gap families, packed into one item so each does not cost a whole\n"
                "session. Work through them in order. One commit per family on the same branch; for 'fix' report\n"
