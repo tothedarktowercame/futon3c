@@ -67,20 +67,24 @@
 (defn feedback-observations
   "Normalize graph feedback joined by the caller to session/focus metadata."
   [records]
-  (mapv (fn [record]
-          (let [content (:asserted-content record)
-                outcome (keyword (str (:outcome content)))
-                outcome (if (= outcome :rejected)
-                          (if (= "text" (str (:rejection-kind content)))
-                            :rejected-text :rejected-scope)
-                          outcome)]
-            {:basis :feedback :feedback-id (:id record)
-             :turn-id (:turn-id record) :session-id (:session-id record)
-             :focus-id (:focus-id record) :pattern (:pattern-id content)
-             :shown-pattern (:pattern-id content) :shown-primary? true
-             :outcome outcome :shown-score (:shown-score content)
-             :candidate-count (count (:candidate-ids content))
-             :shown-sha256 (:shown-sha256 record)})) records))
+  (mapcat (fn [record]
+            (let [content (:asserted-content record)
+                  outcome (keyword (str (:outcome content)))
+                  outcome (if (= outcome :rejected)
+                            (if (= "text" (str (:rejection-kind content)))
+                              :rejected-text :rejected-scope)
+                            outcome)
+                  ids (vec (or (seq (:candidate-ids content)) [(:pattern-id content)]))
+                  primary (first ids)]
+              (for [shown-id ids]
+                {:basis :feedback :feedback-id (:id record)
+                 :turn-id (:turn-id record) :session-id (:session-id record)
+                 :focus-id (:focus-id record) :pattern (:pattern-id content)
+                 :shown-pattern shown-id :shown-primary? (= shown-id primary)
+                 :outcome (when (= shown-id (:pattern-id content)) outcome)
+                 :shown-score (when (= shown-id (:pattern-id content)) (:shown-score content))
+                 :candidate-count (count ids)
+                 :shown-sha256 (:shown-sha256 record)}))) records))
 
 (defn observations [{:keys [basis records]}]
   (case basis
