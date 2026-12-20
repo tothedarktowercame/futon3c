@@ -82,6 +82,8 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "pass_ref": "",
             # end-of-cycle script (render, score, census refill); empty = bell checkpoint_agent instead
             "cycle_script": "", "cycle_running": "", "cycle_target": "22",
+            # when the last pass started: fixes after it name the pages the next pass re-renders
+            "pass_started": "",
             # No new dispatch while the 1-minute load average is at or above this
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
             "max_load": "26", "qc_max_running": "1",
