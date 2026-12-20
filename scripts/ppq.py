@@ -86,6 +86,9 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             # Quality checkpoint (Joe 2026-12-19): at this epoch second, or at this Claude weekly usage %
             # (read from voxterm /usage), stop dispatch and bell checkpoint_agent once to run the batch render.
             "integration_worktree": "",
+            # Where seats read per-page records, walks and checker rows (the latest full pass).
+            "pass_dir": "the archive rows, and the 23-page render at the base in "
+                        "~/storage/paperprinter-aligned/g4-data-fields.ilFr26/pass",
             "checkpoint_at": "", "checkpoint_usage_pct": "", "checkpoint_agent": "", "checkpoint_fired": ""}
 
 
@@ -283,7 +286,8 @@ def bundle(db, ids, label=None):
     return bid
 
 
-def prompt_for(item, parent, attempt, can_split=True, base="linux-parity"):
+def prompt_for(item, parent, attempt, can_split=True, base="linux-parity", pass_dir=None):
+    cfg_pass = pass_dir or DEFAULTS["pass_dir"]
     where = item["board_page"] or (parent and parent["board_page"]) or str(BOARD / "index.html")
     sub = ""
     if parent:
@@ -332,9 +336,8 @@ Do exactly ONE of these:
 
 Printing decisions already made (read before holding for a ruling; follow them):
   ~/code/futon3c/holes/labs/E-paperprinter-cleanup/ppq-printing-decisions.md
-Hard envelope: at most {cores} cores. Work from the retained records: the archive rows, and the 23-page
-render at the base in ~/storage/paperprinter-aligned/g4-data-fields.ilFr26/pass (records.jsonl, rows.json,
-walk.jsonl per page). Renders are expensive on a shared machine: only when a field you need is in
+Hard envelope: at most {cores} cores. Work from the retained records: {cfg_pass}
+(<page>.records.jsonl, rows-r1.json, walk.jsonl per page). Renders are expensive on a shared machine: only when a field you need is in
 neither (e.g. the lemma a gap mark names at the base), render at most 2 pages, render step only
 (~/storage/paperprinter-aligned/campaign/units/arg-proofs/bin/render-page.sh <worktree> <page> <outdir>),
 no dump.py, no score.py. No census or corpus-wide rerun.
@@ -342,6 +345,10 @@ The machine is shared and every process you start counts against your cores. Tes
 targeted test (`pytest -q <file> -k <name>`), never a directory or the whole suite, never `-n`/xdist.
 Search only named directories: never rg/grep/find over ~/storage, ~/code or ~ as a whole
 (~/storage is ~500 GB). No builds beyond `python -m py_compile` of files you changed.
+Keep command output small: everything a command prints stays in your context and is re-read on every
+later step, so one 40 KB dump early costs forty times over. Never cat or print a whole records.jsonl,
+walk.jsonl, rows file or large source file; select with jq/grep -m/sed -n to the lines you need, and end
+any command whose output you cannot bound with `| head -c 4000`.
 Budget: about 40 minutes. No corpus-wide runs, no other agents, no review rounds beyond the checks
 above. Report plainly; a short honest result is worth more than an exhaustive one.
 
@@ -885,7 +892,7 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             prompt = prompt_for({**dict(item), "cores": per}, parent, item["attempts"] + 1,
                                 can_split=(depth(db, item["id"]) < int(cfg(db, "max_split_depth"))
                                            and not item["form"].startswith(BUNDLE)),
-                                base=cfg(db, "base_ref"))
+                                base=cfg(db, "base_ref"), pass_dir=cfg(db, "pass_dir"))
         if dry:
             log.append((item["id"], f"would dispatch to {seat['name']}"))
             continue

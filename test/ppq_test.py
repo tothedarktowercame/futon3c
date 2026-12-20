@@ -49,6 +49,7 @@ class PpqTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)
         self.assertEqual(self.ag.resets, ["claude-90"])
         self.assertIn("TYPE A", self.ag.jobs["job-1"]["prompt"])
+        self.assertIn("| head -c 4000", self.ag.jobs["job-1"]["prompt"])  # output kept out of context
         self.assertEqual(self.state(self.a)[0], "running")
         ppq.tick(self.db, self.ag)  # seat busy: no second dispatch
         self.assertEqual(self.ag.n, 1)
