@@ -33,6 +33,17 @@ What should one work item be, as data, so that a War Machine (ours, or one readi
 - A source adapter per tracker. Our holes/ documents are one source, a Jira export would be another. Do not download Jira yet: the adapter should be easy, and the published public-Jira datasets (e.g. Montgomery et al., MSR 2022; availability and licence not yet checked) can be looked at as a second source.
 - The historical datasets have no agent logs. For the part about logs, our own Agency evidence is the only source we have.
 
+**Post-mint timer proposal (2026-12-20; proposal only).** The installed
+`giraffe-reread.service` currently calls the standalone CLI round, which can
+mint a run but skips the service's ordered post-mint path. Add one synchronous
+`reread-service/run-once-with-publication!` entry that performs the round, calls
+`giraffe-needs/write-run!` for a minted run, and only after that succeeds calls
+`preview-refresh/refresh!` to rewrite `party.json`; change
+`scripts/systemd/giraffe-reread.service` (and the installed user unit) to call
+that entry. Tests should prove needs publication precedes the party rewrite and
+that a failed needs publication leaves the party pointing at its prior run.
+Giraffe remains the sole run driver; War Machine and 猴 remain readers.
+
 ## Not yet decided
 
 - Where the structure lives (substrate, files, or both), and whether it replaces or projects the existing M/E/T documents.

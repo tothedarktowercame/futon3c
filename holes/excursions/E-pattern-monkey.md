@@ -95,6 +95,11 @@ Joe: "in general I feel like we need some kind of pattern leaderboard or whateve
 
 **The board.** A read-only view over feedback records, one row per pattern: times shown; applied; adapted; rejected (scope); rejected (text); obvious; and "none chosen while this pattern was the shown primary". Counts are also given by distinct session and by focus (mission), because the rules below depend on both.
 
+**Why feedback stopped (G1, 2026-12-20).** The
+`E-paperprinter-full-run` needs claim reached the 200-attestation page limit at
+2026-12-13T03:00:27Z. The reader correctly refuses a full page whose
+completeness it cannot prove; futon1b's attestations endpoint has no cursor.
+
 **Threshold rules.** Each rule writes a proposal record for 猴 (a diagnosis in the sense of `:hou/pattern-feedback-v1`: `:pattern-text`, `:selection` or `:both`, citing the turns counted). A proposal changes nothing by itself; applying it is the separate, independently gated step described under "Application protocol".
 
 | Evidence | Proposal |
@@ -114,10 +119,10 @@ Counting rules: a threshold counts distinct sessions, not turns (one agent rejec
 - A "none" is evidence about the OFFER, not about a pattern: the block cost prompt tokens and a line of reply and changed nothing. The board therefore also reports, for turns ending "none" or scope-rejected against turns ending applied or adapted: the shown score, the retrieval source (驴/m40 or plain retrieval), the pattern family, the number of candidates, and the kind of operator turn (for example a short approval such as "OK" or "yes you may"). Where those separate the two groups, 猴 proposes an offer rule ("show no block when ..."), as a proposal record like the others. First look, one session only (claude-67, 2026-12-20): the score alone does not separate them (adapted at 0.22 and 0.54, none at 0.20 to 0.51); family does better (`iiching/exotype-*`, `devmap-coherence/ifr-*` and `stack-coherence/futon1-determinism` were offered repeatedly on unrelated turns and never used). This needs the caught-up data, not one session.
 
 **Order of work (one behaviour per packet; codex-78).**
-1. Catch-up of turns since 12-16 (dry run, review, real run), text gate off.
+1. [x] Catch-up of turns since 12-16 (dry run, review, real run), text gate off — `57ac4bc68`.
 2. Feedback waits or reconciles until the focus header exists, so the 99 turns and their successors are not missing from the board.
-3. The board (read-only).
-4. Threshold proposal records (no edits, no selection change).
+3. [x] The board (read-only) — `1792e52f8` (interim `:turn-use` basis while G1 is open).
+4. [x] Threshold proposal records (no edits, no selection change) — `f38e34886`, `1df5b8ca6`.
 5. The paired replay for the first two room facts (typed channel present versus withheld).
 6. Adjudication receipts and the separately gated selection consumer; then the room's last two facts.
 7. A job-keyed writer for War Machine occurrence use rows (futon2 `58b7e7e01`, diagnostic only by Joe's ruling), using the same outcome vocabulary, so War Machine author jobs appear on the same board without becoming a machine input.
