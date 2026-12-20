@@ -269,9 +269,13 @@
                              (get-in (live-service) [:config :store])))})
 
 (defn reconcile-live!
-  "Run one reconciliation pass using the canonical serving configuration."
+  "Run one reconciliation pass and keep checking while exact headers are absent."
   []
-  (reconcile-focus-absent! (live-options)))
+  (let [opts (live-options)
+        result (reconcile-focus-absent! opts)]
+    (when (pos? (:pending result))
+      (schedule-reconcile! opts))
+    result))
 
 (defn start-live! []
   (start! (live-options)))
