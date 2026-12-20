@@ -1,0 +1,25 @@
+[{:from :operator_turn :to :candidates :kind :turn-field :path [:proposed_patterns] :metric :shown}
+ {:from :candidates :to :rerank :kind :turn-field :path [:lu_ranked :candidate_ids] :metric :rerank}
+ {:from :prior_rejections :to :rerank :kind :turn-field :path [:lu_ranked :rejections_shown]}
+ {:from :rerank :to :prompt_block :kind :derived :metric :shown}
+ {:from :pattern_text :to :prompt_block :kind :turn-field :path [:proposed_patterns :* :shown_text :sha256]}
+ {:from :operator_turn :to :agent_reply :kind :turn-field :path [:reply_text] :metric :reply}
+ {:from :prompt_block :to :agent_reply :kind :no-record}
+ {:from :agent_reply :to :use_line :kind :derived :metric :use-line}
+ {:from :prompt_block :to :use_line :kind :code-only}
+ {:from :use_line :to :parsed_use :kind :turn-field :path [:pattern_use] :metric :parsed-use :keyed? true}
+ {:from :operator_turn :to :focus_header :kind :graph-record :type-revision [:hou/focus 1]
+  :metric :focus-header :daily {"2026-12-10" 16 "2026-12-11" 13 "2026-12-12" 108 "2026-12-13" 38}}
+ {:from :giraffe_needs :to :focus_header :kind :incomplete-read :reason :attestation-cursor-unavailable}
+ {:from :parsed_use :to :feedback_record :kind :graph-record :type-revision [:pattern/feedback 2]
+  :metric :feedback :keyed? true :daily {"2026-12-10" 13 "2026-12-11" 8 "2026-12-12" 82 "2026-12-13" 37}}
+ {:from :focus_header :to :feedback_record :kind :graph-record :type-revision [:pattern/feedback 2] :metric :feedback}
+ {:from :parsed_use :to :recent_rejections :kind :turn-field :path [:lu_ranked :rejections_shown]}
+ {:from :recent_rejections :to :next_rerank :kind :turn-field :path [:lu_ranked]}
+ {:from :feedback_record :to :maintenance_receipt :kind :turn-field :path [:pattern_maintenance]}
+ {:from :text_gate :to :maintenance_receipt :kind :code-only}
+ {:from :maintenance_receipt :to :next_pattern_text :kind :turn-field :path [:pattern_maintenance :new-sha256]}
+ {:from :feedback_record :to :board :kind :derived}
+ {:from :parsed_use :to :board :kind :derived}
+ {:from :board :to :proposals :kind :graph-record :type-revision [:pattern/threshold-proposal 1]}
+ {:from :pattern_text :to :next_pattern_text :kind :turn-field :path [:pattern_maintenance :new-sha256]}]
