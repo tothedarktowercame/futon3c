@@ -1,0 +1,40 @@
+{:schema :diagramprover/source-roles-v1
+ :roles
+ [{:id :run-adoption-profile :status :fact-to-add
+   :citation "E-wm-causal-harness-and-adoption.md section 10; absent profile is not inferred"}
+  {:id :generic-trial-record :status :specified
+   :citation "DarkTower/AIF/RunRecord.lean TrialRecord; DR-1 data/wm-runs and data/wm-learning-trials"}
+  {:id :generic-model-tables :status :specified
+   :citation "DarkTower/AIF/Turn.lean Trial and LifecycleClickModel.lean ClickModel"}
+  {:id :generic-learning-counts :status :specified
+   :citation "DarkTower/AIF/RunRecord.lean CountsValid; DR-1 data/wm-learning"}
+  {:id :live-field-publication :status :specified
+   :citation "LiveField.LiveFieldPublication; DR-1 ~/storage/giraffe"}
+  {:id :selected-live-source :status :specified
+   :citation "LiveField.ClickRecord.selectedSource; DR-1 futon1b entity APIs"}
+  {:id :mission-reading :status :specified
+   :citation "LifecycleTurn.MissionReading; DR-1 ~/storage/wm-target-readings"}
+  {:id :reading-authority :status :fact-to-add
+   :citation "Requirements.ReadingAuthority and E-wm-spec-conformance-retract.md Facts to ADD"}
+  {:id :lifecycle-click-record :status :specified
+   :citation "LifecycleTurn.LifecycleClickFacts; DR-1 data/wm-runs"}
+  {:id :lifecycle-state :status :specified
+   :citation "LifecycleTurn.LifecycleState; E-wm-spec-conformance-retract.md specified lifecycle facts"}
+  {:id :instrument-calibration :status :fact-to-add
+   :citation "E-wm-spec-conformance-retract.md instrument calibration fact to ADD"}
+  {:id :parameter-authority :status :fact-to-add
+   :citation "E-wm-spec-conformance-retract.md parameter authority fact to ADD"}
+  {:id :job-token-metering-old-record :status :old-record-only
+   :citation "L6a finding; [:registered-run/model-usage :jobs] retains job id/role/tokens, not lifecycle instrument or step cost"}
+  {:id :independent-judgment :status :specified
+   :citation "LifecycleTurn.BoundaryValid and LifecycleProperties P1"}
+  {:id :lifecycle-breadcrumb-store :status :unsettled
+   :citation "DR-1 Hazel demo and reading store; no canonical lifecycle store yet"}
+  {:id :construction-record :status :specified
+   :citation "CascadeBuild and DR-1 data/wm-executable-cascades + wm-execution-journals"}
+  {:id :three-layer-profile-record :status :specified
+   :citation "ActiveInferenceProfile; DR-1 data/wm-runs replacement role"}
+  {:id :lean-verdict-receipt :status :specified
+   :citation "Joe machine Lean authority; E-wm-causal-harness-and-adoption.md section 8"}
+  {:id :clojure-a0-verdict :status :planned
+   :citation "E-wm-causal-harness-and-adoption.md sections 7-8; mirror of TrialRecord.Valid"}]}

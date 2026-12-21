@@ -1,0 +1,37 @@
+DPS-2 packet 1 — schema checker and manifests
+Date: 2026-12-21
+
+Command:
+bb -cp src holes/excursions/causal/aligned/check.clj holes/excursions/causal/aligned/wm-layered-v1.json holes/excursions/causal/aligned/adoption-order.edn holes/excursions/causal/aligned/lean-cover.edn holes/excursions/causal/aligned/source-roles.edn /home/joe/code/mathlib4
+
+Output:
+MODEL SPEC OK: wm-layered-v1; 66 variables, 108 arrows, 34 Lean clauses, 19 source roles; 66 Lean declarations at 1abee640e8bdbd5b944edd79b86dcb85b84a20ae
+
+Command:
+clojure -M:test -n futon3c.diagramprover.causal.aligned-check-test
+
+Output:
+Testing futon3c.diagramprover.causal.aligned-check-test
+Ran 5 tests containing 11 assertions.
+0 failures, 0 errors.
+
+The bad cases remove a variable level, add an A5 -> A0 arrow, remove the
+RuledClauses-c cover row, name an unknown model variable from Lean cover,
+remove a parameter's declaring authority, malform a source role, misspell a
+Lean declaration, and remove the mathlib4 checkout. Each is refused with the
+offender in the message. The misspelled declaration is checked against the
+file bytes at the recorded Git revision, not merely against today's checkout.
+
+Gates:
+clj-kondo: 0 errors, 0 warnings
+futon4/dev/check-parens.el: OK
+causal DAG load: 66 variables; acyclic
+
+Final variable count: 66 (the original 61 plus run-adoption-profile,
+a5-threshold, a5-fuel-allowance, a5-reliability-source and a5-token-metering).
+a0-policy-precision is the existing PolicyTemperature beta carrier, so it was
+changed to kind parameter rather than duplicated. a0-model-c is also kind
+parameter. Both parameters name declaring authority and retained revision.
+
+No serving namespace was reloaded. These files are under holes/ and test/;
+the serving JVM does not load or execute them.

@@ -1,0 +1,10 @@
+{:schema :diagramprover/adoption-order-v1
+ :levels [:ROOT :A0 :A1 :A2 :A3 :A4 :A5]
+ :allowed-cross-level
+ [[:ROOT :A0] [:ROOT :A1] [:ROOT :A2] [:ROOT :A3] [:ROOT :A4] [:ROOT :A5]
+  [:A0 :A1] [:A0 :A2] [:A0 :A3] [:A0 :A5]
+  [:A1 :A3] [:A2 :A3] [:A4 :A3] [:A4 :A5] [:A3 :A5]]
+ :profiles
+ {:full-war-machine {:levels [:A0 :A1 :A2 :A3 :A4 :A5]}
+  :lifecycle-on-a0 {:levels [:A0 :A4 :A5]}
+  :generic-only {:levels [:A0]}}}
