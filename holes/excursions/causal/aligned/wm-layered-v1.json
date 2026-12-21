@@ -21,7 +21,7 @@
     {"id":"a0-action-selected","level":"A0","kind":"fact","lean":{"file":"DarkTower/AIF/Turn.lean","declaration":"Selects"}},
     {"id":"a0-learning-counts-before","level":"A0","kind":"fact","lean":{"file":"DarkTower/AIF/TrialLearning.lean","declaration":"Concentrations"}},
     {"id":"a0-learning-counts-after","level":"A0","kind":"computed","lean":{"file":"DarkTower/AIF/RunRecord.lean","declaration":"CountsValid"}},
-    {"id":"a0-record-valid-lean","level":"A0","kind":"verdict","lean":{"file":"DarkTower/AIF/RunRecord.lean","declaration":"Valid"}},
+    {"id":"a0-record-valid-lean","level":"A0","kind":"verdict","lean":{"file":"DarkTower/AIF/RunRecord.lean","namespace":"TrialRecord","declaration":"Valid"}},
     {"id":"a0-record-valid-clj","level":"A0","kind":"verdict","lean":"no Lean counterpart"},
     {"id":"a0-verdict-agreement","level":"A0","kind":"verdict","lean":"no Lean counterpart"},
 

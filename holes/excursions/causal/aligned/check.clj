@@ -82,6 +82,10 @@
       (doseq [v variables]
         (when-not (ids v)
           (fail! (str "lean-cover names unknown variable: " v " in " id) {:entry id :variable v}))))
+    (doseq [{:keys [id fragment]} entries
+            :when (= "ruled" (namespace id))]
+      (when-not (seq fragment)
+        (fail! (str "RuledClauses cover entry has no conjunct fragment: " id) {:entry id})))
     entries))
 
 (defn check-source-roles! [roles]
@@ -99,6 +103,23 @@
     (re-pattern (str "(?m)^\\s*(?:def|theorem|structure|inductive|abbrev|class|noncomputable\\s+def)\\s+"
                      "(?:[A-Za-z0-9_'.]+\\.)?" (Pattern/quote declaration) "(?:\\s|\\{|\\(|:|$)"))))
 
+(defn namespace-block [text namespace-name]
+  (if-not namespace-name text
+    (let [re (re-pattern (str "(?ms)^namespace\\s+" (Pattern/quote namespace-name)
+                              "\\s*$\\n(.*?)^end\\s+" (Pattern/quote namespace-name) "\\s*$"))]
+      (second (re-find re text)))))
+
+(def next-declaration-re
+  #"(?m)^\s*(?:def|theorem|structure|inductive|abbrev|class|noncomputable\s+def)\s+")
+
+(defn declaration-block [text declaration]
+  (let [m (re-matcher (declaration-re declaration) text)]
+    (when (.find m)
+      (let [start (.start m) tail (subs text (.end m)) next (re-matcher next-declaration-re tail)]
+        (subs text start (if (.find next) (+ (.end m) (.start next)) (count text)))))))
+
+(defn normalized [s] (some-> s (str/replace #"\s+" " ") str/trim))
+
 (defn git-show [root revision file]
   (let [{:keys [exit out err]} (sh/sh "git" "-C" root "show" (str revision ":" file))]
     (when-not (zero? exit)
@@ -110,15 +131,26 @@
     (fail! (str "not checked: mathlib4 absent: " mathlib-root) {:status :not-checked :reason :mathlib4-absent}))
   (let [revision (:mathlib4-revision cover)
         refs (concat (keep #(when (map? (:lean %)) (:lean %)) (:variables model))
-                     (map #(select-keys % [:source :declaration]) (:required cover)))
-        refs (distinct (map #(if (:file %) % {:file (:source %) :declaration (:declaration %)}) refs))]
+                     (map #(select-keys % [:source :namespace :declaration :fragment]) (:required cover)))
+        refs (distinct (map #(if (:file %) % {:file (:source %) :namespace (:namespace %)
+                                              :declaration (:declaration %) :fragment (:fragment %)}) refs))]
     (when-not (re-matches #"[0-9a-f]{40}" (str revision))
       (fail! "lean-cover has no full mathlib4 revision" {:revision revision}))
-    (doseq [{:keys [file declaration]} refs]
-      (let [text (git-show mathlib-root revision file)]
-        (when-not (re-find (declaration-re declaration) text)
-          (fail! (str "Lean declaration not found: " declaration " in " file)
-                 {:file file :declaration declaration :revision revision}))))
+    (doseq [{:keys [file namespace declaration fragment]} refs]
+      (let [text (git-show mathlib-root revision file)
+            scope (namespace-block text namespace)]
+        (when (and namespace (nil? scope))
+          (fail! (str "Lean namespace not found: " namespace " in " file)
+                 {:file file :namespace namespace :revision revision}))
+        (when-not (re-find (declaration-re declaration) scope)
+          (fail! (str "Lean declaration not found: "
+                      (when namespace (str namespace ".")) declaration " in " file)
+                 {:file file :namespace namespace :declaration declaration :revision revision}))
+        (when fragment
+          (let [block (declaration-block scope declaration)]
+            (when-not (str/includes? (normalized block) (normalized fragment))
+              (fail! (str "Lean conjunct fragment not found in " declaration ": " fragment)
+                     {:file file :declaration declaration :fragment fragment :revision revision}))))))
     {:revision revision :declarations (count refs)}))
 
 (defn check-spec
@@ -147,7 +179,7 @@
       (let [result (check-spec {:model-path model :adoption-path adoption :cover-path cover
                                 :source-roles-path roles
                                 :mathlib-root (or mathlib "/home/joe/code/mathlib4")})]
-        (println (format "MODEL SPEC OK: %s; %d variables, %d arrows, %d Lean clauses, %d source roles; %d Lean declarations at %s"
+        (println (format "MODEL SPEC OK: %s; %d variables, %d arrows, %d Lean clauses, %d source roles; %d Lean references at %s"
                          (:model result) (:variables result) (:arrows result)
                          (:cover-entries result) (:source-roles result)
                          (get-in result [:lean :declarations]) (get-in result [:lean :revision]))))

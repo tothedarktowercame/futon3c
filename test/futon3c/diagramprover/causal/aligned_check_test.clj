@@ -78,6 +78,21 @@
                         base-model "a5-click-conforms"
                         #(assoc-in % [:lean :declaration] "ModelAdapterConsistentTypo"))}))))
 
+(deftest lean-reference-is-specific-to-namespace-and-conjunct
+  (testing "TrialRecord.Valid cannot be satisfied by another Valid in RunRecord.lean"
+    (let [i (first (keep-indexed #(when (= :a0/trial-record-valid (:id %2)) %1)
+                                 (:required base-cover)))]
+      (is (thrown-with-msg?
+           clojure.lang.ExceptionInfo #"Lean namespace not found: NotTrialRecord"
+           (check! {:cover (assoc-in base-cover [:required i :namespace] "NotTrialRecord")})))))
+  (testing "each RuledClauses fragment must occur inside that definition"
+    (let [i (first (keep-indexed #(when (= :ruled/c-no-attempt-on-operator-residual (:id %2)) %1)
+                                 (:required base-cover)))]
+      (is (thrown-with-msg?
+           clojure.lang.ExceptionInfo #"Lean conjunct fragment not found in RuledClauses"
+           (check! {:cover (assoc-in base-cover [:required i :fragment]
+                                    "r.resolver = .operator") }))))))
+
 (deftest absent-mathlib-is-not-a-pass
   (let [case (assoc (write-case! {}) :mathlib-root "/path/that/does/not/exist")]
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not checked: mathlib4 absent"

@@ -1,0 +1,27 @@
+DPS-3 F1/F2 receipt — precise Lean references
+Date: 2026-12-21
+
+Recorded mathlib4 revision:
+c1cfb4c628fe44eece3a92ef6da465b3091b94ab
+
+Command:
+git -C /home/joe/code/mathlib4 diff --stat 1abee640e8bdbd5b944edd79b86dcb85b84a20ae..c1cfb4c628fe44eece3a92ef6da465b3091b94ab -- DarkTower/WarMachine/LifecycleClickModel.lean DarkTower/WarMachine/LifecycleProperties.lean DarkTower/WarMachine/LiveField.lean DarkTower/WarMachine/Requirements.lean DarkTower/AIF/RunRecord.lean
+
+Output:
+(empty: none of the five cited files changed between the two revisions)
+
+F1: :a0/trial-record-valid now requires TrialRecord.Valid, not any declaration
+named Valid in RunRecord.lean. The model's matching Lean reference is equally
+specific. A test points it at missing namespace NotTrialRecord and is refused.
+
+F2: each RuledClauses a-e cover entry carries a normalized source fragment.
+The checker extracts the RuledClauses definition at the recorded revision and
+requires that fragment inside the definition. A false clause-(c) fragment is
+refused.
+
+Checker output:
+MODEL SPEC OK: wm-layered-v1; 66 variables, 108 arrows, 34 Lean clauses, 19 source roles; 77 Lean references at c1cfb4c628fe44eece3a92ef6da465b3091b94ab
+
+Tests:
+Ran 6 tests containing 13 assertions.
+0 failures, 0 errors.

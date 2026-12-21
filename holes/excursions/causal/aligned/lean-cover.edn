@@ -1,5 +1,5 @@
 {:schema :diagramprover/lean-cover-v1
- :mathlib4-revision "1abee640e8bdbd5b944edd79b86dcb85b84a20ae"
+ :mathlib4-revision "c1cfb4c628fe44eece3a92ef6da465b3091b94ab"
  :required
  [{:id :model-adapter/fresh-reading :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "ModelAdapterConsistent" :variables ["a4-reading-fresh" "a5-reading-pinned"]}
   {:id :model-adapter/live-field :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "ModelAdapterConsistent" :variables ["a4-source-in-publication" "a5-click-conforms"]}
@@ -8,11 +8,11 @@
   {:id :model-adapter/boundary :source "DarkTower/WarMachine/LifecycleTurn.lean" :declaration "BoundaryValid" :variables ["a5-independent-judgment"]}
   {:id :model-adapter/outcome :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "ModelOutcomeObligations" :variables ["a5-outcome-valid"]}
   {:id :model-adapter/ruled :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :variables ["a5-outcome-valid"]}
-  {:id :ruled/a-residual-ids-nodup :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :variables ["a5-residuals-before" "a5-state-after"]}
-  {:id :ruled/b-nothing-preserves-state :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :variables ["a5-observation-value" "a5-state-after"]}
-  {:id :ruled/c-no-attempt-on-operator-residual :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :variables ["a5-residuals-before" "a5-action-selected"]}
-  {:id :ruled/d-exhausted-implies-attempt :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :variables ["a5-action-selected" "a5-outcome-valid"]}
-  {:id :ruled/e-return-implies-operator-return :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :variables ["a5-action-selected" "a5-outcome-valid"]}
+  {:id :ruled/a-residual-ids-nodup :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :fragment "(c.before.residuals.map (·.id)).Nodup ∧ (c.after.residuals.map (·.id)).Nodup" :variables ["a5-residuals-before" "a5-state-after"]}
+  {:id :ruled/b-nothing-preserves-state :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :fragment "c.received = .nothing cost →" :variables ["a5-observation-value" "a5-state-after"]}
+  {:id :ruled/c-no-attempt-on-operator-residual :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :fragment "r.resolver ≠ .operator" :variables ["a5-residuals-before" "a5-action-selected"]}
+  {:id :ruled/d-exhausted-implies-attempt :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :fragment "c.outcome = .fuelExhausted state →" :variables ["a5-action-selected" "a5-outcome-valid"]}
+  {:id :ruled/e-return-implies-operator-return :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "RuledClauses" :fragment "c.selectedAction = .returnToOperator id request →" :variables ["a5-action-selected" "a5-outcome-valid"]}
   {:id :live-field/field-publication-matches :source "DarkTower/WarMachine/LiveField.lean" :declaration "fieldPublicationMatches" :variables ["a4-publication-named"]}
   {:id :live-field/admitted-unique :source "DarkTower/WarMachine/LiveField.lean" :declaration "admittedUnique" :variables ["a4-source-in-publication"]}
   {:id :live-field/excluded-unique :source "DarkTower/WarMachine/LiveField.lean" :declaration "excludedUnique" :variables ["a4-source-in-publication"]}
@@ -33,5 +33,5 @@
   {:id :property/p6-live-field :source "DarkTower/WarMachine/LifecycleProperties.lean" :declaration "modelConforms_runsAgainstLiveField" :variables ["a4-source-in-publication" "a5-click-conforms"]}
   {:id :run/respects-terminal-outcome :source "DarkTower/WarMachine/LifecycleProperties.lean" :declaration "RespectsTerminalOutcome" :variables ["a5-run-terminal"]}
   {:id :requirements/q2 :source "DarkTower/WarMachine/Requirements.lean" :declaration "Q2" :variables ["a4-q2"]}
-  {:id :a0/trial-record-valid :source "DarkTower/AIF/RunRecord.lean" :declaration "Valid" :variables ["a0-record-valid-lean" "a0-record-valid-clj" "a0-verdict-agreement"]}
+  {:id :a0/trial-record-valid :source "DarkTower/AIF/RunRecord.lean" :namespace "TrialRecord" :declaration "Valid" :variables ["a0-record-valid-lean" "a0-record-valid-clj" "a0-verdict-agreement"]}
   {:id :join/model-record-represents-trial :source "DarkTower/WarMachine/LifecycleClickModel.lean" :declaration "ModelRecordRepresentsTrial" :variables ["a0-record-valid-lean" "a5-click-conforms"]}]}
