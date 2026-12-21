@@ -13,7 +13,7 @@ simply stops being refilled).
 
 Usage: ppq_gapmark_seed.py RENDER_DIR [--min 10] [--dry]
 """
-import argparse, collections, json, re, sys
+import argparse, collections, json, os, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -22,6 +22,9 @@ import ppq  # noqa: E402
 OUT = Path.home() / "storage/paperprinter-queue/gapmarks"
 MARK = re.compile(r"\\grammargap\{([^{}]*)\}\{((?:[^{}]|\{[^{}]*\})*)\}")
 NAME = re.compile(r"\b(?:[A-Z_][\w']*\.)+[\w'.]+|\b[a-z]\w*_[\w'.]+")
+
+
+BUNDLE = 10
 
 
 def cause(rule, reason):
@@ -53,6 +56,17 @@ def main(argv=None):
     ap.add_argument("--db", default=None)
     a = ap.parse_args(argv)
     render = Path(a.render)
+    db = ppq.connect(a.db) if a.db else ppq.connect()
+    # A pass renders only affected pages. Link the others' records from the newest earlier render
+    # that has them, so their marks are counted (and the next pass finds a complete render).
+    have = {f.name for f in render.glob("*.records.jsonl")}
+    prevs = sorted((d for d in render.parent.glob("render-*") if d.is_dir() and d != render
+                    and d.stat().st_mtime < render.stat().st_mtime), key=lambda d: -d.stat().st_mtime)
+    prev = next((d for d in prevs if len(list(d.glob("*.records.jsonl"))) >= len(have)), None)
+    if prev and not a.dry:
+        for f in prev.glob("*.records.jsonl"):
+            if not (render / f.name).exists():
+                os.link(f, render / f.name)
     places = scan(render)
     total = sum(map(len, places.values()))
     outdir = OUT / render.name
@@ -71,32 +85,55 @@ def main(argv=None):
         print(f"  {len(v):5d} p={len({x[0] for x in v}):3d}  {k}")
     if a.dry:
         return 0
-    db = ppq.connect(a.db) if a.db else ppq.connect()
 
     def sel(k, v):
         return (f"Printed gap marks in render {render} (printer output a reader sees). Cause: {k}. "
                 f"Places file {files[k]} lists page, declaration, reason and the text before each mark. "
                 f"Fix the producer so these marks print a reason instead; the item is done when they no "
-                f"longer print. Do not edit the checker.")
+                f"longer print. Do not edit the checker." + prior(k))
+
+    def prior(k):
+        # Earlier items on the same cause: the seat extends their fix instead of rediscovering it.
+        rows = db.execute("select id, commit_sha, evidence from items where state='done' and "
+                          "(form=? or substr(form,1,?)=? or parent in (select id from items where "
+                          "form=? or substr(form,1,?)=?)) order by updated_at desc limit 5",
+                          (k, len(k) + 2, k + " [", k, len(k) + 2, k + " [")).fetchall()
+        rows = [r for r in rows if r["commit_sha"] or r["evidence"]]
+        if not rows:
+            return ""
+        return (" Earlier items on this cause (extend their fix; the marks listed are what it did not "
+                "reach): " + "; ".join(f"{r['id']} {r['commit_sha'] or '-'}: {(r['evidence'] or '')[:160]}"
+                                       for r in rows) + ".")
 
     def upsert(form, npages, nplaces, selector, board=None):
-        it = db.execute("select * from items where form=? and state in ('ready','held','running')",
-                        (form,)).fetchone()
+        # A cause recurs across renders; its done item keeps the plain form's id (insert-or-ignore
+        # would silently drop the new round), so each round's item carries the render in its form.
+        it = db.execute("select * from items where (form=? or substr(form,1,?)=?) and "
+                        "state in ('ready','held','running')", (form, len(form) + 2, form + " [")).fetchone()
         if it:
             db.execute("update items set pages=?, places=?, rank=0, selector=?, board_page=?, updated_at=? where id=?",
                        (npages, nplaces, selector, board, ppq.now(), it["id"]))
             return it["id"], "update"
-        return ppq.add_item(db, form, "gapmark", npages, nplaces, 0, board, selector=selector), "add"
+        return ppq.add_item(db, f"{form} [{render.name}]", "gapmark", npages, nplaces, 0, board,
+                            selector=selector), "add"
 
     for k, v in big.items():
         print(*upsert(k, len({x[0] for x in v}), len(v), sel(k, v), str(files[k])))
-    if small:
-        n = sum(map(len, small.values()))
-        pages = {x[0] for v in small.values() for x in v}
-        text = ("Bundle of small printed-gap-mark causes in render " + str(render) + ": " +
-                "; ".join(f"{k} ({len(v)}, places {files[k]})" for k, v in small.items()) +
-                ". Fix the producer so these marks print a reason; do not edit the checker.")
-        print(*upsert("GAP bundle: small causes", len(pages), n, text, str(outdir)))
+    # Small causes: one bundle per rule, at most BUNDLE causes each (Joe 2026-12-21: a seat fixes
+    # several unlike causes together; one item per tiny cause wastes dispatches).
+    byrule = collections.defaultdict(list)
+    for k, v in sorted(small.items(), key=lambda kv: -len(kv[1])):
+        byrule[k.split(":")[0]].append((k, v))
+    for rule, kvs in sorted(byrule.items()):
+        for j in range(0, len(kvs), BUNDLE):
+            chunk = kvs[j:j + BUNDLE]
+            n = sum(len(v) for _, v in chunk)
+            pages = {x[0] for _, v in chunk for x in v}
+            text = (f"Bundle of small printed-gap-mark causes ({rule}) in render {render}: " +
+                    "; ".join(f"{k} ({len(v)}, places {files[k]})" for k, v in chunk) +
+                    ". Fix the producer so these marks print a reason; do not edit the checker.")
+            form = f"{rule} bundle {j // BUNDLE + 1}: small causes"
+            print(*upsert(form, len(pages), n, text, str(outdir)))
     db.commit()
     return 0
 
