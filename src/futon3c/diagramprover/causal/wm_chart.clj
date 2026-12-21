@@ -1,3 +1,4 @@
+;; DEPRECATED 2026-12-21: reference reader for pre-layered War Machine records. It does not implement adoption A0–A5, lifecycle action semantics, or aligned verdict provenance. Do not extend it or treat its health states as evidence about the new machine. Nothing here is deleted.
 (ns futon3c.diagramprover.causal.wm-chart
   (:require [clojure.java.io :as io]
             [clojure.string :as str]))

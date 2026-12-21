@@ -202,6 +202,7 @@
 (let [[model-path locator-path from to & flags] *command-line-args*
       model (json/parse-string (slurp model-path) true)
       raw (edn/read-string (slurp locator-path))
+      ;; WM branch only — DEPRECATED 2026-12-21: reference reader for pre-layered War Machine records. It does not implement adoption A0–A5, lifecycle action semantics, or aligned verdict provenance. Do not extend it or treat its health states as evidence about the new machine. Nothing here is deleted. Circus mode remains current.
       wm? (str/starts-with? (str (get-in model [:meta :model_id])) "wm-click-v0")
       wm (when wm? (materialize-wm raw locator-path))
       locators (if wm? (:locators wm) (materialize-circus raw from to))
