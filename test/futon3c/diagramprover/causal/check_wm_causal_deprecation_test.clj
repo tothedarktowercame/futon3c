@@ -29,3 +29,20 @@
       (finally
         (io/delete-file copy true)
         (io/delete-file dir true)))))
+
+(def new-readers (ns-resolve checker 'new-readers))
+
+(deftest new-reader-bad-case-is-refused
+  (let [dir (.toFile (java.nio.file.Files/createTempDirectory
+                      "wm-reader" (make-array java.nio.file.attribute.FileAttribute 0)))
+        reader (io/file dir "fresh.clj")
+        other (io/file dir "unrelated.clj")]
+    (try
+      (spit reader "(slurp \"holes/excursions/causal/wm-click-v0.json\")")
+      (spit other "(println :circus-pattern-loop-v0)")
+      (is (= [(.getCanonicalPath reader)] (new-readers [(.getPath dir)] #{})))
+      (is (= [] (new-readers [(.getPath dir)] #{(.getCanonicalPath reader)})))
+      (finally
+        (io/delete-file reader true)
+        (io/delete-file other true)
+        (io/delete-file dir true)))))
