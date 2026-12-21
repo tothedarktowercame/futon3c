@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import html
 import json
+import tempfile
 import os
 import re
 import subprocess
@@ -47,6 +48,29 @@ def marks(path):
     return gaps, recs, errs
 
 
+def with_grammar(rec):
+    """A copy of the records whose proofs carry, before each printed sentence, the grammar production
+    that wrote it (the steps.layouts spans), as the aligned pages do. Gap marks name grammar rules,
+    so a reader sees both in the same terms (Joe 2026-12-21). The original records are not changed."""
+    out = Path(tempfile.mkdtemp(prefix="ppq-grammar-")) / rec.name
+    lines = []
+    for line in rec.read_text().splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        proof = r.get("proof") or ""
+        layouts = ((r.get("steps") or {}).get("layouts") or [[]])[0]
+        starts = sorted({(x[3][0], x[0]) for x in layouts
+                         if len(x) > 3 and isinstance(x[3], list) and x[0] not in ("silent",)}, reverse=True)
+        for at, prod in starts:
+            if 0 <= at <= len(proof):
+                proof = proof[:at] + "\\textsf{\\scriptsize [" + prod.replace("_", " ") + "]} " + proof[at:]
+        r["proof"] = proof
+        lines.append(json.dumps(r))
+    out.write_text("\n".join(lines) + "\n")
+    return out
+
+
 def convert(render, release, label):
     """Convert new or changed pages; return {page: row} for every rendered page."""
     STATE.mkdir(parents=True, exist_ok=True)
@@ -56,7 +80,7 @@ def convert(render, release, label):
     out.mkdir(exist_ok=True)
     for rec in sorted(render.glob("*.records.jsonl")):
         page = rec.name.split(".")[0]
-        digest = hashlib.sha256(rec.read_bytes()).hexdigest()
+        digest = hashlib.sha256(rec.read_bytes()).hexdigest() + "+grammar1"  # bump to reconvert all pages
         if state.get(page, {}).get("sha") == digest and (out / f"{page}.html").exists():
             continue
         gaps, recs, errs = marks(rec)
@@ -64,7 +88,7 @@ def convert(render, release, label):
             continue
         ok = False
         try:
-            doc, _ = paperprinter_browse.machine(page, rec, LEAN.format(p=page), CONVERTER)
+            doc, _ = paperprinter_browse.machine(page, with_grammar(rec), LEAN.format(p=page), CONVERTER)
             (out / f"{page}.html").write_text(doc)
             ok = True
         except Exception as exc:  # listed without a link, not fatal
