@@ -325,6 +325,24 @@ def prompt_for(item, parent, attempt, can_split=True, base="linux-parity", pass_
   splits G4 by immediate owner) into at most {nmax} subtypes with counts.
 """ if can_split else """(split is not available: this item is already a subtype of a subtype.)
 """)
+    if item["gap_kind"] == "gapmark":
+        # Joe 2026-12-21 end game: unrendered claims let the same causes come back round after round,
+        # and a one-page render takes under a minute.
+        fix_line = ("""- fix: one or more producer changes on your branch, CHECKED ON A PAGE. Before claiming a fix, render one
+  listed page (the one with most places) at your branch head and count its \\grammargap marks:
+    bash /home/joe/storage/paperprinter-aligned/campaign/units/arg-proofs/bin/render-page.sh <your worktree> <page> /tmp/ppq-""" + item["id"] + """
+  (link tools/apm-lean in your worktree first: ln -s /home/joe/worktrees/apm-lean/master-pin tools/apm-lean;
+  if your fix needs a different --library, copy the script to /tmp and change only that path). Render that
+  ONE page, not more, and report the page's mark count before and after in evidence. Claim "fix" only if
+  the count dropped; if it did not, keep working or hand back as held with what you found. Commit with a
+  message that names this item id.
+""")
+    else:
+        fix_line = ("""- fix: one or more producer changes on your branch. Do NOT verify it by rendering: fixes go into a ledger and
+  are checked together in one batch render at the end of the cycle. Instead, in the commit message and
+  in evidence, name the pages and places you expect the change to clear (from the archive rows), so the
+  batch check can test that. Commit with a message that names this item id.
+""")
     return f"""Requisition: E-paperprinter-cleanup — ppq item {item['id']}
 PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
 
@@ -345,10 +363,7 @@ as at most {nmax} remainder subtypes in "children" (outcome still "fix"). Splitt
 single-cause leaves costs a session per leaf; do not do it.
 
 Do exactly ONE of these:
-{split_line}- fix: one or more producer changes on your branch. Do NOT verify it by rendering: fixes go into a ledger and
-  are checked together in one batch render at the end of the cycle. Instead, in the commit message and
-  in evidence, name the pages and places you expect the change to clear (from the archive rows), so the
-  batch check can test that. Commit with a message that names this item id.
+{split_line}{fix_line}
 - false-positive: the diagnostic is wrong and the prose is fine. Give the evidence and stop. The checker
   (roomlib.py) is FROZEN (decision D8): do not patch, copy-and-patch, or propose changes to it; disputed
   places are reviewed once at the end of the cycle.
