@@ -56,9 +56,40 @@
   (:import (java.security MessageDigest)))
 
 (def home (System/getProperty "user.home"))
-(def default-seed-path (str home "/storage/cascade-live/benefits-v1/seed.edn"))
-(def default-records-dir (str home "/storage/cascade-live/records"))
-(def default-a-path (str home "/storage/cascade-live/A.edn"))
+
+(defn cascade-live-root
+  "Resolve the Cascade Live input root from an environment map."
+  [env]
+  (or (get env "FUTON_CASCADE_LIVE_ROOT")
+      (some-> (get env "FUTON_STORAGE_ROOT") (io/file "cascade-live") str)
+      (str (io/file home "storage" "cascade-live"))))
+
+(defn- paths-under [root]
+  {:seed-path (str (io/file root "benefits-v1" "seed.edn"))
+   :records-dir (str (io/file root "records"))
+   :a-path (str (io/file root "A.edn"))
+   :decisions-path (str (io/file root "link-decisions.json"))
+   :reasons-path (str (io/file root "link-reasons.json"))})
+
+(def ^:private process-default-paths
+  (paths-under (cascade-live-root (System/getenv))))
+(def default-seed-path (:seed-path process-default-paths))
+(def default-records-dir (:records-dir process-default-paths))
+(def default-a-path (:a-path process-default-paths))
+(def default-decisions-path (:decisions-path process-default-paths))
+(def default-reasons-path (:reasons-path process-default-paths))
+
+(defn cascade-live-paths
+  "Resolve all Cascade Live paths. Explicit path opts override the root."
+  [{:keys [env] :as opts}]
+  (let [base (if (contains? opts :env)
+               (paths-under (cascade-live-root env))
+               {:seed-path default-seed-path
+                :records-dir default-records-dir
+                :a-path default-a-path
+                :decisions-path default-decisions-path
+                :reasons-path default-reasons-path})]
+    (merge base (select-keys opts (keys base)))))
 
 (def deduced-file "deduced.jsonl")
 
@@ -298,16 +329,16 @@
   or {:status :no-A-table :a-path ...} when A.edn is missing (typed, never a
   default table)."
   ([] (answers {}))
-  ([{:keys [seed-path records-dir a-path]
-     :or {seed-path default-seed-path
-          records-dir default-records-dir
-          a-path default-a-path}
-     :as opts}]
-   (let [A (load-A a-path)
+  ([opts]
+   (let [{:keys [seed-path records-dir a-path]} (cascade-live-paths opts)
+         A (load-A a-path)
          graph (when (store-links? opts) (store-graph opts))]
      (cond
        (nil? A)
        {:status :no-A-table :a-path a-path}
+
+       (and (not graph) (not (.isFile (io/file seed-path))))
+       {:status :no-seed :path seed-path}
 
        (and graph (not= :ok (:status graph)))
        {:status :links-unread :store (select-keys graph [:status :why :error])}
@@ -367,9 +398,8 @@
   (name, size, mtime). No background thread: the check happens on request."
   ([] (cached-answers {}))
   ([opts]
-   (let [key (assoc (cache-key (:seed-path opts default-seed-path)
-                               (:records-dir opts default-records-dir)
-                               (:a-path opts default-a-path))
+   (let [{:keys [seed-path records-dir a-path]} (cascade-live-paths opts)
+         key (assoc (cache-key seed-path records-dir a-path)
                     :links (if (store-links? opts)
                              (let [g (store-graph opts)] [(:status g) (:read-id g) (when (:graph opts) (hash g))])
                              :files))]
@@ -444,9 +474,6 @@
 
 ;; ---------------------------------------------------------------- one item (E4: selection reads R1)
 
-(def default-decisions-path (str home "/storage/cascade-live/link-decisions.json"))
-(def default-reasons-path (str home "/storage/cascade-live/link-reasons.json"))
-
 (defn- read-json-if [path]
   (when (.isFile (io/file path)) (json/parse-string (slurp path))))
 
@@ -477,9 +504,7 @@
 
 (defn- file-item-paths
   [opts]
-  (let [{:keys [seed-path decisions-path reasons-path]
-         :or {seed-path default-seed-path decisions-path default-decisions-path
-              reasons-path default-reasons-path}} opts
+  (let [{:keys [seed-path decisions-path reasons-path]} (cascade-live-paths opts)
         stamp (fn [p] (let [f (io/file p)] (when (.isFile f) [(.getPath f) (.length f) (.lastModified f)])))
         k [(stamp seed-path) (stamp decisions-path) (stamp reasons-path)]]
     (if (= k (:key @!paths-cache))
@@ -500,10 +525,9 @@
                                                       (claude-14 2026-11-29: these were dropped silently)
   and for items with none, why: link-reasons.json's typed reason, or the benefit-ambiguous /
   shadow row. {lower-case item -> {:benefits [..] :via [..]} | {:reason r} | {:ambiguous t}}."
-  [{:keys [seed-path decisions-path reasons-path]
-    :or {seed-path default-seed-path decisions-path default-decisions-path
-         reasons-path default-reasons-path}}]
-  (let [seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))
+  [opts]
+  (let [{:keys [seed-path decisions-path reasons-path]} (cascade-live-paths opts)
+        seed (edn/read-string {:default (fn [_ v] v)} (slurp seed-path))
         resting (fn [k] (vec (sort (keep #(when (some #{k} (map name (:foundations %))) (name (:id %)))
                                          (:cards seed)))))
         blocked (fn [g] (vec (sort (keep #(when (some #{g} (map name (:missing %))) (name (:id %)))
@@ -566,14 +590,17 @@
                                           :zero-evidence); never a default."
   ([item-id] (item-r1 item-id {}))
   ([item-id opts]
-   (let [seed-path (:seed-path opts default-seed-path)
-         paths (try (item-paths opts)
+   (let [{:keys [seed-path]} (cascade-live-paths opts)
+         seed-missing? (not (.isFile (io/file seed-path)))
+         paths (when-not seed-missing?
+                 (try (item-paths opts)
                     (catch clojure.lang.ExceptionInfo e
-                      (if (= :links-unread (:type (ex-data e))) e (throw e))))
+                      (if (= :links-unread (:type (ex-data e))) e (throw e)))))
          path (when (map? paths) (get paths (str/lower-case (str item-id))))
          benefits (:benefits path)
          result (when (map? paths) (cached-answers opts))]
      (cond
+       seed-missing? {:status :refused :item item-id :reason :no-seed :path seed-path}
        (not (map? paths)) {:status :refused :item item-id :reason :links-unread
                            :store (:store (ex-data paths))}
        (empty? benefits) {:status :unlinked :item item-id

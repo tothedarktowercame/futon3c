@@ -55,6 +55,41 @@
 
 (use-fixtures :each (fn [f] (live-r1/reset-cache!) (f)))
 
+(deftest cascade-live-root-precedence
+  (testing "FUTON_CASCADE_LIVE_ROOT is the specific override"
+    (is (= "/specific"
+           (live-r1/cascade-live-root
+            {"FUTON_CASCADE_LIVE_ROOT" "/specific"
+             "FUTON_STORAGE_ROOT" "/storage"}))))
+  (testing "FUTON_STORAGE_ROOT supplies its cascade-live child"
+    (is (= "/storage/cascade-live"
+           (live-r1/cascade-live-root {"FUTON_STORAGE_ROOT" "/storage"}))))
+  (testing "user.home supplies the unchanged Zone-compatible default"
+    (is (= (str (System/getProperty "user.home") "/storage/cascade-live")
+           (live-r1/cascade-live-root {})))))
+
+(deftest configured-root-paths-and-explicit-opts
+  (let [paths (live-r1/cascade-live-paths
+               {:env {"FUTON_CASCADE_LIVE_ROOT" "/configured"}
+                :seed-path "/explicit/seed.edn"})]
+    (is (= "/explicit/seed.edn" (:seed-path paths)))
+    (is (= "/configured/records" (:records-dir paths)))
+    (is (= "/configured/A.edn" (:a-path paths)))
+    (is (= "/configured/link-decisions.json" (:decisions-path paths)))
+    (is (= "/configured/link-reasons.json" (:reasons-path paths)))))
+
+(deftest missing-seed-is-a-typed-refusal
+  (let [root (temp-dir)
+        records (io/file root "records")]
+    (.mkdirs records)
+    (spit (io/file root "A.edn") "{}")
+    (let [result (live-r1/item-r1
+                  "M-missing-seed"
+                  {:env {"FUTON_CASCADE_LIVE_ROOT" root} :links :files})]
+      (is (= {:status :refused :item "M-missing-seed" :reason :no-seed
+              :path (str (io/file root "benefits-v1" "seed.edn"))}
+             result)))))
+
 (deftest witness-pending-marginal
   (testing "R1ThreeAxesWitness.witness_pending_marginal via the log: one
   record of a type with A row {:axis :avail :value :pending :r 3/4} ->

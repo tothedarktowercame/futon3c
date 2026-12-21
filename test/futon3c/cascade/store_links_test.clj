@@ -86,6 +86,15 @@
 
 ;; ---------------------------------------------------------------- tests
 
+(deftest store-url-precedence
+  (is (= "https://substrate.example/api/alpha/arxana/query"
+         (sl/configured-url {"FUTON_SUBSTRATE_URL" "https://substrate.example/"
+                             "FUTON1B_URL" "https://futon1b.example"})))
+  (is (= "https://futon1b.example/api/alpha/arxana/query"
+         (sl/configured-url {"FUTON1B_URL" "https://futon1b.example/"})))
+  (is (= "http://localhost:7073/api/alpha/arxana/query"
+         (sl/configured-url {}))))
+
 (deftest read-graph-resolves-names
   (let [g (sl/read-graph (fake-ask builds-fixture))]
     (is (= :ok (:status g)))
