@@ -142,7 +142,7 @@ def queue_line():
             f'<a href="../../paperprinter-board/ppq.html">Queue detail</a>.')
 
 
-def summary_page(state, label):
+def summary_page(state, label, aligned=frozenset()):
     """The Joe-facing index: one current summary and one table, fewest gap marks first."""
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     clean = lambda s: s["gaps"] == 0 and not s["not_printed"]
@@ -157,6 +157,7 @@ def summary_page(state, label):
         note = f'{s["not_printed"]} of {s["records"]} proofs not printed' if s["not_printed"] else ""
         rows.append(f'<tr{" class=zero" if clean(s) else ""}><td>{i}</td><td>{link}</td>'
                     f'<td class=n>{gaps}</td><td>{note}</td>'
+                    f'<td>{f"<a href=pages/{p}.html>Aligned</a>" if p in aligned else ""}</td>'
                     f'<td><a href="{LEAN.format(p=p)}">Lean</a></td></tr>')
     zlinks = " ".join(f'<a href="printer/{p}.html">{p}</a>' for p in zero)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -172,9 +173,10 @@ td.n{{text-align:right;font-variant-numeric:tabular-nums}}tr.zero td{{color:#075
 <h2 id="zero">Pages with no gap mark ({len(zero)})</h2>
 <p>{zlinks}</p>
 <h2 id="all">All pages, fewest gap marks first</h2>
-<table><thead><tr><th>#</th><th>Page</th><th>Gap marks</th><th>Note</th><th>Source</th></tr></thead><tbody>
+<table><thead><tr><th>#</th><th>Page</th><th>Gap marks</th><th>Note</th><th>Aligned with Lean</th><th>Source</th></tr></thead><tbody>
 {chr(10).join(rows)}
 </tbody></table>
+<p><small>"Aligned" opens the earlier printing (printer ea428664a) set beside the Lean proof line by line, with its reader's notes; {len(aligned)} pages have one. The proof there may differ from the current printing.</small></p>
 <p><small>A gap mark is a place where the printer could not write a readable step. A page with no gap mark can still have mistakes a reader would catch.</small></p>
 </body></html>
 """
@@ -191,7 +193,8 @@ def publish(render, label, root=ROOT, base=BASE_RELEASE):
     page = index((base_dir / "index.html").read_text(), state, label, total)
     (release / "index-full.html").write_text(page)  # the full historical table, kept for agents
     tmp = release / "index.html.tmp"
-    tmp.write_text(summary_page(state, label))
+    aligned = {f.stem for f in (release / "pages").glob("*.html")}
+    tmp.write_text(summary_page(state, label, aligned))
     tmp.replace(release / "index.html")
     link = root / "current.tmp"
     if link.is_symlink() or link.exists():
