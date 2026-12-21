@@ -35,6 +35,12 @@
         (is (str/includes? md "| A4 | reported | 8 | 3 | 5 | 0 |"))
         (is (str/includes? md "| A5 | reported | 24 | 0 | 24 | 0 |"))
         (is (str/includes? md "NOT evidence for any variable"))
+        (testing "md summarises frontiers; every path stays in the jsonl (claude-72 review)"
+          (is (str/includes? md "### Earliest frontiers"))
+          (is (str/includes? md "| `a4-source-in-publication` | A4 |"))
+          (is (not (str/includes? md "#### Paths")) "773 paths are not listed in md")
+          (is (< (count (str/split-lines md)) 200))
+          (is (= 773 (count (mapcat :paths (:explanations row))))))
         (is (= 63 (count reasons)))
         (is (every? #(str/includes? json-line %) unit-reasons)))
       (finally (delete-tree dir)))))

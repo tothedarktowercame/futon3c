@@ -104,6 +104,44 @@
                                variables levels))
        ": " (str/join ", " (map fault-text (:faults frontier)))))
 
+(def max-markdown-paths
+  "Explanation paths enumerate every minimal route, so they multiply along
+   the graph (772 for 512e33df). The md lists frontiers; report.jsonl keeps
+   every path."
+  25)
+
+(defn frontier-summary
+  "Distinct earliest frontiers of ROW's explanations: where to repair, with
+   how many paths end there and which flagged or faulty starts reach it."
+  [row]
+  (->> (for [explanation (:explanations row)
+             path (:paths explanation)]
+         {:frontier (get-in path [:frontier :variable])
+          :level (get-in path [:frontier :level])
+          :faults (str/join ", " (map fault-text (get-in path [:frontier :faults])))
+          :start (:variable explanation)})
+       (group-by (juxt :frontier :level :faults))
+       (map (fn [[[frontier level faults] rows]]
+              {:frontier frontier :level level :faults faults :paths (count rows)
+               :starts (vec (sort (distinct (map :start rows))))}))
+       (sort-by (juxt #(- (:paths %)) :frontier))))
+
+(defn frontier-summary-text [row]
+  (let [paths (for [explanation (:explanations row) path (:paths explanation)] path)
+        summary (frontier-summary row)]
+    (if (empty? paths)
+      "No explanation paths.\n"
+      (str (count summary) " distinct frontiers, " (count paths)
+           " minimal paths (every path is in report.jsonl).\n\n"
+           "| Frontier | Level | Fault | Paths | Reached from |\n|---|---|---|---:|---|\n"
+           (apply str
+                  (for [{:keys [frontier level faults starts] n :paths} summary]
+                    (str "| `" frontier "` | " (name level) " | " faults " | " n " | "
+                         (str/join ", " (map #(str "`" % "`") starts)) " |\n")))
+           (when (<= (count paths) max-markdown-paths)
+             (str "\n#### Paths\n\n"
+                  (apply str (for [path paths] (str "- " (path-text path) "\n")))))))))
+
 (defn markdown-unit [row]
   (str
    "## Unit `" (:unit row) "`\n\n"
@@ -129,13 +167,8 @@
           (for [[level details] (:levels row)
                 [variable reason] (:not-retained-variables details)]
             (str "- `" variable "` (" (name level) "): `:" (name reason) "`\n")))
-   "\n### Explanation paths\n\n"
-   (if (seq (:explanations row))
-     (apply str
-            (for [explanation (:explanations row)
-                  path (:paths explanation)]
-              (str "- " (path-text path) "\n")))
-     "No explanation paths.\n")
+   "\n### Earliest frontiers\n\n"
+   (frontier-summary-text row)
    "\n### Unmapped retained observations — NOT evidence for any variable\n\n"
    "```clojure\n" (pr-str (:unmapped-retained row)) "\n```\n\n"))
 
