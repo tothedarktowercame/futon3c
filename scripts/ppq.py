@@ -306,6 +306,16 @@ def prompt_for(item, parent, attempt, can_split=True, base="linux-parity", pass_
                "session. Work through them in order. One commit per family on the same branch; for 'fix' report\n"
                "the last commit and, in evidence, each family as fixed (with expected places) or left (why).\n"
                f"Families (parent type | subtype | selector | pages/places):\n{item['selector']}\n")
+    if item["gap_kind"] == "gapmark":
+        # The marks were counted in a render by a recent printer, not the archive: a seat that reads the
+        # archive line concludes a fix already in that printer has cleared them (g55a42550, 2026-12-21).
+        origin = "In the render named below"
+        printed_at = ("These marks were PRINTED by the current printer (the render named above, an ancestor of "
+                      f"{base}): every fix already in {base}'s history was in force when they printed, so "
+                      "'already fixed by an earlier commit' is not a valid outcome.")
+    else:
+        origin = "In the archived corpus run"
+        printed_at = f"The archived run R5-2c375a1 was printed at 2c375a158, an ancestor of {base}."
     workdir = WORK / item["id"]
     cores = item["cores"] if "cores" in item.keys() else 4
     nmax = MAX_CHILDREN
@@ -317,10 +327,10 @@ def prompt_for(item, parent, attempt, can_split=True, base="linux-parity", pass_
 PPQ item {item['id']}, attempt {attempt}. You are a fresh session with no prior context.
 
 Gap type: {item['form']}
-{sub}Kind: {item['gap_kind']}. In the archived corpus run it affects {item['pages']} pages and {item['places']} places.
+{sub}Kind: {item['gap_kind']}. {origin} it affects {item['pages']} pages and {item['places']} places.
 Every place, grouped by page: {where}
 The printer (producer) is mfuton-share: ~/code/mfuton-share, src/mfuton/lean/blueprint_render/, at commit {base}.
-The archived run R5-2c375a1 was printed at 2c375a158, an ancestor of {base}.
+{printed_at}
 Work only in your own worktree:
   git -C ~/code/mfuton-share worktree add ~/worktrees/mfuton-share/ppq-{item['id']} -b ppq/{item['id']} {base}
 Never edit ~/code/mfuton-share itself and do not merge. Put notes and evidence in {workdir}/.
