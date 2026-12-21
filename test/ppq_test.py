@@ -258,6 +258,21 @@ class PpqTest(unittest.TestCase):
         tick(500.0, head="h1")                          # the checkpoint time still launches one
         self.assertEqual(launched[-1], "time limit reached")
 
+    def test_finished_gapmark_round_launches_a_cycle_while_census_items_are_still_ready(self):
+        put = lambda k, v: self.db.execute("insert or replace into config values(?,?)", (k, v))
+        launched = []
+        tick = lambda t: ppq.tick(self.db, self.ag, t=t, usage_fn=lambda: None,
+                                  launch_fn=lambda s, w: launched.append(w), head_fn=lambda db: "h2")
+        put("cycle_script", "/x/cycle.sh"); put("pass_ref", "h1"); put("target_cores", "4")
+        g = ppq.add_item(self.db, "GAP R2.1.1: x [render-h1]", "gapmark", 1, 3, 0)
+        old = ppq.add_item(self.db, "GAP R2.1.1: x [render-h0]", "gapmark", 1, 3, 0)   # an older round
+        self.db.execute("update items set state='done' where id=?", (old,))
+        tick(100.0)                                     # this round's item still ready: no cycle
+        self.assertEqual(launched, [])
+        self.db.execute("update items set state='running' where id=?", (g,))
+        tick(200.0)                                     # census items ready, round dispatched: cycle
+        self.assertEqual(launched, ["queue drained"])
+
     def test_fix_citing_a_commit_already_in_the_counted_printer_is_sent_back(self):
         d, g, branch, add_reading, code = self._repo()
         old = g("rev-parse", "HEAD")                      # in the printer the places were counted at

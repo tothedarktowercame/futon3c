@@ -913,7 +913,14 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
         # no repair item is left to dispatch (a drained queue must not sit idle).
         repair_ready = db.execute("select count(*) from items where state='ready' "
                                   "and coalesce(gap_kind,'')!='qc-read'").fetchone()[0]
-        drained = (int(cfg(db, "target_cores")) > 0 and repair_ready == 0
+        # Printed gap marks come first (Joe 2026-12-20): once this pass's gap-mark round has no
+        # ready item left, measure again rather than wait for census items to drain too.
+        round_form = f"%[render-{cfg(db, 'pass_ref')[:9]}]"
+        round_seeded, round_ready = db.execute(
+            "select count(*), coalesce(sum(state='ready'),0) from items where gap_kind='gapmark' "
+            "and form like ?", (round_form,)).fetchone()
+        drained = (int(cfg(db, "target_cores")) > 0
+                   and (repair_ready == 0 or (round_seeded > 0 and round_ready == 0))
                    and (head_fn or integration_head)(db) not in ("", cfg(db, "pass_ref")))
         if why or drained:
             why = why or "queue drained"
