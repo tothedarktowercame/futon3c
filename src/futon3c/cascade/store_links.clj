@@ -34,8 +34,8 @@
 (defn configured-url
   "Resolve the Arxana query URL from an environment map."
   [env]
-  (str (str/replace (or (get env "FUTON_SUBSTRATE_URL")
-                        (get env "FUTON1B_URL")
+  (str (str/replace (or (some-> (get env "FUTON_SUBSTRATE_URL") str/trim not-empty)
+                        (some-> (get env "FUTON1B_URL") str/trim not-empty)
                         "http://localhost:7073")
                     #"/+$" "")
        "/api/alpha/arxana/query"))

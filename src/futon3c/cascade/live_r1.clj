@@ -60,8 +60,8 @@
 (defn cascade-live-root
   "Resolve the Cascade Live input root from an environment map."
   [env]
-  (or (get env "FUTON_CASCADE_LIVE_ROOT")
-      (some-> (get env "FUTON_STORAGE_ROOT") (io/file "cascade-live") str)
+  (or (some-> (get env "FUTON_CASCADE_LIVE_ROOT") str/trim not-empty)
+      (some-> (get env "FUTON_STORAGE_ROOT") str/trim not-empty (io/file "cascade-live") str)
       (str (io/file home "storage" "cascade-live"))))
 
 (defn- paths-under [root]

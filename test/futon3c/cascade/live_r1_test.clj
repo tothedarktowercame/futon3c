@@ -64,6 +64,10 @@
   (testing "FUTON_STORAGE_ROOT supplies its cascade-live child"
     (is (= "/storage/cascade-live"
            (live-r1/cascade-live-root {"FUTON_STORAGE_ROOT" "/storage"}))))
+  (testing "a blank variable is unset, not a relative root"
+    (is (= "/storage/cascade-live"
+           (live-r1/cascade-live-root {"FUTON_CASCADE_LIVE_ROOT" "  "
+                                       "FUTON_STORAGE_ROOT" "/storage"}))))
   (testing "user.home supplies the unchanged Zone-compatible default"
     (is (= (str (System/getProperty "user.home") "/storage/cascade-live")
            (live-r1/cascade-live-root {})))))
@@ -88,7 +92,13 @@
                   {:env {"FUTON_CASCADE_LIVE_ROOT" root} :links :files})]
       (is (= {:status :refused :item "M-missing-seed" :reason :no-seed
               :path (str (io/file root "benefits-v1" "seed.edn"))}
-             result)))))
+             result)))
+    (testing "store links (the click path's default) refuse the same way"
+      (is (= :no-seed
+             (:reason (live-r1/item-r1
+                       "M-missing-seed"
+                       {:env {"FUTON_CASCADE_LIVE_ROOT" root} :links :store
+                        :graph {:status :ok :read-id "fixture" :targets ["B01"]}})))))))
 
 (deftest witness-pending-marginal
   (testing "R1ThreeAxesWitness.witness_pending_marginal via the log: one

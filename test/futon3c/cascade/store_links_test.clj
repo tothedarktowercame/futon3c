@@ -93,7 +93,9 @@
   (is (= "https://futon1b.example/api/alpha/arxana/query"
          (sl/configured-url {"FUTON1B_URL" "https://futon1b.example/"})))
   (is (= "http://localhost:7073/api/alpha/arxana/query"
-         (sl/configured-url {}))))
+         (sl/configured-url {})))
+  (is (= "https://futon1b.example/api/alpha/arxana/query"
+         (sl/configured-url {"FUTON_SUBSTRATE_URL" "" "FUTON1B_URL" "https://futon1b.example"}))))
 
 (deftest read-graph-resolves-names
   (let [g (sl/read-graph (fake-ask builds-fixture))]
