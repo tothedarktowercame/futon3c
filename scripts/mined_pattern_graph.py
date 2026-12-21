@@ -44,8 +44,26 @@ import subprocess
 import tempfile
 
 KINDS = ["why", "how", "used-together", "co-cited", "rejected-beside", "next-in-session"]
-DEFAULT_DIFFS = "/home/joe/code/storage/operator-turns/pattern-graph-diffs/applied"
-DEFAULT_FUTON2 = "/home/joe/code/futon2"
+
+
+def defaults(env=None, home=None):
+    """Path defaults for one installation; supplied values make this testable."""
+    env = os.environ if env is None else env
+    home = os.path.expanduser("~") if home is None else home
+    code_root = (env.get("FUTON_WM_CODE_ROOT") or "").strip()
+    if not code_root:
+        code_root = (env.get("FUTON_CODE_ROOT") or "").strip()
+    if not code_root:
+        code_root = os.path.join(home, "code")
+    turns = os.path.join(code_root, "storage", "operator-turns")
+    return {
+        "batches": os.path.join(turns, "batches"),
+        "live": os.path.join(home, ".emacs-graph", "session-turn-analysis"),
+        "library": os.path.join(code_root, "futon3", "library"),
+        "out": os.path.join(turns, "mined-pattern-graph.json"),
+        "futon2_root": os.path.join(code_root, "futon2"),
+        "diffs": os.path.join(turns, "pattern-graph-diffs", "applied"),
+    }
 
 
 def library_ids(lib):
@@ -257,20 +275,25 @@ def publish_graph(graph, root, futon2_root):
             pass
 
 
-def main():
+def parse_args(argv=None, env=None, home=None):
+    paths = defaults(env, home)
     ap = argparse.ArgumentParser()
-    ap.add_argument("--batches", default="/home/joe/code/storage/operator-turns/batches")
-    ap.add_argument("--live", default=os.path.expanduser("~/.emacs-graph/session-turn-analysis"),
+    ap.add_argument("--batches", default=paths["batches"])
+    ap.add_argument("--live", default=paths["live"],
                     help="live turn analysis directory; pass an empty path to disable")
-    ap.add_argument("--library", default="/home/joe/code/futon3/library")
-    ap.add_argument("--out", default="/home/joe/code/storage/operator-turns/mined-pattern-graph.json")
-    ap.add_argument("--futon2-root", default=DEFAULT_FUTON2,
+    ap.add_argument("--library", default=paths["library"])
+    ap.add_argument("--out", default=paths["out"])
+    ap.add_argument("--futon2-root", default=paths["futon2_root"],
                     help="checkout containing scripts/publish_pattern_graph.clj")
     ap.add_argument("--raw-out", action="store_true",
                     help="write an unpinned fixture only; never use for the pinned reader")
-    ap.add_argument("--diffs", default=DEFAULT_DIFFS,
+    ap.add_argument("--diffs", default=paths["diffs"],
                     help="directory of inspected, manually applied pattern graph diffs")
-    args = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def main():
+    args = parse_args()
     graph = build_graph(args.batches, args.live, args.library, args.diffs)
 
     print(f"{graph['records']} analyses, {graph['patterns']} library patterns")

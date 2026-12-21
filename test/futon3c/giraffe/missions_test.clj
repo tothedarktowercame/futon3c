@@ -28,10 +28,16 @@
             (str (io/file root "futon3c"))]
            (gm/configured-default-repos root)))))
 
-(deftest configured-default-repos-retains-canonical-fallback
-  (let [expected (gm/configured-default-repos "/home/joe/code")]
-    (is (= expected (gm/configured-default-repos nil)))
-    (is (= expected (gm/configured-default-repos "")))))
+(deftest configured-default-repos-follows-home-fallback
+  (let [home (temp-dir "configured-home")
+        root (io/file home "code")]
+    (.mkdirs (io/file root "futon2"))
+    (is (= [(str (io/file root "futon2"))]
+           (gm/configured-default-repos nil home)))
+    (is (= [(str (io/file root "futon2"))]
+           (gm/configured-default-repos "" home))))
+  (is (= (gm/configured-default-repos "/home/joe/code")
+         (gm/configured-default-repos nil "/home/joe"))))
 
 (defn- spit-mission [root repo id body]
   (let [d (io/file root repo "holes/missions")]

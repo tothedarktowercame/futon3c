@@ -73,22 +73,24 @@
 
 (defn configured-paths
   "Resolve click-path authorities from the serving process configuration."
-  [data-root code-root]
-  (let [code-root (or (some-> code-root str not-empty) "/home/joe/code")
-        futon2-data (data-paths/configured-data-root data-root code-root)
-        futon2-repo (str (io/file code-root "futon2"))
-        futon3c-repo (str (io/file code-root "futon3c"))
-        p4ng-repo (str (io/file code-root "p4ng"))]
-    {:click-acceptance-dir (str (io/file futon3c-repo "data" "wm-click-acceptances"))
-     :click-run-binding-dir (str (io/file futon3c-repo "data" "wm-click-run-bindings"))
-     :run-record-dir (str (io/file futon2-data "wm-runs"))
-     :run4-terminal-projection-dir
-     (str (io/file futon3c-repo "data" "wm-run4-terminal-projections"))
-     :run4-historical-projection-dir
-     (str (io/file futon3c-repo "data" "wm-run4-historical-projections"))
-     :p4ng-repo p4ng-repo
-     :futon2-repo futon2-repo
-     :route-check-script (str (io/file futon2-repo "scripts" "wm_route_check.py"))}))
+  ([data-root code-root]
+   (configured-paths data-root code-root (System/getProperty "user.home")))
+  ([data-root code-root home]
+   (let [code-root (or (some-> code-root str not-empty) (str (io/file home "code")))
+         futon2-data (data-paths/configured-data-root data-root code-root)
+         futon2-repo (str (io/file code-root "futon2"))
+         futon3c-repo (str (io/file code-root "futon3c"))
+         p4ng-repo (str (io/file code-root "p4ng"))]
+     {:click-acceptance-dir (str (io/file futon3c-repo "data" "wm-click-acceptances"))
+      :click-run-binding-dir (str (io/file futon3c-repo "data" "wm-click-run-bindings"))
+      :run-record-dir (str (io/file futon2-data "wm-runs"))
+      :run4-terminal-projection-dir
+      (str (io/file futon3c-repo "data" "wm-run4-terminal-projections"))
+      :run4-historical-projection-dir
+      (str (io/file futon3c-repo "data" "wm-run4-historical-projections"))
+      :p4ng-repo p4ng-repo
+      :futon2-repo futon2-repo
+      :route-check-script (str (io/file futon2-repo "scripts" "wm_route_check.py"))})))
 
 (def ^:private configured-serving-paths
   (configured-paths (System/getenv "FUTON2_DATA_ROOT")
