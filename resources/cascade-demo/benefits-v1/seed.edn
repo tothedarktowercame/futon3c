@@ -10,7 +10,7 @@
    :state "PENDING"
    :status "demo only"
    :class "DEMO"
-   :foundations ["C-DEMO-TRACE"]
+   :foundations ["D01"]
    :missing []}
   {:id "D02"
    :title "Remote collaborators can reconnect"
@@ -22,7 +22,7 @@
    :state "PENDING"
    :status "demo only"
    :class "DEMO"
-   :foundations ["C-DEMO-RECOVER"]
+   :foundations ["D02"]
    :missing []}
   {:id "D03"
    :title "Checks expose actionable results"
@@ -34,7 +34,7 @@
    :state "PENDING"
    :status "demo only"
    :class "DEMO"
-   :foundations ["C-DEMO-CHECK"]
+   :foundations ["D03"]
    :missing []}
   {:id "D04"
    :title "Proof work retains its provenance"
@@ -46,5 +46,5 @@
    :state "PENDING"
    :status "demo only"
    :class "DEMO"
-   :foundations ["C-DEMO-PROVENANCE"]
+   :foundations ["D04"]
    :missing []}]}

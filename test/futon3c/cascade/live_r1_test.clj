@@ -5,9 +5,12 @@
   R1ThreeAxesWitness.witness_pending_marginal / witness_reach_unmoved
   (mathlib4 worktree c14-cascade-outcome, branch c14/cascade-outcome-type)."
   (:require [cheshire.core :as json]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [futon3c.arxana.cascade-loader :as cascade-loader]
             [futon3c.cascade.live-r1 :as live-r1]
+            [futon3c.cascade.store-links :as store-links]
             [futon3c.transport.http :as http])
   (:import (java.nio.file Files)
            (java.nio.file.attribute FileAttribute)))
@@ -32,6 +35,42 @@
             destination (io/file target relative)]
         (io/make-parents destination)
         (io/copy f destination)))))
+
+(defn- demo-store-ask [input]
+  (let [planned (:records (cascade-loader/plan input))
+        clusions (mapv :record (filter #(= :clusion (:kind %)) planned))
+        attestations (mapv :record (filter #(= :attestation (:kind %)) planned))
+        item-record (ns-resolve 'futon3c.arxana.cascade-loader 'item-record)
+        item-records (mapv #(item-record (:item %)) (:builds input))
+        records (into {} (map (juxt :id identity)) (concat clusions item-records attestations))
+        of-type (fn [t] (filterv #(= [t 1] (:type-revision %)) clusions))]
+    (fn [q]
+      (case (:query/type q)
+        :type-census {:status :ok
+                      :types (mapv (fn [t] {:type-revision [t 1]
+                                            :count (count (of-type t))})
+                                   store-links/link-types)}
+        :records-by-type {:status :ok :records (of-type (first (:type-revision q)))
+                          :truncated? false}
+        :role-reverse (let [ids (->> (of-type (first (:edge-type q)))
+                                     (filter (fn [r]
+                                               (some #(and (= (:endpoint-role q) (:role %))
+                                                           (= (:endpoint-id q)
+                                                              (get-in % [:target :clusion/id])))
+                                                     (:endpoints r))))
+                                     (mapv :id))]
+                        {:status :ok :total (count ids) :truncated? false :edge-ids ids})
+        :records-by-ids {:status :ok
+                         :results (mapv (fn [id]
+                                          (if-let [record (records id)]
+                                            {:status :ok :record-id id :record record}
+                                            {:status :missing :record-id id}))
+                                        (:record-ids q))}
+        :attestations {:status :ok
+                       :attestation-ids
+                       (->> attestations
+                            (filter #(= (:subject-id q) (:subject-clusion-id %)))
+                            (mapv :id))}))))
 
 (defn- spit-jsonl [dir name records]
   (spit (io/file dir name)
@@ -135,6 +174,24 @@
       (is (= [(.getPath (io/file copy "README.md"))]
              (files-without-demo-marker copy))
           "the marker walk catches a newly unmarked file"))))
+
+(deftest repository-demo-bundle-is-coherent-in-store-mode
+  (let [root (.getPath (io/file "resources" "cascade-demo"))
+        input (edn/read-string (slurp (io/file root "capability-load" "demo.edn")))
+        graph (store-links/read-graph (demo-store-ask input))
+        opts {:env {"FUTON_CASCADE_LIVE_ROOT" root} :links :store :graph graph}
+        mission-ids ["M-typed-memories" "M-federated-agency-hardening"
+                     "M-invariant-queue-extend" "M-codex-sorry-loop"]
+        results (mapv #(live-r1/item-r1 % opts) mission-ids)]
+    (is (= :ok (:status graph)))
+    (is (every? #(= :linked (:status %)) results)
+        (pr-str results))
+    (is (some #(contains? (:calibration %) :placeholder) results)
+        "a store-linked benefit consumed a placeholder-calibrated demo record")
+    (is (some (fn [result]
+                (some #(not= 3/5 (:below %)) (:by-benefit result)))
+              results)
+        "a demo record moves at least one store-linked benefit off the uniform prior")))
 
 (deftest witness-pending-marginal
   (testing "R1ThreeAxesWitness.witness_pending_marginal via the log: one

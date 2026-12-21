@@ -3,25 +3,30 @@
  :as-of "2026-01-01T00:00:00.000Z"
  :populations [{:id "P-DEMO-CONTRIBUTORS"
                 :title "Demo project contributors"}]
- :capabilities [{:id "C-DEMO-TRACE"
+ :capabilities [{:id "D01"
                  :title "Trace a change to its use"
                  :statement "DEMO contributors can trace a change to a later use."
                  :kind :demo}
-                {:id "C-DEMO-RECOVER"
+                {:id "D02"
                  :title "Resume distributed work"
                  :statement "DEMO collaborators can resume after interruption."
                  :kind :demo}
-                {:id "C-DEMO-CHECK"
+                {:id "D03"
                  :title "Report a project check"
                  :statement "DEMO maintainers receive a typed check result."
+                 :kind :demo}
+                {:id "D04"
+                 :title "Retain proof-change provenance"
+                 :statement "DEMO reviewers can inspect the provenance of a proof change."
                  :kind :demo}]
- :of [{:capability "C-DEMO-TRACE" :population "P-DEMO-CONTRIBUTORS"}
-      {:capability "C-DEMO-RECOVER" :population "P-DEMO-CONTRIBUTORS"}
-      {:capability "C-DEMO-CHECK" :population "P-DEMO-CONTRIBUTORS"}]
+ :of [{:capability "D01" :population "P-DEMO-CONTRIBUTORS"}
+      {:capability "D02" :population "P-DEMO-CONTRIBUTORS"}
+      {:capability "D03" :population "P-DEMO-CONTRIBUTORS"}
+      {:capability "D04" :population "P-DEMO-CONTRIBUTORS"}]
  :enlarges []
- :builds [{:item "M-typed-memories" :capability "C-DEMO-TRACE" :source "DEMO mapping"}
-          {:item "M-federated-agency-hardening" :capability "C-DEMO-RECOVER" :source "DEMO mapping"}
-          {:item "M-invariant-queue-extend" :capability "C-DEMO-CHECK" :source "DEMO mapping"}
-          {:item "M-codex-sorry-loop" :capability "C-DEMO-TRACE" :source "DEMO mapping"}]
+ :builds [{:item "M-typed-memories" :capability "D01" :source "DEMO mapping"}
+          {:item "M-federated-agency-hardening" :capability "D02" :source "DEMO mapping"}
+          {:item "M-invariant-queue-extend" :capability "D03" :source "DEMO mapping"}
+          {:item "M-codex-sorry-loop" :capability "D04" :source "DEMO mapping"}]
  :witnesses []
  :attest []}
