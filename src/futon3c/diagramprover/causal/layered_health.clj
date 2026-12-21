@@ -260,7 +260,7 @@
                 (if (seq faulty-parents)
                   (mapcat (fn [[parent _]] (walk parent (conj path parent))) faulty-parents)
                   (let [faults (explanatory-faults variables-by-id unit unit-flags variable)
-                        reason (if (= variable start)
+                        reason (if (and (= variable start) (empty? faults))
                                  [{:kind :locator-or-implementation}]
                                  faults)]
                     [{:variables path
@@ -270,13 +270,39 @@
                                  :faults reason}}]))))]
       (vec (walk start [start])))))
 
+(defn unflagged-fault-sinks
+  "Required variables that are faulty (not retained, refused) but carry no
+   flag, and have no faulty required child. DPS-1 s4's example starts here: an
+   A5 belief missing because the A0 tables are missing raises no flag
+   (SILENT needs known parents), yet it is the diagnosis to report."
+  [model unit unit-flags]
+  (let [variables-by-id (into {} (map (juxt :id identity)) (:variables model))
+        flagged (set (map :variable unit-flags))
+        faulty? (fn [id] (and (required-in-unit? unit id)
+                              (seq (explanatory-faults variables-by-id unit unit-flags id))))
+        children (reduce (fn [m {:keys [from to]}] (update m from (fnil conj []) to))
+                         {} (:arrows model))]
+    (for [{:keys [id]} (:variables model)
+          :when (and (faulty? id) (not (flagged id))
+                     (not-any? faulty? (get children id [])))]
+      id)))
+
 (defn explanations-for-unit [model unit unit-flags]
-  (vec
-   (for [[variable flags] (group-by :variable unit-flags)]
-     {:variable variable
-      :level (variable-level (first (filter #(= variable (:id %)) (:variables model))))
-      :flag-kinds (vec (distinct (map :kind flags)))
-      :paths (explanation-paths model unit unit-flags variable)})))
+  (let [level-of (fn [variable]
+                   (variable-level (first (filter #(= variable (:id %)) (:variables model)))))]
+    (vec
+     (concat
+      (for [[variable flags] (group-by :variable unit-flags)]
+        {:variable variable
+         :level (level-of variable)
+         :flag-kinds (vec (distinct (map :kind flags)))
+         :paths (explanation-paths model unit unit-flags variable)})
+      (for [variable (unflagged-fault-sinks model unit unit-flags)]
+        {:variable variable
+         :level (level-of variable)
+         :flag-kinds []
+         :start :unflagged-fault
+         :paths (explanation-paths model unit unit-flags variable)})))))
 
 (defn attach-flags [unit variables flags]
   (let [levels (sort-by name (set (map variable-level variables)))

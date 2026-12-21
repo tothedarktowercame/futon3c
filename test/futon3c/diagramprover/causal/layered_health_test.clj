@@ -201,3 +201,34 @@
        (explain [{:from "a0-table" :to "a5-belief"}
                  {:from "a5-belief" :to "a0-table"}]
                 {} []))))
+
+(deftest unflagged-missing-belief-is-explained-from-its-missing-a0-tables
+  ;; DPS-1 s4's own example (claude-72 review fix): a5-belief is not retained
+  ;; because a0-table is not retained. No flag fires (SILENT needs known
+  ;; parents), so the diagnosis must start at the faulty sink.
+  (let [report (explain [{:from "a0-table" :to "a5-belief"}
+                         {:from "a0-observation" :to "a5-belief"}
+                         {:from "a2-branch" :to "a5-belief"}]
+                        {"a0-table" (missing :model-table-absent)
+                         "a5-belief" (missing :belief-absent)}
+                        [])
+        ex (explanation-for report "a5-belief")
+        explained (set (map :variable (get-in report [:units 0 :explanations])))]
+    (is (empty? (get-in report [:flags])))
+    (is (= :unflagged-fault (:start ex)))
+    (is (= [["a5-belief" "a0-table"]] (mapv :variables (:paths ex))))
+    (is (= [:A5 :A0] (:levels (first (:paths ex)))))
+    (is (not (contains? explained "a0-table"))
+        "a faulty parent of a faulty child is reported on the child's path, not again")))
+
+(deftest missing-variable-with-sound-parents-is-silent-and-its-own-frontier
+  (let [report (explain [{:from "a0-table" :to "a5-belief"}]
+                        {"a5-belief" (missing :belief-absent)} [])
+        ex (explanation-for report "a5-belief")
+        path (first (:paths ex))]
+    (is (= [:silent] (:flag-kinds ex)) "flagged, so not started a second time as unflagged")
+    (is (= 1 (count (filter #(= "a5-belief" (:variable %))
+                            (get-in report [:units 0 :explanations])))))
+    (is (= ["a5-belief"] (:variables path)))
+    (is (= [{:kind :not-retained :reason :belief-absent} {:kind :silent}]
+           (get-in path [:frontier :faults])))))
