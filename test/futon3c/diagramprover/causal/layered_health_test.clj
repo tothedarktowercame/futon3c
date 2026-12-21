@@ -1,0 +1,121 @@
+(ns futon3c.diagramprover.causal.layered-health-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [futon3c.diagramprover.causal.layered-health :as health]))
+
+(def model
+  {:variables [{:id "run-adoption-profile" :level "ROOT" :kind "fact"}
+               {:id "parent" :level "A0" :kind "fact"}
+               {:id "child" :level "A0" :kind "computed"}
+               {:id "left" :level "A0" :kind "verdict"}
+               {:id "right" :level "A0" :kind "verdict"}
+               {:id "nested" :level "A2" :kind "fact"}]
+   :arrows [{:from "parent" :to "child"}]})
+
+(def locators
+  {:locators [{:variable "run-adoption-profile" :source-availability :new-runtime}
+              {:variable "parent" :source-availability :new-runtime}
+              {:variable "child" :source-availability :new-runtime}
+              {:variable "left" :source-availability :new-runtime}
+              {:variable "right" :source-availability :new-runtime}
+              {:variable "nested" :source-availability :new-runtime}]})
+
+(defn known [v] {:status :known :value v})
+(defn missing [reason] {:status :not-retained :reason reason})
+(def unused {:status :not-used-by-this-run})
+
+(defn unit
+  ([id] (unit id {}))
+  ([id overrides]
+   {:id id :adoption-profile (known {:levels [:A0]})
+    :values (merge {"parent" (known 1) "child" (known 2)
+                    "left" (known true) "right" (known true) "nested" unused}
+                   overrides)}))
+
+(defn evaluate
+  ([units] (evaluate units {}))
+  ([units more] (health/evaluate (merge {:model model :locators locators :units units} more))))
+
+(deftest statuses-and-level-totals-are-distinct
+  (let [report (evaluate [(unit "u" {"child" (missing :not-produced)})])
+        u (first (:units report)) a0 (get-in u [:levels-report :A0]) a2 (get-in u [:levels-report :A2])]
+    (is (= 4 (:required a0)))
+    (is (= 3 (:known a0)))
+    (is (= 1 (:not-retained a0)))
+    (is (= 0 (:not-used a0)))
+    (is (= 0 (:required a2)) "not-used is excluded from the denominator")
+    (is (= 1 (:not-used a2)))
+    (is (= :bypassed (:state a2)) "a wholly bypassed level is not called healthy")))
+
+(deftest absent-profile-overrides-presence-with-not-retained
+  (let [u (assoc (unit "u" {"nested" (known 9)})
+                 :adoption-profile (missing :adoption-profile-absent))
+        result (first (:units (evaluate [u])))]
+    (is (every? #(= :not-retained (:status %)) (vals (:cells result))))
+    (is (every? #(zero? (:not-used %)) (vals (:levels-report result))))
+    (is (= 6 (reduce + (map :not-retained (vals (:levels-report result))))))))
+
+(deftest invalid-materialised-cells-are-refused
+  (testing "unknown status"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"unsupported materialised status: child"
+                          (evaluate [(unit "u" {"child" {:status :maybe}})]))))
+  (testing "known nil"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"known value is nil or absent: child"
+                          (evaluate [(unit "u" {"child" {:status :known :value nil}})]))))
+  (testing "not-retained requires a reason"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not-retained has no keyword reason: child"
+                          (evaluate [(unit "u" {"child" {:status :not-retained}})])))))
+
+(deftest blind-fires-only-on-the-bad-case
+  (let [bad (evaluate [(unit "u")]
+                      {:locators (update locators :locators
+                                         #(vec (remove (fn [l] (= "child" (:variable l))) %)))})
+        good (evaluate [(unit "u")])]
+    (is (some #(and (= :blind (:kind %)) (= "child" (:variable %))) (:flags bad)))
+    (is (not-any? #(= :blind (:kind %)) (:flags good)))))
+
+(deftest silent-fires-only-when-parents-are-known
+  (let [bad (evaluate [(unit "u" {"child" (missing :not-produced)})])
+        good (evaluate [(unit "u" {"parent" (missing :not-produced)
+                                   "child" (missing :not-produced)})])]
+    (is (some #(and (= :silent (:kind %)) (= "child" (:variable %))) (:flags bad)))
+    (is (not-any? #(and (= :silent (:kind %)) (= "child" (:variable %))) (:flags good)))))
+
+(defn trend-units [last-known]
+  (vec
+   (for [bucket (range 4) i (range 20)
+         :let [id (str "b" bucket "-" i)
+               child (if (or (< bucket 3) (< i last-known)) (known 2) (missing :not-produced))]]
+     (unit id {"child" child}))))
+
+(defn trend-buckets []
+  (vec (for [bucket (range 4)]
+         {:id (str "b" bucket) :complete? true
+          :unit-ids (mapv #(str "b" bucket "-" %) (range 20))})))
+
+(deftest dropped-fires-on-rate-fall-not-small-fall
+  (let [bad (evaluate (trend-units 10) {:buckets (trend-buckets)})
+        good (evaluate (trend-units 19) {:buckets (trend-buckets)})]
+    (is (some #(and (= :dropped (:kind %)) (= "child" (:variable %))
+                    (= "b3" (:bucket %))) (:flags bad)))
+    (is (not-any? #(and (= :dropped (:kind %)) (= "child" (:variable %))) (:flags good)))))
+
+(deftest diverged-reports-the-first-disagreeing-unit
+  (let [pair {:id :lean-v-clj :left "left" :right "right"}
+        bad (evaluate [(unit "first" {"right" (known false)})
+                       (unit "second" {"right" (known false)})] {:pairs [pair]})
+        good (evaluate [(unit "same")] {:pairs [pair]})
+        flag (first (filter #(= :diverged (:kind %)) (:flags bad)))]
+    (is (= "first" (:unit flag)))
+    (is (= true (:left-value flag)))
+    (is (= false (:right-value flag)))
+    (is (not-any? #(= :diverged (:kind %)) (:flags good)))))
+
+(deftest retained-today-metadata-is-never-evidence
+  (let [retained-locators (update locators :locators
+                                  #(mapv (fn [l] (if (= "child" (:variable l))
+                                                   (assoc l :source-availability :retained-today) l)) %))
+        report (evaluate [(unit "u" {"child" (missing :not-produced)})]
+                         {:locators retained-locators})]
+    (is (= 3 (get-in report [:units 0 :levels-report :A0 :known]))
+        "the locator annotation did not turn the missing child into evidence")
+    (is (= :not-retained (get-in report [:units 0 :cells "child" :status])))))
