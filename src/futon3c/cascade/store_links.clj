@@ -25,7 +25,8 @@
   `ask` is a function from a query map to the store's answer map, so tests run
   without a store. `http-ask` is the production one."
   (:require [clojure.edn :as edn]
-            [clojure.string :as str])
+            [clojure.string :as str]
+            [futon3c.arxana.store-http :as store-http])
   (:import (java.net URI)
            (java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
                           HttpResponse$BodyHandlers)
@@ -34,10 +35,7 @@
 (defn configured-url
   "Resolve the Arxana query URL from an environment map."
   [env]
-  (str (str/replace (or (some-> (get env "FUTON_SUBSTRATE_URL") str/trim not-empty)
-                        (some-> (get env "FUTON1B_URL") str/trim not-empty)
-                        "http://localhost:7073")
-                    #"/+$" "")
+  (str (store-http/configured-base-url env)
        "/api/alpha/arxana/query"))
 
 (def default-url (configured-url (System/getenv)))

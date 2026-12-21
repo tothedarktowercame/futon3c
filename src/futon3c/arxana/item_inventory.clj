@@ -200,11 +200,17 @@
      :batch-count (if (or (seq plan) (:message-id supersession)) 1 0)
      :supersession (dissoc supersession :rows :message-id)}))
 
+(defn inventory-config
+  "Construct the inventory writer config without performing a store request."
+  [env write?]
+  {:graph-store (http/http-store (http/configured-base-url env) "arxana-service")
+   :write? (boolean write?)})
+
 (defn -main [& args]
   (when-not (every? #{"--dry-run" "--write"} args)
     (throw (ex-info "usage: --dry-run (default) | --write" {})))
   (when (= #{"--dry-run" "--write"} (set args))
     (throw (ex-info "choose dry-run or write" {})))
-  (try (prn (sync-inventory! {:graph-store (http/http-store "http://localhost:7073" "arxana-service")
-                         :write? (boolean (some #{"--write"} args))}))
+  (try (prn (sync-inventory! (inventory-config (System/getenv)
+                                               (some #{"--write"} args))))
        (finally (shutdown-agents))))

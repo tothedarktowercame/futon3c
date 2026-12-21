@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [futon1b-gates :as gates]
             [futon1b-server :as f1]
+            [futon3c.arxana.http :as service-http]
             [futon3c.arxana.json :as json]
             [futon3c.arxana.service :as service]
             [futon3c.arxana.sessionista-introductions :as introductions]
@@ -26,6 +27,36 @@
               :method {:id "fixture" :version 1} :content {:title "Invented lantern"}}]})
 
 (defn- free-port [] (with-open [s (ServerSocket. 0)] (.getLocalPort s)))
+
+(deftest configured-store-url-and-reload-guard
+  (with-redefs [service-http/start! (fn [_] (fn [] nil))]
+    (try
+      (let [old (subject/start! {:port 7094 :store-url "http://localhost:7073"
+                                 :backlinks-index :test-index})]
+        (is (identical? old
+                        (subject/start! {:port 7094
+                                         :env {"FUTON_SUBSTRATE_URL" "http://127.0.0.1:7073"}
+                                         :backlinks-index :test-index})))
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (subject/start! {:port 7094 :store-url "http://127.0.0.1:7073"
+                                      :backlinks-index :test-index}))))
+      (finally (subject/stop!))))
+  (with-redefs [service-http/start! (fn [_] (fn [] nil))]
+    (try
+      (is (= "https://substrate.example"
+             (:store-url (subject/start! {:port 7094
+                                          :env {"FUTON_SUBSTRATE_URL" "https://substrate.example/"
+                                                "FUTON1B_URL" "https://ignored.example"}
+                                          :backlinks-index :test-index}))))
+      (finally (subject/stop!))))
+  (with-redefs [service-http/start! (fn [_] (fn [] nil))]
+    (try
+      (is (= "https://explicit.example"
+             (:store-url (subject/start! {:port 7094
+                                          :store-url "https://explicit.example"
+                                          :env {"FUTON_SUBSTRATE_URL" "https://ignored.example"}
+                                          :backlinks-index :test-index}))))
+      (finally (subject/stop!)))))
 
 (deftest lifecycle-and-client-operations-through-http
   (gates/seed-mission-contract!)

@@ -6,6 +6,18 @@
             [futon3c.arxana.store :as store]
             [futon3c.arxana.store-http :as http]))
 
+(deftest inventory-writer-uses-configured-store-url
+  (is (= "https://inventory.example"
+         (:base-url (:graph-store (sut/inventory-config
+                                   {"FUTON_SUBSTRATE_URL" "https://inventory.example/"}
+                                   false)))))
+  (is (= "https://fallback.example"
+         (:base-url (:graph-store (sut/inventory-config
+                                   {"FUTON_SUBSTRATE_URL" " "
+                                    "FUTON1B_URL" "https://fallback.example/"}
+                                   true)))))
+  (is (:write? (sut/inventory-config {"FUTON1B_URL" "https://fallback.example"} true))))
+
 (deftest file-stamps-invalidate-and-shared-statuses-apply
   (let [root (.toFile (java.nio.file.Files/createTempDirectory "inventory-test" (make-array java.nio.file.attribute.FileAttribute 0)))
         repo (io/file root "toy") dir (io/file repo "holes") f (io/file dir "M-a.md") calls (atom 0)

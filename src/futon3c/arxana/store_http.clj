@@ -26,6 +26,15 @@
    :subscription false
    :scope-family-census false})
 
+(defn configured-base-url
+  "Resolve the futon1b base URL from ENV. Blank values are unset."
+  ([] (configured-base-url (System/getenv)))
+  ([env]
+   (str/replace (or (some-> (get env "FUTON_SUBSTRATE_URL") str/trim not-empty)
+                    (some-> (get env "FUTON1B_URL") str/trim not-empty)
+                    "http://localhost:7073")
+                #"/+$" "")))
+
 (defn- unsupported [operation]
   {:error (env/error :unsupported :arxana.store/http-operation-unavailable
                      {:operation operation}
