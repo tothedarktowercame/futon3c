@@ -354,7 +354,9 @@ Do exactly ONE of these:
 
 Printing decisions already made (read before holding for a ruling; follow them):
   ~/code/futon3c/holes/labs/E-paperprinter-cleanup/ppq-printing-decisions.md
-Hard envelope: at most {cores} cores. Work from the retained records: {cfg_pass}
+Hard envelope: at most {cores} cores. Every rg/jq/grep over the pass directory runs under `timeout 120` and on
+named pages only (walk.jsonl files reach 175 MB; unbounded scans left by seats ran for hours and doubled the
+box's load on 2026-12-21). Leave no process running when you return. Work from the retained records: {cfg_pass}
 (<page>.records.jsonl, rows-r1.json, walk.jsonl per page). Renders are expensive on a shared machine: only when a field you need is in
 neither (e.g. the lemma a gap mark names at the base), render at most 2 pages, render step only
 (~/storage/paperprinter-aligned/campaign/units/arg-proofs/bin/render-page.sh <worktree> <page> <outdir>),
