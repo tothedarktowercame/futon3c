@@ -185,5 +185,33 @@ admits that many jobs and then revokes itself."
               (lambda (result)
                 (futon-expensive-grant--message-outcome "Revoke" result))))))))))
 
+;;;###autoload
+(defun futon-grant-revoke-all ()
+  "Revoke every live expensive-model grant, after one confirmation.
+Lists the agents holding a live grant, asks once, then POSTs one revoke
+per agent.  No password needed.  A job already admitted keeps running;
+the gate refuses the next one."
+  (interactive)
+  (futon-expensive-grant--get
+   "/api/alpha/expensive-grants"
+   (lambda (outcome)
+     (if (eq (car outcome) :error)
+         (futon-expensive-grant--message-outcome "Grant list" outcome)
+       (let ((ids (futon-expensive-grant--live-grant-agent-ids (cdr outcome))))
+         (cond
+          ((null ids) (message "Revoke all: no live grants"))
+          ((let ((inhibit-quit nil))     ; sentinel context: let C-g cancel
+             (not (y-or-n-p (format "Revoke expensive models from %s? "
+                                    (string-join ids ", ")))))
+           (message "Revoke all: cancelled, nothing revoked"))
+          (t
+           (dolist (agent-id ids)
+             (futon-expensive-grant--post
+              "/api/alpha/expensive-grants/revoke"
+              (encode-coding-string (json-encode `(("agent-id" . ,agent-id))) 'utf-8)
+              (lambda (result)
+                (futon-expensive-grant--message-outcome
+                 (format "Revoke %s" agent-id) result)))))))))))
+
 (provide 'futon-expensive-grant)
 ;;; futon-expensive-grant.el ends here

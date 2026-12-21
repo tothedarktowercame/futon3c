@@ -124,5 +124,37 @@ test can check it was wiped).  CHOSEN is what `completing-read' returns."
           (should-not (alist-get 'password body))))
       (should (equal '("Revoke: 1 grant(s) revoked") (plist-get result :messages))))))
 
+;; Two live grants and one already revoked: one revoke POST per live agent,
+;; none for the revoked one, and none at all when Joe answers no.
+(defconst feg-test--two-live
+  '(("/api/alpha/expensive-grants/revoke" . (200 . "{\"ok\":true,\"revoked\":1}"))
+    ("/api/alpha/expensive-grants" . (200 . "{\"ok\":true,\"grants\":[{\"agent-id\":\"claude-99\",\"session-id\":\"sess-a\",\"revoked-at\":null},{\"agent-id\":\"codex-1\",\"session-id\":\"s-old\",\"revoked-at\":\"2026-12-13T00:00:00Z\"},{\"agent-id\":\"codex-7\",\"session-id\":\"s7\",\"revoked-at\":null}]}"))))
+
+(defun feg-test--revoked-ids (calls)
+  (sort (mapcar (lambda (c)
+                  (alist-get 'agent-id
+                             (json-read-from-string
+                              (decode-coding-string (plist-get c :data-copy) 'utf-8))))
+                (cl-remove-if-not (lambda (c) (equal "POST" (plist-get c :method))) calls))
+        #'string<))
+
+(ert-deftest feg-revoke-all-posts-once-per-live-agent ()
+  (cl-letf (((symbol-function 'read-passwd)
+             (lambda (&rest _) (error "revoke must not read a password")))
+            ((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+    (let ((result (feg-test--with-stubs feg-test--two-live nil nil
+                    (futon-grant-revoke-all))))
+      (should (equal '("claude-99" "codex-7")
+                     (feg-test--revoked-ids (plist-get result :calls))))
+      (should-not (plist-get result :completions)))))
+
+(ert-deftest feg-revoke-all-declined-posts-nothing ()
+  (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) nil)))
+    (let ((result (feg-test--with-stubs feg-test--two-live nil nil
+                    (futon-grant-revoke-all))))
+      (should-not (feg-test--revoked-ids (plist-get result :calls)))
+      (should (equal '("Revoke all: cancelled, nothing revoked")
+                     (plist-get result :messages))))))
+
 (provide 'futon-expensive-grant-test)
 ;;; futon-expensive-grant-test.el ends here
