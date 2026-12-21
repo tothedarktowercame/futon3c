@@ -46,13 +46,19 @@
     (is (= 1 (:not-used a2)))
     (is (= :bypassed (:state a2)) "a wholly bypassed level is not called healthy")))
 
-(deftest absent-profile-overrides-presence-with-not-retained
-  (let [u (assoc (unit "u" {"nested" (known 9)})
+(deftest absent-profile-turns-not-used-into-not-retained-and-keeps-known
+  (let [u (assoc (unit "u" {"child" (missing :not-produced)})
                  :adoption-profile (missing :adoption-profile-absent))
         result (first (:units (evaluate [u])))]
-    (is (every? #(= :not-retained (:status %)) (vals (:cells result))))
-    (is (every? #(zero? (:not-used %)) (vals (:levels-report result))))
-    (is (= 6 (reduce + (map :not-retained (vals (:levels-report result))))))))
+    (testing "no level may be inferred unused without a profile"
+      (is (every? #(zero? (:not-used %)) (vals (:levels-report result))))
+      (is (= {:status :not-retained :reason :adoption-profile-absent}
+             (get-in result [:cells "nested"]))))
+    (testing "a fact the source proved stays known (DPS-1 s8)"
+      (is (= (known 1) (get-in result [:cells "parent"])))
+      (is (= 3 (get-in result [:levels-report :A0 :known]))))
+    (testing "a given reason is kept, not replaced"
+      (is (= :not-produced (get-in result [:cells "child" :reason]))))))
 
 (deftest invalid-materialised-cells-are-refused
   (testing "unknown status"

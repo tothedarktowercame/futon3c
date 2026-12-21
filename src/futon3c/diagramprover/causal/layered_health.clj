@@ -57,8 +57,12 @@
                           (fail! (str "materialised value missing: " id) {:unit (:id unit) :variable id}))
                       required? (or (root? variable) (contains? levels (variable-level variable)))
                       cell (cond
+                             ;; DPS-1 s8: without a profile no level can be inferred
+                             ;; unused, but a fact the source proves stays known.
                              profile-absent?
-                             {:status :not-retained :reason :adoption-profile-absent}
+                             (if (= :not-used-by-this-run (:status given))
+                               {:status :not-retained :reason :adoption-profile-absent}
+                               given)
 
                              required?
                              (do (when (= :not-used-by-this-run (:status given))
