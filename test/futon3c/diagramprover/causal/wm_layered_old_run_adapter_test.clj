@@ -78,3 +78,17 @@
            (get-in @unit [:values "a5-action-selected" :reason])))
     (is (= :old-constructor-no-lifecycle-mapping
            (get-in @unit [:values "a5-outcome" :reason])))))
+
+(deftest a-job-without-a-token-count-is-not-zero-tokens
+  ;; claude-72 review: run 6bba2043 retains jobs with no :total-tokens; the
+  ;; adapter threw an NPE. A missing count makes the role total unknown.
+  (let [summary (ns-resolve adapter 'role-token-summary)
+        rec {:registered-run/model-usage
+             {:jobs [{:role {:agent "wm-author"} :job-id "j1" :total-tokens 10}
+                     {:role {:agent "wm-author"} :job-id "j2"}
+                     {:role {:agent "wm-reviewer"} :job-id "j3" :total-tokens 5}]}}
+        roles (summary rec)]
+    (is (= :not-retained (get-in roles ["wm-author" :tokens-status])))
+    (is (= ["j2"] (get-in roles ["wm-author" :jobs-without-tokens])))
+    (is (not (contains? (get roles "wm-author") :tokens)))
+    (is (= 5 (get-in roles ["wm-reviewer" :tokens])))))

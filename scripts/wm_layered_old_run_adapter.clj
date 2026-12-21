@@ -112,8 +112,17 @@
            (group-by #(get-in % [:role :agent]))
            (into (sorted-map)
                  (map (fn [[role role-jobs]]
-                        [role {:jobs (mapv :job-id role-jobs)
-                               :tokens (reduce + (map :total-tokens role-jobs))}])))))))
+                        (let [counts (map :total-tokens role-jobs)]
+                          [role (if (every? number? counts)
+                                  {:jobs (mapv :job-id role-jobs)
+                                   :tokens (reduce + counts)}
+                                  ;; A job without a token count is not zero
+                                  ;; tokens; the role's total is unknown.
+                                  {:jobs (mapv :job-id role-jobs)
+                                   :tokens-status :not-retained
+                                   :jobs-without-tokens
+                                   (mapv :job-id (remove (comp number? :total-tokens)
+                                                         role-jobs))})]))))))))
 
 (defn retained-observation [record path]
   (let [value (at record path)]
