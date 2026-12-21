@@ -26,6 +26,8 @@
    :citation "E-wm-spec-conformance-retract.md parameter authority fact to ADD"}
   {:id :job-token-metering-old-record :status :old-record-only
    :citation "L6a finding; [:registered-run/model-usage :jobs] retains job id/role/tokens, not lifecycle instrument or step cost"}
+  {:id :lifecycle-token-metering :status :fact-to-add
+   :citation "E-wm-causal-harness-and-adoption.md section 10 amendment b; author, judge and instrument costs with job ids"}
   {:id :independent-judgment :status :specified
    :citation "LifecycleTurn.BoundaryValid and LifecycleProperties P1"}
   {:id :lifecycle-breadcrumb-store :status :unsettled

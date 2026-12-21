@@ -1,0 +1,48 @@
+DPS-3 packet 2 — variable locator contracts
+Date: 2026-12-21
+
+Command:
+bb -cp src holes/excursions/causal/aligned/check.clj holes/excursions/causal/aligned/wm-layered-v1.json holes/excursions/causal/aligned/adoption-order.edn holes/excursions/causal/aligned/lean-cover.edn holes/excursions/causal/aligned/source-roles.edn holes/excursions/causal/aligned/wm-layered-v1.locators.edn /home/joe/code/mathlib4
+
+Output:
+MODEL SPEC OK: wm-layered-v1; 66 variables, 108 arrows, 34 Lean clauses, 20 source roles; 77 Lean references at c1cfb4c628fe44eece3a92ef6da465b3091b94ab
+  A0 locators: 21 with, 0 without
+  A1 locators: 0 with, 3 without
+  A2 locators: 4 with, 0 without
+  A3 locators: 5 with, 0 without
+  A4 locators: 8 with, 0 without
+  A5 locators: 23 with, 1 without
+  ROOT locators: 1 with, 0 without
+
+Totals: 62 variables with locators; 4 without. The four without are the three
+A1 nesting variables (no retained nesting-record source named by DR-1) and the
+A5 breadcrumb (the Hazel lifecycle store is explicitly unsettled).
+
+Facade census: 5/62 locators name facts whose specification-named source
+exists in retained data today (publication, selected source, publication
+membership, reading receipt, live content hash). 57/62 name sources/fields
+that only the aligned new runtime or its verdict writers will retain. No old
+run-record path is used; :job-token-metering-old-record remains unused.
+
+Result contract tests:
+- adoption is checked before a source result is inspected;
+- known, not-retained(reason), and not-used-by-this-run are distinct;
+- active levels cannot report not-used;
+- a missing fact cannot report known(nil) or known(0);
+- unspecified roles, defaults/fallbacks, literal run/target rosters, and
+  locators for unknown variables are refused with the locator id.
+
+Test command:
+clojure -M:test -n futon3c.diagramprover.causal.aligned-check-test
+
+Output:
+Testing futon3c.diagramprover.causal.aligned-check-test
+Ran 8 tests containing 25 assertions.
+0 failures, 0 errors.
+
+Gates:
+clj-kondo: 0 errors, 0 warnings
+futon4/dev/check-parens.el: OK
+
+No serving namespace was reloaded. These files are under holes/ and test/ and
+are not loaded by the serving JVM.

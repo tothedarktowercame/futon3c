@@ -98,6 +98,87 @@
     (when-not (= (count ids) (count (set ids))) (fail! "duplicate source-role id" {}))
     (count xs)))
 
+(def forbidden-locator-keys
+  #{:default :default-value :fallback :fallback-source :fallback-path
+    :run-ids :runs :target-ids :targets :prepared-list})
+
+(defn nested-entries [x]
+  (tree-seq coll? seq x))
+
+(defn forbidden-locator-key [locator]
+  (some (fn [x]
+          (when (map? x)
+            (some #(when (contains? x %) %) forbidden-locator-keys)))
+        (nested-entries locator)))
+
+(def run-id-re #"^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}(?:-|$)")
+(def target-id-re #"^[MET]-[A-Za-z0-9].+")
+
+(defn literal-run-or-target-list? [locator]
+  (some (fn [x]
+          (and (sequential? x) (>= (count x) 1) (every? string? x)
+               (every? #(or (re-find run-id-re %) (re-find target-id-re %)) x)))
+        (nested-entries (select-keys locator [:path :query]))))
+
+(defn check-locators! [model locators roles]
+  (when-not (= :diagramprover/variable-locators-v1 (:schema locators))
+    (fail! "malformed locator schema" {}))
+  (let [model-vars (into {} (map (juxt :id identity)) (:variables model))
+        role-ids (set (map :id (:roles roles)))
+        xs (:locators locators)
+        locator-vars (map :variable xs)]
+    (when-not (= (count locator-vars) (count (set locator-vars)))
+      (fail! "duplicate locator variable" {}))
+    (doseq [{:keys [variable source-role path query result-contract] :as locator} xs]
+      (when-not (contains? model-vars variable)
+        (fail! (str "locator names unknown variable: " variable) {:locator variable}))
+      (when-not (contains? role-ids source-role)
+        (fail! (str ":unspecified-source-role in locator " variable ": " source-role)
+               {:locator variable :reason :unspecified-source-role :source-role source-role}))
+      (when-not (or (seq path) (seq query))
+        (fail! (str "locator has no path or query: " variable) {:locator variable}))
+      (when-not (= :known-not-retained-not-used-v1 result-contract)
+        (fail! (str "locator has wrong result contract: " variable) {:locator variable}))
+      (when-let [k (forbidden-locator-key locator)]
+        (fail! (str "locator carries forbidden default/fallback/list key: " variable " " k)
+               {:locator variable :key k}))
+      (when (literal-run-or-target-list? locator)
+        (fail! (str "locator carries literal run/target list: " variable) {:locator variable})))
+    (let [located (set locator-vars)
+          levels (sort-by name (set (map (comp keyword :level) (:variables model))))
+          counts (into (sorted-map)
+                       (for [level levels
+                             :let [at-level (filter #(= level (keyword (:level %))) (:variables model))
+                                   n (count at-level)
+                                   with (count (filter #(located (:id %)) at-level))]]
+                         [level {:with-locator with :without-locator (- n with)}]))]
+      {:count (count xs) :without (- (count (:variables model)) (count xs)) :by-level counts})))
+
+(defn classify-result
+  "Three-state locator contract. Adoption is checked before SOURCE is read."
+  [locator variable-level active-levels source]
+  (let [active? (or (= :ROOT variable-level) (contains? (set active-levels) variable-level))]
+    (if-not active?
+      {:status :not-used-by-this-run}
+      (if-not (:retained? source)
+        (if (some? (:reason source))
+          {:status :not-retained :reason (:reason source)}
+          (fail! (str "not-retained result has no reason: " (:variable locator))
+                 {:locator (:variable locator)}))
+        (if (and (contains? source :value) (some? (:value source)))
+          {:status :known :value (:value source)}
+          (fail! (str "retained source has no value: " (:variable locator))
+                 {:locator (:variable locator)}))))))
+
+(defn validate-reported-result!
+  [locator variable-level active-levels source result]
+  (let [expected (classify-result locator variable-level active-levels source)]
+    (when-not (= expected result)
+      (fail! (str "locator result violates adoption/retention contract: " (:variable locator)
+                  " expected " (:status expected) " got " (:status result))
+             {:locator (:variable locator) :expected expected :reported result}))
+    result))
+
 (def declaration-re
   (fn [declaration]
     (re-pattern (str "(?m)^\\s*(?:def|theorem|structure|inductive|abbrev|class|noncomputable\\s+def)\\s+"
@@ -154,35 +235,41 @@
     {:revision revision :declarations (count refs)}))
 
 (defn check-spec
-  [{:keys [model-path adoption-path cover-path source-roles-path mathlib-root]
+  [{:keys [model-path adoption-path cover-path source-roles-path locator-path mathlib-root]
     :or {mathlib-root "/home/joe/code/mathlib4"}}]
   (let [model (read-json model-path)
         adoption (read-edn adoption-path)
         cover (read-edn cover-path)
         roles (read-edn source-roles-path)
+        locators (when locator-path (read-edn locator-path))
         ids (check-variables! model (set (:levels adoption)))
         _ (check-adoption! model adoption ids)
         cover-entries (check-cover! cover ids)
         role-count (check-source-roles! roles)
+        locator-result (when locators (check-locators! model locators roles))
         lean (check-lean! model cover mathlib-root)]
     {:status :ok :model (get-in model [:meta :model_id]) :variables (count ids)
      :arrows (count (:arrows model)) :cover-entries (count cover-entries)
-     :source-roles role-count :lean lean}))
+     :source-roles role-count :locators locator-result :lean lean}))
 
 (defn -main [& args]
-  (let [[model adoption cover roles mathlib] args]
-    (when-not (every? some? [model adoption cover roles])
+  (let [[model adoption cover roles locators mathlib] args]
+    (when-not (every? some? [model adoption cover roles locators])
       (binding [*out* *err*]
-        (println "usage: check.clj MODEL ADOPTION-ORDER LEAN-COVER SOURCE-ROLES [MATHLIB4]"))
+        (println "usage: check.clj MODEL ADOPTION-ORDER LEAN-COVER SOURCE-ROLES LOCATORS [MATHLIB4]"))
       (System/exit 2))
     (try
       (let [result (check-spec {:model-path model :adoption-path adoption :cover-path cover
                                 :source-roles-path roles
+                                :locator-path locators
                                 :mathlib-root (or mathlib "/home/joe/code/mathlib4")})]
         (println (format "MODEL SPEC OK: %s; %d variables, %d arrows, %d Lean clauses, %d source roles; %d Lean references at %s"
                          (:model result) (:variables result) (:arrows result)
                          (:cover-entries result) (:source-roles result)
-                         (get-in result [:lean :declarations]) (get-in result [:lean :revision]))))
+                         (get-in result [:lean :declarations]) (get-in result [:lean :revision])))
+        (doseq [[level counts] (get-in result [:locators :by-level])]
+          (println (format "  %s locators: %d with, %d without"
+                           (name level) (:with-locator counts) (:without-locator counts)))))
       (catch clojure.lang.ExceptionInfo e
         (binding [*out* *err*] (println "MODEL SPEC FAILED:" (.getMessage e)))
         (System/exit 1)))))

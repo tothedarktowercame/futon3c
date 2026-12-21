@@ -1,0 +1,80 @@
+{:schema :diagramprover/variable-locators-v1
+ :model "wm-layered-v1"
+ :result-contract
+ {:known "source retained the value; evidence identifies the pinned source"
+  :not-retained "run adopted the level but its named source lacks the fact; reason is required"
+  :not-used-by-this-run "run adoption profile excludes the level; decided before any source read"}
+
+ ;; No locator yet: A1's upper trial, lower trial and link witness. The spec
+ ;; names the Lean objects but DR-1 names no retained nesting-record source.
+ ;; No locator yet: a5-breadcrumb. DR-1 says the Hazel lifecycle store is
+ ;; unsettled; choosing one now would turn a proposed store into evidence.
+ :locators
+ [{:variable "run-adoption-profile" :source-role :run-adoption-profile
+   :path [:adoption-profile] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+
+  {:variable "a0-model-a" :source-role :generic-model-tables :path [:model :A] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-model-b" :source-role :generic-model-tables :path [:model :B] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-model-c" :source-role :parameter-authority :path [:parameters :preferences] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-model-d" :source-role :generic-model-tables :path [:model :D] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-model-e" :source-role :generic-model-tables :path [:model :E] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-tables-normalised" :source-role :clojure-a0-verdict :path [:checks :tables-normalised] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-observation-received" :source-role :generic-trial-record :path [:record :received] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-belief-before" :source-role :generic-trial-record :path [:record :belief-before] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-belief-after" :source-role :generic-trial-record :path [:record :belief-after] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-risk" :source-role :generic-trial-record :path [:record :g-terms :risk] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-ambiguity" :source-role :generic-trial-record :path [:record :g-terms :ambiguity] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-novelty" :source-role :generic-trial-record :path [:record :g-terms :novelty] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-expected-free-energy" :source-role :generic-trial-record :path [:record :expected-free-energy] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-policy-precision" :source-role :parameter-authority :path [:parameters :policy-temperature] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-action-marginal" :source-role :generic-trial-record :path [:record :action-marginal] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-action-selected" :source-role :generic-trial-record :path [:record :selected-action] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-learning-counts-before" :source-role :generic-learning-counts :path [:counts :before] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-learning-counts-after" :source-role :generic-learning-counts :path [:counts :after] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-record-valid-lean" :source-role :lean-verdict-receipt :path [:verdicts :trial-record-valid] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-record-valid-clj" :source-role :clojure-a0-verdict :path [:verdicts :trial-record-valid] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a0-verdict-agreement" :source-role :lean-verdict-receipt :path [:verdicts :a0-agreement] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+
+  {:variable "a2-build-input" :source-role :construction-record :path [:construction :input] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a2-built-cascade" :source-role :construction-record :path [:construction :built] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a2-handover" :source-role :construction-record :path [:construction :handover] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a2-construction-valid" :source-role :construction-record :path [:construction :verdict] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+
+  {:variable "a3-task-to-construction" :source-role :three-layer-profile-record :path [:profile :task-to-construction] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a3-construction-to-action" :source-role :three-layer-profile-record :path [:profile :construction-to-action] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a3-selected-generated-unit" :source-role :three-layer-profile-record :path [:profile :selected-generated-unit] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a3-enacted-equals-selected" :source-role :three-layer-profile-record :path [:profile :enacted-equals-selected] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a3-profile-valid" :source-role :three-layer-profile-record :path [:profile :valid] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+
+  {:variable "a4-publication-named" :source-role :live-field-publication :path [:publication :ref] :result-contract :known-not-retained-not-used-v1 :source-availability :retained-today}
+  {:variable "a4-selected-source" :source-role :selected-live-source :path [:selection :source-pin] :result-contract :known-not-retained-not-used-v1 :source-availability :retained-today}
+  {:variable "a4-source-in-publication" :source-role :live-field-publication :query {:check :selected-source-member} :result-contract :known-not-retained-not-used-v1 :source-availability :retained-today}
+  {:variable "a4-reading-authority" :source-role :reading-authority :path [:reading :authority] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a4-reading-receipt" :source-role :mission-reading :path [:reading :receipt-hash] :result-contract :known-not-retained-not-used-v1 :source-availability :retained-today}
+  {:variable "a4-live-content-hash" :source-role :live-field-publication :path [:selection :source-pin :content-hash] :result-contract :known-not-retained-not-used-v1 :source-availability :retained-today}
+  {:variable "a4-reading-fresh" :source-role :lean-verdict-receipt :path [:verdicts :reading-fresh] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a4-q2" :source-role :lean-verdict-receipt :path [:verdicts :requirements-q2] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+
+  {:variable "a5-reading-pinned" :source-role :lifecycle-click-record :path [:lifecycle :reading-pinned] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-state-before" :source-role :lifecycle-state :path [:lifecycle :before] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-residuals-before" :source-role :lifecycle-state :path [:lifecycle :before :residuals] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-beliefs-before" :source-role :lifecycle-state :path [:lifecycle :before :claim-belief] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-fuel-allowance" :source-role :parameter-authority :path [:lifecycle :parameters :fuel-allowance] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-fuel-before" :source-role :lifecycle-state :path [:lifecycle :before :fuel] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-threshold" :source-role :parameter-authority :path [:lifecycle :parameters :resolution-threshold] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-g-per-action" :source-role :lifecycle-click-record :path [:lifecycle :g-per-action] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-action-selected" :source-role :lifecycle-click-record :path [:lifecycle :selected-action] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-reliability-source" :source-role :instrument-calibration :path [:lifecycle :instrument :calibration-source] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-instrument-run" :source-role :lifecycle-click-record :path [:lifecycle :instrument :run] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-instrument-reliability" :source-role :instrument-calibration :path [:lifecycle :instrument :reliability] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-observation-value" :source-role :lifecycle-click-record :path [:lifecycle :received :value] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-observation-cost" :source-role :lifecycle-click-record :path [:lifecycle :received :cost] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-token-metering" :source-role :lifecycle-token-metering :path [:lifecycle :token-metering] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-independent-judgment" :source-role :independent-judgment :path [:lifecycle :judgment :independent] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-state-after" :source-role :lifecycle-state :path [:lifecycle :after] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-beliefs-after" :source-role :lifecycle-state :path [:lifecycle :after :claim-belief] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-fuel-spent" :source-role :lifecycle-token-metering :path [:lifecycle :fuel-spent] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-outcome" :source-role :lifecycle-click-record :path [:lifecycle :outcome] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-outcome-valid" :source-role :lean-verdict-receipt :path [:verdicts :outcome-valid] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-click-conforms" :source-role :lean-verdict-receipt :path [:verdicts :model-adapter-consistent] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}
+  {:variable "a5-run-terminal" :source-role :lean-verdict-receipt :path [:verdicts :respects-terminal-outcome] :result-contract :known-not-retained-not-used-v1 :source-availability :new-runtime}]}

@@ -5,6 +5,8 @@
 
 (load-file "holes/excursions/causal/aligned/check.clj")
 (def check-spec (ns-resolve 'check 'check-spec))
+(def classify-result (ns-resolve 'check 'classify-result))
+(def validate-reported-result! (ns-resolve 'check 'validate-reported-result!))
 
 (def root "holes/excursions/causal/aligned")
 (def mathlib4 "/home/joe/code/mathlib4")
@@ -12,8 +14,9 @@
 (def base-adoption (edn/read-string (slurp (str root "/adoption-order.edn"))))
 (def base-cover (edn/read-string (slurp (str root "/lean-cover.edn"))))
 (def base-roles (edn/read-string (slurp (str root "/source-roles.edn"))))
+(def base-locators (edn/read-string (slurp (str root "/wm-layered-v1.locators.edn"))))
 
-(defn write-case! [{:keys [model adoption cover roles]}]
+(defn write-case! [{:keys [model adoption cover roles locators]}]
   (let [dir (.toFile (java.nio.file.Files/createTempDirectory
                       "aligned-check-" (make-array java.nio.file.attribute.FileAttribute 0)))
         path #(str (java.io.File. dir %))]
@@ -21,8 +24,10 @@
     (spit (path "adoption.edn") (pr-str (or adoption base-adoption)))
     (spit (path "cover.edn") (pr-str (or cover base-cover)))
     (spit (path "roles.edn") (pr-str (or roles base-roles)))
+    (spit (path "locators.edn") (pr-str (or locators base-locators)))
     {:model-path (path "model.json") :adoption-path (path "adoption.edn")
      :cover-path (path "cover.edn") :source-roles-path (path "roles.edn")
+     :locator-path (path "locators.edn")
      :mathlib-root mathlib4}))
 
 (defn check! [changes]
@@ -35,7 +40,9 @@
   (let [r (check! {})]
     (is (= :ok (:status r)))
     (is (= 66 (:variables r)))
-    (is (= 34 (:cover-entries r)))))
+    (is (= 34 (:cover-entries r)))
+    (is (= 62 (get-in r [:locators :count])))
+    (is (= 4 (get-in r [:locators :without])))))
 
 (deftest metadata-and-adoption-bad-cases-name-the-offender
   (testing "variable with no level"
@@ -97,3 +104,56 @@
   (let [case (assoc (write-case! {}) :mathlib-root "/path/that/does/not/exist")]
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not checked: mathlib4 absent"
                           (check-spec case)))))
+
+(defn update-locator [locators id f]
+  (update locators :locators (fn [xs] (mapv #(if (= id (:variable %)) (f %) %) xs))))
+
+(deftest locator-schema-refuses-facades-and-unknown-authorities
+  (testing "source role must be specified"
+    (is (thrown-with-msg?
+         clojure.lang.ExceptionInfo #":unspecified-source-role in locator a0-model-a"
+         (check! {:locators (update-locator base-locators "a0-model-a"
+                                            #(assoc % :source-role :prepared-model-roster))}))))
+  (testing "variable must exist"
+    (is (thrown-with-msg?
+         clojure.lang.ExceptionInfo #"locator names unknown variable: a9-imaginary"
+         (check! {:locators (update-locator base-locators "a0-model-a"
+                                            #(assoc % :variable "a9-imaginary"))}))))
+  (testing "defaults and fallbacks are forbidden"
+    (is (thrown-with-msg?
+         clojure.lang.ExceptionInfo #"locator carries forbidden default/fallback/list key: a0-model-a :default"
+         (check! {:locators (update-locator base-locators "a0-model-a"
+                                            #(assoc % :default 0))}))))
+  (testing "literal target rosters are forbidden"
+    (is (thrown-with-msg?
+         clojure.lang.ExceptionInfo #"locator carries literal run/target list: a0-model-a"
+         (check! {:locators (update-locator base-locators "a0-model-a"
+                                            #(assoc % :query {:ids ["M-one" "M-two"]}))})))))
+
+(deftest locator-results-have-three-distinct-states
+  (let [loc (first (:locators base-locators))
+        classify classify-result
+        validate validate-reported-result!]
+    (is (= {:status :known :value {:levels [:A0]}}
+           (classify loc :ROOT #{:A0} {:retained? true :value {:levels [:A0]}})))
+    (is (= {:status :not-retained :reason :adoption-profile-absent}
+           (classify loc :ROOT #{:A0} {:retained? false :reason :adoption-profile-absent})))
+    (is (= {:status :not-used-by-this-run}
+           (classify (assoc loc :variable "a2-build-input") :A2 #{:A0}
+                     {:retained? false :reason :must-not-be-read})))
+    (testing "active level cannot be reported not-used"
+      (is (thrown-with-msg?
+           clojure.lang.ExceptionInfo #"locator result violates adoption/retention contract: a2-build-input"
+           (validate (assoc loc :variable "a2-build-input") :A2 #{:A0 :A2}
+                     {:retained? false :reason :missing}
+                     {:status :not-used-by-this-run}))))
+    (testing "missing fact cannot be reported known nil"
+      (is (thrown-with-msg?
+           clojure.lang.ExceptionInfo #"locator result violates adoption/retention contract: run-adoption-profile"
+           (validate loc :ROOT #{:A0} {:retained? false :reason :missing}
+                     {:status :known :value nil}))))
+    (testing "missing fact cannot be reported known zero"
+      (is (thrown-with-msg?
+           clojure.lang.ExceptionInfo #"locator result violates adoption/retention contract: run-adoption-profile"
+           (validate loc :ROOT #{:A0} {:retained? false :reason :missing}
+                     {:status :known :value 0}))))))
