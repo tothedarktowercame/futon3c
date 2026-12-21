@@ -15,6 +15,24 @@
 (defn- temp-dir []
   (str (Files/createTempDirectory "live-r1-test" (into-array FileAttribute []))))
 
+(defn- demo-bundle-files [root]
+  (->> (file-seq (io/file root))
+       (filter #(.isFile ^java.io.File %))
+       vec))
+
+(defn- files-without-demo-marker [root]
+  (->> (demo-bundle-files root)
+       (remove #(re-find #"(?i)\bdemo\b" (slurp %)))
+       (mapv #(.getPath ^java.io.File %))))
+
+(defn- copy-tree! [source target]
+  (let [source-path (.toPath (io/file source))]
+    (doseq [f (demo-bundle-files source)]
+      (let [relative (.toString (.relativize source-path (.toPath f)))
+            destination (io/file target relative)]
+        (io/make-parents destination)
+        (io/copy f destination)))))
+
 (defn- spit-jsonl [dir name records]
   (spit (io/file dir name)
         (apply str (map #(str (json/generate-string %) "\n") records))))
@@ -99,6 +117,24 @@
                        "M-missing-seed"
                        {:env {"FUTON_CASCADE_LIVE_ROOT" root} :links :store
                         :graph {:status :ok :read-id "fixture" :targets ["B01"]}})))))))
+
+(deftest repository-demo-bundle-is-readable-and-marked
+  (let [root (.getPath (io/file "resources" "cascade-demo"))
+        result (live-r1/answers
+                {:env {"FUTON_CASCADE_LIVE_ROOT" root} :links :files})]
+    (is (= :ok (:status result)))
+    (is (= #{"D01" "D02" "D03" "D04"}
+           (set (keys (:benefits result)))))
+    (is (every? (comp seq :used val) (:benefits result))
+        "every demo benefit has a real reading rather than the uniform prior")
+    (is (empty? (files-without-demo-marker root))
+        "every bundle file identifies itself as demo content")
+    (let [copy (temp-dir)]
+      (copy-tree! root copy)
+      (spit (io/file copy "README.md") "marker removed\n")
+      (is (= [(.getPath (io/file copy "README.md"))]
+             (files-without-demo-marker copy))
+          "the marker walk catches a newly unmarked file"))))
 
 (deftest witness-pending-marginal
   (testing "R1ThreeAxesWitness.witness_pending_marginal via the log: one

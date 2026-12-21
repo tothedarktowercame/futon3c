@@ -1,0 +1,50 @@
+{:demo true
+ :cards
+ [{:id "D01"
+   :title "Changes can be traced to their uses"
+   :statement "Contributors can see which of their changes were used."
+   :beneficiary "contributors to a shared project"
+   :gain "see which changes were used"
+   :sources ["M-typed-memories"]
+   :evidence "DEMO observation"
+   :state "PENDING"
+   :status "demo only"
+   :class "DEMO"
+   :foundations ["C-DEMO-TRACE"]
+   :missing []}
+  {:id "D02"
+   :title "Remote collaborators can reconnect"
+   :statement "Collaborators can resume shared work after a connection interruption."
+   :beneficiary "distributed project collaborators"
+   :gain "resume work after interruption"
+   :sources ["M-federated-agency-hardening"]
+   :evidence "DEMO observation"
+   :state "PENDING"
+   :status "demo only"
+   :class "DEMO"
+   :foundations ["C-DEMO-RECOVER"]
+   :missing []}
+  {:id "D03"
+   :title "Checks expose actionable results"
+   :statement "Maintainers can see whether a project check passed or found a violation."
+   :beneficiary "maintainers of a shared project"
+   :gain "receive an actionable check result"
+   :sources ["M-invariant-queue-extend"]
+   :evidence "DEMO observation"
+   :state "PENDING"
+   :status "demo only"
+   :class "DEMO"
+   :foundations ["C-DEMO-CHECK"]
+   :missing []}
+  {:id "D04"
+   :title "Proof work retains its provenance"
+   :statement "Reviewers can inspect where an automated proof change came from."
+   :beneficiary "reviewers of formal proof changes"
+   :gain "inspect the provenance of a proof change"
+   :sources ["M-codex-sorry-loop"]
+   :evidence "DEMO observation"
+   :state "PENDING"
+   :status "demo only"
+   :class "DEMO"
+   :foundations ["C-DEMO-PROVENANCE"]
+   :missing []}]}

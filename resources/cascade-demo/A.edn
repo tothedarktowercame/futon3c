@@ -1,0 +1,26 @@
+;; DEMO content: placeholder likelihoods copied from the live table's public
+;; schema. Recalibrate every row locally before treating it as evidence.
+{"source states benefit"
+ {:axis :avail :value :promised :r 3/4 :calibration :placeholder :demo true
+  :note "a pinned document states the benefit: it is promised"}
+ "item builds product"
+ {:axis :avail :value :capability :r 3/4 :calibration :placeholder :demo true
+  :note "a built product is the capability"}
+ "item publishes product"
+ {:axis :avail :value :capability :r 3/4 :calibration :placeholder :demo true
+  :note "published: available to others"}
+ "agent uses product"
+ {:axis :reach :value :realised :r 3/4 :calibration :placeholder :demo true
+  :note "use by a beneficiary; an absence record (looked, none found) reads says-false"}
+ "agent agrees-with product"
+ {:axis :reach :value :witness :r 2/3 :calibration :placeholder :demo true
+  :note "someone outside says it would help; argued, so the record must carry its own reliability"}
+ ["item enters state" "state:started"]
+ {:axis :avail :value :pending :r 3/4 :calibration :placeholder :demo true
+  :note "a linked mission started: the benefit is pending"}
+ ["item enters state" "state:completed"]
+ {:axis :avail :value :capability :r 3/4 :calibration :placeholder :demo true
+  :note "a linked mission completed: the capability exists"}
+ "capability witnessed"
+ {:axis :avail :value :capability :r 3/4 :calibration :placeholder :demo true
+  :note "claude-14, 2026-11-30: a cascade/witness attestation in the store (one recorded instance of a member of the population doing the thing) reads as the capability being there. Whether it should also move reach (witness or realised) is Joe's call; selection reads only avail"}}

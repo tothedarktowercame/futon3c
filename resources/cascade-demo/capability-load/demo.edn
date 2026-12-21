@@ -1,0 +1,27 @@
+{:demo true
+ :producer "cascade demo bundle"
+ :as-of "2026-01-01T00:00:00.000Z"
+ :populations [{:id "P-DEMO-CONTRIBUTORS"
+                :title "Demo project contributors"}]
+ :capabilities [{:id "C-DEMO-TRACE"
+                 :title "Trace a change to its use"
+                 :statement "DEMO contributors can trace a change to a later use."
+                 :kind :demo}
+                {:id "C-DEMO-RECOVER"
+                 :title "Resume distributed work"
+                 :statement "DEMO collaborators can resume after interruption."
+                 :kind :demo}
+                {:id "C-DEMO-CHECK"
+                 :title "Report a project check"
+                 :statement "DEMO maintainers receive a typed check result."
+                 :kind :demo}]
+ :of [{:capability "C-DEMO-TRACE" :population "P-DEMO-CONTRIBUTORS"}
+      {:capability "C-DEMO-RECOVER" :population "P-DEMO-CONTRIBUTORS"}
+      {:capability "C-DEMO-CHECK" :population "P-DEMO-CONTRIBUTORS"}]
+ :enlarges []
+ :builds [{:item "M-typed-memories" :capability "C-DEMO-TRACE" :source "DEMO mapping"}
+          {:item "M-federated-agency-hardening" :capability "C-DEMO-RECOVER" :source "DEMO mapping"}
+          {:item "M-invariant-queue-extend" :capability "C-DEMO-CHECK" :source "DEMO mapping"}
+          {:item "M-codex-sorry-loop" :capability "C-DEMO-TRACE" :source "DEMO mapping"}]
+ :witnesses []
+ :attest []}
