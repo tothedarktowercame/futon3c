@@ -12,6 +12,7 @@
 (def statuses #{:known :not-retained :not-used-by-this-run})
 (def no-retained-source-reasons
   #{:no-retained-source :source-not-retained :locator-source-absent})
+(def explanatory-flag-kinds #{:silent :dropped :diverged})
 
 (defn fail! [message data] (throw (ex-info message data)))
 (defn kid [x] (if (keyword? x) x (keyword x)))
@@ -104,6 +105,29 @@
 
 (defn parents-by-variable [model]
   (reduce (fn [m {:keys [from to]}] (update m to (fnil conj []) from)) {} (:arrows model)))
+
+(defn assert-acyclic! [model]
+  (let [children (reduce (fn [m {:keys [from to]}]
+                           (update m from (fnil conj []) to))
+                         {} (:arrows model))
+        state (atom {})
+        stack (atom [])]
+    (letfn [(visit! [variable]
+              (case (get @state variable)
+                :done nil
+                :visiting
+                (let [path @stack
+                      start (.indexOf path variable)
+                      cycle (conj (subvec path start) variable)]
+                  (fail! (str "cycle in causal model: " (pr-str cycle))
+                         {:cycle cycle :variables (vec (distinct cycle))}))
+                (do (swap! state assoc variable :visiting)
+                    (swap! stack conj variable)
+                    (doseq [child (get children variable)] (visit! child))
+                    (swap! stack pop)
+                    (swap! state assoc variable :done))))]
+      (doseq [variable (map :id (:variables model))] (visit! variable))
+      model)))
 
 (defn locator-by-variable [locators]
   (into {} (map (juxt :variable identity)) (:locators locators)))
@@ -204,6 +228,56 @@
            :right-value (get-in unit [:cells right :value])}))
       pairs))))
 
+(defn explanatory-faults [variables-by-id unit unit-flags variable-id]
+  (let [cell (get-in unit [:cells variable-id])
+        variable (get variables-by-id variable-id)
+        flag-kinds (->> unit-flags
+                        (filter #(and (= variable-id (:variable %))
+                                      (explanatory-flag-kinds (:kind %))))
+                        (map :kind)
+                        distinct
+                        vec)]
+    (cond-> []
+      (= :not-retained (:status cell))
+      (conj {:kind :not-retained :reason (:reason cell)})
+
+      (and (= "verdict" (:kind variable)) (= :refuse (verdict-class cell)))
+      (conj {:kind :refused-verdict})
+
+      (seq flag-kinds)
+      (into (mapv (fn [kind] {:kind kind}) flag-kinds)))))
+
+(defn explanation-paths [model unit unit-flags start]
+  (let [variables-by-id (into {} (map (juxt :id identity)) (:variables model))
+        parents (parents-by-variable model)]
+    (letfn [(walk [variable path]
+              (let [faulty-parents
+                    (for [parent (get parents variable [])
+                          :when (required-in-unit? unit parent)
+                          :let [faults (explanatory-faults variables-by-id unit unit-flags parent)]
+                          :when (seq faults)]
+                      [parent faults])]
+                (if (seq faulty-parents)
+                  (mapcat (fn [[parent _]] (walk parent (conj path parent))) faulty-parents)
+                  (let [faults (explanatory-faults variables-by-id unit unit-flags variable)
+                        reason (if (= variable start)
+                                 [{:kind :locator-or-implementation}]
+                                 faults)]
+                    [{:variables path
+                      :levels (mapv #(variable-level (get variables-by-id %)) path)
+                      :frontier {:variable variable
+                                 :level (variable-level (get variables-by-id variable))
+                                 :faults reason}}]))))]
+      (vec (walk start [start])))))
+
+(defn explanations-for-unit [model unit unit-flags]
+  (vec
+   (for [[variable flags] (group-by :variable unit-flags)]
+     {:variable variable
+      :level (variable-level (first (filter #(= variable (:id %)) (:variables model))))
+      :flag-kinds (vec (distinct (map :kind flags)))
+      :paths (explanation-paths model unit unit-flags variable)})))
+
 (defn attach-flags [unit variables flags]
   (let [levels (sort-by name (set (map variable-level variables)))
         unit-flags (filter #(some #{(:id unit)} (:unit-ids %)) flags)]
@@ -216,11 +290,15 @@
                    [level (assoc summary :flags fs)]))
            :flags (vec unit-flags))))
 
+(defn attach-explanations [model unit]
+  (assoc unit :explanations (explanations-for-unit model unit (:flags unit))))
+
 (defn evaluate
   "MODEL + LOCATORS + materialised UNITS -> layered health report. Optional
    BUCKETS are ordered maps {:id :unit-ids :complete?}; PAIRS declare keyed
    equality checks. No source availability field is consulted."
   [{:keys [model locators units buckets pairs]}]
+  (assert-acyclic! model)
   (let [variables (:variables model)
         normalized (mapv #(normalize-unit variables %) units)
         buckets (buckets-for normalized buckets)
@@ -230,6 +308,8 @@
                            (dropped-flags variables normalized buckets)
                            (diverged-flags variables normalized pairs)))]
     {:thresholds thresholds
-     :units (mapv #(attach-flags % variables flags) normalized)
+     :units (mapv #(->> (attach-flags % variables flags)
+                        (attach-explanations model))
+                  normalized)
      :flags flags
      :flags-by-kind (frequencies (map :kind flags))}))

@@ -125,3 +125,79 @@
     (is (= 3 (get-in report [:units 0 :levels-report :A0 :known]))
         "the locator annotation did not turn the missing child into evidence")
     (is (= :not-retained (get-in report [:units 0 :cells "child" :status])))))
+
+(def explanation-variables
+  [{:id "run-adoption-profile" :level "ROOT" :kind "fact"}
+   {:id "a0-table" :level "A0" :kind "fact"}
+   {:id "a0-observation" :level "A0" :kind "fact"}
+   {:id "a2-branch" :level "A2" :kind "fact"}
+   {:id "a5-belief" :level "A5" :kind "computed"}])
+
+(def explanation-locators
+  {:locators (mapv (fn [variable] {:variable (:id variable)}) explanation-variables)})
+
+(defn explanation-unit [overrides]
+  {:id "diagnosed-run"
+   :adoption-profile (known {:levels [:A0 :A5]})
+   :values (merge {"a0-table" (known :table)
+                   "a0-observation" (known :said)
+                   "a2-branch" unused
+                   "a5-belief" (known :updated)}
+                  overrides)})
+
+(defn explain [arrows overrides missing-locators]
+  (health/evaluate
+   {:model {:variables explanation-variables :arrows arrows}
+    :locators (update explanation-locators :locators
+                      #(vec (remove (fn [locator]
+                                      (contains? (set missing-locators) (:variable locator))) %)))
+    :units [(explanation-unit overrides)]}))
+
+(defn explanation-for [report variable]
+  (first (filter #(= variable (:variable %)) (get-in report [:units 0 :explanations]))))
+
+(deftest explanation-crosses-levels-and-skips-unused-branch
+  (let [report (explain [{:from "a0-table" :to "a5-belief"}
+                         {:from "a2-branch" :to "a5-belief"}]
+                        {"a0-table" (missing :model-table-absent)}
+                        ["a5-belief"])
+        paths (:paths (explanation-for report "a5-belief"))]
+    (is (= [["a5-belief" "a0-table"]] (mapv :variables paths)))
+    (is (= [[:A5 :A0]] (mapv :levels paths)))
+    (is (not-any? #(some #{"a2-branch"} (:variables %)) paths))))
+
+(deftest explanation-keeps-every-independent-frontier
+  (let [report (explain [{:from "a0-table" :to "a5-belief"}
+                         {:from "a0-observation" :to "a5-belief"}]
+                        {"a0-table" (missing :table-absent)
+                         "a0-observation" (missing :observation-absent)}
+                        ["a5-belief"])
+        paths (:paths (explanation-for report "a5-belief"))]
+    (is (= #{["a5-belief" "a0-table"] ["a5-belief" "a0-observation"]}
+           (set (map :variables paths))))
+    (is (= #{"a0-table" "a0-observation"}
+           (set (map #(get-in % [:frontier :variable]) paths))))))
+
+(deftest sound-parents-leave-locator-or-implementation-frontier
+  (let [report (explain [{:from "a0-table" :to "a5-belief"}] {} ["a5-belief"])
+        path (first (:paths (explanation-for report "a5-belief")))]
+    (is (= ["a5-belief"] (:variables path)))
+    (is (= [{:kind :locator-or-implementation}] (get-in path [:frontier :faults])))))
+
+(deftest earliest-frontier-is-farthest-back-through-faulty-nodes
+  (let [report (explain [{:from "a0-table" :to "a0-observation"}
+                         {:from "a0-observation" :to "a5-belief"}]
+                        {"a0-table" (missing :table-absent)
+                         "a0-observation" (missing :observation-absent)}
+                        ["a5-belief"])
+        path (first (:paths (explanation-for report "a5-belief")))]
+    (is (= ["a5-belief" "a0-observation" "a0-table"] (:variables path)))
+    (is (= "a0-table" (get-in path [:frontier :variable])))))
+
+(deftest cyclic-model-is-refused-with-the-cycle
+  (is (thrown-with-msg?
+       clojure.lang.ExceptionInfo
+       #"cycle in causal model:.*a0-table.*a5-belief.*a0-table"
+       (explain [{:from "a0-table" :to "a5-belief"}
+                 {:from "a5-belief" :to "a0-table"}]
+                {} []))))
