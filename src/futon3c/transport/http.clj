@@ -4796,6 +4796,7 @@
 (defn- make-local-agent-invoke-fn
   "Best-effort builder for a local invoke-fn for AGENT-TYPE."
   [agent-type {:keys [agent-id session-file initial-session-id requested-cwd emacs-socket session-id-atom model
+                      sandbox approval-policy
                       evidence-store irc-send-fn memory-domain
                       request-timeout-ms turn-timeout-ms]}]
   (let [sid-atom (or session-id-atom
@@ -4849,6 +4850,8 @@
                       (not (str/blank? (System/getenv "CODEX_BIN")))
                       (assoc :codex-bin (System/getenv "CODEX_BIN"))
                       model (assoc :model model)
+                      sandbox (assoc :sandbox sandbox)
+                      approval-policy (assoc :approval-policy approval-policy)
                       turn-timeout-ms (assoc :timeout-ms turn-timeout-ms)
                       memory-domain (assoc :memory-domain memory-domain)
                       requested-cwd (assoc :cwd requested-cwd))))
@@ -5336,6 +5339,11 @@
                                  str str/trim not-empty)
             requested-model (some-> (or (:model payload) (get payload "model"))
                                     str str/trim not-empty)
+            requested-sandbox (some-> (or (:sandbox payload) (get payload "sandbox"))
+                                      str str/trim not-empty)
+            requested-approval-policy (some-> (or (:approval-policy payload)
+                                                  (get payload "approval-policy"))
+                                              str str/trim not-empty)
             memory-domain (or
                            (some-> (or (:memory-domain payload)
                                        (get payload "memory-domain"))
@@ -5369,6 +5377,15 @@
                       (let [m (:agent/metadata existing)]
                         (some-> (or (:model m) (get m "model"))
                                 str str/trim not-empty)))
+            sandbox (or requested-sandbox
+                        (let [m (:agent/metadata existing)]
+                          (some-> (or (:sandbox m) (get m "sandbox"))
+                                  str str/trim not-empty)))
+            approval-policy (or requested-approval-policy
+                                (let [m (:agent/metadata existing)]
+                                  (some-> (or (:approval-policy m)
+                                              (get m "approval-policy"))
+                                          str str/trim not-empty)))
             restore-session-id (or initial-session-id
                                    (:agent/session-id existing))
             effective-cwd (or (when (= :claude agent-type)
@@ -5403,6 +5420,8 @@
                               :requested-cwd effective-cwd
                               :emacs-socket emacs-socket
                               :model model
+                              :sandbox sandbox
+                              :approval-policy approval-policy
                               :memory-domain memory-domain
                               :evidence-store (evidence-store-for-config config)
                               :irc-send-fn (:irc-send-fn config)}))
@@ -5417,6 +5436,8 @@
                            excursion-id (assoc :excursion-id excursion-id)
                            emacs-socket (assoc :emacs-socket emacs-socket)
                            model (assoc :model model)
+                           sandbox (assoc :sandbox sandbox)
+                           approval-policy (assoc :approval-policy approval-policy)
                            memory-domain (assoc :memory-domain memory-domain)
                            (seq raw-contracts) (assoc :agency/contracts raw-contracts)
                            restored-detached? (assoc :restore/state :restored/detached
