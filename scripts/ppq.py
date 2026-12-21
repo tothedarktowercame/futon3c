@@ -87,6 +87,8 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             # No new dispatch while the 1-minute load average is at or above this
             # (Joe 2026-12-19: keep the machine below 26 so other jobs run without slowdowns).
             "max_load": "26", "qc_max_running": "1",
+            # "1": only printed-gap-mark items get seats (census items wait)
+            "gapmark_only": "",
             # A split's subtypes with fewer places than this are packed into one bundle.
             "min_child_places": "20",
             # Quality checkpoint (Joe 2026-12-19): at this epoch second, or at this Claude weekly usage %
@@ -912,7 +914,9 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
         # Measure and refill without waiting for anyone: on the checkpoint time, or as soon as
         # no repair item is left to dispatch (a drained queue must not sit idle).
         repair_ready = db.execute("select count(*) from items where state='ready' "
-                                  "and coalesce(gap_kind,'')!='qc-read'").fetchone()[0]
+                                  "and coalesce(gap_kind,'')!='qc-read'" +
+                                  (" and gap_kind='gapmark'" if cfg(db, "gapmark_only") == "1" else "")
+                                  ).fetchone()[0]
         # Printed gap marks come first (Joe 2026-12-20): once this pass's gap-mark round has no
         # ready item left, measure again rather than wait for census items to drain too.
         round_form = f"%[render-{cfg(db, 'pass_ref')[:9]}]"
@@ -942,7 +946,11 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
     busy = {r[0] for r in db.execute("select seat from runs where finished_at is null")}
     seats = [s for s in db.execute("select * from seats where enabled=1 order by name")
              if s["name"] not in busy and provider_ok(db, s["provider"], t)]
-    n_ready = db.execute("select count(*) from items where state='ready'").fetchone()[0]
+    # gapmark_only (Joe 2026-12-21): the checker census is ground for InkUp, not a target; with
+    # Codex usage short, only printed-gap-mark items get seats.
+    only_gm = cfg(db, "gapmark_only") == "1"
+    n_ready = db.execute("select count(*) from items where state='ready'" +
+                         (" and gap_kind='gapmark'" if only_gm else "")).fetchone()[0]
     mint_type = cfg(db, "mint_type")
     while mint_type and not dry and len(seats) < min(slots, n_ready) and provider_ok(db, mint_type, t):
         name = agency.mint(mint_type, cfg(db, "mint_model") or None)
@@ -959,6 +967,8 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
            where r.finished_at is null and i.gap_kind='qc-read'""").fetchone()[0]
     keep = []
     for it in ready:
+        if only_gm and it["gap_kind"] != "gapmark":
+            continue
         if it["gap_kind"] == "qc-read":
             if qc_free <= 0:
                 continue

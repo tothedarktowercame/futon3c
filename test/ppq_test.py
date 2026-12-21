@@ -273,6 +273,16 @@ class PpqTest(unittest.TestCase):
         tick(200.0)                                     # census items ready, round dispatched: cycle
         self.assertEqual(launched, ["queue drained"])
 
+    def test_gapmark_only_dispatches_no_census_item(self):
+        self.db.execute("insert or replace into config values('gapmark_only','1')")
+        self.db.execute("update items set state='done'")
+        census = ppq.add_item(self.db, "H_SOMETHING", "hole", 3, 900, 1)
+        gm = ppq.add_item(self.db, "GAP R2.1.1: x [render-h1]", "gapmark", 1, 3, 0)
+        ppq.tick(self.db, self.ag, t=100.0, usage_fn=lambda: None, load_fn=lambda: (0.0,))
+        state = lambda i: self.db.execute("select state from items where id=?", (i,)).fetchone()[0]
+        self.assertEqual(state(census), "ready")
+        self.assertEqual(state(gm), "running")
+
     def test_fix_citing_a_commit_already_in_the_counted_printer_is_sent_back(self):
         d, g, branch, add_reading, code = self._repo()
         old = g("rev-parse", "HEAD")                      # in the printer the places were counted at
