@@ -95,6 +95,16 @@ class _EdnReader:
     def read(self):
         kind, val = self.tokens[self.pos]
         self.pos += 1
+        if kind == "atom" and val.startswith("#:"):
+            namespace = val[2:]
+            value = self.read()
+            if not namespace or not isinstance(value, dict):
+                raise ValueError("invalid EDN namespaced map: " + val)
+            return {
+                (Keyword(namespace + "/" + key)
+                 if isinstance(key, Keyword) and "/" not in key else key): item
+                for key, item in value.items()
+            }
         if kind == "{":
             out = {}
             while self.tokens[self.pos][0] != "}":

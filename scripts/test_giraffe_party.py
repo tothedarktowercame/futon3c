@@ -9,7 +9,9 @@ Exit 0 when all checks pass, 1 otherwise.
 """
 
 import os
+import hashlib
 import json
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -300,6 +302,26 @@ class CascadeTests(unittest.TestCase):
                 seen.add(row['item'])
             self.assertLessEqual(len(rows), capacity)
             self.assertEqual([], meta['cascade_exceptions'])
+
+
+class PassReaderTests(unittest.TestCase):
+    def test_namespaced_object_reference_in_pass_index(self):
+        """FIXTURE: pprint may spell :giraffe/object-ref as a namespaced map."""
+        with tempfile.TemporaryDirectory() as root:
+            run = os.path.join(root, "fixture-run")
+            os.mkdir(run)
+            body = b'[{"id" "M-fixture", "rank" 1, "unblocks" 0, "cone" 0}]'
+            sha = hashlib.sha256(body).hexdigest()
+            with sqlite3.connect(os.path.join(root, "objects.sqlite")) as conn:
+                conn.execute("CREATE TABLE objects (sha TEXT PRIMARY KEY, body BLOB NOT NULL)")
+                conn.execute("INSERT INTO objects VALUES (?, ?)", (sha, body))
+            with open(os.path.join(run, "pass.edn"), "w", encoding="utf-8") as stream:
+                stream.write(
+                    '{:schema [:giraffe/run-index 1] :kind :pass '
+                    ':content {:order #:giraffe{:object-ref "' + sha + '"}}}')
+            self.assertEqual(
+                [{"id": "M-fixture", "rank": 1, "unblocks": 0, "cone": 0}],
+                gp.load_pass(run)["order"])
 
 if __name__ == "__main__":
     unittest.main()
