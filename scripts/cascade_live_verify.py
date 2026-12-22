@@ -194,16 +194,19 @@ def authority_recount(page, page_path):
     # Recount the live tracked Hazel workspace independently.  It is evidence to browse, not a
     # substitute authority: a different HEAD must be printed as a candidate revision mismatch.
     import subprocess
-    hazel_root = os.path.expanduser("~/hazel")
     workspace = projection.get("current_hazel_workspace") or {}
     workspace_revision = workspace.get("revision")
+    # The projection names the repo holding the WM rooms (futon2 since 2026-12-22); no default.
+    hazel_root = workspace.get("repo")
+    if not hazel_root:
+        return fails + ["projected Hazel workspace names no repo"]
     try:
         subprocess.run(["git", "-C", hazel_root, "cat-file", "-e", "%s^{commit}" % workspace_revision],
                        capture_output=True, text=True, check=True, timeout=10)
         tracked = subprocess.run(
-            ["git", "-C", hazel_root, "ls-tree", "-r", "--name-only", workspace_revision, "--", "demo"],
+            ["git", "-C", hazel_root, "ls-tree", "-r", "--name-only", workspace_revision, "--", "holes/types/wm"],
             capture_output=True, text=True, check=True, timeout=10).stdout.splitlines()
-        tracked = [p for p in tracked if re.match(r"demo/wm-.*\.hz$", p)]
+        tracked = [p for p in tracked if re.match(r"holes/types/wm/wm-.*\.hz$", p)]
     except (OSError, subprocess.SubprocessError, TypeError) as e:
         return fails + ["projected Hazel revision unreadable: %s" % e]
     shown = {r.get("path"): r.get("sha256") for r in workspace.get("rooms") or []}

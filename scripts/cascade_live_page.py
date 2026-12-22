@@ -660,9 +660,13 @@ def hazel_completion_results(content):
 
 
 def read_wm_hazel_workspace():
-    """Inventory the tracked WM Hazel rooms without treating the worktree as authority."""
+    """Inventory the tracked WM Hazel rooms without treating the worktree as authority.
+
+    The WM rooms live in futon2 holes/types/wm (Joe, 2026-12-22); ~/hazel is the
+    engine only. The projection names the repo so the verifier reads the same one."""
     import subprocess
-    root = os.path.join(HOME, "hazel")
+    root = os.path.join(HOME, "code", "futon2")
+    rooms_dir = "holes/types/wm"
     try:
         revision = subprocess.run(
             ["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True,
@@ -671,12 +675,12 @@ def read_wm_hazel_workspace():
             ["git", "-C", root, "branch", "--show-current"], capture_output=True, text=True,
             check=True, timeout=10).stdout.strip()
         tracked = subprocess.run(
-            ["git", "-C", root, "ls-tree", "-r", "--name-only", revision, "--", "demo"], capture_output=True,
+            ["git", "-C", root, "ls-tree", "-r", "--name-only", revision, "--", rooms_dir], capture_output=True,
             text=True, check=True, timeout=10).stdout.splitlines()
     except (OSError, subprocess.SubprocessError):
-        return {"status": "unreadable", "revision": None, "branch": None, "rooms": []}
+        return {"status": "unreadable", "repo": root, "revision": None, "branch": None, "rooms": []}
     rooms = []
-    for rel in (p for p in tracked if re.match(r"demo/wm-.*\.hz$", p)):
+    for rel in (p for p in tracked if re.match(r"holes/types/wm/wm-.*\.hz$", p)):
         path = os.path.realpath(os.path.join(root, rel))
         if not path.startswith(os.path.realpath(root) + os.sep):
             continue
@@ -688,8 +692,8 @@ def read_wm_hazel_workspace():
                           "sha256": __import__("hashlib").sha256(content.encode("utf-8")).hexdigest(),
                           "content": content})
         except (OSError, subprocess.SubprocessError):
-            return {"status": "unreadable", "revision": revision, "branch": branch, "rooms": rooms}
-    return {"status": "tracked-candidate", "revision": revision, "branch": branch, "rooms": rooms}
+            return {"status": "unreadable", "repo": root, "revision": revision, "branch": branch, "rooms": rooms}
+    return {"status": "tracked-candidate", "repo": root, "revision": revision, "branch": branch, "rooms": rooms}
 
 
 def write_authority_projection(authority, workspace):
