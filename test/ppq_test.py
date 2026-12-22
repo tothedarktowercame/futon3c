@@ -555,6 +555,14 @@ class SpecQueueTest(unittest.TestCase):
         self.assertEqual(forms, {"gap/seqs", "gap/maps"})
         self.assertEqual(sum(1 for _, w in log if w == "seeded"), 2)
 
+    def test_a_seed_that_asks_for_work_root_gets_the_queue_items_dir(self):
+        self.spec.write_text(SPEC.replace("def seed(add, items):",
+            "def seed(add, items, *, work_root):\n    add('root ' + str(work_root), 'step1')\n    return\n"
+            "def _old_seed(add, items):"))
+        ppq.spec_seed(self.db, ppq.load_spec(self.db))
+        forms = {r[0] for r in self.db.execute("select form from items")}
+        self.assertEqual(forms, {"root " + str(ppq.WORK)})
+
     def test_auto_seed_that_raises_does_not_stop_the_tick(self):
         a = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
         self.spec.write_text(SPEC.replace("def seed(add, items):", "def seed(add, items):\n    raise RuntimeError('census missing')"))

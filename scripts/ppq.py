@@ -28,6 +28,7 @@ import hashlib
 import importlib.machinery
 import importlib.util
 import html
+import inspect
 import json
 import os
 import re
@@ -987,7 +988,11 @@ def spec_seed(db, spec):
         if iid:
             added.append(iid)
         return iid
-    spec.seed(add, [dict(r) for r in db.execute("select * from items")])
+    items = [dict(r) for r in db.execute("select * from items")]
+    if "work_root" in inspect.signature(spec.seed).parameters:  # opt-in: the queue's items dir
+        spec.seed(add, items, work_root=WORK)
+    else:
+        spec.seed(add, items)
     return added
 
 
