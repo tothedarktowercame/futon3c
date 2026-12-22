@@ -7,6 +7,12 @@
 
 (defgroup hazel-notice-pilot nil "Hazel Notice structural editing trial." :group 'tools)
 
+(defcustom hazel-notice-pilot-room
+  (expand-file-name "~/code/futon3c/holes/types/cascade-live/substrate3-notice.hz")
+  "The Notice room. Rooms live in futon3c holes/types (Joe, 2026-12-22);
+`hazel-notice-pilot-root' is the Hazel engine checkout only."
+  :type 'file :group 'hazel-notice-pilot)
+
 (defcustom hazel-notice-pilot-root (expand-file-name "~/hazel/")
   "Hazel checkout with the built CLI and the bundled Notice demo."
   :type 'directory)
@@ -134,7 +140,7 @@
                  :name "hazel-notice" :buffer output :connection-type 'pipe
                  :coding 'utf-8-unix :noquery t
                  :command (list (expand-file-name "hazel" default-directory)
-                                "--built" "headless-session" "demo/substrate3-notice.hz" "-")
+                                "--built" "headless-session" hazel-notice-pilot-room "-")
                  :sentinel
                  (lambda (process _event)
                    (when (memq (process-status process) '(exit signal failed))

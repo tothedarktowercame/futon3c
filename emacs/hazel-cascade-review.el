@@ -6,7 +6,8 @@
 (require 'haz-transient)
 
 (defconst hazel-cascade-review--room
-  "demo/wm-aligned-build-current-v1.hz")
+  ;; WM rooms live in futon2 (Joe, 2026-12-22); the Hazel root is the engine only.
+  "/home/joe/code/futon2/holes/types/wm/wm-aligned-build-current-v1.hz")
 (defconst hazel-cascade-review--room-sha256
   "3fb821feec911f383f5e5a49eb07da548764672a308521d37fe19af10c5cad2e")
 (defconst hazel-cascade-review--event
