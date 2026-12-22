@@ -83,6 +83,7 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             # kind "spec": the queue's prompts, acceptance and seeding live in a Python file in the
             # repository that owns the work (absolute path), read afresh on every tick; see load_spec.
             "spec": "",
+            "auto_seed": "0",   # kind spec: 1 = call the spec's seed() at every tick
             # printer the current pass_dir counts were taken at; a fix already in it is refused
             "pass_ref": "",
             # end-of-cycle script (render, score, census refill); empty = bell checkpoint_agent instead
@@ -976,6 +977,18 @@ def launch_cycle(script, why):
                       "bash", script, why], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def spec_seed(db, spec):
+    """Run the spec's seed(add, items); return the ids it actually inserted."""
+    added = []
+    def add(form, kind, rank=0, selector=None, parent=None):
+        iid = seed_item(db, form, kind, rank, selector, parent)
+        if iid:
+            added.append(iid)
+        return iid
+    spec.seed(add, [dict(r) for r in db.execute("select * from items")])
+    return added
+
+
 def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usage_fn=None,
          finalize_fn=default_finalize, launch_fn=None, head_fn=None):
     t = t or time.time()
@@ -990,6 +1003,16 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             row = db.execute("select outcome, commit_sha from items where id=?", (run["item_id"],)).fetchone()
             if row["outcome"] == "fix":
                 log.append((run["item_id"], integrate(db, run["item_id"], row["commit_sha"])))
+    if cfg(db, "kind") == "spec" and cfg(db, "auto_seed") == "1" and not dry:
+        # The spec re-reads live data each tick (new census, accepted fixes awaiting integration).
+        # A seed that fails is logged; it must not stop finished runs being recorded or dispatch.
+        spec = load_spec(db)
+        if callable(getattr(spec, "seed", None)):
+            try:
+                log.extend((iid, "seeded") for iid in spec_seed(db, spec))
+            except Exception as exc:
+                log.append(("-", f"spec seed raised {type(exc).__name__}: {exc}"))
+            db.commit()
     why = checkpoint_due(db, t, usage_fn or claude_weekly_used_pct)
     script = cfg(db, "cycle_script")
     if script and not dry and not cycle_busy(db, t):
@@ -1273,13 +1296,7 @@ def main(argv=None):
         spec = load_spec(db)
         if not callable(getattr(spec, "seed", None)):
             raise SystemExit("ppq: this spec has no seed(add, items)")
-        added = []
-        def add(form, kind, rank=0, selector=None, parent=None):
-            iid = seed_item(db, form, kind, rank, selector, parent)
-            if iid:
-                added.append(iid)
-            return iid
-        spec.seed(add, [dict(r) for r in db.execute("select * from items")])
+        added = spec_seed(db, spec)
         db.commit(); print(f"seeded {len(added)}", *added)
     elif a.cmd == "tick":
         for iid, what in tick(db, Agency(), dry=a.dry_run):

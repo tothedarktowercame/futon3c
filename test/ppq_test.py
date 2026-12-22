@@ -544,6 +544,25 @@ class SpecQueueTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)
         self.assertTrue(marker.exists())
 
+    def test_auto_seed_runs_the_spec_seed_on_a_tick(self):
+        ppq.tick(self.db, self.ag, dry=True)
+        self.assertEqual(self.db.execute("select count(*) from items").fetchone()[0], 0)
+        ppq.tick(self.db, self.ag)  # auto_seed off by default
+        self.assertEqual(self.db.execute("select count(*) from items").fetchone()[0], 0)
+        self.db.execute("insert or replace into config values('auto_seed','1')")
+        log = ppq.tick(self.db, self.ag)
+        forms = {r[0] for r in self.db.execute("select form from items")}
+        self.assertEqual(forms, {"gap/seqs", "gap/maps"})
+        self.assertEqual(sum(1 for _, w in log if w == "seeded"), 2)
+
+    def test_auto_seed_that_raises_does_not_stop_the_tick(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
+        self.spec.write_text(SPEC.replace("def seed(add, items):", "def seed(add, items):\n    raise RuntimeError('census missing')"))
+        self.db.execute("insert or replace into config values('auto_seed','1')")
+        log = ppq.tick(self.db, self.ag)
+        self.assertTrue(any("census missing" in w for _, w in log))
+        self.assertEqual(self.state(a)[0], "running")
+
     def test_spec_edits_apply_at_the_next_tick(self):
         ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
         self.spec.write_text(SPEC.replace("Requisition: M-test", "Requisition: M-edited"))
