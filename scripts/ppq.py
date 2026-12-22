@@ -1063,6 +1063,11 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
         ready = spec.dispatchable([dict(r) for r in ready], running_items)
     for seat, item in zip(seats, ready):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
+        if spec is not None and dry:
+            # A spec's prompt() may record the dispatch (Axolotl's bases.tsv), so a dry run
+            # must not call it.
+            log.append((item["id"], f"would dispatch to {seat['name']}"))
+            continue
         if spec is not None:
             prompt = spec.prompt(dict(item), item["attempts"] + 1, per,
                                  item["evidence"] if item["outcome"] == "gate-failed" else None,

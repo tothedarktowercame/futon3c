@@ -533,6 +533,17 @@ class SpecQueueTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)
         self.assertTrue(self.ag.jobs["job-1"]["prompt"].startswith(f"Requisition: M-test - {a}: gap/seqs"))
 
+    def test_dry_run_does_not_call_the_spec_prompt(self):
+        marker = self.spec.parent / "prompted"
+        self.spec.write_text(SPEC.replace("def prompt(item, attempt, cores, last_error, workdir):",
+            "def prompt(item, attempt, cores, last_error, workdir):\n    open(%r, 'a').write('x')" % str(marker)))
+        a = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
+        log = ppq.tick(self.db, self.ag, dry=True)
+        self.assertFalse(marker.exists())
+        self.assertIn((a, "would dispatch to kimi-90"), log)
+        ppq.tick(self.db, self.ag)
+        self.assertTrue(marker.exists())
+
     def test_spec_edits_apply_at_the_next_tick(self):
         ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
         self.spec.write_text(SPEC.replace("Requisition: M-test", "Requisition: M-edited"))
