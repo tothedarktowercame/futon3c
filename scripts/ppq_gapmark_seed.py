@@ -100,7 +100,7 @@ def main(argv=None):
             return (f"Proofs that do not print in render {render}: the walk raised, so the reader sees no "
                     f"proof. Cause: {k}. Places file {files[k]} lists page, declaration, error message and "
                     f"where it was raised. Find why it raises and fix the producer so the proof prints; do "
-                    f"not catch the error to hide it. Check one listed page renders the proof, and report "
+                    f"not catch the error to hide it, and do not put placeholder text in place of the proof (a record with proof_error set counts as unprinted whatever its proof field says). Check one listed page renders the proof, and report "
                     f"its gap marks." + prior(k))
         return (f"Printed gap marks in render {render} (printer output a reader sees). Cause: {k}. "
                 f"Places file {files[k]} lists page, declaration, reason and the text before each mark. "
