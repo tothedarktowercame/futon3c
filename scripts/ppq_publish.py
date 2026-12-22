@@ -31,6 +31,41 @@ R5 = Path.home() / "storage/paperprinter-corpus/runs/R5-2c375a1/rows"
 STATE = Path.home() / "storage/paperprinter-queue/publish"
 LEAN = "https://github.com/tothedarktowercame/apm-lean/blob/ee7cb625228cac8fde018ce9ceed3db2b9a9c06b/problems/{p}/lean/Main.lean"
 CONVERTER = Path.home() / ".local/bin/latexml_oxide"
+APM = "https://github.com/tothedarktowercame/apm-lean/blob/ee7cb625228cac8fde018ce9ceed3db2b9a9c06b/problems/{p}/problem.tex"
+SUBJECTS = {"a": "Real and complex analysis", "b": "Algebra", "m": "Applied mathematics", "t": "Topology"}
+SESSIONS = {"J": "January", "A": "August"}
+PUBLIC = "public1"  # marks a printed page whose header has been rewritten for readers
+
+
+def exam(page):
+    """(subject, exam label, sort key) from an apm-lean problem id: subject letter, year, session, number
+    (apm-lean README: t00J02 is topology, 2000, January exam, problem 2)."""
+    m = re.fullmatch(r"([abmt])(\d\d|unk)([AJ]?)(\d\d)", page)
+    if not m:
+        return "Other", page, (9999, "", page)
+    subj, yy, sess, num = m.groups()
+    if yy == "unk":
+        return SUBJECTS[subj], f"exam date not recorded, problem {int(num)}", (9999, "", page)
+    year = (1900 if int(yy) >= 50 else 2000) + int(yy)
+    return SUBJECTS[subj], f"{SESSIONS.get(sess, '')} {year}, problem {int(num)}".strip(), (year, sess, page)
+
+
+def public_page(doc, page):
+    """Rewrite the working header of a printed page (written for the repair queue) for a public reader."""
+    if f'data-public="{PUBLIC}"' in doc:
+        return doc
+    subject, when, _ = exam(page)
+    note = (f'Problem {page}: {subject.lower()}, {when}, from the University of Texas at Austin '
+            'mathematics preliminary examinations. This proof was written automatically by PaperPrinter from '
+            'the Lean proof in <a href="https://github.com/tothedarktowercame/apm-lean">apm-lean</a>. '
+            'No person has checked it; compare it with the Lean source before relying on it. '
+            'The small bracketed labels name the grammar rule that wrote each sentence. '
+            f'<a href="{APM.format(p=page)}">Problem statement</a> (LaTeX).')
+    doc = re.sub(r"<title>[^<]*</title>", f"<title>{page}: printed proof</title>", doc, count=1)
+    doc = re.sub(r'<header><a href="[^"]*">Back to the page index</a><h1>[^<]*</h1><p>.*?</p>',
+                 lambda m: (f'<header data-public="{PUBLIC}"><a href="../index.html#{page}">All problems</a>'
+                            f'<h1>{page}: printed proof</h1><p>{note}</p>'), doc, count=1, flags=re.S)
+    return doc.replace("Open pinned Lean source", "Lean source", 1)
 
 
 def marks(path):
@@ -89,7 +124,7 @@ def convert(render, release, label):
         ok = False
         try:
             doc, _ = paperprinter_browse.machine(page, with_grammar(rec), LEAN.format(p=page), CONVERTER)
-            (out / f"{page}.html").write_text(doc)
+            write_new(out / f"{page}.html", public_page(doc, page))
             ok = True
         except Exception as exc:  # listed without a link, not fatal
             print(f"{page}: {exc}", file=sys.stderr)
@@ -98,6 +133,22 @@ def convert(render, release, label):
                        "r5": before, "html": ok}
     state_path.write_text(json.dumps(state, indent=1))
     return state
+
+
+def write_new(path, text):
+    """Write through a new inode: release files are hard links into older releases."""
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def publicise(release):
+    """Give every printed page in the release the public header (pages converted before it existed)."""
+    for f in sorted((release / "printer").glob("*.html")):
+        doc = f.read_text()
+        new = public_page(doc, f.stem)
+        if new != doc:
+            write_new(f, new)
 
 
 def index(base_html, state, label, total):
@@ -149,59 +200,65 @@ def index(base_html, state, label, total):
     return re.sub(r'<tr data-status=.*?</tr>', row, t, flags=re.S)
 
 
-QUEUE = Path.home() / "storage/paperprinter-queue/queue.sqlite"
-
-
-def queue_line():
-    """One line of repair-queue progress, read-only from ppq's database."""
-    import sqlite3
-    try:
-        db = sqlite3.connect(f"file:{QUEUE}?mode=ro", uri=True)
-        n = dict(db.execute("select state, count(*) from items group by state").fetchall())
-        fixes = db.execute("select count(*) from items where outcome='fix'").fetchone()[0]
-    except sqlite3.Error:
-        return ""
-    return (f'Repair queue: {n.get("running", 0)} items running, {n.get("ready", 0)} waiting, '
-            f'{n.get("held", 0)} held; {fixes} fixes made so far. '
-            f'<a href="../../paperprinter-board/ppq.html">Queue detail</a>.')
-
-
 def summary_page(state, label, aligned=frozenset()):
-    """The Joe-facing index: one current summary and one table, fewest gap marks first."""
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    """The public index: what the pages are, then every problem by subject and exam."""
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     clean = lambda s: s["gaps"] == 0 and not s["not_printed"]
-    zero = sorted(p for p, s in state.items() if clean(s))
-    rest = [s for s in state.values() if not clean(s)]
-    marks_left = sum(s["gaps"] for s in rest)
-    unprinted = sum(1 for s in rest if s["not_printed"])
-    rows = []
-    for i, (p, s) in enumerate(sorted(state.items(), key=lambda kv: (kv[1]["gaps"] + (0.5 if kv[1]["not_printed"] else 0), kv[0])), 1):
-        link = f'<a href="printer/{p}.html">{p}</a>' if s["html"] else p
-        gaps = "0" if clean(s) else str(s["gaps"])
-        note = f'{s["not_printed"]} of {s["records"]} proofs not printed' if s["not_printed"] else ""
-        rows.append(f'<tr{" class=zero" if clean(s) else ""}><td>{i}</td><td>{link}</td>'
-                    f'<td class=n>{gaps}</td><td>{note}</td>'
-                    f'<td>{f"<a href=pages/{p}.html>Aligned</a>" if p in aligned else ""}</td>'
-                    f'<td><a href="{LEAN.format(p=p)}">Lean</a></td></tr>')
-    zlinks = " ".join(f'<a href="printer/{p}.html">{p}</a>' for p in zero)
+    marks_left = sum(s["gaps"] for s in state.values())
+    unprinted = sum(s["not_printed"] for s in state.values())
+    if marks_left or unprinted:
+        status = (f"{sum(1 for s in state.values() if clean(s))} of {len(state)} printed proofs are complete. "
+                  f"The others have {marks_left} places where the printer could not write a step"
+                  f"{f' and {unprinted} proofs that did not print' if unprinted else ''}; these are noted below.")
+    else:
+        status = (f"All {len(state)} proofs printed in full: there is no step the printer could not "
+                  "write.")
+    groups = {}
+    for p, s in state.items():
+        subject, when, key = exam(p)
+        groups.setdefault(subject, []).append((key, p, when, s))
+    order = [v for v in SUBJECTS.values() if v in groups] + sorted(set(groups) - set(SUBJECTS.values()))
+    sections, contents = [], []
+    for subject in order:
+        rows = []
+        for _, p, when, s in sorted(groups[subject]):
+            link = f'<a href="printer/{p}.html">{p}</a>' if s["html"] else p
+            note = []
+            if s["gaps"]:
+                note.append(f'{s["gaps"]} unwritten step{"s" if s["gaps"] != 1 else ""}')
+            if s["not_printed"]:
+                note.append(f'{s["not_printed"]} of {s["records"]} proofs not printed')
+            rows.append(f'<tr id="{p}"><td>{link}</td><td>{html.escape(when)}</td>'
+                        f'<td><a href="{APM.format(p=p)}">Statement</a></td>'
+                        f'<td><a href="{LEAN.format(p=p)}">Lean</a></td>'
+                        f'<td>{f"<a href=pages/{p}.html>Aligned</a>" if p in aligned else ""}</td>'
+                        f'<td>{"; ".join(note)}</td></tr>')
+        anchor = re.sub(r"[^a-z]+", "-", subject.lower()).strip("-")
+        contents.append(f'<a href="#{anchor}">{html.escape(subject)}</a> ({len(rows)})')
+        sections.append(f'<h2 id="{anchor}">{html.escape(subject)} ({len(rows)})</h2>'
+                        '<table><thead><tr><th>Problem</th><th>Exam</th><th>Statement</th><th>Lean proof</th>'
+                        '<th>Aligned</th><th></th></tr></thead><tbody>' + "".join(rows) + '</tbody></table>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>PaperPrinter: current status</title>
-<style>body{{font:16px/1.4 system-ui;max-width:900px;margin:1.5rem auto;padding:0 1rem;color:#192635}}
-table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;padding:.3rem .5rem;border-bottom:1px solid #dce4ed}}
-td.n{{text-align:right;font-variant-numeric:tabular-nums}}tr.zero td{{color:#075c39;font-weight:600}}small{{color:#506074}}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>PaperPrinter: prelim problems from Lean, printed as prose</title>
+<style>body{{font:16px/1.45 system-ui;max-width:900px;margin:1.5rem auto;padding:0 1rem;color:#192635}}
+table{{border-collapse:collapse;width:100%;margin-bottom:1.5rem}}td,th{{text-align:left;padding:.25rem .5rem;border-bottom:1px solid #dce4ed}}
+th{{font-weight:600;color:#3a4a5c}}small,.meta{{color:#506074}}tr:target td{{background:#fff6d6}}</style>
 </head><body>
-<h1>PaperPrinter: current status</h1>
-<p>Printer commit <code>{html.escape(label)}</code>, rendered {stamp}. {len(state)} pages.</p>
-<p><b>{len(zero)} pages print with no gap mark.</b> The other {len(rest)} have {marks_left} gap marks between them{f", and {unprinted} of them have proofs that did not print" if unprinted else ""}.</p>
-<p>{queue_line()}</p>
-<h2 id="zero">Pages with no gap mark ({len(zero)})</h2>
-<p>{zlinks}</p>
-<h2 id="all">All pages, fewest gap marks first</h2>
-<table><thead><tr><th>#</th><th>Page</th><th>Gap marks</th><th>Note</th><th>Aligned with Lean</th><th>Source</th></tr></thead><tbody>
-{chr(10).join(rows)}
-</tbody></table>
-<p><small>"Aligned" opens the earlier printing (printer ea428664a) set beside the Lean proof line by line, with its reader's notes; {len(aligned)} pages have one. The proof there may differ from the current printing.</small></p>
-<p><small>A gap mark is a place where the printer could not write a readable step. A page with no gap mark can still have mistakes a reader would catch.</small></p>
+<h1>Prelim problems from Lean, printed as prose</h1>
+<p>These are written proofs of {len(state)} problems from the University of Texas at Austin mathematics
+preliminary examinations (1990s to 2003). Each problem was first proved in Lean 4 with Mathlib, in the
+<a href="https://github.com/tothedarktowercame/apm-lean">apm-lean</a> project. PaperPrinter then
+read each Lean proof and wrote it out as a proof in ordinary mathematical prose.</p>
+<p>{status} The proofs are machine-written and nobody has checked them by hand, so they can still
+contain mistakes or awkward steps; the Lean source is the authority.</p>
+<p>{" · ".join(contents)}</p>
+{chr(10).join(sections)}
+<p><small>Problem ids give subject, year, exam and number: <code>t00J02</code> is topology, January 2000,
+problem 2. "Statement" links the problem as set (LaTeX). "Aligned" opens an earlier printing set beside
+the Lean proof line by line, with a reader's notes; {len(aligned)} problems have one, and its wording may
+differ from the current printing. Problem statements are copyright The University of Texas at Austin and are
+used with permission.</small></p>
+<p class="meta"><small>Printer commit <code>{html.escape(label)}</code>, printed {stamp}.</small></p>
 </body></html>
 """
 
@@ -213,6 +270,7 @@ def publish(render, label, root=ROOT, base=BASE_RELEASE):
         subprocess.run(["cp", "-al", str(base_dir), str(release)], check=True)
         (release / "index.html").unlink()  # hard link to the base; replaced below, never edited in place
     state = convert(render, release, label)
+    publicise(release)
     total = len(re.findall(r'<tr data-status=', (base_dir / "index.html").read_text()))
     page = index((base_dir / "index.html").read_text(), state, label, total)
     (release / "index-full.html").write_text(page)  # the full historical table, kept for agents
