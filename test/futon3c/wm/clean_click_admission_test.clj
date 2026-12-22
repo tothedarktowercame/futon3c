@@ -111,7 +111,7 @@
 (deftest aligned-worker-options-require-authority-before-runtime-observation
   (let [base {:run-id "2026-12-16-12345678-1234-4234-8234-123456789abc"
               :wm/aligned-authority
-              {:lean-revision "lean:abc" :hazel-revision "hazel:def"}
+              {:lean-revision "lean:abc" :hazel-engine-revision "hazel:def" :hazel-rooms-revision "hazel:def-rooms"}
               :wm/aligned-source-pins {:not-yet-observed true}}
         prepared (service/prepare-aligned-runner-opts! "wm-click-1" base)]
     (is (= base prepared))

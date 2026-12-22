@@ -841,7 +841,8 @@
                    (map? authority)
                    (every? #(and (string? %) (seq %))
                            [(:lean-revision authority)
-                            (:hazel-revision authority)]))
+                            (:hazel-engine-revision authority)
+                            (:hazel-rooms-revision authority)]))
       (throw (ex-info "WM aligned authority envelope is incomplete"
                       {:status 409 :error :wm-aligned-authority-incomplete})))
     opts))

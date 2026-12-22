@@ -50,7 +50,7 @@
 (deftest aligned-authority-and-source-pins-cross-http-unchanged
   (let [handler (http/make-handler {})
         calls (atom [])
-        authority {:lean-revision "lean:abc" :hazel-revision "hazel:def"}
+        authority {:lean-revision "lean:abc" :hazel-engine-revision "hazel:def" :hazel-rooms-revision "hazel:def-rooms"}
         sources {:meta-field "sha256:meta"
                  :pattern-corpus "sha256:patterns"
                  :operator-turns "sha256:turns"}
