@@ -102,7 +102,7 @@ def check_hazel(entry, hazel_root=HAZEL):
         program = (ACCOUNT / "check.hz").read_text() + "\nmap(" + mod["hazel"](cases) + ", check)\n"
     except ValueError as exc:
         return [f"not an account literal: {exc}"[:400]]
-    replay = runpy.run_path(str(hazel_root / "demo" / "hazel_room.py"))["run_hazel"]
+    replay = runpy.run_path(str(Path(__file__).resolve().with_name("hazel_room.py")))["run_hazel"]
     with tempfile.TemporaryDirectory(prefix="prose-hole-") as tmp:
         room = Path(tmp)
         (room / "room.hz").write_text(program)

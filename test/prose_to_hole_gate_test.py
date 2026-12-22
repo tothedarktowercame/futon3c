@@ -54,7 +54,7 @@ class GateTest(unittest.TestCase):
         self.assertTrue(any("IZ-effort: no citation" in x for x in e))
         self.assertTrue(any("IZ-route: hole" in x for x in e))
 
-    @unittest.skipUnless((gate.HAZEL / "demo/hazel_room.py").exists(), "needs ~/hazel")
+    @unittest.skipUnless((gate.HAZEL / "hazel").is_file(), "needs ~/hazel")
     def test_hazel_admits_gold_and_refuses_bad_facet(self):
         self.assertEqual(gate.check_hazel(GOLD), [])
         bad = copy.deepcopy(GOLD); bad["residuals"][0]["facet"] = "vibes"

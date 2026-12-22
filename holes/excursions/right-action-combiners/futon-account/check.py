@@ -145,7 +145,7 @@ def run(args):
     cases = entries + [entry for _, entry, _ in tests]
     program = checker + '\nmap(' + hazel(cases) + ', check)\n'
     root = args.hazel_root.resolve()
-    replay = runpy.run_path(str(root / 'demo' / 'hazel_room.py'))['run_hazel']
+    replay = runpy.run_path(str(HERE.parents[3] / 'scripts' / 'hazel_room.py'))['run_hazel']
     with tempfile.TemporaryDirectory(prefix='hazel-account-') as tmp:
         room = Path(tmp)
         (room / 'room.hz').write_text(program)
