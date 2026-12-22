@@ -46,7 +46,8 @@ WORK = DB.parent / "items"
 BOARD = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-board")
 AGENCY = os.environ.get("PPQ_AGENCY", "http://127.0.0.1:7070")
 RESULT_PREFIX = "PPQ_RESULT:"
-OUTCOMES = {"split", "fix", "false-positive", "held", "holes", "reviewed"}
+OUTCOMES = {"split", "fix", "false-positive", "held", "holes", "reviewed",
+            "approved", "refused"}  # approved/refused: a spec queue's sampled-review verdict
 QUEUE_ROOT = Path("/home/joe/storage/ppq-queues")
 GATE = Path(__file__).resolve().parent / "prose_to_hole_gate.py"
 V2 = Path(__file__).resolve().parent / "prose_to_hole_v2.py"
@@ -825,7 +826,8 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
                    "updated_at=? where id=?", (state, attempts, (item["selector"] or "") + "\n" + stale,
                                                 stale, now(), item["id"]))
         return state
-    state = {"split": "split", "fix": "done", "false-positive": "done", "held": "held"}[result["outcome"]]
+    state = {"split": "split", "fix": "done", "false-positive": "done", "held": "held",
+             "approved": "done", "refused": "done"}[result["outcome"]]
     review = 0
     if result["outcome"] == "fix":
         fixes = db.execute("select count(*) from items where outcome='fix'").fetchone()[0]

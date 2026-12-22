@@ -587,6 +587,14 @@ class SpecQueueTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)
         self.assertEqual(self.state(a)[0], "done")
 
+    def test_review_verdicts_finish_the_item_with_their_outcome(self):
+        for i, verdict in enumerate(("approved", "refused"), 1):
+            a = ppq.add_item(self.db, f"review g{i}", "review", rank=1)
+            ppq.tick(self.db, self.ag)
+            self.ag.finish(f"job-{i}", result(outcome=verdict, evidence="checked the plant"))
+            ppq.tick(self.db, self.ag)
+            self.assertEqual(tuple(self.state(a)), ("done", 1, verdict))
+
     def test_a_spec_that_raises_does_not_accept(self):
         a = ppq.add_item(self.db, "gap/x", "boom", rank=1)
         ppq.tick(self.db, self.ag)
