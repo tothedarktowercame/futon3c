@@ -594,3 +594,32 @@ class SpecQueueTest(unittest.TestCase):
         self.db.execute("insert or replace into config values('spec','queue_spec.py')")
         with self.assertRaises(SystemExit):
             ppq.load_spec(self.db)
+
+
+class SeedGenerationTest(unittest.TestCase):
+    """A finished form can be seeded again as a new generation; a live one is not duplicated."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = ppq.connect(Path(self.tmp.name) / "q.sqlite")
+
+    def test_live_form_is_not_added_again(self):
+        first = ppq.seed_item(self.db, "gap :gap/maps", "step1", 1)
+        self.assertIsNotNone(first)
+        self.assertIsNone(ppq.seed_item(self.db, "gap :gap/maps", "step1", 1))
+        self.db.execute("update items set state='held' where id=?", (first,))
+        self.assertIsNone(ppq.seed_item(self.db, "gap :gap/maps", "step1", 1))
+
+    def test_finished_form_gets_a_new_generation_and_keeps_its_history(self):
+        first = ppq.seed_item(self.db, "gap :gap/maps", "step1", 1)
+        child = ppq.add_item(self.db, "gap :gap/maps: step 2", "step2", parent=first)
+        self.db.execute("update items set state='split' where id=?", (first,))
+        self.db.execute("update items set state='done' where id=?", (child,))
+        second = ppq.seed_item(self.db, "gap :gap/maps", "step1", 1)
+        self.assertNotIn(second, (None, first))
+        rows = self.db.execute("select id, form, state from items where form='gap :gap/maps' order by created_at").fetchall()
+        self.assertEqual([(r["id"], r["state"]) for r in rows], [(first, "split"), (second, "ready")])
+        self.assertEqual(self.db.execute("select parent from items where id=?", (child,)).fetchone()[0], first)
+        self.db.execute("update items set state='cancelled' where id=?", (second,))
+        third = ppq.seed_item(self.db, "gap :gap/maps", "step1", 1)
+        self.assertNotIn(third, (None, first, second))

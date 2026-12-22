@@ -145,6 +145,27 @@ def add_item(db, form, gap_kind=None, pages=None, places=None, rank=None,
     return iid
 
 
+def seed_item(db, form, gap_kind, rank=0, selector=None, parent=None):
+    """Add `form` for a spec's seed(): a new item, or a new generation of a finished one.
+
+    An item's id is fixed by (parent, form), so a form whose earlier item is finished (done, split,
+    cancelled) could not be seeded again. Each re-seed of a finished form gets the next generation's
+    id; earlier generations and their children stay as they were. A form whose latest item is still
+    live (ready, running, held) is not added again. Returns the new id, or None."""
+    gen, iid = 1, item_id(form, parent)
+    while True:
+        row = db.execute("select state from items where id=?", (iid,)).fetchone()
+        if row is None:
+            break
+        if row["state"] in ("ready", "running", "held"):
+            return None
+        gen += 1
+        iid = item_id(f"{form}\0gen{gen}", parent)
+    db.execute("""insert into items(id,parent,form,gap_kind,selector,rank,created_at,updated_at)
+                  values(?,?,?,?,?,?,?,?)""", (iid, parent, form, gap_kind, selector, rank, now(), now()))
+    return iid
+
+
 # ---------------------------------------------------------------- board
 
 def board_rows(board=BOARD):
@@ -654,7 +675,9 @@ def load_spec(db):
       dispatchable(ready, running) -> list[item]                    (optional) which ready items may
           start now, in order (e.g. one integration at a time)
       seed(add, items) -> None                                      (optional) `ppq.py spec-seed`: add
-          items from live data; add(form, kind, rank=0, selector=None, parent=None) returns the id
+          items from live data; add(form, kind, rank=0, selector=None, parent=None) returns the new id,
+          or None when the form's latest item is still live (seed_item: finished forms re-seed as a
+          new generation)
     Items are dicts of the items table. A split/fix result's children may name their own "kind".
     """
     path = Path(cfg(db, "spec"))
@@ -1247,8 +1270,10 @@ def main(argv=None):
             raise SystemExit("ppq: this spec has no seed(add, items)")
         added = []
         def add(form, kind, rank=0, selector=None, parent=None):
-            added.append(add_item(db, form, kind, None, None, rank, None, parent, selector))
-            return added[-1]
+            iid = seed_item(db, form, kind, rank, selector, parent)
+            if iid:
+                added.append(iid)
+            return iid
         spec.seed(add, [dict(r) for r in db.execute("select * from items")])
         db.commit(); print(f"seeded {len(added)}", *added)
     elif a.cmd == "tick":
