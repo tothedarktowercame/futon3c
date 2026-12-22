@@ -42,6 +42,15 @@ def scan(render):
             r = json.loads(line)
             proof = r.get("proof") or ""
             decl = r.get("declaration") or r.get("name") or ""
+            err = r.get("proof_error")
+            if err not in (None, "", "None") or not proof:
+                # A proof that does not print hides its gap marks, so count it as a place of its
+                # own, keyed on the error and the function it was raised in.
+                where = r.get("proof_error_where") or ""
+                where = where[0] if isinstance(where, list) and where else str(where)
+                fn = where.split()[-1] if where.split() else "?"
+                msg = str(r.get("proof_error_message") or "")[:160]
+                places[f"UNPRINTED: {err or 'no proof'} in {fn}"].append((page, decl, msg, where[:160]))
             for m in MARK.finditer(proof):
                 ctx = proof[max(0, m.start() - 160):m.end()].replace("\n", " ").replace("\t", " ")
                 places[cause(m.group(1), m.group(2))].append((page, decl, m.group(2), ctx))
@@ -80,13 +89,19 @@ def main(argv=None):
             fh.write(f"# {k}\npage\tdeclaration\treason\tcontext\n")
             fh.writelines("\t".join(x) + "\n" for x in v)
         files[k] = f
-    print(f"{total} gap marks in {len(places)} causes; {len(big)} items, {len(small)} causes bundled")
+    print(f"{total} gap marks and unprinted proofs in {len(places)} causes; {len(big)} items, {len(small)} causes bundled")
     for k, v in sorted(big.items(), key=lambda kv: -len(kv[1])):
         print(f"  {len(v):5d} p={len({x[0] for x in v}):3d}  {k}")
     if a.dry:
         return 0
 
     def sel(k, v):
+        if k.startswith("UNPRINTED"):
+            return (f"Proofs that do not print in render {render}: the walk raised, so the reader sees no "
+                    f"proof. Cause: {k}. Places file {files[k]} lists page, declaration, error message and "
+                    f"where it was raised. Find why it raises and fix the producer so the proof prints; do "
+                    f"not catch the error to hide it. Check one listed page renders the proof, and report "
+                    f"its gap marks." + prior(k))
         return (f"Printed gap marks in render {render} (printer output a reader sees). Cause: {k}. "
                 f"Places file {files[k]} lists page, declaration, reason and the text before each mark. "
                 f"Fix the producer so these marks print a reason instead; the item is done when they no "

@@ -461,3 +461,20 @@ class RejudgePromptTest(unittest.TestCase):
         self.assertIn("/q/items/gOLD/record.json", text)
         self.assertIn("/q/items/gNEW/draft.json", text)
         self.assertIn("Do not default to operator", text)
+
+
+def test_gapmark_seed_counts_a_proof_that_does_not_print(tmp_path):
+    import json as _json
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import ppq_gapmark_seed as seed
+    recs = [
+        {"declaration": "a", "proof": "Hence \\grammargap{D2.8}{argument goal not typed}.", "proof_error": None},
+        {"declaration": "b", "proof": None, "proof_error": "RecursionError",
+         "proof_error_where": ["render.py:17953 _head_reading"], "proof_error_message": "maximum recursion"},
+    ]
+    (tmp_path / "p1.records.jsonl").write_text("\n".join(_json.dumps(r) for r in recs) + "\n")
+    places = seed.scan(tmp_path)
+    assert places["UNPRINTED: RecursionError in _head_reading"] == [
+        ("p1", "b", "maximum recursion", "render.py:17953 _head_reading")]
+    assert len(places["GAP D2.8: argument goal not typed"]) == 1
