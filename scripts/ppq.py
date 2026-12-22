@@ -1227,9 +1227,11 @@ def main(argv=None):
             frontier = [r[0] for f in frontier for r in db.execute("select id from items where parent=?", (f,))]
             ids += frontier
         for iid in ids:
-            db.execute("""update items set state=?, attempts=0, evidence=coalesce(?, evidence), updated_at=?
+            db.execute("""update items set state=?, attempts=0, evidence=coalesce(?, evidence), updated_at=?,
+                          selector=selector || coalesce(?, '')
                           where id=? and state not in ('running','split','done')""",
-                       (state, a.why, now(), iid))
+                       (state, a.why, now(),
+                        f"\nOperator note ({a.cmd}): {a.why}" if a.why and a.cmd == "requeue" else None, iid))
         db.commit()
     return 0
 
