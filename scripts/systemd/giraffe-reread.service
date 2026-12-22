@@ -1,6 +1,6 @@
-# giraffe-reread.service — NOT INSTALLED OR STARTED.
-# Set FUTON3C_GIRAFFE_REREAD_READER to an explicitly chosen reader seat in an
-# EnvironmentFile before installation. The CLI refuses to dispatch without it.
+# Canonical source for the installed giraffe-reread.service user unit.
+# The EnvironmentFile names the explicitly chosen reader seats; the CLI
+# refuses to dispatch without them.
 [Unit]
 Description=Reconcile and process one durable Giraffe re-read request
 After=network.target
@@ -9,7 +9,7 @@ After=network.target
 Type=oneshot
 WorkingDirectory=/home/joe/code/futon3c
 EnvironmentFile=/home/joe/.config/futon3c/giraffe-reread.env
-ExecStart=/usr/local/bin/clojure -M:dev-admin eval (do (require (quote futon3c.giraffe.reread-cli)) (futon3c.giraffe.reread-cli/run-once! {:reader-seats [\"颈-1\"] :kimi-task-repo \"/home/joe/code/giraffe-reread-requisitions\" :new-item-cap 1 :mint-window-ms 1800000}) (pr-str (futon3c.giraffe.reread-cli/ensure-current-field! {})))
+ExecStart=/usr/local/bin/clojure -M -m futon3c.giraffe.reread-cli --oneshot
 NoNewPrivileges=true
 StandardOutput=journal
 StandardError=journal

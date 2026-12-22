@@ -1,5 +1,4 @@
-# giraffe-reread.timer — NOT INSTALLED OR STARTED.
-# Installation/activation is a separate operator decision after corpus migration.
+# Canonical source for the installed giraffe-reread.timer user unit.
 [Unit]
 Description=Reconcile Giraffe reading drift every five minutes
 

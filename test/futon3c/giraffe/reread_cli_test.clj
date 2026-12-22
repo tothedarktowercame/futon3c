@@ -16,6 +16,13 @@
   (.toFile (Files/createTempDirectory "reread-cli-"
                                       (make-array FileAttribute 0))))
 
+(deftest tick-exit-code-reflects-final-publication-state
+  (is (zero? (cli/tick-exit-code {:status :current :step :already-published})))
+  (is (zero? (cli/tick-exit-code {:status :published :step :party-refreshed})))
+  (is (pos? (cli/tick-exit-code {:status :failed :step :party-refresh})))
+  (is (pos? (cli/tick-exit-code {:status :refresh-failed :step :field})))
+  (is (pos? (cli/tick-exit-code {:step :party-refreshed}))))
+
 (deftest health-lists-actionable-rows-generation-and-last-mint
   (let [root (temp-dir)
         generation-dir (doto (io/file root "generation") .mkdirs)

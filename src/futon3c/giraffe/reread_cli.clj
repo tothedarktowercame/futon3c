@@ -251,21 +251,44 @@
                                           (or now-ms (System/currentTimeMillis)))]
     (assoc (drain-once! (assoc opts :store store)) :reconciliation reconciliation)))
 
+(def successful-tick-pairs
+  "The only final states which mean the field, needs and party boundaries agree."
+  #{[:current :already-published]
+    [:published :party-refreshed]})
+
+(defn tick-exit-code
+  "Process exit code for a completed publication tick."
+  [result]
+  (if (contains? successful-tick-pairs [(:status result) (:step result)]) 0 1))
+
+(defn run-oneshot!
+  "Run reconciliation/mint, then return the final publication tick result."
+  [opts]
+  (run-once! opts)
+  (ensure-current-field! {}))
+
+(defn- environment-options []
+  (let [reader-seats (some-> (System/getenv "FUTON3C_GIRAFFE_REREAD_READERS")
+                             (str/split #",") (->> (remove str/blank?) vec))
+        cap-text (System/getenv "FUTON3C_GIRAFFE_REREAD_NEW_ITEM_CAP")
+        window-text (System/getenv "FUTON3C_GIRAFFE_REREAD_MINT_WINDOW_MS")]
+    {:reader-seats reader-seats
+     :kimi-task-repo (System/getenv "KIMI_TASK_REPO")
+     :new-item-cap (when (re-matches #"\d+" (or cap-text ""))
+                     (Long/parseLong cap-text))
+     :mint-window-ms (when (re-matches #"\d+" (or window-text ""))
+                       (Long/parseLong window-text))}))
+
 (defn -main [& args]
   (let [health? (contains? (set args) "--health")
-        reader-seats (some-> (System/getenv "FUTON3C_GIRAFFE_REREAD_READERS")
-                             (str/split #",") (->> (remove str/blank?) vec))
-        kimi-task-repo (System/getenv "KIMI_TASK_REPO")
-        cap-text (System/getenv "FUTON3C_GIRAFFE_REREAD_NEW_ITEM_CAP")
-        new-item-cap (when (re-matches #"\d+" (or cap-text ""))
-                       (Long/parseLong cap-text))
-        window-text (System/getenv "FUTON3C_GIRAFFE_REREAD_MINT_WINDOW_MS")
-        mint-window-ms (when (re-matches #"\d+" (or window-text ""))
-                         (Long/parseLong window-text))
-        store (queue/open-store)]
-    (println (pr-str (if health?
-                       (health {:store store})
-                       (run-once! {:store store :reader-seats reader-seats
-                                   :kimi-task-repo kimi-task-repo
-                                   :new-item-cap new-item-cap
-                                   :mint-window-ms mint-window-ms}))))))
+        oneshot? (contains? (set args) "--oneshot")
+        opts (environment-options)]
+    (if oneshot?
+      (let [result (run-oneshot! opts)]
+        (println (pr-str result))
+        (flush)
+        (System/exit (tick-exit-code result)))
+      (let [store (queue/open-store)]
+        (println (pr-str (if health?
+                           (health {:store store})
+                           (run-once! (assoc opts :store store)))))))))
