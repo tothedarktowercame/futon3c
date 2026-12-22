@@ -14,7 +14,9 @@
             [futon3c.giraffe.reread-queue :as queue]
             [futon3c.giraffe.reread-worker :as worker]
             [futon3c.giraffe.preview-refresh :as preview]
-            [futon3c.giraffe.run :as giraffe-run]))
+            [futon3c.giraffe.run :as giraffe-run]
+            [futon3c.agency.atomic-file :as atomic-file])
+  (:import [java.time Instant]))
 
 (def default-pointer
   (or (System/getenv "GIRAFFE_READINGS_ROOT")
@@ -261,11 +263,89 @@
   [result]
   (if (contains? successful-tick-pairs [(:status result) (:step result)]) 0 1))
 
+(def default-tick-receipt-dir
+  (str (System/getProperty "user.home") "/storage/giraffe-ticks"))
+
+(defn- tick-error [result]
+  (when (pos? (tick-exit-code result))
+    (let [step (:step result)
+          mint (get-in result [:field :mint])]
+      {:category (cond
+                   (= :party-refresh step) :party-refresh
+                   (= :needs-publication step) :needs-publication
+                   (= :field step) (or (:reason mint) :field-refresh-failed)
+                   (nil? (:status result)) :tick-result-invalid
+                   :else :tick-failed)
+       :message (or (get-in result [:refresh :error])
+                    (:message mint) (:err mint) (:detail result)
+                    (when (nil? (:status result)) "tick result has no :status")
+                    (str "Giraffe tick failed at " (or step :unknown-step)))})))
+
+(defn tick-receipt
+  "Pure durable receipt assembled from a tick result and retained boundary facts."
+  [result {:keys [at needs-run party-run newest-verified-run computed-sha256
+                  newest-input-sha256 code-sha]}]
+  (let [fresh? (and (string? computed-sha256)
+                    (= computed-sha256 newest-input-sha256))
+        successful? (zero? (tick-exit-code result))
+        agree? (and successful? fresh?
+                    (string? newest-verified-run)
+                    (= newest-verified-run needs-run party-run))
+        error (or (tick-error result)
+                  (when-not agree?
+                    {:category :publication-boundary-disagreement
+                     :message "newest verified, needs, party, freshness and hash do not agree"}))]
+    (cond-> {:schema [:giraffe/tick-receipt 1]
+             :status (:status result) :step (:step result) :run-id (:run-id result)
+             :needs-run needs-run :party-run party-run
+             :newest-verified-run newest-verified-run
+             :fresh? fresh? :computed-sha256 computed-sha256
+             :newest-input-sha256 newest-input-sha256
+             :code-sha (or code-sha {:status :not-retained
+                                     :reason :loaded-revision-not-recorded})
+             :at at :agree? agree?}
+      error (assoc :error error))))
+
+(defn write-tick-receipt!
+  "Atomically retain one receipt and replace latest.edn with its pointer."
+  ([result] (write-tick-receipt! result {}))
+  ([result {:keys [receipt-dir at needs-run-fn party-run-fn newest-run-fn code-sha]
+            :or {receipt-dir default-tick-receipt-dir}}]
+   (let [at (or at (str (Instant/now)))
+         needs-run ((or needs-run-fn
+                        #(receipt-run (:receipt-path (giraffe-needs/default-config)))))
+         party-run ((or party-run-fn
+                        #(try (giraffe-needs/party-run (giraffe-needs/default-config))
+                              (catch Exception _ nil))))
+         newest ((or newest-run-fn #(giraffe-run/newest-field-run default-root)))
+         computed (or (get-in result [:field :freshness :computed-sha256])
+                      (get-in result [:field :before :computed-sha256]))
+         receipt (tick-receipt result {:at at :needs-run needs-run :party-run party-run
+                                       :newest-verified-run (:run-id newest)
+                                       :newest-input-sha256 (:input-sha256 newest)
+                                       :computed-sha256 computed :code-sha code-sha})
+         filename (str (str/replace at #"[^0-9A-Za-z._-]" "-") ".edn")
+         path (io/file receipt-dir filename)
+         latest (io/file receipt-dir "latest.edn")]
+     (atomic-file/write! path (str (pr-str receipt) "\n"))
+     (atomic-file/write! latest (str (pr-str {:receipt filename :at at}) "\n"))
+     (assoc receipt :receipt-path (.getAbsolutePath path)))))
+
 (defn run-oneshot!
   "Run reconciliation/mint, then return the final publication tick result."
   [opts]
-  (run-once! opts)
-  (ensure-current-field! {}))
+  (let [result (try
+                 (run-once! opts)
+                 (ensure-current-field! {})
+                 (catch Throwable error
+                   {:status :failed :step :round
+                    :detail (.getMessage error)}))
+        receipt (write-tick-receipt! result)]
+    (if (and (zero? (tick-exit-code result)) (not (:agree? receipt)))
+      {:status :failed :step :receipt :run-id (:run-id result)
+       :detail (get-in receipt [:error :message])
+       :receipt-path (:receipt-path receipt)}
+      result)))
 
 (defn- environment-options []
   (let [reader-seats (some-> (System/getenv "FUTON3C_GIRAFFE_REREAD_READERS")

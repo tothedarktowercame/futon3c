@@ -1,7 +1,9 @@
 (ns futon3c.giraffe.reread-cli-test
   (:require [clojure.java.io :as io]
+            [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing]]
             [futon3c.agency.registry :as registry]
+            [futon3c.agency.atomic-file :as atomic-file]
             [futon3c.giraffe.corpus-generation :as generation]
             [futon3c.giraffe.excursions :as excursions]
             [futon3c.giraffe.readings :as readings]
@@ -22,6 +24,62 @@
   (is (pos? (cli/tick-exit-code {:status :failed :step :party-refresh})))
   (is (pos? (cli/tick-exit-code {:status :refresh-failed :step :field})))
   (is (pos? (cli/tick-exit-code {:step :party-refreshed}))))
+
+(def receipt-facts
+  {:at "2026-12-22T01:02:03Z" :needs-run "run-2" :party-run "run-2"
+   :newest-verified-run "run-2" :computed-sha256 "sha-2"
+   :newest-input-sha256 "sha-2"})
+
+(deftest tick-receipts-agree-with-exit-decision
+  (let [successes [{:status :current :step :already-published :run-id "run-2"}
+                   {:status :published :step :party-refreshed :run-id "run-2"}]
+        failures [{:status :failed :step :party-refresh :run-id "run-2"
+                   :refresh {:error "party refused"}}
+                  {:status :refresh-failed :step :field :run-id "run-1"
+                   :field {:mint {:reason :giraffe-mint-failed :err "mint refused"}}}
+                  {:step :party-refreshed :run-id "run-2"}]]
+    (doseq [result successes]
+      (let [receipt (cli/tick-receipt result receipt-facts)]
+        (is (:agree? receipt))
+        (is (= (:agree? receipt) (zero? (cli/tick-exit-code result))))
+        (is (= {:status :not-retained :reason :loaded-revision-not-recorded}
+               (:code-sha receipt)))
+        (is (nil? (:error receipt)))))
+    (doseq [[result category] (map vector failures
+                                   [:party-refresh :giraffe-mint-failed
+                                    :tick-result-invalid])]
+      (let [receipt (cli/tick-receipt result receipt-facts)]
+        (is (false? (:agree? receipt)))
+        (is (= (:agree? receipt) (zero? (cli/tick-exit-code result))))
+        (is (= category (get-in receipt [:error :category])))
+        (is (string? (get-in receipt [:error :message])))))))
+
+(deftest tick-receipt-and-latest-pointer-are-atomic
+  (let [root (temp-dir)
+        latest (io/file root "latest.edn")
+        before "{:receipt \"old.edn\"}\n"
+        observed (atom nil)]
+    (spit latest before)
+    (binding [atomic-file/*before-move*
+              (fn [{:keys [target temp]}]
+                (when (= (.getAbsolutePath latest) (str target))
+                  (reset! observed {:old (slurp latest)
+                                    :temp-parent (str (.getParent temp))
+                                    :target-parent (str (.getParent target))})))]
+      (let [receipt (cli/write-tick-receipt!
+                     {:status :current :step :already-published :run-id "run-2"
+                      :field {:freshness {:computed-sha256 "sha-2"}}}
+                     {:receipt-dir (.getPath root) :at "2026-12-22T01:02:03Z"
+                      :needs-run-fn (constantly "run-2")
+                      :party-run-fn (constantly "run-2")
+                      :newest-run-fn (constantly {:run-id "run-2"
+                                                  :input-sha256 "sha-2"})})]
+        (is (:agree? receipt))
+        (is (= before (:old @observed)))
+        (is (= (:temp-parent @observed) (:target-parent @observed)))
+        (is (= {:receipt "2026-12-22T01-02-03Z.edn"
+                :at "2026-12-22T01:02:03Z"}
+               (edn/read-string (slurp latest))))))))
 
 (deftest health-lists-actionable-rows-generation-and-last-mint
   (let [root (temp-dir)
