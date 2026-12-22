@@ -5,6 +5,7 @@
    sends authenticated operations to the one serving JVM and marks them as
    dev-admin operations for the server's forensic log."
   (:require [clojure.java.io :as io]
+            [clojure.edn :as edn]
             [clojure.string :as str])
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
@@ -55,6 +56,17 @@
                            path))
                     (pr-str (list 'load-file path))))
     "status" "{:profile :dev-admin :pid (-> (java.lang.management.ManagementFactory/getRuntimeMXBean) .getPid) :registry (futon3c.agency.registry/registry-status)}"
+    "giraffe-reread-oneshot"
+    (if (= ["--health"] args)
+      "(futon3c.giraffe.reread-cli/health {:store (futon3c.giraffe.reread-queue/open-store)})"
+      (pr-str
+       '(let [result (futon3c.giraffe.reread-cli/run-oneshot!
+                      {:reader-seats ["颈-1"]
+                       :kimi-task-repo "/home/joe/code/giraffe-reread-requisitions"
+                       :new-item-cap 1
+                       :mint-window-ms 1800000})]
+          {:tick result
+           :exit-code (futon3c.giraffe.reread-cli/tick-exit-code result)})))
     (throw (ex-info
             (str "Usage:\n"
                  "  clojure -M:dev-admin status\n"
@@ -75,12 +87,21 @@
                         request
                         (HttpResponse$BodyHandlers/ofString))]
     (println (.body response))
-    (when-not (<= 200 (.statusCode response) 299)
-      (System/exit 1))))
+    response))
+
+(defn- response-value [body]
+  (let [outer (edn/read-string body)
+        value (:value outer)]
+    (if (string? value) (edn/read-string value) value)))
 
 (defn -main [& args]
   (try
-    (post! (read-form args))
+    (let [response (post! (read-form args))]
+      (when-not (<= 200 (.statusCode response) 299)
+        (System/exit 1))
+      (when (and (= "giraffe-reread-oneshot" (first args))
+                 (not= ["--health"] (vec (rest args))))
+        (System/exit (or (:exit-code (response-value (.body response))) 1))))
     (catch Throwable t
       (binding [*out* *err*]
         (println (.getMessage t)))
