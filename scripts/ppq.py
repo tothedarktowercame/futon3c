@@ -25,6 +25,8 @@ State is one SQLite file.  Usage:
 import argparse
 import glob
 import hashlib
+import importlib.machinery
+import importlib.util
 import html
 import json
 import os
@@ -78,6 +80,9 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "base_ref": "linux-parity",
             # paperprinter (gap types), prose-to-hole (sources -> cited holes) or admission-review
             "kind": "paperprinter",
+            # kind "spec": the queue's prompts, acceptance and seeding live in a Python file in the
+            # repository that owns the work (absolute path), read afresh on every tick; see load_spec.
+            "spec": "",
             # printer the current pass_dir counts were taken at; a fix already in it is refused
             "pass_ref": "",
             # end-of-cycle script (render, score, census refill); empty = bell checkpoint_agent instead
@@ -636,6 +641,33 @@ def parse_result(text):
     return r
 
 
+# ---------------------------------------------------------------- spec queues
+
+def load_spec(db):
+    """The queue spec named by config `spec` (Joe 2026-12-22: Axolotl's queue lives in futon2, not here).
+
+    A spec is a Python file in the repository that owns the work. It is re-read on every call, so an
+    edit there takes effect at the next tick without touching ppq. It provides:
+      prompt(item, attempt, cores, last_error, workdir) -> str     (required) the bell text
+      accept(item, result, workdir) -> list[str]                    (optional) reasons to refuse a
+          returned result; a refusal counts an attempt and the reasons go to the next prompt
+      dispatchable(ready, running) -> list[item]                    (optional) which ready items may
+          start now, in order (e.g. one integration at a time)
+      seed(add, items) -> None                                      (optional) `ppq.py spec-seed`: add
+          items from live data; add(form, kind, rank=0, selector=None, parent=None) returns the id
+    Items are dicts of the items table. A split/fix result's children may name their own "kind".
+    """
+    path = Path(cfg(db, "spec"))
+    if not path.is_absolute() or not path.is_file():
+        raise SystemExit(f"ppq: config spec must be an absolute path to a file, got {str(path)!r}")
+    loader = importlib.machinery.SourceFileLoader(f"ppq_spec_{abs(hash(str(path)))}", str(path))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    if not callable(getattr(module, "prompt", None)):
+        raise SystemExit(f"ppq: spec {path} defines no prompt(item, attempt, cores, last_error, workdir)")
+    return module
+
+
 # ---------------------------------------------------------------- tick
 
 def provider_ok(db, provider, t):
@@ -703,6 +735,17 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
         db.execute("update items set state=?, attempts=?, evidence=?, updated_at=? where id=?",
                    (state, attempts, f"no {RESULT_PREFIX} line; job state {job.get('state')}", now(), item["id"]))
         return state
+    if cfg(db, "kind") == "spec" and callable(getattr(spec := load_spec(db), "accept", None)):
+        try:
+            errors = list(spec.accept(dict(item), result, WORK / item["id"]) or [])
+        except Exception as exc:  # a spec that cannot judge must not accept by default
+            errors = [f"spec accept raised {type(exc).__name__}: {exc}"]
+        if errors:
+            attempts = item["attempts"] + 1
+            state = "held" if attempts >= MAX_ATTEMPTS else "ready"
+            db.execute("update items set state=?, attempts=?, outcome='gate-failed', evidence=?, updated_at=? "
+                       "where id=?", (state, attempts, "\n".join(errors)[:4000], now(), item["id"]))
+            return state
     if cfg(db, "kind") == "prose-to-hole" and result["outcome"] == "holes":
         try:
             workdir = WORK / item["id"]
@@ -776,11 +819,12 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
             "places": sum(c.get("places") or 0 for c in rest),
             "selector": "; ".join(f"{c.get('form')}: {c.get('selector')}" for c in rest)}]
     kind = "red-note" if item["gap_kind"] == "qc-read" else item["gap_kind"]  # a reader's finding is a repair
-    kids = [(add_item(db, child.get("form", "?"), kind, child.get("pages"), child.get("places"),
+    kids = [(add_item(db, child.get("form", "?"), child.get("kind") or kind, child.get("pages"), child.get("places"),
                       item["rank"], item["board_page"], parent=item["id"], selector=child.get("selector")),
              child.get("places") or 0) for child in children]
     # Subtypes below the floor do not get a session each: they go into one bundle (Joe 2026-12-19).
-    small = [k for k, places in kids if places < int(cfg(db, "min_child_places"))]
+    small = ([] if cfg(db, "kind") == "spec" else  # a spec's children are whole steps, not subtypes
+             [k for k, places in kids if places < int(cfg(db, "min_child_places"))])
     if len(small) >= 2:
         bundle(db, small, f"small subtypes of {item['id']}: " + " ".join(small))
     return state
@@ -990,9 +1034,17 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             qc_free -= 1
         keep.append(it)
     ready = keep
+    spec = load_spec(db) if cfg(db, "kind") == "spec" and seats else None
+    if spec is not None and callable(getattr(spec, "dispatchable", None)):
+        running_items = [dict(r) for r in db.execute("select * from items where state='running'")]
+        ready = spec.dispatchable([dict(r) for r in ready], running_items)
     for seat, item in zip(seats, ready):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
-        if cfg(db, "kind") == "prose-to-hole":
+        if spec is not None:
+            prompt = spec.prompt(dict(item), item["attempts"] + 1, per,
+                                 item["evidence"] if item["outcome"] == "gate-failed" else None,
+                                 WORK / item["id"])
+        elif cfg(db, "kind") == "prose-to-hole":
             make = rejudge_prompt if (item["selector"] or "").startswith("rejudge:") else prose_prompt
             prompt = make(item, item["attempts"] + 1, per,
                           item["evidence"] if item["outcome"] == "gate-failed" else None)
@@ -1150,6 +1202,7 @@ def main(argv=None):
     s = sub.add_parser("seat"); s.add_argument("action", choices=["add", "disable", "enable"])
     s.add_argument("name"); s.add_argument("--provider")
     s = sub.add_parser("tick"); s.add_argument("--dry-run", action="store_true")
+    sub.add_parser("spec-seed", help="kind spec: add items from live data with the spec's seed()")
     sub.add_parser("status")
     s = sub.add_parser("bundle", help="pack small items into one item (members are cancelled)")
     s.add_argument("ids", nargs="+"); s.add_argument("--label")
@@ -1188,6 +1241,16 @@ def main(argv=None):
         else:
             db.execute("update seats set enabled=? where name=?", (int(a.action == "enable"), a.name))
         db.commit()
+    elif a.cmd == "spec-seed":
+        spec = load_spec(db)
+        if not callable(getattr(spec, "seed", None)):
+            raise SystemExit("ppq: this spec has no seed(add, items)")
+        added = []
+        def add(form, kind, rank=0, selector=None, parent=None):
+            added.append(add_item(db, form, kind, None, None, rank, None, parent, selector))
+            return added[-1]
+        spec.seed(add, [dict(r) for r in db.execute("select * from items")])
+        db.commit(); print(f"seeded {len(added)}", *added)
     elif a.cmd == "tick":
         for iid, what in tick(db, Agency(), dry=a.dry_run):
             print(iid, what)

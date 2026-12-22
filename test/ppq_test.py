@@ -478,3 +478,119 @@ def test_gapmark_seed_counts_a_proof_that_does_not_print(tmp_path):
     assert places["UNPRINTED: RecursionError in _head_reading"] == [
         ("p1", "b", "maximum recursion", "render.py:17953 _head_reading")]
     assert len(places["GAP D2.8: argument goal not typed"]) == 1
+
+
+SPEC = '''
+def prompt(item, attempt, cores, last_error, workdir):
+    return (f"Requisition: M-test - {item['id']}: {item['form']}\\n"
+            f"kind={item['gap_kind']} attempt={attempt} error={last_error}")
+
+def accept(item, result, workdir):
+    if item["gap_kind"] == "boom":
+        raise RuntimeError("cannot judge")
+    if result["outcome"] == "fix" and not result.get("commit"):
+        return ["fix without a commit"]
+    return []
+
+def dispatchable(ready, running):
+    if any(r["gap_kind"] == "integrate" for r in running):
+        return []
+    return [r for r in ready if r["gap_kind"] != "integrate"] + [r for r in ready if r["gap_kind"] == "integrate"][:1]
+
+def seed(add, items):
+    have = {i["form"] for i in items}
+    for rank, form in enumerate(["gap/seqs", "gap/maps"], 1):
+        if form not in have:
+            add(form, "step1", rank)
+'''
+
+
+class SpecQueueTest(unittest.TestCase):
+    """kind spec: prompts, acceptance and seeding come from a file in another repository."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        ppq.WORK = root / "items"
+        self.spec = root / "other-repo" / "queue_spec.py"
+        self.spec.parent.mkdir()
+        self.spec.write_text(SPEC)
+        self.db = ppq.connect(root / "q.sqlite")
+        for k, v in (("kind", "spec"), ("spec", str(self.spec)), ("cores_per_item", "1"), ("target_cores", "1")):
+            self.db.execute("insert or replace into config values(?,?)", (k, v))
+        self.db.execute("insert into seats values('kimi-90','kimi',1)")
+        self.ag = FakeAgency()
+        self._getloadavg, ppq.os.getloadavg = ppq.os.getloadavg, lambda: (0.0,) * 3
+
+    def tearDown(self):
+        ppq.os.getloadavg = self._getloadavg
+
+    def state(self, iid):
+        return self.db.execute("select state, attempts, outcome from items where id=?", (iid,)).fetchone()
+
+    def test_prompt_comes_from_the_spec_file(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
+        ppq.tick(self.db, self.ag)
+        self.assertTrue(self.ag.jobs["job-1"]["prompt"].startswith(f"Requisition: M-test - {a}: gap/seqs"))
+
+    def test_spec_edits_apply_at_the_next_tick(self):
+        ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
+        self.spec.write_text(SPEC.replace("Requisition: M-test", "Requisition: M-edited"))
+        ppq.tick(self.db, self.ag)
+        self.assertIn("M-edited", self.ag.jobs["job-1"]["prompt"])
+
+    def test_refused_result_returns_with_its_reasons_then_holds(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step2", rank=1)
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(outcome="fix", branch="b", evidence="done"))
+        ppq.tick(self.db, self.ag)                       # refused, and redispatched with the reason
+        self.assertEqual(self.state(a)[1:], (1, "gate-failed"))
+        self.assertIn("error=fix without a commit", self.ag.jobs["job-2"]["prompt"])
+        self.ag.finish("job-2", result(outcome="fix", branch="b", evidence="done"))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(tuple(self.state(a)), ("held", 2, "gate-failed"))
+
+    def test_accepted_fix_is_done(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step2", rank=1)
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(outcome="fix", branch="b", commit="abc", evidence="done"))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.state(a)[0], "done")
+
+    def test_a_spec_that_raises_does_not_accept(self):
+        a = ppq.add_item(self.db, "gap/x", "boom", rank=1)
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(outcome="fix", branch="b", commit="abc", evidence="done"))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.state(a)[2], "gate-failed")
+
+    def test_children_take_the_kind_they_name_and_are_not_bundled(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(outcome="split", evidence="cause found", children=[
+            {"form": "gap/seqs: step 2", "kind": "step2", "selector": "items/x/step2.md"}]))
+        ppq.tick(self.db, self.ag)
+        kid = self.db.execute("select gap_kind, state from items where parent=?", (a,)).fetchall()
+        self.assertEqual([tuple(k) for k in kid], [("step2", "running")])
+        self.assertIn("kind=step2", self.ag.jobs["job-2"]["prompt"])
+
+    def test_dispatchable_holds_work_while_an_integration_runs(self):
+        self.db.execute("insert into seats values('kimi-91','kimi',1)")
+        self.db.execute("insert or replace into config values('target_cores','2')")
+        i = ppq.add_item(self.db, "integrate batch", "integrate", rank=0)
+        ppq.add_item(self.db, "gap/seqs", "step2", rank=1)
+        self.db.execute("update items set state='running' where id=?", (i,))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.ag.n, 0)
+
+    def test_spec_seed_adds_live_items_once(self):
+        self.db.commit()
+        ppq.main(["--db", str(Path(self.tmp.name) / "q.sqlite"), "spec-seed"])
+        ppq.main(["--db", str(Path(self.tmp.name) / "q.sqlite"), "spec-seed"])
+        forms = sorted(r[0] for r in ppq.connect(Path(self.tmp.name) / "q.sqlite").execute("select form from items"))
+        self.assertEqual(forms, ["gap/maps", "gap/seqs"])
+
+    def test_relative_spec_path_is_refused(self):
+        self.db.execute("insert or replace into config values('spec','queue_spec.py')")
+        with self.assertRaises(SystemExit):
+            ppq.load_spec(self.db)
