@@ -14,7 +14,7 @@ This is deterministic controlled text, not an attempt to infer prose from arbitr
 
 ## Reuse Cascade Live first
 
-Use the [Cascade Live Hazel workspace](https://zone.hyperreal.enterprises/wip/cascade-live.html#wm-hazel-workspace) to find an existing judgment or witness before adding one. The gate calls the checkout's `demo/hazel_room.py:run_hazel` for headless replay with a temporary `room.hz` / `ops.ndjson` pair. It does not call the closure-room status writer: “no Hazel program holes” is not “no account residuals”, and the account does not register holder standing.
+Use the [Cascade Live Hazel workspace](https://zone.hyperreal.enterprises/wip/cascade-live.html#wm-hazel-workspace) to find an existing judgment or witness before adding one. The gate calls futon3c's `scripts/hazel_room.py:run_hazel`, with the Hazel checkout's `hazel` launcher as the engine, for headless replay with a temporary `room.hz` / `ops.ndjson` pair. It does not call the closure-room status writer: “no Hazel program holes” is not “no account residuals”, and the account does not register holder standing.
 
 | Existing room | Reuse boundary |
 | --- | --- |
