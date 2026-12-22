@@ -1,0 +1,73 @@
+{
+  "schema": "hazel/use-case-research-v1",
+  "subject": "Triangle Cubed adopting FUTON",
+  "model-authority": "futon-side-research",
+  "standing": "proposal-for-inquiry-not-triangle-cubed-specification",
+  "dialogue-register": "triangle-cubed-dialogue-register.json",
+  "desk-research": "README-hierarchical-aif-desk-research.md",
+  "hierarchical-aif-hypotheses": [
+    {"id": "H-TEMPORAL", "status": "research-hypothesis", "claim": "a slower mission or venture state improves prediction and selection over an interaction-only model"},
+    {"id": "H-SOCIAL", "status": "research-hypothesis", "claim": "separate uncertain models of other parties improve coordination over a pooled preference owner"},
+    {"id": "H-GROUP", "status": "open-question", "claim": "a venture or incubator has a witnessed boundary and recognised group-level policies sufficient for a group-as-agent model"}
+  ],
+  "adoption-intent": {
+    "status": "source-stated",
+    "evidence": "triangle-cubed-participant-evidence.json",
+    "claim": "Triangle Cubed intends to adopt FUTON"
+  },
+  "hierarchy": [
+    {
+      "level": "purpose",
+      "status": "research-hypothesis",
+      "question": "What benefits should FUTON create for an incubator of employee-owned startups and nonprofits?"
+    },
+    {
+      "level": "population",
+      "status": "open-question",
+      "question": "Which members, ventures, agents, partners, and beneficiaries are participants in each collaboration?"
+    },
+    {
+      "level": "control-function",
+      "id": "Notice",
+      "status": "open-question",
+      "question": "Which interactions and outcomes may be observed, and under whose privacy choices?"
+    },
+    {
+      "level": "control-function",
+      "id": "Keep an account",
+      "status": "open-question",
+      "question": "What shared account is kept, who owns it, and how may participants correct it?"
+    },
+    {
+      "level": "control-function",
+      "id": "Weigh",
+      "status": "open-question",
+      "question": "How does each venture name benefits and attribute value created by people and agents?"
+    },
+    {
+      "level": "control-function",
+      "id": "Choose",
+      "status": "open-question",
+      "question": "How is authority to choose work distributed across participants and organisations?"
+    },
+    {
+      "level": "control-function",
+      "id": "Act",
+      "status": "open-question",
+      "question": "How do human and agent actions, handoffs, consequences, and value claims become records?"
+    },
+    {
+      "level": "assurance",
+      "status": "research-hypothesis",
+      "question": "Which outside warrants prevent authors from marking their own work or value claims?"
+    }
+  ],
+  "aif-correspondences": [
+    {"term": "o", "status": "research-hypothesis", "reading": "permitted observations of interactions and outcomes"},
+    {"term": "s", "status": "research-hypothesis", "reading": "the collaboration's revisable account of its situation"},
+    {"term": "C", "status": "research-hypothesis", "reading": "participant-recognised preferences and benefits"},
+    {"term": "pi", "status": "research-hypothesis", "reading": "candidate courses of collaborative work"},
+    {"term": "u", "status": "research-hypothesis", "reading": "an authorised action actually taken"},
+    {"term": "world", "status": "research-hypothesis", "reading": "the consequences participants can later observe"}
+  ]
+}

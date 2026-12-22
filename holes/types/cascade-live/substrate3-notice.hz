@@ -1,0 +1,8 @@
+let substrate_positive_count = 1 in
+let substrate_negative_count = 0 in
+let substrate_index_as_of = "fixture: replace with substrate2_observe.clj" in
+let candidates_from_observation = fun observation_count -> if observation_count > 0 then 1 else 0 in
+let surveyed_agreement = candidates_from_observation(substrate_positive_count) == 1 in
+let negative_control = candidates_from_observation(substrate_negative_count) == 0 in
+let prediction_error = fun expected -> fun observed -> ¿ in
+(surveyed_agreement, negative_control, prediction_error(true)(false))

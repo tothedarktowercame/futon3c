@@ -1,0 +1,33 @@
+{
+  "schema": "hazel/specification-authorities-v1",
+  "layers": [
+    {
+      "id": "war-machine",
+      "specification-authority": "lean",
+      "contract-state": "existing",
+      "current-status": "open",
+      "status-means": "some registry-to-Lean joins remain open",
+      "evidence": "/home/joe/code/mathlib4/DarkTower/WarMachine"
+    },
+    {
+      "id": "futon",
+      "specification-authority": "jvm-invariant-records",
+      "contract-state": "emerging",
+      "current-status": "partial",
+      "status-means": "owned JVM invariants may be satisfied, partial, violated, or refused",
+      "evidence": "http://localhost:7070/api/alpha/cascade-live/invariants/missions-reach-benefits"
+    },
+    {
+      "id": "triangle-cubed",
+      "layer-role": "use-case",
+      "specification-authority": "participant-recognised-contracts",
+      "contract-state": "participant-intent-recorded",
+      "current-status": "intent-confirmed",
+      "status-means": "Murch says Triangle Cubed is adopting FUTON; it is a use case that informs requirements, not a completed case study",
+      "evidence": "triangle-cubed-participant-evidence.json",
+      "research-model": "triangle-cubed-use-case-research.json",
+      "promotion-requirement": "case-study-promotion-requirement.json",
+      "next-hole": "scope-and-contract-elicitation-needed"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "hazel/multiparty-use-case-dialogue-v1",
+  "subject": "Triangle Cubed adopting FUTON",
+  "standing": "research-dialogue-not-consensus",
+  "projection-policy": {
+    "hazel-exposes": "aggregate-counts-only",
+    "withhold": ["participant identities", "exact quotations", "transcript references"],
+    "minimum-interviews-for-stance-ratio": 3,
+    "small-cohort-result": "insufficient-cohort-for-stance-summary"
+  },
+  "participants": [
+    {
+      "id": "murch",
+      "relationship": "Triangle Cubed",
+      "record-state": "direct-statement",
+      "stance": "adoption-intent",
+      "evidence": "triangle-cubed-participant-evidence.json"
+    },
+    {
+      "id": "joe",
+      "relationship": "FUTON",
+      "record-state": "direct-statement",
+      "stance": "research-framing",
+      "evidence": "operator-turn-2026-12-01-multiparty-dialogue"
+    },
+    {
+      "id": "rob",
+      "relationship": "FUTON discussions",
+      "record-state": "reported-participation",
+      "stance": "not-yet-recorded-here",
+      "evidence": "reported-by-joe-2026-12-01"
+    }
+  ],
+  "planned-interview-cohorts": [
+    {"id": "supporters", "record-state": "planned", "purpose": "what value they expect and what evidence would change their view"},
+    {"id": "detractors", "record-state": "planned", "purpose": "failure modes, objections, and evidence that would answer or strengthen them"},
+    {"id": "potential-clients", "record-state": "planned", "purpose": "real adoption constraints, purchasing authority, privacy, and desired outcomes"}
+  ],
+  "interview-record-contract": {
+    "required": [
+      "participant-or-pseudonym",
+      "relationship-to-use-case",
+      "consent-and-publication-scope",
+      "interviewer",
+      "recorded-at",
+      "source-or-transcript-ref",
+      "stance-in-participant-words",
+      "claims-and-objections",
+      "corrections-or-withdrawals"
+    ],
+    "rule": "planned cohorts are not observations; disagreement is retained as aggregate counts, not averaged into consensus"
+  }
+}

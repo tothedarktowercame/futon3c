@@ -1,0 +1,4 @@
+{"op":"observe"}
+{"op":"step","expected_revision":0,"tool":"update_definition","args":{"path":"prediction_error","code":"fun expected -> fun observed -> if expected == observed then 0 else 1"}}
+{"op":"snapshot"}
+{"op":"step","expected_revision":0,"tool":"update_definition","args":{"path":"prediction_error","code":"0"}}

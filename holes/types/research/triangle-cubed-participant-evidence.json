@@ -1,0 +1,20 @@
+{
+  "schema": "hazel/participant-evidence-v1",
+  "evidence-id": "triangle-cubed-murch-adoption-intent-2026-12-01",
+  "participant": "Murch",
+  "organisation": "Triangle Cubed",
+  "role": "use-case",
+  "kind": "adoption-intent",
+  "source": "https://zone.hyperreal.enterprises/hi/transcript.html",
+  "source-position": "0:00",
+  "source-sha256": "8095ed77eab2a07667bb663a96c79d1a11e05004c65736e1db76b905d285bec3",
+  "retrieved-at": "2026-12-01T00:35:07Z",
+  "excerpt": "We're adopting it across Triangle Cubed, my incubator for employee-owned startups and nonprofits.",
+  "supports": "Triangle Cubed intends to adopt FUTON",
+  "does-not-support": [
+    "Triangle Cubed is a completed case study",
+    "Triangle Cubed has accepted an AIF specification",
+    "any particular FUTON invariant is satisfied",
+    "the scope or implementation plan is settled"
+  ]
+}

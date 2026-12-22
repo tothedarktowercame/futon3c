@@ -1,0 +1,7 @@
+{
+  "adapter": "mission_benefit_certificate_adapter.py",
+  "input": "stdin-json-certificate-only",
+  "domain_reads": [],
+  "producer": "futon3c.cascade.mission-benefit-invariant",
+  "invariant": "missions-reach-benefits"
+}

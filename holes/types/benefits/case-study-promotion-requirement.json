@@ -1,0 +1,24 @@
+{
+  "schema": "hazel/case-study-promotion-requirement-v1",
+  "transition": "use-case-to-case-study",
+  "current-state": "not-promoted",
+  "required-witnesses": [
+    "deployment-deposit with sha256",
+    "outcome-seal with sha256",
+    "independent review bound to both hashes",
+    "reviewer is not the implementer",
+    "participant consent naming the reviewed scope"
+  ],
+  "analogy": {
+    "source": "/home/joe/code/futon6/src/futon6/peradam_cert.py",
+    "preserved": [
+      "content-addressed deposit",
+      "sealed outcome",
+      "independent scorer",
+      "score binds deposit and outcome",
+      "consent",
+      "typed refusal on a missing witness"
+    ],
+    "not-claimed": "a case study is a peradam"
+  }
+}
