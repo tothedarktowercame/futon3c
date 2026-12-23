@@ -97,7 +97,10 @@
     (expects-refusal (assoc baseline :class :code-not-conforming :class-sub-kind :implementation-quirk)
                      :class :not-retained-requires-missing-evidence)
     (expects-refusal (assoc-in baseline [:observed :value] false) :observed :not-retained-has-payload)
-    (expects-refusal (dissoc baseline :comparator) :comparator :missing))
+    (expects-refusal (dissoc baseline :comparator) :comparator :missing)
+    ;; A complete comparison must not be filed as missing evidence.
+    (expects-refusal (-> prepared (assoc :class :missing-evidence) (dissoc :disagreement))
+                     :class :missing-evidence-requires-absent-input))
   (let [objectionable (assoc prepared :class :conforming-objectionable :disagreement {:kind :agreement})
         nonconforming (assoc prepared :class :code-not-conforming
                              :disagreement {:kind :exact-difference :value 1/8 :units :mass})]
