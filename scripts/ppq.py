@@ -1280,6 +1280,8 @@ def main(argv=None):
         s = sub.add_parser(name); s.add_argument("id"); s.add_argument("--why")
         s.add_argument("--subtree", action="store_true", help="also every descendant not yet running")
     a = ap.parse_args(argv)
+    if a.cmd == "board" and a.queue != "paperprinter":
+        ap.error("board is only for paperprinter; use ppq_view.py for other queues")
     global WORK
     path = a.db or (DB if a.queue == "paperprinter" else QUEUE_ROOT / a.queue / "queue.sqlite")
     WORK = Path(path).parent / "items"
