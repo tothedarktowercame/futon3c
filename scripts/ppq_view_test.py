@@ -99,6 +99,7 @@ def test_cli_escapes_form_and_writes_standalone_page(db_path, tmp_path, monkeypa
     assert "<td>active</td><td>kimi</td>" in html and "<td>hidden</td>" not in html
     assert "<td>kind</td><td>spec</td>" in html
     assert list(out.iterdir()) == [dest]
+    assert dest.stat().st_mode & 0o777 == 0o644
 
 
 def test_missing_wall_time_is_dash_but_reported_zero_is_zero(db_path):

@@ -224,6 +224,8 @@ def write_page(out, page):
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=out, prefix=".ppq-", delete=False) as f:
             temp = Path(f.name)
             f.write(page)
+        # NamedTemporaryFile creates 0600; the page is served by the web server.
+        temp.chmod(0o644)
         temp.replace(path)
     finally:
         if temp is not None:
