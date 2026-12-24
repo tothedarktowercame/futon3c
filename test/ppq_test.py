@@ -615,6 +615,35 @@ class SpecQueueTest(unittest.TestCase):
         self.assertIn("error=Operator reopened fix abc: independent witness found a mismatch",
                       self.ag.jobs["job-2"]["prompt"])
         self.assertEqual(tuple(self.state(a)), ("running", 1, "reopened"))
+        self.ag.finish("job-2", result(outcome="fix", branch="b2", commit="def", evidence="replacement"))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(tuple(self.state(a)), ("done", 2, "fix"))
+        self.assertEqual(self.db.execute("select evidence from items where id=?", (a,)).fetchone()[0],
+                         "replacement")
+        ppq.reopen_fix(self.db, a, "second mismatch")
+        self.db.commit()
+        # Reopen the database to check durability, including successive events.
+        persisted = ppq.connect(Path(self.tmp.name) / "q.sqlite")
+        try:
+            events = persisted.execute("""select item_id, attempts, branch, commit_sha, reason
+                                           from reopen_events order by id""").fetchall()
+            self.assertEqual([tuple(row) for row in events], [
+                (a, 1, "b", "abc", "independent witness found a mismatch"),
+                (a, 2, "b2", "def", "second mismatch"),
+            ])
+        finally:
+            persisted.close()
+
+    def test_reopen_withdrawal_failure_rolls_back_event(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step2", rank=1)
+        self.db.execute("update items set state='done', outcome='fix', commit_sha='abc' where id=?", (a,))
+        self.db.commit()
+        self.db.execute("""create trigger refuse_withdrawal before update on items
+            when new.outcome='reopened' begin select raise(ignore); end""")
+        with self.assertRaisesRegex(ValueError, "failed to withdraw fix"):
+            ppq.reopen_fix(self.db, a, "reason")
+        self.assertEqual(tuple(self.state(a)), ("done", 0, "fix"))
+        self.assertEqual(self.db.execute("select count(*) from reopen_events").fetchone()[0], 0)
 
     def test_reopen_refuses_nonfix_and_unfinished_run(self):
         a = ppq.add_item(self.db, "gap/seqs", "step2", rank=1)
@@ -646,6 +675,43 @@ class SpecQueueTest(unittest.TestCase):
         self.db.execute("update config set value='gone' where key='base_ref'")
         with self.assertRaisesRegex(ValueError, "cannot resolve ledger base"):
             ppq.ledger(self.db, io.StringIO())
+
+    def test_ledger_shallow_negative_is_unknown_even_with_both_objects(self):
+        repo = Path(self.tmp.name) / "ledger-shallow"
+        repo.mkdir()
+        ppq._git(repo, "init", "-b", "master", check=True)
+
+        def commit(message):
+            ppq._git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                     "commit", "--allow-empty", "-m", message, check=True)
+            return ppq._git(repo, "rev-parse", "HEAD", check=True).stdout.strip()
+
+        parent = commit("parent")
+        base = commit("base")
+        unmerged = commit("unmerged")
+        ppq._git(repo, "branch", "ledger-base", base, check=True)
+        self.db.execute("insert into config values('base_ref', 'ledger-base')")
+        items = {}
+        for form, sha in [("parent", parent), ("base", base), ("unmerged", unmerged)]:
+            iid = items[form] = ppq.add_item(self.db, form, "step2")
+            self.db.execute("update items set state='done', outcome='fix', commit_sha=? where id=?", (sha, iid))
+
+        out = io.StringIO()
+        ppq.ledger(self.db, out, repo)
+        self.assertIn(f"{items['parent']} in-base", out.getvalue())
+        self.assertIn(f"{items['unmerged']} PENDING", out.getvalue())
+        self.assertIn("3 fixes, 1 not yet in base ledger-base", out.getvalue())
+
+        # Retain the parent object, but cut off traversal past the base.
+        (repo / ".git" / "shallow").write_text(base + "\n")
+        ppq._git(repo, "cat-file", "-e", f"{parent}^{{commit}}", check=True)
+        self.assertEqual(ppq._git(repo, "merge-base", "--is-ancestor", parent, base).returncode, 1)
+        out = io.StringIO()
+        ppq.ledger(self.db, out, repo)
+        self.assertIn(f"{items['parent']} UNKNOWN", out.getvalue())
+        self.assertIn(f"{items['base']} in-base", out.getvalue())
+        self.assertNotIn("PENDING", out.getvalue())
+        self.assertIn("3 fixes, 0 not yet in base ledger-base, 2 ancestry unknown", out.getvalue())
 
     def test_review_verdicts_finish_the_item_with_their_outcome(self):
         for i, verdict in enumerate(("approved", "refused"), 1):

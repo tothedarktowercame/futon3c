@@ -70,6 +70,9 @@ create table if not exists runs(
   id integer primary key, item_id text, seat text, provider text, job_id text,
   session_id text, started_at text, finished_at text, state text, wall_s real,
   tok_in int, tok_cache_write int, tok_cache_read int, tok_out int, result text);
+create table if not exists reopen_events(
+  id integer primary key, item_id text not null, reopened_at text not null,
+  attempts int not null, branch text, commit_sha text, reason text not null);
 create table if not exists seats(name text primary key, provider text, enabled int default 1);
 create table if not exists providers(name text primary key, exhausted_until real default 0);
 create table if not exists config(key text primary key, value text);
@@ -1237,15 +1240,31 @@ def reopen_fix(db, iid, reason):
     reason = reason.strip()
     if not reason:
         raise ValueError("reopen requires a nonblank reason")
-    updated = db.execute("""update items
-        set state='ready', outcome='reopened', review=0, updated_at=?,
-            evidence='Operator reopened fix ' || coalesce(commit_sha, '(unrecorded)') || ': ' || ?,
-            branch=null, commit_sha=null
-        where id=? and state='done' and outcome='fix' and not exists (
-            select 1 from runs where item_id=items.id and finished_at is null
-        )""", (now(), reason, iid))
-    if updated.rowcount != 1:
-        raise ValueError(f"{iid}: reopen requires a done fix with no unfinished run")
+    at = now()
+    # Record the old fix before clearing it. The guarded INSERT takes the write
+    # lock, and a failed withdrawal must not leave an event behind.
+    db.execute("savepoint reopen_fix")
+    try:
+        event = db.execute("""insert into reopen_events(item_id, reopened_at, attempts, branch, commit_sha, reason)
+            select id, ?, attempts, branch, commit_sha, ? from items
+            where id=? and state='done' and outcome='fix' and not exists (
+                select 1 from runs where item_id=items.id and finished_at is null
+            )""", (at, reason, iid))
+        if event.rowcount != 1:
+            raise ValueError(f"{iid}: reopen requires a done fix with no unfinished run")
+        updated = db.execute("""update items
+            set state='ready', outcome='reopened', review=0, updated_at=?,
+                evidence='Operator reopened fix ' || coalesce(commit_sha, '(unrecorded)') || ': ' || ?,
+                branch=null, commit_sha=null
+            where id=?""", (at, reason, iid))
+        if updated.rowcount != 1:
+            raise ValueError(f"{iid}: failed to withdraw fix")
+    except Exception:
+        db.execute("rollback to reopen_fix")
+        db.execute("release reopen_fix")
+        raise
+    else:
+        db.execute("release reopen_fix")
 
 
 def ledger(db, out=sys.stdout, repo=None):
@@ -1255,15 +1274,19 @@ def ledger(db, out=sys.stdout, repo=None):
     tip = _git(repo, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
     if tip.returncode:
         raise ValueError(f"cannot resolve ledger base {base!r} in {repo}")
-    rows = db.execute("select id, form, branch, commit_sha, evidence from items "
+    shallow = _git(repo, "rev-parse", "--is-shallow-repository")
+    # In shallow history an ancestry proof is conclusive, but failure to find
+    # one is not. Also fail closed if Git cannot identify the history mode.
+    complete = shallow.returncode == 0 and shallow.stdout.strip() == "false"
+    rows = db.execute("select id, form, branch, commit_sha from items "
                       "where outcome='fix' order by updated_at").fetchall()
     pending = unknown = 0
     for r in rows:
-        rc = (_git(repo, "merge-base", "--is-ancestor", r["commit_sha"], tip.stdout.strip()).returncode
+        rc = (_git(repo, "merge-base", "--is-ancestor", "--", r["commit_sha"], tip.stdout.strip()).returncode
               if r["commit_sha"] else 128)
-        status = {0: "in-base", 1: "PENDING"}.get(rc, "UNKNOWN")
-        pending += rc == 1
-        unknown += rc not in {0, 1}
+        status = "in-base" if rc == 0 else "PENDING" if rc == 1 and complete else "UNKNOWN"
+        pending += status == "PENDING"
+        unknown += status == "UNKNOWN"
         out.write(f"{r['id']} {status:7s} {r['branch'] or '-':16s} "
                   f"{(r['commit_sha'] or '-')[:10]:10s} {r['form'][:50]}\n")
     suffix = f", {unknown} ancestry unknown" if unknown else ""
