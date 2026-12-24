@@ -1,4 +1,4 @@
-import importlib.util, json, tempfile, unittest
+import importlib.util, io, json, tempfile, unittest
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("ppq", Path(__file__).resolve().parents[1] / "scripts/ppq.py")
@@ -594,6 +594,58 @@ class SpecQueueTest(unittest.TestCase):
         self.ag.finish("job-1", result(outcome="fix", branch="b", commit="abc", evidence="done"))
         ppq.tick(self.db, self.ag)
         self.assertEqual(self.state(a)[0], "done")
+
+    def test_reopen_withdraws_fix_preserves_history_and_routes_reason(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step2", rank=1, selector="path/to/step2.md")
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(outcome="fix", branch="b", commit="abc", evidence="done"))
+        ppq.tick(self.db, self.ag)
+        with self.assertRaisesRegex(ValueError, "nonblank"):
+            ppq.reopen_fix(self.db, a, " ")
+        ppq.reopen_fix(self.db, a, "independent witness found a mismatch")
+        self.assertEqual(tuple(self.state(a)), ("ready", 1, "reopened"))
+        self.assertEqual(tuple(self.db.execute(
+            "select selector, branch, commit_sha, review from items where id=?", (a,)).fetchone()),
+            ("path/to/step2.md", None, None, 0))
+        self.assertIn('"commit": "abc"', self.db.execute(
+            "select result from runs where job_id='job-1'").fetchone()[0])
+        with self.assertRaisesRegex(ValueError, "done fix"):
+            ppq.reopen_fix(self.db, a, "again")
+        ppq.tick(self.db, self.ag)
+        self.assertIn("error=Operator reopened fix abc: independent witness found a mismatch",
+                      self.ag.jobs["job-2"]["prompt"])
+        self.assertEqual(tuple(self.state(a)), ("running", 1, "reopened"))
+
+    def test_reopen_refuses_nonfix_and_unfinished_run(self):
+        a = ppq.add_item(self.db, "gap/seqs", "step2", rank=1)
+        self.db.execute("update items set state='done', outcome='false-positive' where id=?", (a,))
+        with self.assertRaisesRegex(ValueError, "done fix"):
+            ppq.reopen_fix(self.db, a, "reason")
+        self.db.execute("update items set outcome='fix' where id=?", (a,))
+        self.db.execute("insert into runs(item_id, started_at) values(?, 'now')", (a,))
+        with self.assertRaisesRegex(ValueError, "unfinished run"):
+            ppq.reopen_fix(self.db, a, "reason")
+        self.assertEqual(tuple(self.state(a)), ("done", 0, "fix"))
+
+    def test_ledger_resolves_configured_repo_and_distinguishes_unknown(self):
+        repo = Path(self.tmp.name) / "ledger-repo"
+        repo.mkdir()
+        ppq._git(repo, "init", "-b", "master", check=True)
+        ppq._git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-m", "base", check=True)
+        head = ppq._git(repo, "rev-parse", "HEAD", check=True).stdout.strip()
+        self.db.executemany("insert into config values(?,?)", [("ledger_repo", str(repo)), ("base_ref", "master")])
+        for form, sha in [("present", head), ("missing object", "0" * len(head))]:
+            iid = ppq.add_item(self.db, form, "step2")
+            self.db.execute("update items set state='done', outcome='fix', commit_sha=? where id=?", (sha, iid))
+        out = io.StringIO()
+        ppq.ledger(self.db, out)
+        self.assertIn("in-base", out.getvalue())
+        self.assertIn("UNKNOWN", out.getvalue())
+        self.assertIn("0 not yet in base master, 1 ancestry unknown", out.getvalue())
+        self.db.execute("update config set value='gone' where key='base_ref'")
+        with self.assertRaisesRegex(ValueError, "cannot resolve ledger base"):
+            ppq.ledger(self.db, io.StringIO())
 
     def test_review_verdicts_finish_the_item_with_their_outcome(self):
         for i, verdict in enumerate(("approved", "refused"), 1):

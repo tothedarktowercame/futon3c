@@ -80,6 +80,7 @@ DEFAULTS = {"target_cores": "8", "cores_per_item": "4", "mint_type": "", "mint_m
             "max_split_depth": "2",
             # The producer commit fixes branch from; must contain the corpus run's tip.
             "base_ref": "linux-parity",
+            "ledger_repo": "",  # optional repo for base_ref ancestry; legacy default is mfuton-share
             # paperprinter (gap types), prose-to-hole (sources -> cited holes) or admission-review
             "kind": "paperprinter",
             # kind "spec": the queue's prompts, acceptance and seeding live in a Python file in the
@@ -1100,7 +1101,7 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             continue
         if spec is not None:
             prompt = spec.prompt(dict(item), item["attempts"] + 1, per,
-                                 item["evidence"] if item["outcome"] == "gate-failed" else None,
+                                 item["evidence"] if item["outcome"] in {"gate-failed", "reopened"} else None,
                                  WORK / item["id"])
         elif cfg(db, "kind") == "prose-to-hole":
             make = rejudge_prompt if (item["selector"] or "").startswith("rejudge:") else prose_prompt
@@ -1231,22 +1232,42 @@ def board(db, out_dir=BOARD, checkpoint=Path.home() / "storage/paperprinter-queu
     return len(rows)
 
 
-def ledger(db, out=sys.stdout, repo=Path.home() / "code/mfuton-share"):
-    """Every fix, its branch and commit, and whether base_ref already contains it.
-    Fixes are not rendered one by one; the batch check at the end of a cycle merges the
-    ones not yet in base_ref and renders once."""
+def reopen_fix(db, iid, reason):
+    """Withdraw a completed fix for rework, preserving attempt numbering and run history."""
+    reason = reason.strip()
+    if not reason:
+        raise ValueError("reopen requires a nonblank reason")
+    updated = db.execute("""update items
+        set state='ready', outcome='reopened', review=0, updated_at=?,
+            evidence='Operator reopened fix ' || coalesce(commit_sha, '(unrecorded)') || ': ' || ?,
+            branch=null, commit_sha=null
+        where id=? and state='done' and outcome='fix' and not exists (
+            select 1 from runs where item_id=items.id and finished_at is null
+        )""", (now(), reason, iid))
+    if updated.rowcount != 1:
+        raise ValueError(f"{iid}: reopen requires a done fix with no unfinished run")
+
+
+def ledger(db, out=sys.stdout, repo=None):
+    """Every fix, its branch and commit, and whether base_ref already contains it."""
+    repo = repo or cfg(db, "ledger_repo") or Path.home() / "code/mfuton-share"
     base = cfg(db, "base_ref")
+    tip = _git(repo, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
+    if tip.returncode:
+        raise ValueError(f"cannot resolve ledger base {base!r} in {repo}")
     rows = db.execute("select id, form, branch, commit_sha, evidence from items "
                       "where outcome='fix' order by updated_at").fetchall()
-    pending = 0
+    pending = unknown = 0
     for r in rows:
-        merged = bool(r["commit_sha"]) and subprocess.run(
-            ["git", "-C", str(repo), "merge-base", "--is-ancestor", r["commit_sha"], base],
-            capture_output=True).returncode == 0
-        pending += not merged
-        out.write(f"{r['id']} {'in-base ' if merged else 'PENDING '} {r['branch'] or '-':16s} "
+        rc = (_git(repo, "merge-base", "--is-ancestor", r["commit_sha"], tip.stdout.strip()).returncode
+              if r["commit_sha"] else 128)
+        status = {0: "in-base", 1: "PENDING"}.get(rc, "UNKNOWN")
+        pending += rc == 1
+        unknown += rc not in {0, 1}
+        out.write(f"{r['id']} {status:7s} {r['branch'] or '-':16s} "
                   f"{(r['commit_sha'] or '-')[:10]:10s} {r['form'][:50]}\n")
-    out.write(f"{len(rows)} fixes, {pending} not yet in base {base}\n")
+    suffix = f", {unknown} ancestry unknown" if unknown else ""
+    out.write(f"{len(rows)} fixes, {pending} not yet in base {base}{suffix}\n")
 
 
 def main(argv=None):
@@ -1276,6 +1297,8 @@ def main(argv=None):
     s.add_argument("--pages", type=int); s.add_argument("--places", type=int)
     s = sub.add_parser("config", help="set a config key, e.g. base_ref or max_split_depth")
     s.add_argument("key", choices=sorted(DEFAULTS)); s.add_argument("value")
+    s = sub.add_parser("reopen", help="withdraw a completed fix for rework, preserving its runs")
+    s.add_argument("id"); s.add_argument("--why", required=True)
     for name in ("requeue", "hold", "cancel"):
         s = sub.add_parser(name); s.add_argument("id"); s.add_argument("--why")
         s.add_argument("--subtree", action="store_true", help="also every descendant not yet running")
@@ -1335,8 +1358,17 @@ def main(argv=None):
         db.commit()
     elif a.cmd == "board":
         print(board(db), "gap types on", BOARD / "ppq.html")
-    elif a.cmd == "ledger":
-        ledger(db)
+    elif a.cmd in {"ledger", "reopen"}:
+        try:
+            if a.cmd == "ledger":
+                ledger(db)
+            else:
+                reopen_fix(db, a.id, a.why)
+                db.commit()
+                print(f"reopened {a.id}")
+        except ValueError as exc:
+            print(f"ppq: {exc}", file=sys.stderr)
+            return 1
     elif a.cmd == "config":
         db.execute("insert or replace into config values(?,?)", (a.key, a.value)); db.commit()
     else:
