@@ -12,7 +12,10 @@ reported done.
 
 Run: python3 test/agency_send_cascade_test.py
 """
-import json, os, subprocess, sys, tempfile
+import io, json, os, runpy, subprocess, sys, tempfile
+from contextlib import redirect_stderr, redirect_stdout
+from types import SimpleNamespace
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEND = os.path.join(HERE, os.pardir, "scripts", "agency_send.py")
@@ -44,7 +47,47 @@ def run(cascade, stdin=""):
         os.unlink(path)
 
 
+def test_tmp_pressure_warns_before_post_and_does_not_refuse():
+    expected = ('agency_send: WARNING /tmp is 95% full (3.2 GB free of 64 GB); '
+                'a full /tmp makes Agency unusable. Tidy your scratch '
+                '(see ~/code/CLAUDE.md "Tidy /tmp when the job ends").\n')
+    blocks = 16_777_200  # about 64 GiB; percentage fixtures are exact
+    argv = [SEND, "--from", "sender", "--to", "recipient"]
+    for available, override, warning in [(5, None, expected), (50, None, ""),
+                                         (10, None, ""), (5, "95", ""),
+                                         (5, "invalid", expected), (None, None, "")]:
+        err, out = io.StringIO(), io.StringIO()
+
+        def post(req):
+            assert err.getvalue() == warning  # warning already emitted before sending
+            assert req.full_url.endswith("/api/alpha/bell")
+            assert json.loads(req.data)["prompt"] == "test prompt"
+            return io.BytesIO(b'{"job-id":"test-job"}')
+
+        if available is None:
+            statvfs = patch("os.statvfs", side_effect=OSError("unavailable"))
+        else:
+            fs = SimpleNamespace(f_blocks=blocks, f_bavail=blocks * available // 100,
+                                 f_frsize=4096)
+            statvfs = patch("os.statvfs", return_value=fs)
+        with patch.dict(os.environ), patch.object(sys, "argv", argv), \
+             patch.object(sys, "stdin", io.StringIO("test prompt")), \
+             patch.object(sys, "path", [os.path.dirname(SEND), *sys.path]), \
+             statvfs as stat, patch("urllib.request.urlopen", side_effect=post) as send, \
+             redirect_stderr(err), redirect_stdout(out):
+            if override is None:
+                os.environ.pop("FUTON_TMP_WARN_PCT", None)
+            else:
+                os.environ["FUTON_TMP_WARN_PCT"] = override
+            runpy.run_path(SEND, run_name="__main__")
+        stat.assert_called_once_with("/tmp")
+        send.assert_called_once()
+        assert err.getvalue() == warning
+        assert json.loads(out.getvalue()) == {"job-id": "test-job"}
+
+
 def main():
+    test_tmp_pressure_warns_before_post_and_does_not_refuse()
     bad = 0
 
     ok = run(GOOD)

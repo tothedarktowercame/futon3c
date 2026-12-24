@@ -1,8 +1,10 @@
-import importlib.util, io, json, tempfile, unittest
+import io, json, sys, tempfile, unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location("ppq", Path(__file__).resolve().parents[1] / "scripts/ppq.py")
-ppq = importlib.util.module_from_spec(spec); spec.loader.exec_module(ppq)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import ppq
 
 
 class FakeAgency:
@@ -44,6 +46,22 @@ class PpqTest(unittest.TestCase):
 
     def state(self, iid):
         return self.db.execute("select state, attempts, outcome from items where id=?", (iid,)).fetchone()
+
+    def test_tmp_pressure_warns_without_stopping_tick(self):
+        expected = ('WARNING /tmp is 95% full (3.2 GB free of 64 GB); '
+                    'a full /tmp makes Agency unusable. Tidy your scratch '
+                    '(see ~/code/CLAUDE.md "Tidy /tmp when the job ends").')
+        blocks = 16_777_200  # about 64 GiB; percentage fixtures are exact
+        with patch.dict(ppq.os.environ, {"FUTON_TMP_WARN_PCT": "90"}):
+            for available, warnings in [(5, [("ppq:", expected)]), (50, [])]:
+                with self.subTest(available=available):
+                    fs = SimpleNamespace(f_blocks=blocks, f_bavail=blocks * available // 100,
+                                         f_frsize=4096)
+                    with patch("os.statvfs", return_value=fs) as stat:
+                        log = ppq.tick(self.db, self.ag)
+                    stat.assert_called_once_with("/tmp")
+                    self.assertEqual([entry for entry in log if entry[0] == "ppq:"], warnings)
+                    self.assertEqual(self.ag.n, 1)
 
     def test_dispatch_resets_session_and_takes_top_rank(self):
         ppq.tick(self.db, self.ag)
@@ -465,8 +483,6 @@ class RejudgePromptTest(unittest.TestCase):
 
 def test_gapmark_seed_counts_a_proof_that_does_not_print(tmp_path):
     import json as _json
-    import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import ppq_gapmark_seed as seed
     recs = [
         {"declaration": "a", "proof": "Hence \\grammargap{D2.8}{argument goal not typed}.", "proof_error": None},

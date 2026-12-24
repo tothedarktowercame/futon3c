@@ -18,6 +18,8 @@ for ANY characters:
 """
 import os, re, sys, json, argparse, time, urllib.request
 
+from tmp_pressure import tmp_pressure_warning
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--to", help="recipient agent-id")
 ap.add_argument("--from", dest="frm", help="sender agent-id (recorded as the mesh edge's caller; "
@@ -297,6 +299,10 @@ if a.dry_run:
         session = f"<resolved-session-id-for-{a.frm}>"
         print(json.dumps(park_body_for("<bell-job-id>", session)))
     sys.exit(0)
+
+warning = tmp_pressure_warning()
+if warning:
+    print(f"agency_send: {warning}", file=sys.stderr)
 
 bell_raw, bell_json = post_json(f"{a.base}/api/alpha/{a.kind}", body)
 print(bell_raw)

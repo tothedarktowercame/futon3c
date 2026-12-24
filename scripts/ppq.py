@@ -42,6 +42,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from tmp_pressure import tmp_pressure_warning
+
 DB = Path(os.environ.get("PPQ_DB", "/home/joe/storage/paperprinter-queue/queue.sqlite"))
 WORK = DB.parent / "items"
 BOARD = Path("/var/www/zone.hyperreal.enterprises/wip/paperprinter-board")
@@ -1004,6 +1006,9 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
          finalize_fn=default_finalize, launch_fn=None, head_fn=None):
     t = t or time.time()
     log = []
+    warning = tmp_pressure_warning()
+    if warning:
+        log.append(("ppq:", warning))
     for run in db.execute("select * from runs where finished_at is null").fetchall():
         job = agency.job(run["job_id"])
         if (job.get("state") or job.get("status")) in LIVE:
