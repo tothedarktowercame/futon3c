@@ -597,12 +597,15 @@ class SpecQueueTest(unittest.TestCase):
             "def prompt(item, attempt, cores, last_error, workdir):\n"
             "    if item['form'] == 'gap/bad':\n        raise ValueError('no eligible batch')"))
         bad = ppq.add_item(self.db, "gap/bad", "step1", rank=0)
+        self.db.execute("update items set evidence='gate census: 2 new defects' where id=?", (bad,))
         good = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
         log = ppq.tick(self.db, self.ag)
         state, _, outcome = self.state(bad)
         self.assertEqual((state, outcome), ("held", "held"))
         self.assertIn("no eligible batch", self.db.execute("select evidence from items where id=?", (bad,)).fetchone()[0])
         self.assertTrue(any(i == bad and "no eligible batch" in w for i, w in log))
+        self.assertIn("gate census: 2 new defects",
+                      self.db.execute("select evidence from items where id=?", (bad,)).fetchone()[0])
         self.assertEqual(self.state(good)[0], "running")
 
     def test_spec_edits_apply_at_the_next_tick(self):

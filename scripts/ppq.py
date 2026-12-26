@@ -1108,9 +1108,22 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
             log.append((item["id"], f"would dispatch to {seat['name']}"))
             continue
         if spec is not None:
-            prompt = spec.prompt(dict(item), item["attempts"] + 1, per,
-                                 item["evidence"] if item["outcome"] in {"gate-failed", "reopened"} else None,
-                                 WORK / item["id"])
+            try:
+                prompt = spec.prompt(dict(item), item["attempts"] + 1, per,
+                                     item["evidence"] if item["outcome"] in {"gate-failed", "reopened"} else None,
+                                     WORK / item["id"])
+            except ValueError as exc:
+                # The spec cannot state this item's work (Axolotl: no eligible integration batch,
+                # or master and the dispatch base have diverged). Hold it with the reason. Letting
+                # the raise through rolled the whole tick back, so the item was retried and raised
+                # again every minute and nothing else in the queue was recorded or dispatched.
+                why = f"prompt refused: {exc}"
+                if item["evidence"]:  # keep the gate refusal that sent the item back
+                    why += f"\nEarlier evidence:\n{item['evidence']}"
+                db.execute("update items set state='held', outcome='held', evidence=?, updated_at=? where id=?",
+                           (why, now(), item["id"]))
+                log.append((item["id"], why))
+                continue
         elif cfg(db, "kind") == "prose-to-hole":
             make = rejudge_prompt if (item["selector"] or "").startswith("rejudge:") else prose_prompt
             prompt = make(item, item["attempts"] + 1, per,
