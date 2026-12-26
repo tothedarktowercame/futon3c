@@ -587,6 +587,24 @@ class SpecQueueTest(unittest.TestCase):
         self.assertTrue(any("census missing" in w for _, w in log))
         self.assertEqual(self.state(a)[0], "running")
 
+    def test_a_prompt_that_raises_holds_the_item_and_does_not_stop_the_tick(self):
+        """A spec prompt() that cannot be built (Axolotl: "no currently eligible ... integration batch")
+        must hold that item with the reason, not kill the tick: a raise rolled the whole tick back,
+        so the same item was retried and raised every minute (2026-12-26)."""
+        self.db.execute("insert or replace into config values('target_cores','2')")
+        self.db.execute("insert into seats values('kimi-91','kimi',1)")
+        self.spec.write_text(SPEC.replace("def prompt(item, attempt, cores, last_error, workdir):",
+            "def prompt(item, attempt, cores, last_error, workdir):\n"
+            "    if item['form'] == 'gap/bad':\n        raise ValueError('no eligible batch')"))
+        bad = ppq.add_item(self.db, "gap/bad", "step1", rank=0)
+        good = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
+        log = ppq.tick(self.db, self.ag)
+        state, _, outcome = self.state(bad)
+        self.assertEqual((state, outcome), ("held", "held"))
+        self.assertIn("no eligible batch", self.db.execute("select evidence from items where id=?", (bad,)).fetchone()[0])
+        self.assertTrue(any(i == bad and "no eligible batch" in w for i, w in log))
+        self.assertEqual(self.state(good)[0], "running")
+
     def test_spec_edits_apply_at_the_next_tick(self):
         ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
         self.spec.write_text(SPEC.replace("Requisition: M-test", "Requisition: M-edited"))
