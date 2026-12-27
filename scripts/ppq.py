@@ -75,6 +75,12 @@ create table if not exists runs(
 create table if not exists reopen_events(
   id integer primary key, item_id text not null, reopened_at text not null,
   attempts int not null, branch text, commit_sha text, reason text not null);
+create table if not exists operator_questions(
+  id integer primary key, item_id text not null, run_id integer not null,
+  job_id text, reason text not null, split_depth integer not null,
+  limit_reached integer not null, decision text not null, evidence_path text not null,
+  created_at text not null, status text not null default 'open',
+  unique(item_id, run_id, reason));
 create table if not exists seats(name text primary key, provider text, enabled int default 1);
 create table if not exists providers(name text primary key, exhausted_until real default 0);
 create table if not exists config(key text primary key, value text);
@@ -143,6 +149,33 @@ def depth(db, iid):
         if not row or not row[0]:
             return d
         d, iid = d + 1, row[0]
+
+
+def record_depth_question(db, item, run, result, limit):
+    """Record one durable operator question for a split refused at its depth bound.
+
+    The run identity makes reconciliation idempotent.  This is queue state only:
+    it never sends a notification or creates a child.
+    """
+    supplied = result.get("operator_question")
+    if isinstance(supplied, dict):
+        decision = (supplied.get("decision") or supplied.get("missing_capability")
+                    or supplied.get("question"))
+        evidence_path = supplied.get("evidence_path") or result.get("evidence_path")
+    else:
+        decision = supplied if isinstance(supplied, str) else None
+        evidence_path = result.get("evidence_path")
+    own_evidence = result.get("evidence") or "no split evidence supplied"
+    decision = decision or f"split at depth {limit} refused: {own_evidence}"
+    evidence_path = evidence_path or own_evidence
+    at = now()
+    inserted = db.execute(
+        """insert or ignore into operator_questions
+           (item_id,run_id,job_id,reason,split_depth,limit_reached,decision,evidence_path,
+            created_at,status) values(?,?,?,?,?,?,?,?,?,'open')""",
+        (item["id"], run["id"], run["job_id"], "depth-limit", depth(db, item["id"]),
+         limit, str(decision), str(evidence_path), at)).rowcount
+    return bool(inserted)
 
 
 def add_item(db, form, gap_kind=None, pages=None, places=None, rank=None,
@@ -767,6 +800,14 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
         db.execute("update items set state=?, attempts=?, evidence=?, updated_at=? where id=?",
                    (state, attempts, f"no {RESULT_PREFIX} line; job state {job.get('state')}", now(), item["id"]))
         return state
+    split_limit = int(cfg(db, "max_split_depth"))
+    if result["outcome"] == "split" and depth(db, item["id"]) >= split_limit:
+        if not record_depth_question(db, item, run, result, split_limit):
+            return "held"
+        db.execute("""update items set state='held', outcome='split-depth-limit', evidence=?,
+                      attempts=attempts+1, updated_at=? where id=?""",
+                   (result.get("evidence"), now(), item["id"]))
+        return "held"
     if cfg(db, "kind") == "spec" and callable(getattr(spec := load_spec(db), "accept", None)):
         try:
             errors = list(spec.accept(dict(item), result, WORK / item["id"]) or [])
@@ -819,11 +860,10 @@ def finish_run(db, run, job, agency, t, gate_fn=default_gate, finalize_fn=defaul
         db.execute("update items set state='done', outcome='reviewed', evidence=?, attempts=attempts+1, "
                    "updated_at=? where id=?", (result.get("evidence"), now(), item["id"]))
         return "done"
-    if result["outcome"] == "split" and (depth(db, item["id"]) >= int(cfg(db, "max_split_depth"))
-                                         or item["form"].startswith(BUNDLE)):
-        db.execute("update items set state='held', outcome='split-refused', evidence=?, attempts=attempts+1, "
+    if result["outcome"] == "split" and item["form"].startswith(BUNDLE):
+        db.execute("update items set state='held', outcome='split-bundle-refused', evidence=?, attempts=attempts+1, "
                    "updated_at=? where id=?",
-                   ("split refused at max depth: " + (result.get("evidence") or ""), now(), item["id"]))
+                   ("split refused for bundle: " + (result.get("evidence") or ""), now(), item["id"]))
         return "held"
     stale = stale_fix(db, result)
     if stale:
@@ -1171,11 +1211,21 @@ def status(db, out=sys.stdout):
     out.write(f"target {cfg(db, 'target_cores')} cores at {per} per item; {running} running "
               f"({running * per} cores); load average {os.getloadavg()[0]:.1f}; "
               f"mint {cfg(db, 'mint_type') or 'off'} {cfg(db, 'mint_model')}\n")
-    out.write("items: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + "\n")
     for p in db.execute("select * from providers where exhausted_until > ?", (time.time(),)):
         out.write(f"provider {p['name']} exhausted until "
                   f"{datetime.fromtimestamp(p['exhausted_until'], timezone.utc):%H:%M}Z\n")
-    out.write("\n")
+    out.write("\nOperator questions:\n")
+    questions = db.execute("""select * from operator_questions where status='open'
+                              order by created_at, id""").fetchall()
+    if not questions:
+        out.write("  (none)\n")
+    for q in questions:
+        decision = " ".join(q["decision"].splitlines())
+        out.write(f"  {q['item_id']} run={q['run_id']} job={q['job_id']} "
+                  f"depth={q['split_depth']}/{q['limit_reached']} {decision}\n"
+                  f"    evidence: {q['evidence_path']}  opened {q['created_at']}\n")
+    out.write("\nitems: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + "\n")
+    out.write("\nitems:\n")
     for it in db.execute("select * from items order by rank, parent is not null, id"):
         ind = "  " if it["parent"] else ""
         out.write(f"{ind}{it['id']} {it['state']:8s} {it['outcome'] or '':14s} p={it['pages']} "
