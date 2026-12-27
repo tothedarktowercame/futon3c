@@ -369,6 +369,79 @@ class PpqTest(unittest.TestCase):
         self.assertEqual(self.state(kid)[0], "held")
         self.assertEqual(self.db.execute("select count(*) from items where parent=?", (kid,)).fetchone()[0], 0)
 
+    def test_depth_limit_split_records_one_operator_question_and_surfaces_it(self):
+        self.db.execute("insert or replace into config values('max_split_depth','2')")
+        self.db.execute("update items set state='split' where id=?", (self.a,))
+        self.db.execute("update items set state='held' where id=?", (self.b,))
+        middle = ppq.add_item(self.db, "A/middle", "hole", 5, 50, 1, parent=self.a)
+        self.db.execute("update items set state='split' where id=?", (middle,))
+        kid = ppq.add_item(self.db, "A/depth-limit", "hole", 5, 50, 1, parent=middle)
+
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(self.ag.n, 1)
+        self.ag.finish("job-1", result(
+            outcome="split", evidence="items/A/depth-limit/step2.md",
+            evidence_path="items/A/depth-limit/step2.md",
+            operator_question={"decision": "authorize the missing binary proof family"},
+            children=[{"form": "A/depth-limit/x", "selector": "typed child"}]))
+        ppq.tick(self.db, self.ag)
+
+        self.assertEqual(tuple(self.state(kid)), ("held", 1, "split-depth-limit"))
+        self.assertEqual(self.db.execute(
+            "select count(*) from items where parent=?", (kid,)).fetchone()[0], 0)
+        questions = self.db.execute("select * from operator_questions").fetchall()
+        self.assertEqual(len(questions), 1)
+        q = questions[0]
+        self.assertEqual((q["item_id"], q["run_id"], q["job_id"], q["split_depth"],
+                          q["limit_reached"], q["decision"], q["evidence_path"], q["status"]),
+                         (kid, 1, "job-1", 2, 2,
+                          "authorize the missing binary proof family",
+                          "items/A/depth-limit/step2.md", "open"))
+        self.assertRegex(q["created_at"], r"^2026-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        rendered = io.StringIO(); ppq.status(self.db, rendered)
+        text = rendered.getvalue()
+        self.assertLess(text.index("Operator questions"), text.index("items:"))
+        self.assertIn(f"{kid} run=1 job=job-1 depth=2/2", text)
+        self.assertIn("authorize the missing binary proof family", text)
+
+        # Reconciliation is idempotent and does not notify or enqueue.
+        run = self.db.execute("select * from runs where item_id=?", (kid,)).fetchone()
+        ppq.finish_run(self.db, run, self.ag.job("job-1"), self.ag, 0)
+        self.assertEqual(self.db.execute("select count(*) from operator_questions").fetchone()[0], 1)
+        self.assertEqual(tuple(self.state(kid)), ("held", 1, "split-depth-limit"))
+        self.assertEqual(self.db.execute(
+            "select count(*) from items where parent=?", (kid,)).fetchone()[0], 0)
+        self.assertEqual(self.ag.n, 1)
+
+    def test_depth_limit_question_falls_back_to_split_evidence(self):
+        self.db.execute("insert or replace into config values('max_split_depth','1')")
+        self.db.execute("update items set state='split' where id=?", (self.a,))
+        self.db.execute("update items set state='held' where id=?", (self.b,))
+        kid = ppq.add_item(self.db, "A/fallback", "hole", 5, 50, 1, parent=self.a)
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(
+            outcome="split", evidence="the worker lacks an approved row owner",
+            evidence_path="items/A/fallback/step2.md",
+            children=[{"form": "A/fallback/x", "selector": "typed child"}]))
+        ppq.tick(self.db, self.ag)
+        q = self.db.execute("select * from operator_questions").fetchone()
+        self.assertEqual(q["decision"],
+                         "split at depth 1 refused: the worker lacks an approved row owner")
+        self.assertEqual(q["evidence_path"], "items/A/fallback/step2.md")
+
+    def test_bundle_split_refusal_has_its_own_tag_and_no_question(self):
+        self.db.execute("update items set state='held'")
+        bundled = ppq.add_item(self.db, ppq.BUNDLE + "small subtypes", "hole", 5, 50, 0)
+        ppq.tick(self.db, self.ag)
+        self.ag.finish("job-1", result(
+            outcome="split", evidence="still too broad",
+            children=[{"form": "bundle/x", "selector": "typed child"}]))
+        ppq.tick(self.db, self.ag)
+        self.assertEqual(tuple(self.state(bundled)), ("held", 1, "split-bundle-refused"))
+        self.assertEqual(self.db.execute("select count(*) from operator_questions").fetchone()[0], 0)
+        self.assertEqual(self.db.execute(
+            "select count(*) from items where parent=?", (bundled,)).fetchone()[0], 0)
+
     def test_prose_queue_gates_the_record_and_feeds_back_its_errors(self):
         self.db.execute("insert or replace into config values('kind','prose-to-hole')")
         workdir = ppq.WORK / self.a
