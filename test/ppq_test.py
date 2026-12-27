@@ -857,6 +857,41 @@ class SpecQueueTest(unittest.TestCase):
         ppq.tick(self.db, self.ag)
         self.assertEqual(self.ag.n, 0)
 
+    def test_requeue_note_keeps_a_json_selector_parseable(self):
+        self.spec.write_text(SPEC.replace("def prompt(item, attempt, cores, last_error, workdir):",
+            "def prompt(item, attempt, cores, last_error, workdir):\n"
+            "    if item['gap_kind'] == 'review':\n"
+            "        sel = __import__('json').loads(item['selector'])\n"
+            "        return 'Requisition: M-test - review ' + sel['commit'] + ' note=' + sel['operator_note']"))
+        r = ppq.add_item(self.db, "review gX", "review", rank=0, selector='{"commit": "abc"}')
+        t = ppq.add_item(self.db, "gap/seqs", "step1", rank=1)
+        self.db.execute("update items set state='held' where id in (?,?)", (r, t))
+        self.db.commit()
+        path = str(Path(self.tmp.name) / "q.sqlite")
+        ppq.main(["--db", path, "requeue", r, "--why", "base moved"])
+        ppq.main(["--db", path, "requeue", t, "--why", "retry"])
+        db = ppq.connect(Path(path))
+        sel = json.loads(db.execute("select selector from items where id=?", (r,)).fetchone()[0])
+        self.assertEqual(sel, {"commit": "abc", "operator_note": "Operator note (requeue): base moved"})
+        self.assertTrue(db.execute("select selector from items where id=?", (t,)).fetchone()[0]
+                        .endswith("\nOperator note (requeue): retry"))  # plain text: appended as before
+        ppq.tick(db, self.ag)
+        self.assertEqual(self.ag.jobs["job-1"]["prompt"],
+                         "Requisition: M-test - review abc note=Operator note (requeue): base moved")
+
+    def test_review_is_not_dispatched_to_the_fix_author(self):
+        fix = ppq.add_item(self.db, "gap/seqs", "step2", rank=1)
+        self.db.execute("update items set state='done', outcome='fix' where id=?", (fix,))
+        self.db.execute("insert into runs(item_id, seat, provider, job_id, started_at, finished_at, result) "
+                        "values(?, 'kimi-90', 'kimi', 'job-0', '2026-12-27', '2026-12-27', ?)",
+                        (fix, result(outcome="fix", branch="b", commit="abc", evidence="done")))
+        rev = ppq.add_item(self.db, f"review {fix}", "review", rank=0, parent=fix)
+        ppq.tick(self.db, self.ag)                 # only the author's seat is free: wait
+        self.assertEqual((self.ag.n, self.state(rev)[0]), (0, "ready"))
+        self.db.execute("insert into seats values('kimi-91','kimi',1)")
+        ppq.tick(self.db, self.ag)
+        self.assertEqual((self.ag.n, self.ag.jobs["job-1"]["seat"]), (1, "kimi-91"))
+
     def test_spec_seed_adds_live_items_once(self):
         self.db.commit()
         ppq.main(["--db", str(Path(self.tmp.name) / "q.sqlite"), "spec-seed"])

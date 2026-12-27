@@ -1042,6 +1042,46 @@ def spec_seed(db, spec):
     return added
 
 
+def with_operator_note(selector, note):
+    """Add an operator's note to a selector. A selector that is a JSON object (a review's) gets it
+    under "operator_note" so it still parses; any other selector gets the note appended as text."""
+    try:
+        obj = json.loads(selector) if selector else None
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict):
+        obj["operator_note"] = "\n".join(x for x in (obj.get("operator_note"), note) if x)
+        return json.dumps(obj)
+    return (selector or "") + "\n" + note
+
+
+def author_seat(db, item_id):
+    """The seat whose finished run returned the fix for this item (the latest such run), or None."""
+    for run in db.execute("select seat, result from runs where item_id=? and finished_at is not null "
+                          "order by finished_at desc, id desc", (item_id,)):
+        r = parse_result(run["result"] or "")
+        if r and r.get("outcome") == "fix":
+            return run["seat"]
+    return None
+
+
+def pair_seats(db, seats, ready, limit):
+    """Give each ready item, in order, the first free seat it may use. A review never goes to the seat
+    that wrote the fix it reviews; it waits for another seat instead (claude-67 2026-12-27: the axolotl
+    spec refused such reviews, and the first free seat was often the author's)."""
+    free, pairs = list(seats), []
+    for item in ready:
+        if not free or len(pairs) >= limit:
+            break
+        barred = author_seat(db, item["parent"]) if item["gap_kind"] == "review" and item["parent"] else None
+        seat = next((s for s in free if s["name"] != barred), None)
+        if seat is None:
+            continue
+        free.remove(seat)
+        pairs.append((seat, item))
+    return pairs
+
+
 def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usage_fn=None,
          finalize_fn=default_finalize, launch_fn=None, head_fn=None):
     t = t or time.time()
@@ -1118,7 +1158,6 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
         db.execute("insert or replace into seats(name,provider,enabled) values(?,?,1)", (name, mint_type))
         seats.append(db.execute("select * from seats where name=?", (name,)).fetchone())
         log.append((name, "minted"))
-    seats = seats[:slots]
     # Children inherit their parent's board rank, so a split type's subtypes come next.
     ready = db.execute("""select * from items where state='ready'
                           order by rank, parent is null, places desc""").fetchall()
@@ -1140,7 +1179,7 @@ def tick(db, agency, t=None, dry=False, gate_fn=default_gate, load_fn=None, usag
     if spec is not None and callable(getattr(spec, "dispatchable", None)):
         running_items = [dict(r) for r in db.execute("select * from items where state='running'")]
         ready = spec.dispatchable([dict(r) for r in ready], running_items)
-    for seat, item in zip(seats, ready):
+    for seat, item in pair_seats(db, seats, ready, slots):
         parent = item["parent"] and db.execute("select * from items where id=?", (item["parent"],)).fetchone()
         if spec is not None and dry:
             # A spec's prompt() may record the dispatch (Axolotl's bases.tsv), so a dry run
@@ -1469,11 +1508,13 @@ def main(argv=None):
             frontier = [r[0] for f in frontier for r in db.execute("select id from items where parent=?", (f,))]
             ids += frontier
         for iid in ids:
+            row = db.execute("select selector from items where id=?", (iid,)).fetchone()
+            selector = row["selector"] if row else None
+            if a.why and a.cmd == "requeue":
+                selector = with_operator_note(selector, f"Operator note ({a.cmd}): {a.why}")
             db.execute("""update items set state=?, attempts=0, evidence=coalesce(?, evidence), updated_at=?,
-                          selector=selector || coalesce(?, '')
-                          where id=? and state not in ('running','split','done')""",
-                       (state, a.why, now(),
-                        f"\nOperator note ({a.cmd}): {a.why}" if a.why and a.cmd == "requeue" else None, iid))
+                          selector=? where id=? and state not in ('running','split','done')""",
+                       (state, a.why, now(), selector, iid))
         db.commit()
     return 0
 
