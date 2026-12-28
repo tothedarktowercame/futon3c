@@ -103,5 +103,37 @@ while the route still returns its paragraphs."
                                         (cons "t1" (cons "operator" (cons 1 . (2))))
                                         (cons "t0" (cons "operator" (cons 0 . (1)))))))))))
 
+;; An unprompted agent turn carries a bracketed label after the agent's name.
+(defconst session-mode-regions-test--source
+  (expand-file-name "session-mode.el"
+                    (file-name-directory
+                     (directory-file-name
+                      (file-name-directory (or load-file-name buffer-file-name)))))
+  "session-mode.el beside this test directory, resolved when the test file loads.")
+(defvar agent-chat--agent-name nil)
+(defvar agent-chat--agent-id nil)
+(defvar agent-chat--input-start nil)
+
+(ert-deftest session-mode-agent-initiated-turn-is-an-agent-region ()
+  (with-temp-buffer
+    (insert-file-contents session-mode-regions-test--source)
+    (goto-char (point-min))
+    (search-forward "(defun session-mode--agent-regions")
+    (goto-char (match-beginning 0))
+    (eval (read (current-buffer)) t))
+  (with-temp-buffer
+    (let ((agent-chat--agent-name "claude-67") (agent-chat--agent-id "claude-67")
+          (agent-chat--input-start nil) starts)
+      (dolist (turn '("joe: where is it\n"
+                      "claude-67: an ordinary reply about M-example\n"
+                      "claude-67 [AGENT-INITIATED — NOT A REPLY]: M-example was marked\n"
+                      "claude-670 [AGENT-INITIATED — NOT A REPLY]: another agent\n"))
+        (push (point) starts)
+        (insert turn)
+        (put-text-property (car starts) (1+ (car starts)) 'agent-chat-message-start t))
+      (let* ((regions (session-mode--agent-regions))
+             (texts (mapcar (lambda (r) (buffer-substring-no-properties (car r) (cdr r))) regions)))
+        (should (equal '("an ordinary reply about M-example\n" "M-example was marked\n") texts))))))
+
 (provide 'session-mode-regions-test)
 ;;; session-mode-regions-test.el ends here

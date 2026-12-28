@@ -575,7 +575,13 @@ concepts and retired terms are left plain, so the colour stays meaningful."
                               (markerp agent-chat--input-start)
                               (marker-position agent-chat--input-start))
                          (point-max))))
-          (when (and prefix-end (member speaker agent-names) (< prefix-end next))
+          ;; An unprompted turn is labelled "<agent> [AGENT-INITIATED — NOT A
+          ;; REPLY]"; it is still the agent's turn (Joe 2026-12-28: a mission
+          ;; name in one was not marked).
+          (when (and prefix-end (< prefix-end next)
+                     (or (member speaker agent-names)
+                         (cl-some (lambda (name) (string-prefix-p (concat name " [") speaker))
+                                  agent-names)))
             (push (cons prefix-end next) regions))
           (goto-char (max (1+ start) next))))
       (nreverse regions))))
