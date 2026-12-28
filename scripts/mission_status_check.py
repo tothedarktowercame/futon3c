@@ -19,6 +19,7 @@ PHASES = ("HEAD", "IDENTIFY", "MAP", "DERIVE", "ARGUE", "VERIFY",
 PHASE = "(" + "|".join(PHASES) + ")"
 STATUS = re.compile(r"^\s*\*\*Status:\*\*\s*(.*)$", re.I)
 EXIT = re.compile(r"^\s*\*\*" + PHASE + r"\s+exit\s*:", re.I)
+NOT_EXITED = re.compile(r"\s*\**\s*not\s+(met|started)\b", re.I)
 DATE = re.compile(r"\b(20\d\d-[01]\d-[0-3]\d)\b")
 
 
@@ -79,6 +80,10 @@ def inspect(mission, repo, path, lines, now):
                 if date > status_date:
                     headings.append(dict(line=n, date=date, heading=line.strip()))
         match = EXIT.match(line)
+        # "Not met." and "Not started." are verdicts that the phase was NOT
+        # exited (mission-lifecycle.md:373-383); only other exit lines count.
+        if match and NOT_EXITED.match(line[match.end():]):
+            match = None
         if match and PHASES.index(match[1].upper()) > PHASES.index(phase):
             revision, when = blame(repo, relative, n)
             exits.append(dict(phase=match[1].upper(), line=n, commit=revision,

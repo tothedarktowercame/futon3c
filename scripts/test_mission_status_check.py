@@ -55,6 +55,19 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(row["phase"], "IDENTIFY")
         self.assertIn("the file records MAP exit at line 3", self.check(1, human=True))
 
+    def test_exit_line_saying_not_met_is_not_an_exit(self):
+        first = "**Status:** IDENTIFY\n"
+        self.commit(first, 3)
+        self.commit(first + "**MAP exit: Not met.** no answers yet\n"
+                    "**DERIVE exit:** Not started.\n**ARGUE exit: Not started.**\n", 2)
+        result = self.check(0)
+        row, = result["not_flagged"]
+        self.assertEqual(row["later_exits"], [])
+        # the same file with a real exit is flagged, so the test can fail
+        self.commit(first + "**MAP exit: Met.** both questions answered\n", 1)
+        row, = self.check(1)["flagged"]
+        self.assertEqual([e["phase"] for e in row["later_exits"]], ["MAP"])
+
     def test_activity(self):
         first = "**Status:** HEAD\n"
         self.commit(first, 14)
