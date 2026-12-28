@@ -134,18 +134,53 @@
      :assessments (vec assessments) :standing (if (seq assessments) :assessed "no ruling by Joe")
      :record/ids (vec (distinct (concat [(:id item)] (mapcat :record/ids mentions) (mapcat :record/ids names) (mapcat :record/ids serves))))}))
 
-(defn items-view [read! filters]
+(defn merge-mission-rows
+  "Keep CATALOG unchanged, then append one honest summary for each new mission.
+   Registry rows are sorted by id; no catalogue metadata is inferred for them."
+  [catalog missions]
+  (let [catalog-ids (into #{} (map :item/id) catalog)
+        added (->> missions
+                   (remove #(contains? catalog-ids (:id %)))
+                   (sort-by :id)
+                   (mapv (fn [{:keys [id title]}]
+                           {:item/id id :item/kind (kind id) :item/title title
+                            :item/source :mission-registry})))]
+    (into (vec catalog) added)))
+
+(defn- row-matches? [filters row]
+  (and (or (nil? (:pending/level filters)) (= (:pending/level filters) (:pending/level row)))
+       (or (nil? (:benefit/line filters)) (some #(= (:benefit/line filters) (:benefit/line %)) (:benefits row)))
+       (or (nil? (:entity/slug filters)) (some #(= (:entity/slug filters) (:entity/slug %)) (:entities row)))
+       (or (nil? (:item/kind filters)) (= (:item/kind filters) (:item/kind row)))))
+
+(defn- read-mission-rows [read-missions!]
+  (try
+    (let [missions (:missions (read-missions!))]
+      (if (seq missions)
+        {:missions missions}
+        {:error :mission-registry-empty}))
+    (catch Throwable t
+      {:error :mission-registry-unavailable
+       :error/class (.getName (class t))
+       :error/message (.getMessage t)})))
+
+(defn items-view [read! read-missions! filters]
   (let [catalog-id (:id (records/make-clusion {:type-revision [:workplan/catalog 1] :endpoints []
                                                 :asserted-content {:catalog/id "workplan/all-items"}}))
-        catalog (entity read! catalog-id) all (get-in catalog [:asserted-content :items])
-        selected (filterv (fn [row]
-                            (and (or (nil? (:pending/level filters)) (= (:pending/level filters) (:pending/level row)))
-                                 (or (nil? (:benefit/line filters)) (some #(= (:benefit/line filters) (:benefit/line %)) (:benefits row)))
-                                 (or (nil? (:entity/slug filters)) (some #(= (:entity/slug filters) (:entity/slug %)) (:entities row)))
-                                 (or (nil? (:item/kind filters)) (= (:item/kind filters) (:item/kind row))))) all)
+        catalog (entity read! catalog-id) catalog-rows (get-in catalog [:asserted-content :items])
+        mission-read (read-mission-rows read-missions!)
+        all (if-let [missions (:missions mission-read)]
+              (merge-mission-rows catalog-rows missions)
+              catalog-rows)
+        selected (filterv #(row-matches? filters %) all)
         total (count selected) limit (min 200 (max 1 (long (or (:query/limit filters) 100))))
         offset (max 0 (long (or (:query/offset filters) 0))) items (vec (take limit (drop offset selected)))
         truncated? (< (+ offset (count items)) total)]
-    (cond-> {:result/status (if truncated? :truncated :complete) :result/total total
+    (cond-> {:result/status (cond (:error mission-read) :mission-registry-unavailable
+                                  truncated? :truncated
+                                  :else :complete)
+             :result/total total
              :query/offset offset :query/limit limit :items items :record/ids [catalog-id]}
-      truncated? (assoc :result/truncation :limit))))
+      (:error mission-read) (assoc :result/reason (:error mission-read)
+                                   :mission-registry/error (dissoc mission-read :error))
+      (and truncated? (not (:error mission-read))) (assoc :result/truncation :limit))))

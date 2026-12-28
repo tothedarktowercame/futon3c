@@ -420,8 +420,13 @@
                          (dispatch cfg {:protocol/version env/protocol-version
                                         :message/id (str (:message/id ok) ":workplan-list:" (hash [read-op read-body]))
                                         :operation read-op :principal/id "workplan/projector"
-                                        :body read-body}))]
-             (env/response ok (with-semantic-digest op (workplan/items-view read! body))))
+                                        :body read-body}))
+                 read-missions! (or (:workplan/mission-reader cfg)
+                                    (fn []
+                                      ((requiring-resolve
+                                        'futon2.aif.mission-registry/load-missions-from-substrate))))]
+             (env/response ok (with-semantic-digest op
+                                (workplan/items-view read! read-missions! body))))
 
            (= op :workplan/entity-backlinks)
            (let [read! (fn [read-op read-body]

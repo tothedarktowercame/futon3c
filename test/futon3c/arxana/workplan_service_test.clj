@@ -92,7 +92,15 @@
               (is (thrown? clojure.lang.ExceptionInfo (subject/start! (assoc options :port (free-port)))))
               (is (empty? (:failures loaded)))
               (backlinks/materialise-rules! dispatch rules)
-              (is (= 1 (:result/total (call :workplan/items {:query/limit 1}))))
+              (is (= 1 (:result/total
+                        (get-in (service/dispatch
+                                 (assoc cfg :workplan/mission-reader
+                                        (fn [] {:missions [{:id "M-fixture-lantern"
+                                                            :title "Invented lantern"}]}))
+                                 {:protocol/version "arxana.v1" :message/id "recorded-items"
+                                  :operation :workplan/items :principal/id "fixture-reviewer"
+                                  :body {:query/limit 1}})
+                                [:ok]))))
               (is (= "M-fixture-lantern" (get-in (call :workplan/item-view {:item/id "M-fixture-lantern"}) [:item :asserted-content :item/id])))
               (is (some #{"fixture-lantern"} (:entities (call :workplan/entity-backlinks {}))))
               (with-redefs [introductions/resolve-slug introductions/slugify]

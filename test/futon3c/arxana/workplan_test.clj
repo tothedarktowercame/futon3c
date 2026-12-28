@@ -12,7 +12,10 @@
     (try (with-open [node (xtn/start-node)]
            (let [server (f1-server/start-server! {:node node :port 0 :bind-host "127.0.0.1" :arxana-index-path (.getPath db)})
                  cfg {:graph-store (store-http/http-store (str "http://127.0.0.1:" (.getPort (.getAddress server))) f1/service-principal)
-                      :artifact-provider (artifact/in-memory-provider)}]
+                      :artifact-provider (artifact/in-memory-provider)
+                      :workplan/mission-reader
+                      (fn [] {:missions [{:id "M-mission-bookkeeping"
+                                          :title "Mission bookkeeping"}]})}]
              (try (f cfg) (finally (f1-server/stop-server! server)))))
          (finally (.delete db)))))
 (defn- call [cfg id op body]
@@ -54,6 +57,7 @@
             page1 (get-in (call cfg "list:1" :workplan/items {:query/limit 200}) [:ok])
             page2 (get-in (call cfg "list:2" :workplan/items {:query/limit 200 :query/offset 200}) [:ok])
             items (vec (concat (:items page1) (:items page2)))
+            registry-items (filterv #(= :mission-registry (:item/source %)) items)
             closed (first (filter #(= "E-R14-red-ring-fill" (:item/id %)) items))
             triple (first (filter #(>= (count (:benefits %)) 3) items))
             ticket (get-in (call cfg "ticket" :workplan/item-view {:item/id "T-pattern-search-reads-stale-index"}) [:ok])
@@ -63,7 +67,10 @@
         (is (empty? (:failures loaded)))
         (is (= 3881 (:created loaded)))
         (is (zero? (:created replay)))
-        (is (= 323 (count items)))
+        (is (= 323 (count (remove :item/source items))))
+        (is (= [{:item/id "M-mission-bookkeeping" :item/kind "M"
+                 :item/title "Mission bookkeeping" :item/source :mission-registry}]
+               registry-items))
         (is (= :truncated (:result/status page1)))
         (is (= :complete (:result/status page2)))
         (is closed)
@@ -74,6 +81,58 @@
         (is (= 5 (count (:mentions ticket))))
         (is triple)
         (is (= 3 (count (take 3 (:benefits triple)))))
-        (is (= 323 (get-in page1 [:result/total])))
+        (is (= 324 (get-in page1 [:result/total])))
         (doseq [record (:records loaded)]
           (is (= record (get-in (call cfg (str "all:get:" (:id record)) :entity/get {:entity/id (:id record)}) [:ok :record]))))))))
+
+(defn- recorded-catalog-reader [rows]
+  (fn [_ _]
+    {:ok {:record {:asserted-content {:catalog/id "workplan/all-items"
+                                      :items rows}}}}))
+
+(deftest live-missions-merge-with-catalogue
+  (let [a {:item/id "M-A" :item/kind "M" :pending/level 2 :benefits [] :story {:kept true}}
+        b {:item/id "M-B" :item/kind "M" :pending/level 3 :benefits [{:benefit/line "B1"}]}
+        missions [{:id "M-B" :title "B from registry"} {:id "M-C" :title "C title"}]
+        merged (workplan/merge-mission-rows [a b] missions)]
+    (is (= [a b {:item/id "M-C" :item/kind "M" :item/title "C title"
+                 :item/source :mission-registry}]
+           merged))
+    (is (= 1 (count (filter #(= "M-B" (:item/id %)) merged))))
+    (is (= b (second merged)))))
+
+(deftest items-view-pages-across-catalogue-registry-boundary
+  (let [catalog [{:item/id "M-A" :item/kind "M"}
+                 {:item/id "M-B" :item/kind "M"}]
+        missions (fn [] {:missions [{:id "M-D" :title "D"} {:id "M-C" :title "C"}]})
+        read! (recorded-catalog-reader catalog)
+        page1 (workplan/items-view read! missions {:query/limit 3})
+        page2 (workplan/items-view read! missions {:query/limit 3 :query/offset 3})
+        ids (mapv :item/id (concat (:items page1) (:items page2)))]
+    (is (= :truncated (:result/status page1)))
+    (is (= :complete (:result/status page2)))
+    (is (= 4 (:result/total page1)))
+    (is (= ["M-A" "M-B" "M-C" "M-D"] ids))
+    (is (= 4 (count (distinct ids))))))
+
+(deftest mission-read-refusal-is-never-complete
+  (let [catalog [{:item/id "M-A" :item/kind "M"}]
+        read! (recorded-catalog-reader catalog)
+        failed (workplan/items-view read! #(throw (ex-info "recorded failure" {})) {})
+        empty-read (workplan/items-view read! (constantly {:missions []}) {})]
+    (is (= catalog (:items failed)))
+    (is (= :mission-registry-unavailable (:result/status failed)))
+    (is (= :mission-registry-unavailable (:result/reason failed)))
+    ;; Exact bad case: an empty mission read must not certify catalogue-only data.
+    (is (= catalog (:items empty-read)))
+    (is (= :mission-registry-unavailable (:result/status empty-read)))
+    (is (= :mission-registry-empty (:result/reason empty-read)))
+    (is (not= :complete (:result/status empty-read)))))
+
+(deftest registry-rows-pass-only-filters-they-have
+  (let [read! (recorded-catalog-reader [])
+        missions (constantly {:missions [{:id "M-C" :title "C"}]})]
+    (is (= ["M-C"] (mapv :item/id (:items (workplan/items-view read! missions {:item/kind "M"})))))
+    (is (empty? (:items (workplan/items-view read! missions {:pending/level 1}))))
+    (is (empty? (:items (workplan/items-view read! missions {:benefit/line "B1"}))))
+    (is (empty? (:items (workplan/items-view read! missions {:entity/slug "c"}))))))
