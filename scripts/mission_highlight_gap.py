@@ -113,8 +113,8 @@ def read_highlighted_missions(url, request_json=None):
     }
 
 
-def read_ingested_missions(url=DEFAULT_SUBSTRATE, request_json=None):
-    """Read the complete substrate-2 mission entity index.
+def read_mission_records(url=DEFAULT_SUBSTRATE, request_json=None):
+    """Read canonical mission IDs and provenance paths from substrate-2.
 
     This matches mission-registry's bounded read (limit 1000, unordered).  A
     response that admits truncation is rejected rather than treated as the
@@ -137,16 +137,25 @@ def read_ingested_missions(url=DEFAULT_SUBSTRATE, request_json=None):
         raise ReadFailure("substrate response has no count/truncation witness")
     if response.get("next-cursor") or response.get("truncated") is True or len(entities) >= 1000:
         raise ReadFailure("substrate mission read may be truncated")
-    identifiers = set()
+    records = {}
     for entity in entities:
         identifier = entity.get("entity/external-id") if isinstance(entity, dict) else None
         # mission-registry/load-missions-from-substrate excludes derived child IDs.
         if isinstance(identifier, str) and identifier.startswith("M-") and "." not in identifier:
-            identifiers.add(identifier)
-    if not identifiers:
+            if identifier in records:
+                raise ReadFailure(f"duplicate mission record: {identifier}")
+            props = entity.get("entity/props")
+            path = props.get("provenance/path") if isinstance(props, dict) else None
+            records[identifier] = path if isinstance(path, str) else None
+    if not records:
         # An empty live mission field is a failed read, never an empty gap.
         raise ReadFailure("substrate returned no mission records")
-    return identifiers
+    return records
+
+
+def read_ingested_missions(url=DEFAULT_SUBSTRATE, request_json=None):
+    """Return the IDs from the same complete mission read."""
+    return set(read_mission_records(url, request_json))
 
 
 def calculate_gap(ingested, highlighted):

@@ -54,6 +54,14 @@ def substrate_response(ids):
 
 
 class MissionHighlightGapTest(unittest.TestCase):
+    def test_shared_reader_keeps_paths_and_filters_derived_ids(self):
+        data = substrate_response([RECORDED_HIGHLIGHTED, RECORDED_INGESTED, "M-child.part"])
+        path = "/repo/holes/M-zaif-harness.md"
+        data["entities"][0]["entity/props"] = {"provenance/path": path}
+        records = gap.read_mission_records(request_json=lambda url: data)
+        self.assertEqual(records, {RECORDED_HIGHLIGHTED: path, RECORDED_INGESTED: None})
+        self.assertEqual(gap.read_ingested_missions(request_json=lambda url: data), set(records))
+
     def run_main(self, workplan, substrate):
         responses = iter([workplan, substrate])
         with mock.patch.object(gap, "_json_request", side_effect=lambda *a, **k: next(responses)):

@@ -11,19 +11,15 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-CODE = Path("/home/joe/code")
-REPOS = ("futon0", "futon1b", "futon2", "futon3", "futon3a", "futon3b",
-         "futon3c", "futon4", "futon5", "futon5a", "futon6", "futon7")
+from mission_highlight_gap import ReadFailure, read_mission_records
+
+GROUPS = ("flagged", "not_flagged", "cannot_judge", "no_file")
 PHASES = ("HEAD", "IDENTIFY", "MAP", "DERIVE", "ARGUE", "VERIFY",
           "INSTANTIATE", "DOCUMENT")
 PHASE = "(" + "|".join(PHASES) + ")"
 STATUS = re.compile(r"^\s*\*\*Status:\*\*\s*(.*)$", re.I)
 EXIT = re.compile(r"^\s*\*\*" + PHASE + r"\s+exit\s*:", re.I)
 DATE = re.compile(r"\b(20\d\d-[01]\d-[0-3]\d)\b")
-
-
-class ReadFailure(RuntimeError):
-    """A repository, file or history read failed."""
 
 
 def git(repo, *args):
@@ -53,9 +49,9 @@ def blame(repo, relative, line):
     return commit, datetime.fromisoformat(git(repo, "show", "-s", "--format=%cI", commit))
 
 
-def inspect(repo, path, lines, now):
+def inspect(mission, repo, path, lines, now):
     relative = str(path.relative_to(repo))
-    row = {"mission": path.stem, "path": str(path)}
+    row = {"mission": mission, "path": str(path)}
     for number, line in enumerate(lines, 1):
         match = STATUS.match(line)
         if match:
@@ -99,35 +95,48 @@ def inspect(repo, path, lines, now):
     return ("flagged" if rules else "not_flagged"), row
 
 
-def scan(root, repos, result):
+def repository(path):
+    result = subprocess.run(
+        ["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
+        capture_output=True, text=True, errors="replace")
+    if result.returncode:
+        if "not a git repository" in result.stderr.lower():
+            return None
+        raise ReadFailure(f"{path}: git rev-parse: {result.stderr.strip()}")
+    return Path(result.stdout.strip())
+
+
+def scan(records, result):
     now = datetime.now().astimezone()
-    for name in repos:
-        repo = root / name
-        if not repo.is_dir() or Path(git(repo, "rev-parse", "--show-toplevel")) != repo.resolve():
-            raise ReadFailure(f"missing repository: {repo}")
-        directory = repo / "holes/missions"
-        try:
-            paths = sorted(directory.iterdir())
-        except FileNotFoundError:
-            # Some census repositories keep missions directly under holes/.
+    for mission, source in sorted(records.items()):
+        row = dict(mission=mission, path=source)
+        if not source:
+            result["no_file"].append(dict(row, reason="no provenance path"))
             continue
-        for path in paths:
-            if not path.match("M-*.md"):
-                continue
-            lines = path.read_text(errors="replace").splitlines()
-            result["files_read"] += 1
-            group, row = inspect(repo, path, lines, now)
-            result[group].append(row)
+        path = Path(source)
+        if not path.is_file():
+            result["no_file"].append(dict(row, reason="path is not a file"))
+            continue
+        repo = repository(path)
+        if repo is None:
+            result["no_file"].append(dict(row, reason="outside any git repository"))
+            continue
+        lines = path.read_text(errors="replace").splitlines()
+        result["files_read"] += 1
+        group, row = inspect(mission, repo, path, lines, now)
+        result[group].append(row)
     result["flagged"].sort(
         key=lambda row: (any(e["after_status"] for e in row["later_exits"]),
                          len(row["commits"]), row["added"]), reverse=True)
 
 
 def print_human(result):
+    print(f"Mission records read: {result['records_read']}")
+    print(f"Group total: {result['group_total']}")
     print(f"Files read: {result['files_read']}")
     print(f"FLAGGED ({len(result['flagged'])})")
     for row in result["flagged"]:
-        print(f"{row['path']}  {row['phase']}  status line {row['status_line']} "
+        print(f"{row['mission']}  {row['path']}  {row['phase']}  status line {row['status_line']} "
               f"changed {row['status_changed']} ({row['status_commit']})")
         for item in row["later_exits"]:
             print(f"  the file records {item['phase']} exit at line {item['line']} "
@@ -145,21 +154,33 @@ def print_human(result):
     print(f"CANNOT JUDGE ({len(result['cannot_judge'])})")
     for row in result["cannot_judge"]:
         quote = f" — {row['status']!r}" if "status" in row else ""
-        print(f"{row['path']}: {row['reason']}{quote}")
+        print(f"{row['mission']}  {row['path']}: {row['reason']}{quote}")
+    print(f"NO FILE ({len(result['no_file'])})")
+    for row in result["no_file"]:
+        path = f"  {row['path']}" if row["path"] else ""
+        print(f"{row['mission']}{path}: {row['reason']}")
 
 
-def main(argv=None, *, root=CODE, repos=REPOS):
+def main(argv=None, *, reader=read_mission_records):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="emit one JSON object")
     args = parser.parse_args(argv)
-    result = dict(files_read=0, flagged=[], not_flagged=[], cannot_judge=[])
+    result = dict(records_read=0, files_read=0, **{key: [] for key in GROUPS})
     try:
-        scan(root, repos, result)
+        records = reader()
+        if not records:
+            raise ReadFailure("substrate returned no mission records")
+        result["records_read"] = len(records)
+        scan(records, result)
     except (OSError, ValueError, ReadFailure) as error:
         result["error"] = str(error)
         print(f"ERROR: {error}", file=sys.stderr)
-    result["counts"] = {key: len(result[key]) for key in
-                        ("flagged", "not_flagged", "cannot_judge")}
+    result["counts"] = {key: len(result[key]) for key in GROUPS}
+    result["group_total"] = sum(result["counts"].values())
+    if result["group_total"] != result["records_read"]:
+        message = f"group total {result['group_total']} differs from {result['records_read']} records"
+        result.setdefault("error", message)
+        print(f"ERROR: {message}", file=sys.stderr)
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:

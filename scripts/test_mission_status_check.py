@@ -36,11 +36,13 @@ class StatusCheck(unittest.TestCase):
         self.git("commit", "-qm", f"Day {days}", env=dict(
             os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date))
 
-    def check(self, code, *, repos=("fixture",), human=False):
+    def check(self, code, *, records=None, human=False):
+        if records is None:
+            records = {"M-test": str(self.path)}
         output = io.StringIO()
         errors = io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-            actual = check.main([] if human else ["--json"], root=self.root, repos=repos)
+            actual = check.main([] if human else ["--json"], reader=lambda: records)
         self.assertEqual(actual, code, errors.getvalue())
         return output.getvalue() if human else json.loads(output.getvalue())
 
@@ -89,15 +91,54 @@ class StatusCheck(unittest.TestCase):
 
     def test_missing_repo(self):
         self.commit("**Status:** HEAD\n", 1)
-        result = self.check(2, repos=("fixture", "missing"))
+        outside = self.root / "outside.md"
+        outside.write_text("**Status:** HEAD\n")
+        records = {"M-test": str(self.path), "M-outside": str(outside)}
+        result = self.check(0, records=records)
         self.assertEqual(result["files_read"], 1)
-        self.assertIn("missing repository", result["error"])
+        self.assertEqual(result["no_file"][0]["reason"], "outside any git repository")
+
+    def test_missing_path_and_file(self):
+        self.commit("**Status:** HEAD\n", 1)
+        records = {"M-test": str(self.path), "M-absent": None,
+                   "M-missing": str(self.repo / "missing.md")}
+        result = self.check(0, records=records)
+        self.assertEqual(result["counts"]["no_file"], 2)
+        self.assertEqual(result["group_total"], 3)
+        self.assertEqual(result["records_read"], 3)
+        self.assertEqual(sum(result["counts"].values()), 3)
+        output = self.check(0, records=records, human=True)
+        self.assertIn("M-absent: no provenance path", output)
+        self.assertIn("path is not a file", output)
+        self.assertIn("Group total: 3", output)
+        self.assertIn("Mission records read: 3", output)
+
+    def test_directly_under_holes(self):
+        self.path = self.repo / "holes/M-direct.md"
+        self.commit("**Status:** IDENTIFY\n", 2)
+        self.commit("**Status:** IDENTIFY\n**MAP exit:** evidence\n", 1)
+        row, = self.check(1, records={"M-watcher-id": str(self.path)})["flagged"]
+        self.assertEqual(row["mission"], "M-watcher-id")
+        self.assertEqual(row["path"], str(self.path))
+
+    def test_empty_store(self):
+        result = self.check(2, records={})
+        self.assertIn("no mission records", result["error"])
+
+    def test_failed_store(self):
+        def fail():
+            raise check.ReadFailure("store unreachable")
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check.main(["--json"], reader=fail), 2)
 
     def test_git_failure(self):
         self.path.write_text("**Status:** HEAD\n")
         result = self.check(2)
         self.assertEqual(result["files_read"], 1)
         self.assertIn("git blame", result["error"])
+        self.assertEqual(result["group_total"], 0)
+        self.assertEqual(result["records_read"], 1)
 
     def test_fresh_status_over_old_exit(self):
         old = "**Status:** HEAD\n**MAP exit:** evidence\n" + "body\n" * 50
