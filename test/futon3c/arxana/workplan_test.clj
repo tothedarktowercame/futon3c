@@ -115,19 +115,19 @@
     (is (= ["M-A" "M-B" "M-C" "M-D"] ids))
     (is (= 4 (count (distinct ids))))))
 
-(deftest mission-read-refusal-is-never-complete
+(deftest mission-read-refusal-is-an-error-not-a-page
   (let [catalog [{:item/id "M-A" :item/kind "M"}]
         read! (recorded-catalog-reader catalog)
         failed (workplan/items-view read! #(throw (ex-info "recorded failure" {})) {})
         empty-read (workplan/items-view read! (constantly {:missions []}) {})]
-    (is (= catalog (:items failed)))
-    (is (= :mission-registry-unavailable (:result/status failed)))
-    (is (= :mission-registry-unavailable (:result/reason failed)))
-    ;; Exact bad case: an empty mission read must not certify catalogue-only data.
-    (is (= catalog (:items empty-read)))
-    (is (= :mission-registry-unavailable (:result/status empty-read)))
-    (is (= :mission-registry-empty (:result/reason empty-read)))
-    (is (not= :complete (:result/status empty-read)))))
+    ;; A page would keep both clients paging for ever, or certify catalogue-only data.
+    (doseq [r [failed empty-read]]
+      (is (= :failed (:error/category r)))
+      (is (= :arxana.workplan/mission-registry-unavailable (:error/code r)))
+      (is (nil? (:items r)))
+      (is (nil? (:result/status r))))
+    (is (= :mission-registry-unavailable (get-in failed [:error/detail :reason])))
+    (is (= :mission-registry-empty (get-in empty-read [:error/detail :reason])))))
 
 (deftest registry-rows-pass-only-filters-they-have
   (let [read! (recorded-catalog-reader [])

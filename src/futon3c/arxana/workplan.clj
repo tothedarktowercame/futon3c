@@ -164,23 +164,27 @@
        :error/class (.getName (class t))
        :error/message (.getMessage t)})))
 
-(defn items-view [read! read-missions! filters]
-  (let [catalog-id (:id (records/make-clusion {:type-revision [:workplan/catalog 1] :endpoints []
-                                                :asserted-content {:catalog/id "workplan/all-items"}}))
-        catalog (entity read! catalog-id) catalog-rows (get-in catalog [:asserted-content :items])
-        mission-read (read-mission-rows read-missions!)
-        all (if-let [missions (:missions mission-read)]
-              (merge-mission-rows catalog-rows missions)
-              catalog-rows)
-        selected (filterv #(row-matches? filters %) all)
-        total (count selected) limit (min 200 (max 1 (long (or (:query/limit filters) 100))))
-        offset (max 0 (long (or (:query/offset filters) 0))) items (vec (take limit (drop offset selected)))
-        truncated? (< (+ offset (count items)) total)]
-    (cond-> {:result/status (cond (:error mission-read) :mission-registry-unavailable
-                                  truncated? :truncated
-                                  :else :complete)
-             :result/total total
-             :query/offset offset :query/limit limit :items items :record/ids [catalog-id]}
-      (:error mission-read) (assoc :result/reason (:error mission-read)
-                                   :mission-registry/error (dissoc mission-read :error))
-      (and truncated? (not (:error mission-read))) (assoc :result/truncation :limit))))
+(defn items-view
+  "Catalogue rows plus one row per live mission record, read at request time.
+   A failed or empty mission read is a typed :failed error, not a page: both
+   clients stop paging only at :complete and report an error envelope, so an
+   error ends the read at once and the previous marks are kept. Answering with
+   the catalogue alone would present a list of 2026-11-09 as the live one."
+  [read! read-missions! filters]
+  (let [mission-read (read-mission-rows read-missions!)]
+    (if-let [reason (:error mission-read)]
+      {:error/category :failed
+       :error/code :arxana.workplan/mission-registry-unavailable
+       :error/detail (assoc (dissoc mission-read :error) :reason reason)
+       :error/recovery [:retry]}
+      (let [catalog-id (:id (records/make-clusion {:type-revision [:workplan/catalog 1] :endpoints []
+                                                    :asserted-content {:catalog/id "workplan/all-items"}}))
+            catalog (entity read! catalog-id) catalog-rows (get-in catalog [:asserted-content :items])
+            all (merge-mission-rows catalog-rows (:missions mission-read))
+            selected (filterv #(row-matches? filters %) all)
+            total (count selected) limit (min 200 (max 1 (long (or (:query/limit filters) 100))))
+            offset (max 0 (long (or (:query/offset filters) 0))) items (vec (take limit (drop offset selected)))
+            truncated? (< (+ offset (count items)) total)]
+        (cond-> {:result/status (if truncated? :truncated :complete) :result/total total
+                 :query/offset offset :query/limit limit :items items :record/ids [catalog-id]}
+          truncated? (assoc :result/truncation :limit))))))
