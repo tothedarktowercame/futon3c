@@ -143,6 +143,9 @@ def read_ingested_missions(url=DEFAULT_SUBSTRATE, request_json=None):
         # mission-registry/load-missions-from-substrate excludes derived child IDs.
         if isinstance(identifier, str) and identifier.startswith("M-") and "." not in identifier:
             identifiers.add(identifier)
+    if not identifiers:
+        # An empty live mission field is a failed read, never an empty gap.
+        raise ReadFailure("substrate returned no mission records")
     return identifiers
 
 

@@ -89,6 +89,15 @@ class MissionHighlightGapTest(unittest.TestCase):
         self.assertIn("ERROR:", error)
         self.assertNotIn("gap:", error)
 
+    def test_empty_mission_read_exits_two_not_empty_gap(self):
+        status, output, error = self.run_main(
+            workplan_page([RECORDED_HIGHLIGHTED]),
+            substrate_response([]),
+        )
+        self.assertEqual(2, status)
+        self.assertEqual("", output)
+        self.assertIn("no mission records", error)
+
 
 if __name__ == "__main__":
     unittest.main()
