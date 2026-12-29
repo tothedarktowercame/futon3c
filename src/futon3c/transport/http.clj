@@ -1154,17 +1154,30 @@
   is left untouched (memory leads disk until a successful write)."
   []
   (locking invoke-jobs-writer-lock
-    (when-let [snapshot @!invoke-jobs-ledger]
-      (try
-        (*invoke-ledger-write!* snapshot)
-        (swap! !invoke-ledger-flush-state
-               (fn [s] (assoc s :dirty? false :prompt? false :error nil)))
-        ;; All writes now take their snapshot under the writer lock.
-        snapshot
-        (catch Throwable t
+    (let [gen (:gen @!invoke-ledger-flush-state)]
+      (when-let [snapshot @!invoke-jobs-ledger]
+        (try
+          (*invoke-ledger-write!* snapshot)
+          ;; Clean only if no update landed while we wrote (the background
+          ;; flusher's rule); otherwise those events are still owed a write.
           (swap! !invoke-ledger-flush-state
-                 (fn [s] (assoc s :dirty? false :prompt? false :error t)))
-          (throw t))))))
+                 (fn [s] (if (= (:gen s) gen)
+                           (assoc s :dirty? false :prompt? false :error nil)
+                           (assoc s :error nil))))
+          ;; The background flusher reads its snapshot BEFORE taking the
+          ;; writer lock, so an older snapshot can be waiting on this lock.
+          ;; Advance the fence so that write is skipped (invoke-ledger-write!).
+          ;; Review fix to 8bfbbd452, which dropped the follow-up flush that
+          ;; used to cover this on the claim that every write takes its
+          ;; snapshot under the lock; the background flusher does not.
+          (swap! !note-commit-epoch inc)
+          snapshot
+          (catch Throwable t
+            (swap! !invoke-ledger-flush-state
+                   (fn [s] (if (= (:gen s) gen)
+                             (assoc s :dirty? false :prompt? false :error t)
+                             (assoc s :error t))))
+            (throw t)))))))
 
 (defn- any-newly-terminal-job?
   "Did this transition move a job into a terminal state (or add one already

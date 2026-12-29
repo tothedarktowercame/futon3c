@@ -232,3 +232,28 @@
         payload (json/parse-string (slurp (:inbox-path delivery)) true)]
     (is (= (str (block "one") "second") (:prompt payload)))
     (is (= "two" (get-in (job "one") [:note-delivery :turn-job-id])))))
+
+(deftest stale-background-snapshot-never-overwrites-a-sync-flush
+  ;; Review of 8bfbbd452: the background flusher reads its snapshot before it
+  ;; takes the writer lock. If a synchronous flush writes a newer ledger in
+  ;; between, the older snapshot must not land after it.
+  (let [writes (atom [])]
+    (with-redefs-fn {#'http/write-ledger-delta! (fn [l] (swap! writes conj (:marker l)))}
+      (fn []
+        (let [epoch-at-bg-read @@#'http/!note-commit-epoch]
+          (reset! @#'http/!invoke-jobs-ledger {:jobs {} :job-order [] :marker :fresh})
+          (http/flush-invoke-jobs-ledger!)
+          ;; the background write that read its snapshot before the flush
+          (with-bindings {#'http/*flush-note-epoch* epoch-at-bg-read}
+            (#'http/invoke-ledger-write! {:jobs {} :job-order [] :marker :stale}))
+          (is (= [:fresh] @writes) "the stale snapshot is fenced off"))))))
+
+(deftest update-during-a-sync-flush-stays-owed-a-write
+  ;; The synchronous flush cleared :dirty? unconditionally; an event landing
+  ;; while it wrote was then never persisted.
+  (with-redefs-fn {#'http/write-ledger-delta!
+                   (fn [_] (#'http/update-invoke-jobs-ledger! #(assoc % :marker :during)))}
+    (fn []
+      (reset! @#'http/!invoke-jobs-ledger {:jobs {} :job-order [] :marker :before})
+      (http/flush-invoke-jobs-ledger!)
+      (is (:dirty? @@#'http/!invoke-ledger-flush-state)))))
