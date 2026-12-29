@@ -170,6 +170,17 @@
         (filter #(= (some-> agent-id str not-empty) (:agent-id %)))
         (mapv task-public))))
 
+(defn park-dep-state
+  "Ledger-shaped view of task ID for park reconciliation: {:state \"running\"}
+   while alive, {:state \"done\" :result <exit-result>} once finished, nil when
+   unknown. Lets a park registered AFTER the process exited release at once,
+   instead of waiting out its deadline for a wake that already happened."
+  [id]
+  (when-let [t (status id)]
+    (if (= :running (:status t))
+      {:state "running"}
+      {:state "done" :result (exit-result t)})))
+
 (defn tail
   "Last N lines (default 40) of a task's captured output, or nil if none yet."
   ([id] (tail id 40))

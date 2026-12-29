@@ -4,6 +4,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [futon3c.agency.bg-process :as bg-process]
             [futon3c.agency.inbox :as agency-inbox]
             [futon3c.agency.parked-on :as parked-on]
             [futon3c.agency.registry :as reg]
@@ -836,3 +837,47 @@
            (#'http/handle-cancel-invoke-job "job-cancel-running" (json-request {}))
            (is (= ["auto-bellback-job-cancel-running"] (map :bell-job-id @enqueued))
                "running job cancelled: the caller hears about it")))))
+
+(deftest answered-sync-whistle-draws-no-bellback
+  ;; E-usage-hacking-handoffs: a plain whistle returns its reply in the HTTP
+  ;; response; its bell-back re-delivered the same answer (28 times since
+  ;; 2026-10-01). A whistle that timed out (overrun) still bells back: that is
+  ;; the caller's only copy.
+  (register-agent! "codex-1" :codex)
+  (register-agent! "claude-6" :claude)
+  (doseq [id ["w-answered" "w-overrun" "w-stream"]]
+    (#'http/create-invoke-job! (cond-> {:requested-job-id id :agent-id "codex-1"
+                                        :prompt "q" :caller "claude-6" :surface "whistle"}
+                                 (not= id "w-stream") (assoc :sync-reply? true))))
+  (is (true? (:sync-reply? (job "w-answered"))) "the ledger keeps the marker")
+  (is (nil? (:sync-reply? (job "w-stream"))))
+  (set-job-field! "w-overrun" :overrun-at "2026-12-29T18:00:00Z")
+  (let [enqueued (atom [])]
+    (with-redefs-fn {#'http/auto-bellback-enabled? (constantly true)
+                     #'http/*enqueue-auto-bellback!* #(swap! enqueued conj %)}
+      #(doseq [id ["w-answered" "w-overrun" "w-stream"]] (finalize! id)))
+    (is (= #{"auto-bellback-w-overrun" "auto-bellback-w-stream"}
+           (set (map :bell-job-id @enqueued))))))
+
+(deftest park-registered-after-bg-exit-releases-at-once
+  ;; A park on a bg id whose process already exited must not wait out its
+  ;; deadline: the lookup reports the task done.
+  (with-redefs [bg-process/notify-park! (fn [& _] nil)]
+    (let [t (bg-process/launch! {:cmd "echo early-exit" :agent-id "claude-6"})
+          id (:id t)
+          deadline (+ (System/currentTimeMillis) 8000)]
+      (while (and (= :running (:status (bg-process/status id)))
+                  (< (System/currentTimeMillis) deadline))
+        (Thread/sleep 25))
+      (is (= "done" (:state (http/parked-job-lookup id))))
+      (is (= 0 (get-in (http/parked-job-lookup id) [:result :exit])))
+      (let [resumed (atom nil)
+            park (parked-on/park! {:agent "claude-6" :session "session-1"
+                                   :surface "emacs-repl" :payload "bg done"
+                                   :awaiting [id] :deadline-ms Long/MAX_VALUE}
+                                  {:ledger-lookup http/parked-job-lookup
+                                   :resume! #(reset! resumed %)})]
+        (is (not= :parked (:status park)) "released at park time")
+        (is (some? @resumed)))
+      (is (nil? (http/parked-job-lookup "bg-does-not-exist")) "unknown bg id stays unknown")
+      (bg-process/forget! id))))

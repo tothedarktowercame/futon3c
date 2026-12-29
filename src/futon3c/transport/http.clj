@@ -75,6 +75,7 @@
             [futon3c.test-registry.sqlite-backend :as registry-sqlite]
             [futon.pattern-index :as pattern-index]
             [futon3c.agency.registry :as reg]
+            [futon3c.agency.bg-process :as bg-process]
             [futon3c.agency.agent-context :as agent-context]
             [futon3c.agency.artifact-activation :as artifact-activation]
             [futon3c.agency.prompt-line :as prompt-line]
@@ -1649,6 +1650,16 @@
   (println (str "[parked-on] auto-bellback suppressed for " (:job-id job)
                 ": park " (:id park) " will wake " (:agent park))))
 
+;; A plain POST /api/alpha/whistle returns the reply in its HTTP response. Its
+;; completion bell-back delivered the same answer a second time as a new turn
+;; (28 times since 2026-10-01; futon0 E-usage-hacking-handoffs, and memory
+;; whistle-replies-arrive-twice). The bell-back is still the only delivery when
+;; the whistle timed out, which marks the job overrun (:overrun-at).
+(defn- sync-reply-already-delivered?
+  [job]
+  (and (true? (:sync-reply? job))
+       (nil? (:overrun-at job))))
+
 (defn- cancelled-before-start?
   "A job cancelled while still queued: the worker did nothing, and whoever
    cancelled it already knows. Bellbacks for these carry no information;
@@ -1674,6 +1685,7 @@
          (not (auto-bellback-job? job))
          (nil? (:auto-bellback job))
          (not (cancelled-before-start? job))
+         (not (sync-reply-already-delivered? job))
          (not (auto-bellback-suppressing-park job park-records))))))
 
 (defn- auto-bellback-recipient-type
@@ -1735,6 +1747,7 @@
        (not (auto-bellback-job? job))
        (nil? (:auto-bellback job))
        (not (cancelled-before-start? job))
+       (not (sync-reply-already-delivered? job))
        (not (auto-bellback-suppressing-park job park-records))))
 
 (defn- auto-bellback-request
@@ -2048,14 +2061,19 @@
    legacy ledgers stored it as :result-text. :result-summary remains only as a
    fallback for records with neither full field."
   [job-id]
-  (when-let [job (get-in (ensure-invoke-jobs-ledger!) [:jobs job-id])]
+  (if-let [job (get-in (ensure-invoke-jobs-ledger!) [:jobs job-id])]
     {:state (:state job)
      :result (let [result (:result job)]
                (if (or (nil? result)
                        (and (string? result) (str/blank? result)))
                  (:result-text job)
                  result))
-     :result-summary (:result-summary job)}))
+     :result-summary (:result-summary job)}
+    ;; A park may await an Agency background process (dep-id = its bg id); its
+    ;; exit wakes the park (bg-process/notify-park!). If it had already exited
+    ;; when the park was registered, this lookup releases the park at once.
+    (when (str/starts-with? (str job-id) "bg-")
+      (bg-process/park-dep-state job-id))))
 
 (defn promise-job-lookup
   "P5 criterion evidence from the durable invoke ledger, not a wake payload.
@@ -2352,6 +2370,7 @@
                                :event-seq 0
                                :events []}
                         (contains? request :harness) (assoc :harness (:harness request))
+                        (:sync-reply? request) (assoc :sync-reply? true)
                         bell-type (assoc :bell-type bell-type)
                         (some? ref) (assoc :ref (str ref)))]
              (reset! created-id job-id)
@@ -7982,7 +8001,8 @@
                                                             :prompt prompt
                                                             :caller caller
                                                             :surface "whistle"
-                                                            :warrants warrant-normalized})
+                                                            :warrants warrant-normalized
+                                                            :sync-reply? true})
                                  completed (promise)
                                  run-job #(run-invoke-job! {:job-id job-id
                                                            :agent-id agent-id
