@@ -42,6 +42,8 @@ ap.add_argument("--requisition", metavar='"M-foo — purpose"',
 ap.add_argument("--mode", choices=["work", "brief"],
                 help="explicit invoke-job mode; when omitted the server retains its legacy "
                      "prompt-text classification fallback")
+ap.add_argument("--note", action="store_true",
+                help="hold this no-reply bell for the recipient's next turn")
 ap.add_argument("--park", action="store_true",
                 help="after a bell, park the sender's turn on the returned job-id")
 ap.add_argument("--park-deadline", type=int, default=2700,
@@ -87,6 +89,11 @@ ap.add_argument("--warrant", action="append", metavar="ENTRY_ID:NAMESPACE:LANE:B
                      "The server renders these into the delivered turn and records "
                      "the warrant status on the coordination edge.")
 a = ap.parse_args()
+
+if a.note and a.park:
+    ap.error("--note cannot be combined with --park")
+if a.note and a.kind != "bell":
+    ap.error("--note requires --kind bell")
 
 if a.close_order:
     if not a.frm or not a.reason:
@@ -210,6 +217,8 @@ if a.requisition:
     prompt = "Requisition: " + req + "\n\n" + prompt
 
 body = {"agent-id": a.to, "prompt": prompt}
+if a.note:
+    body["note"] = True
 if cascade:
     # The body of the record, not only of the prompt: a cascade is the thing
     # that was said, and a job whose cascade is only inside a rendered prompt

@@ -9,7 +9,7 @@
    proceeding normally. The conformance fence now compares these sets against
    the producer's own rather than only against each other.")
 
-(def active-states #{:queued :activating :running :overrun :delivered})
+(def active-states #{:held :queued :activating :running :overrun :delivered})
 (def settling-states #{:delivering})
 (def terminal-states
   ;; :succeeded is declared because the producer RECOGNISES it as terminal,

@@ -400,7 +400,7 @@
    and the deny-list omitted \"activating\" -- a state this ledger really does
    persist. A job mid-activation therefore read as terminal to the whistle
    stream, which answers {:type done :ok false} and hangs up."
-  #{"queued" "activating" "running" "overrun" "delivered"})
+  #{"held" "queued" "activating" "running" "overrun" "delivered"})
 
 (def ^:private finished-invoke-job-states
   "The job's own work has ended. Delivery may still be outstanding.
@@ -478,13 +478,19 @@
 ;; thread cannot write a stale dirty ledger after a test rebinds the store.
 (declare ^:private !invoke-ledger-flush-state invoke-ledger-flush-gate)
 
+(defonce ^:private !note-commit-epoch (atom 0))
+
 (defn reset-invoke-jobs!
   "Test/dev helper: clear in-memory invoke-job ledger so next access reloads from disk."
   []
-  (locking invoke-ledger-flush-gate
-    (reset! !invoke-ledger-flush-state {:gen 0 :dirty? false :prompt? false :error nil}))
-  (reset! !invoke-jobs-ledger nil)
-  (reset! !active-invoke-job-index nil))
+  (locking invoke-jobs-writer-lock
+    (locking invoke-ledger-flush-gate
+      (reset! !invoke-ledger-flush-state {:gen 0 :dirty? false :prompt? false :error nil}))
+    (reset! !invoke-jobs-ledger nil)
+    (reset! !active-invoke-job-index nil)
+    ;; A snapshot waiting on the old store must never land in the new one.
+    (swap! !note-commit-epoch inc)
+    nil))
 
 (defonce ^:private !test-run-store-dir
   (delay (str (Files/createTempDirectory "futon3c-test-run-"
@@ -584,7 +590,7 @@
                           :bellback-of :mode :state :created-at :started-at :finished-at
                           :terminal-code :terminal-message :failure-kind :session-id :trace-id
                           :result-summary :artifact-ref :execution :invocation/model
-                          :delivery :event-seq :auto-bellback])
+                          :delivery :event-seq :auto-bellback :note? :note-recipient :note-delivery])
         (update :terminal-message #(when % (subs (str %) 0 (min 220 (count (str %))))))
         (assoc :events (->> [(first events) (last events)]
                             (keep event-edge)
@@ -964,10 +970,11 @@
       (seq trace-put) (assoc :trace->job-put trace-put)
       (seq trace-drop) (assoc :trace->job-drop trace-drop))))
 
-(defn- invoke-ledger-write!
-  "Make LEDGER durable by snapshotting once, then appending only its delta."
-  [ledger]
-  (locking invoke-jobs-writer-lock
+;; A synchronous note commit can overtake a background snapshot captured
+;; before the writer lock was acquired. Fence only those older snapshots.
+(def ^:dynamic ^:private *flush-note-epoch* nil)
+
+(defn- write-ledger-delta! [ledger]
     (let [store (str (.toAbsolutePath
                       (Path/of (invoke-jobs-store-path) (make-array String 0))))
           state (get @!invoke-ledger-journal-state store)
@@ -1009,7 +1016,14 @@
             ;; same path covers a delta that cannot be expressed (a
             ;; non-append :job-order change).
             (swap! !invoke-ledger-journal-state dissoc store)
-            (throw t)))))))
+            (throw t))))))
+
+(defn- invoke-ledger-write!
+  "Make LEDGER durable by snapshotting once, then appending only its delta."
+  [ledger]
+  (locking invoke-jobs-writer-lock
+    (when (or (nil? *flush-note-epoch*) (= *flush-note-epoch* @!note-commit-epoch))
+      (write-ledger-delta! ledger))))
 
 ;; ---------- coalesced ledger persistence (2026-09-30 invoke-jobs write storm) ----------
 ;; kimi-5 measured every invoke-job event rewriting and fsyncing the WHOLE
@@ -1073,9 +1087,12 @@
           (when (:prompt? st)
             (swap! !invoke-ledger-flush-state assoc :prompt? false))
           (let [gen (:gen st)
+                epoch @!note-commit-epoch
                 snapshot @!invoke-jobs-ledger]
             (try
-              (*invoke-ledger-write!* snapshot)
+              (when snapshot
+                (binding [*flush-note-epoch* epoch]
+                  (*invoke-ledger-write!* snapshot)))
               (swap! !invoke-ledger-flush-state
                      (fn [s]
                        (if (= (:gen s) gen)
@@ -1136,17 +1153,14 @@
   :error). Throws whatever the write throws; on failure the in-memory ledger
   is left untouched (memory leads disk until a successful write)."
   []
-  (let [snapshot @!invoke-jobs-ledger]
-    (when snapshot
+  (locking invoke-jobs-writer-lock
+    (when-let [snapshot @!invoke-jobs-ledger]
       (try
         (*invoke-ledger-write!* snapshot)
         (swap! !invoke-ledger-flush-state
                (fn [s] (assoc s :dirty? false :prompt? false :error nil)))
-        ;; A background write may have been mid-flight with an OLDER snapshot
-        ;; whose rename can still land after ours, regressing the file. Queue
-        ;; one more asynchronous write of the (current, latest) ledger so the
-        ;; disk converges on the newest state.
-        (request-invoke-ledger-flush! false)
+        ;; All writes now take their snapshot under the writer lock.
+        snapshot
         (catch Throwable t
           (swap! !invoke-ledger-flush-state
                  (fn [s] (assoc s :dirty? false :prompt? false :error t)))
@@ -1600,7 +1614,8 @@
 
 (defn- auto-bellback-job?
   [job]
-  (or (= auto-bellback-caller (some-> (:caller job) str str/trim))
+  (or (:note? job) (:note-wake? job)
+      (= auto-bellback-caller (some-> (:caller job) str str/trim))
       (= auto-bellback-caller (some-> (:surface job) str str/trim))
       (= auto-bellback-caller (some-> (:kind job) str str/trim))))
 
@@ -1763,6 +1778,7 @@
        :reply-to (str (:job-id job))   ;; the original bell this answers (bell-router)
        :prompt (auto-bellback-prompt job)}))))
 
+(declare canonical-job-agent-id)
 (declare create-invoke-job!)
 (declare run-invoke-job!)
 (declare record-invoke-job-delivery-by-job-id!)
@@ -1771,11 +1787,107 @@
   [agent-id]
   (= :inbox (:agent/delivery-mode (reg/get-agent (str agent-id)))))
 
+;; Held notes live in the invoke ledger. Its active index bounds the idle
+;; path, its job-order gives FIFO even for equal timestamps, and one journal
+;; record commits the entire batch with its delivery receipts.
+(defn- held-notes [ledger agent-id]
+  (let [ids (into #{} (keep (fn [job]
+                              (when (and (= "held" (:state job))
+                                         (or (nil? agent-id) (= agent-id (:note-recipient job)))
+                                         (:note? job))
+                                (:job-id job))))
+                  (active-invoke-jobs ledger))]
+    (when (seq ids)
+      (keep #(when (ids %) (get-in ledger [:jobs %])) (:job-order ledger)))))
+
+(defn- note-hold-ms []
+  (let [value (or (System/getProperty "FUTON3C_NOTE_HOLD_MS")
+                  (System/getenv "FUTON3C_NOTE_HOLD_MS"))
+        ms (some-> value parse-long)]
+    (if (and ms (not (neg? ms))) ms 7200000)))
+
+(defn- due-note? [now-ms hold-ms job]
+  (>= (- now-ms (.toEpochMilli (Instant/parse (:created-at job)))) hold-ms))
+
+(defn- notes-prompt [notes prompt]
+  (str "--- notes received since your last turn (no reply expected) ---\n"
+       (str/join "\n" (for [job notes]
+                        (str "• " (:caller job) " at " (:created-at job) ": "
+                             (get-in job [:request-commission :prompt]))))
+       "\n--- end notes ---\n\n" prompt))
+
+(defn- delivered-note [job receipt]
+  (-> job
+      (assoc :state "done" :finished-at (:at receipt) :note-delivery receipt
+             :delivery {:status "delivered" :surface "note"
+                        :destination (:turn-job-id receipt) :recorded-at (:at receipt)})
+      (append-job-event "done" {:note-delivery receipt})))
+
+(defn- publish-note-batch! [ledger]
+  ;; A note receipt and its state transition share a durable ledger write.
+  ;; Publish to the in-memory readers only after the write succeeds.
+  (invoke-ledger-write! ledger)
+  (reset! !invoke-jobs-ledger ledger)
+  (swap! !note-commit-epoch inc)
+  (rebuild-active-invoke-job-index! ledger))
+
+(defn- restore-rejected-notes! [notes receipt]
+  (locking invoke-jobs-writer-lock
+    (let [ledger @!invoke-jobs-ledger
+          restored (reduce (fn [state job]
+                             (let [path [:jobs (:job-id job)]]
+                               (if (= receipt (:note-delivery (get-in state path)))
+                                 (assoc-in state path job)
+                                 state)))
+                           ledger notes)]
+      (when-not (identical? ledger restored)
+        (publish-note-batch! restored)))))
+
+(defn attach-notes!
+  "Assign held notes at handoff, never at enqueue. A stale wake returns nil.
+   A re-leased prompt gets its original batch, without consuming newer notes.
+   A transport that rejects a handoff can restore this batch for another turn."
+  [agent-id turn-id prompt {:keys [note-wake? leased? on-reject]}]
+  (locking invoke-jobs-writer-lock
+    (let [ledger (ensure-invoke-jobs-ledger!)
+          held (held-notes ledger (str agent-id))
+          prior (when leased?
+                  (keep (fn [id]
+                          (let [job (get-in ledger [:jobs id])]
+                            (when (and (= (str agent-id) (:note-recipient job))
+                                       (= turn-id (get-in job [:note-delivery :turn-job-id])))
+                              job)))
+                        (:job-order ledger)))
+          notes (if note-wake?
+                  (filter (partial due-note? (System/currentTimeMillis) (note-hold-ms)) held)
+                  held)]
+      (cond
+        (seq prior) (notes-prompt prior prompt)
+        (seq notes)
+        (let [receipt {:as (if note-wake? "woken" "attached")
+                       :turn-job-id turn-id :at (str (Instant/now))}
+              finished (reduce (fn [state job]
+                                 (assoc-in state [:jobs (:job-id job)] (delivered-note job receipt)))
+                               ledger notes)]
+          (publish-note-batch! finished)
+          (when on-reject
+            (vreset! on-reject #(restore-rejected-notes! notes receipt)))
+          (notes-prompt notes prompt))
+
+        (not note-wake?) prompt))))
+
 (defn- deliver-invoke-job-to-inbox!
   [job-id prompt]
   (let [job (get-in (ensure-invoke-jobs-ledger!) [:jobs job-id])
-        inbox-path (agency-inbox/deliver-to-inbox!
-                    (assoc job :prompt prompt))]
+        on-reject (volatile! nil)
+        prompt (attach-notes! (canonical-job-agent-id (:agent-id job)) job-id prompt
+                              {:note-wake? (:note-wake? job) :on-reject on-reject})
+        inbox-path (try
+                     (when prompt
+                       (agency-inbox/deliver-to-inbox! (assoc job :prompt prompt)))
+                     (catch Throwable t
+                       (when-let [restore! @on-reject] (restore!))
+                       (throw t)))]
     (update-invoke-jobs-ledger!
      (fn [ledger]
        (if-let [current (get-in ledger [:jobs job-id])]
@@ -1844,7 +1956,7 @@
 
 (def ^:dynamic *enqueue-auto-bellback!* enqueue-auto-bellback!)
 
-(declare canonical-job-agent-id active-invoke-job-counts)
+(declare active-invoke-job-counts)
 
 (defn- work-order-bell-request
   [{:keys [to text]}]
@@ -2097,6 +2209,53 @@
         (println (str "[parked-on] notify failed for " job-id ": "
                       (.getMessage t)))
         {:released [] :released-records [] :absorbed-records []}))))
+(defonce ^:private !note-wakes (atom #{}))
+
+(defn- wake-notes! [agent-id]
+  ;; Enqueue a wake only at expiry. Recheck due notes at delivery: an
+  ;; ordinary turn ahead of this entry may already have taken all of them.
+  (let [turn-id (str "note-wake-" (UUID/randomUUID))
+        prompt "These notes are for your information. No reply is expected."
+        run! (fn []
+               (try
+                 (when (some #(due-note? (System/currentTimeMillis) (note-hold-ms) %)
+                             (held-notes (ensure-invoke-jobs-ledger!) agent-id))
+                   (let [request {:requested-job-id turn-id :agent-id agent-id :prompt prompt
+                                  :caller "note-wake" :surface "note-wake"
+                                  :mode "brief" :note-wake? true}
+                         job-id (create-invoke-job! request)]
+                     (if (inbox-agent? agent-id)
+                       (deliver-invoke-job-to-inbox! job-id prompt)
+                       (run-invoke-job! (assoc request :job-id job-id)))))
+                 (finally (swap! !note-wakes disj agent-id))))]
+    (when-not (contains? (first (swap-vals! !note-wakes conj agent-id)) agent-id)
+      (try
+        (if (turn-queue/drainer-v2-enabled?)
+          (turn-queue/accept-async!
+           {:id turn-id :msg-id turn-id :to agent-id :from "note-wake"
+            :surface "note-wake" :prompt prompt
+            :process-fn (fn [_]
+                          (binding [turn-queue/*drained-by-outer* true
+                                    turn-queue/*turn-id* turn-id]
+                            (run!)))})
+          (.submit invoke-executor ^Runnable run!))
+        (catch Throwable t
+          (swap! !note-wakes disj agent-id)
+          (throw t))))))
+
+(defn- sweep-notes! []
+  (let [now-ms (System/currentTimeMillis)
+        hold-ms (note-hold-ms)]
+    (doseq [agent-id (->> (held-notes (ensure-invoke-jobs-ledger!) nil)
+                          (filter (partial due-note? now-ms hold-ms))
+                          (map :note-recipient)
+                          distinct)
+            :when (reg/agent-registered? agent-id)]
+      (try
+        (wake-notes! agent-id)
+        (catch Throwable t
+          (println (str "[notes] wake failed for " agent-id ": " (.getMessage t))))))))
+
 (defn- parked-on-sweep-tick []
   (try
     (parked-on/sweep-deadlines!
@@ -2110,25 +2269,34 @@
     (catch Throwable t (println (str "[parked-on] sweep failed: " (.getMessage t))))))
 
 ;; defonce so a Drawbridge reload of this ns never orphans the daemon thread.
+(defn- delivery-sweep-tick []
+  (when (parked-on-enabled?)
+    (parked-on-sweep-tick))
+  (try
+    (sweep-notes!)
+    (catch Throwable t
+      (println (str "[notes] sweep failed: " (.getMessage t))))))
+
 (defonce ^:private parked-on-sweeper (atom nil))
 
 (defn start-parked-on!
-  "Boot the parked-on subsystem: rehydrate persisted records against the recovered
-   ledger (R3), then start ONE daemon ticking sweep-deadlines! (R4 — its own thread,
-   NOT the Arxana Clock). Idempotent + flag-gated: a no-op unless FUTON3C_PARKED_ON."
+  "Start the shared delivery timer. Park reconciliation is flag-gated;
+   note deadlines apply independently of FUTON3C_PARKED_ON."
   []
-  (when (parked-on-enabled?)
-    (parked-on/rehydrate! {:ledger-lookup parked-job-lookup :resume! parked-resume!
-                           :now-ms (System/currentTimeMillis)})
-    (when (nil? @parked-on-sweeper)
-      (let [exec (java.util.concurrent.Executors/newSingleThreadScheduledExecutor
-                  (reify java.util.concurrent.ThreadFactory
-                    (newThread [_ r] (doto (Thread. ^Runnable r "parked-on-sweeper")
-                                       (.setDaemon true)))))]
-        (.scheduleAtFixedRate exec ^Runnable parked-on-sweep-tick
-                              30 30 java.util.concurrent.TimeUnit/SECONDS)
-        (reset! parked-on-sweeper exec)))
-    {:rehydrated true :sweeper (some? @parked-on-sweeper)}))
+  (let [parked? (parked-on-enabled?)]
+    (when parked?
+      (parked-on/rehydrate! {:ledger-lookup parked-job-lookup :resume! parked-resume!
+                             :now-ms (System/currentTimeMillis)}))
+    (locking parked-on-sweeper
+      (when (nil? @parked-on-sweeper)
+        (let [exec (java.util.concurrent.Executors/newSingleThreadScheduledExecutor
+                    (reify java.util.concurrent.ThreadFactory
+                      (newThread [_ r] (doto (Thread. ^Runnable r "parked-on-sweeper")
+                                         (.setDaemon true)))))]
+          (.scheduleAtFixedRate exec ^Runnable delivery-sweep-tick
+                                30 30 java.util.concurrent.TimeUnit/SECONDS)
+          (reset! parked-on-sweeper exec))))
+    {:rehydrated parked? :sweeper true}))
 ;; --- end parked-on Car 2 wiring -----------------------------------------------
 
 (defn- auto-record-direct-delivery-surface?
@@ -2352,7 +2520,7 @@
                                :request-commission commission
                                :bellback-of (some-> bellback-of str)   ;; bell-router: this job is a reply to <job-id>
                                :mode mode
-                               :state "queued"
+                               :state (if (:note? request) "held" "queued")
                                :created-at created-at
                                :started-at nil
                                :finished-at nil
@@ -2370,6 +2538,8 @@
                                :event-seq 0
                                :events []}
                         (contains? request :harness) (assoc :harness (:harness request))
+                        (:note? request) (assoc :note? true :note-recipient (canonical-job-agent-id agent-id))
+                        (:note-wake? request) (assoc :note-wake? true)
                         (:sync-reply? request) (assoc :sync-reply? true)
                         bell-type (assoc :bell-type bell-type)
                         (some? ref) (assoc :ref (str ref)))]
@@ -2379,6 +2549,10 @@
                    (assoc :next-seq next-seq)
                    (update :job-order (fnil conj []) job-id)
                    (assoc-in [:jobs job-id] (append-job-event job "accepted" {}))))))))
+      (when (:note? request)
+        (locking invoke-jobs-writer-lock
+          (flush-invoke-jobs-ledger!)
+          (swap! !note-commit-epoch inc)))
       @created-id
       (catch Throwable t
         ;; After the atomic rename, update-invoke-jobs-ledger! deliberately
@@ -2433,7 +2607,8 @@
         {:keys [caller agent-id surface warrants]} request]
     ;; The invoke ledger is durable before this asynchronous observation is
     ;; submitted. Retrieval and evidence failure never delay or fail the job.
-    (when (= "work" (invoke-job-mode (:prompt request) (:mode request)))
+    (when (and (not (:note? request))
+               (= "work" (invoke-job-mode (:prompt request) (:mode request))))
       (artifact-activation/submit-work!
        evidence-store
        {:kind :invoke-job :id job-id
@@ -2956,7 +3131,7 @@
                           :session-id :trace-id :invocation/model
                           :result :result-summary :artifact-ref
                           :usage :total-cost-usd
-                          :execution :auto-bellback :delivery
+                          :execution :auto-bellback :delivery :note? :note-delivery
                           ;; D13 review: a rolling-expiry tombstone must SAY so.
                           ;; Without this the compacted job's :result nil is
                           ;; indistinguishable from a job that never produced one.
@@ -6456,7 +6631,7 @@
    Call run-invoke-job! rather than this: the wrapper refuses jobs that already
    reached a terminal state while they sat in the queue."
   [{:keys [job-id agent-id prompt caller surface timeout-ms mission-id evidence-store
-           model reasoning-effort warrants]}]
+           model reasoning-effort warrants note-wake?]}]
   (if-let [grant-refusal
            (let [job (get-in (ensure-invoke-jobs-ledger!) [:jobs job-id])]
              (expensive-grant/check-job
@@ -6528,6 +6703,7 @@
                              ;; "failed" and the real late result was lost
                              ;; (whistle-timeout-returns-pollable-supervised-job).
                              :model model :reasoning-effort reasoning-effort
+                             :note-wake? note-wake?
                              :dispatch-kind (if (= "whistle" (str surface))
                                               :whistle
                                               :bell)
@@ -6601,7 +6777,7 @@
    state read here is the same single-finalizer ledger the cancel writes."
   [{:keys [job-id agent-id] :as opts}]
   (let [state (some-> (get-in (ensure-invoke-jobs-ledger!) [:jobs job-id]) :state str)]
-    (if (terminal-invoke-state? state)
+    (if (or (= "held" state) (terminal-invoke-state? state))
       (do
         (println (str "[invoke] skipping " job-id " for " agent-id
                       ": already " state " before execution began"))
@@ -6831,7 +7007,9 @@
 
                       (not (current? queued)) :stale
                       :else true)))]
-        {:ok true :ready (if item [item] [])
+        {:ok true :ready (if item
+                           [(update item :prompt #(attach-notes! agent (:followup-id item) % {:leased? true}))]
+                           [])
          :leased (some? item)}))))
 
 (defn- handle-followup-ready [request]
@@ -6867,7 +7045,9 @@
                    (parked-ready-pop! agent (or session ""))
                    nil)]
       {:ok true
-       :ready (if leased [leased] [])
+       :ready (if leased
+                [(update leased :prompt #(attach-notes! agent (:park-id leased) % {:leased? true}))]
+                [])
        :leased (some? leased)})))
 
 (defn- handle-parked-ready
@@ -7150,7 +7330,8 @@
             warrant-normalized
             (when-some [raw-warrants (or (:warrants payload) (get payload "warrants"))]
               (warrant/normalize-warrants raw-warrants))
-            typed? (typed-bells-enabled?)
+            note? (true? (:note payload))
+            typed? (and (typed-bells-enabled?) (or (not note?) raw-bell-type))
             bell-type (when typed? (normalize-bell-type raw-bell-type))
             ref (when typed? (nonblank-str (bell-ref-payload payload)))
             timeout-ms (some-> (or (:timeout-ms payload) (get payload "timeout-ms"))
@@ -7183,6 +7364,9 @@
           (json-response 400 {:ok false :err "invalid-invoke-mode"
                               :message "mode must be work or brief"})
 
+          (and (contains? payload :note) (not (boolean? (:note payload))))
+          (json-response 400 {:ok false :err "invalid-note"})
+
           (and typed? (nil? bell-type))
           (json-response 400 {:ok false :err "invalid-bell-type"
                               :message (str "type must be one of "
@@ -7207,7 +7391,7 @@
           (json-response 409 {:ok false :err "harness-conflict"})
 
           :else
-          (if-let [existing-job (when (and typed? (nonblank-str requested-job-id))
+          (if-let [existing-job (when (and (or typed? note?) (nonblank-str requested-job-id))
                                   (get-in (ensure-invoke-jobs-ledger!)
                                           [:jobs (nonblank-str requested-job-id)]))]
             (json-response 202 {:ok true
@@ -7235,7 +7419,8 @@
                                                   :prompt prompt
                                                   :caller caller
                                                   :surface surface
-                                                  :mode mode
+                                                  :note? note?
+                                                  :mode (if note? "brief" mode)
                                                   :bellback-of (when (bell-router-enabled?) in-reply-to)
                                                   :bell-type (when typed? bell-type)
                                                   :ref (when typed? ref')
@@ -7244,14 +7429,15 @@
                       ;; E-agency-work-orders E1: a work bell from a registered
                       ;; agent opens a work order once the job id exists. Never
                       ;; fails the bell (work-orders guards internally).
-                      _ (work-orders/maybe-open-order!
-                         {:caller caller
-                          :debtor (str agent-id)
-                          :job-id job-id
-                          :prompt prompt
-                          :mode mode
-                          :registered? (fn [a] (reg/agent-registered? (str a)))
-                          :running-job-id-fn (fn [a] (some-> (running-invoke-job-for-agent a) :job-id))})
+                      _ (when-not note?
+                          (work-orders/maybe-open-order!
+                           {:caller caller
+                            :debtor (str agent-id)
+                            :job-id job-id
+                            :prompt prompt
+                            :mode mode
+                            :registered? (fn [a] (reg/agent-registered? (str a)))
+                            :running-job-id-fn (fn [a] (some-> (running-invoke-job-for-agent a) :job-id))}))
                       run-job (fn []
                                 (run-invoke-job! {:job-id job-id
                                                   :agent-id agent-id
@@ -7268,7 +7454,13 @@
                                        (record-bell-completion-delivery!
                                         job-id caller result))]
                   (try
-                    (if (inbox-agent? agent-id)
+                    (cond
+                      note?
+                      (json-response 202 {:ok true :accepted true :job-id job-id
+                                          :state "held" :mode "brief"
+                                          :status-url (str "/api/alpha/invoke/jobs/" job-id)})
+
+                      (inbox-agent? agent-id)
                       (let [inbox-path (deliver-invoke-job-to-inbox! job-id prompt)]
                         (json-response 202 (cond-> {:ok true
                                                     :accepted true
@@ -7280,6 +7472,7 @@
                                              typed? (assoc :bell-type bell-type
                                                            :ref ref'
                                                            :arse (:arse bridge)))))
+                      :else
                       (do
                         (if (turn-queue/drainer-v2-enabled?)
                       ;; Drainer v2: enqueue to the agent's dedicated drainer thread and

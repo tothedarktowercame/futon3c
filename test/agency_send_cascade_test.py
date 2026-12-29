@@ -86,7 +86,24 @@ def test_tmp_pressure_warns_before_post_and_does_not_refuse():
         assert json.loads(out.getvalue()) == {"job-id": "test-job"}
 
 
+def test_note_bell():
+    def send(*options):
+        return subprocess.run(
+            [sys.executable, SEND, "--to", "zai-2", "--from", "claude-1",
+             "--dry-run", "--note", *options],
+            input="one line", text=True, capture_output=True)
+
+    note = send()
+    assert note.returncode == 0, note.stderr
+    assert json.loads(note.stdout)["note"] is True
+    for options in [("--park",), ("--kind", "whistle")]:
+        refused = send(*options)
+        assert refused.returncode != 0 and "--note" in refused.stderr
+        assert not refused.stdout
+
+
 def main():
+    test_note_bell()
     test_tmp_pressure_warns_before_post_and_does_not_refuse()
     bad = 0
 

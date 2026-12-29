@@ -60,7 +60,7 @@
 ;; completion evidence. Accept keywords as well as strings for recovered/test
 ;; ledgers.
 (def ^:private non-terminal-states
-  #{"announced" "accepted" "queued" "activating" "running" "overrun"
+  #{"announced" "accepted" "held" "queued" "activating" "running" "overrun"
     "invoking" "parked"})
 
 (defn- state-name [state]

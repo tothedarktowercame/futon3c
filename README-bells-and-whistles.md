@@ -59,6 +59,15 @@ EOF
 
 ## `bell` (async handoff)
 
+**Notes (no-reply bells).** Use `agency_send.py --note` or send `"note": true`
+to `POST /api/alpha/bell` for information that needs no answer. The job stays
+`held` until the recipient's next turn, which opens with all its notes in
+arrival order. If no turn arrives, Agency wakes the recipient once for its
+due notes after `FUTON3C_NOTE_HOLD_MS` (default 7200000, two hours).
+The status URL then shows `done` and `note-delivery` with the turn ID and
+whether the note was attached or woken. Notes take no bell-back or park.
+`--note` cannot be combined with `--park` or `--kind whistle`.
+
 Request:
 
 ```json

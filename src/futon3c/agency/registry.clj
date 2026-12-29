@@ -1121,6 +1121,16 @@
 ;; Invocation (R1: delivery receipt, R4: loud failure)
 ;; =============================================================================
 
+(defn- turn-prompt [aid prompt options]
+  ;; The HTTP invoke ledger owns notes. Registry is also usable without
+  ;; HTTP, and HTTP already depends on the registry.
+  (if-let [attach! (some-> (find-ns 'futon3c.transport.http)
+                           (ns-resolve 'attach-notes!))]
+    (attach! aid (str (or (:dispatch-id options) (:turn-id options)
+                          (java.util.UUID/randomUUID)))
+             prompt options)
+    prompt))
+
 (defn invoke-agent!
   "Invoke an agent with a prompt.
 
@@ -1243,12 +1253,15 @@
                           (future (ring-bell-file! aid-val)))]
          (mark-invoking!)
          (let [clock-context (volatile! nil)
+               on-reject (volatile! nil)
                invoke-result
            (try
              (let [start! (requiring-resolve 'futon3c.agency.clock-decision/start!)
                    turn-var (requiring-resolve 'futon3c.agency.clock-decision/*turn*)
-                   context (start! aid-val current-session prompt invoke-options)]
-               (vreset! clock-context context)
+                   context (start! aid-val current-session prompt invoke-options)
+                   _ (vreset! clock-context context)
+                   prompt (when (or invoke-fn (:invoke-ws-available? routing-info))
+                            (turn-prompt aid-val prompt (assoc invoke-options :on-reject on-reject)))]
                (with-bindings {turn-var context
                                #'origin/*input*
                                (or origin/*input*
@@ -1257,6 +1270,12 @@
                                                    :registered-agent? (boolean (get-agent (str (:caller invoke-options))))
                                                    :source-id (or (:dispatch-id invoke-options) (:turn-id invoke-options))}))}
                  (cond
+               (and (:note-wake? invoke-options) (nil? prompt))
+               (do
+                 ((requiring-resolve 'futon3c.agency.clock-decision/finish!) current-session)
+                 (mark-idle! current-session)
+                 {:ok true :skipped? true})
+
                invoke-fn
                      (let [call-invoke (fn []
                                    ;; Prefer the 3-arity contract so the caller's
@@ -1395,6 +1414,10 @@
                                :agent-id aid-val
                                :exception-class (.getName (class e)))}
                       (select-keys (ex-data e) [:result :session-id]))))]
+           (when (and @on-reject (:error invoke-result)
+                      (not (contains? invoke-result :result))
+                      (not (get-in invoke-result [:error :error/context :detached?])))
+             (@on-reject))
            (when (and @clock-context
                       (not (get-in invoke-result [:error :error/context :detached?])))
              ((requiring-resolve 'futon3c.agency.clock-decision/end!) @clock-context))
