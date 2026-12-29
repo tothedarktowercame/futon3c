@@ -56,6 +56,39 @@
                  :command cmd}))
       (catch Throwable _ nil))))
 
+(defn- notify-park!
+  "Wake any park awaiting this task's id (dep-id = the bg id), so an agent can
+   park on a background process instead of re-parking on a deadline to poll it.
+   Measured 2026-12-29 (futon0 E-usage-hacking-handoffs §4): one PM seat took
+   890 deadline wakes in two weeks re-checking whether batches had finished.
+
+   Resolves futon3c.transport.http/complete-park-dep! without loading it: a JVM
+   (or test) without the HTTP layer has no parks to wake. A failure is logged
+   with the task id, never thrown into the exit watcher."
+  [id result]
+  (try
+    (when-let [complete! (some-> (resolve 'futon3c.transport.http/complete-park-dep!) deref)]
+      (complete! id result))
+    (catch Throwable t
+      (println (str "[bg-process] park wake failed for " id ": " (.getMessage t)))
+      (flush))))
+
+(defn- exit-result
+  "The resume line for a finished task: exit code, label and the last lines of
+   output, so the woken agent usually need not tail the log."
+  [task]
+  {:producer "bg-process"
+   :id (:id task)
+   :label (:label task)
+   :status (some-> (:status task) name)
+   :exit (:exit task)
+   :out-file (:out-file task)
+   :tail (try
+           (let [f (some-> (:out-file task) io/file)]
+             (when (and f (.exists f))
+               (->> (str/split-lines (slurp f)) (take-last 15) (str/join "\n"))))
+           (catch Throwable _ nil))})
+
 (defn- task-public
   "Public view of a task — drops the raw Process, computes live status/exit."
   [{:keys [^Process process] :as t}]
@@ -111,9 +144,13 @@
                  (.waitFor proc)
                  (swap! !tasks update id
                         (fn [t] (when t
-                                  (assoc t :status :exited
+                                  (assoc t
+                                         ;; kill! may already have set :killed
+                                         :status (if (= :killed (:status t)) :killed :exited)
                                          :exit (try (.exitValue proc) (catch Throwable _ nil))
-                                         :finished-at (now-iso)))))
+                                         :finished-at (or (:finished-at t) (now-iso))))))
+                 (when-let [t (get @!tasks id)]
+                   (notify-park! id (exit-result t)))
                  (catch Throwable _)))
              (str "bg-process-wait-" id))
         (.setDaemon true)

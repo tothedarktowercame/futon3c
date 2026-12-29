@@ -78,3 +78,27 @@
           (bg/kill! id))
         (bg/forget! id)
         (job-tree/forget-job! id)))))
+
+(deftest exit-wakes-a-park-on-the-bg-id
+  ;; E-usage-hacking-handoffs §4: an agent parks on the bg id and is woken at
+  ;; exit, instead of re-parking on a deadline to poll the process.
+  (let [woken (atom nil)]
+    (with-redefs [bg/notify-park! (fn [id result] (reset! woken [id result]))]
+      (let [t (bg/launch! {:cmd "echo park-wake-out; exit 3"
+                           :agent-id "test-agent" :label "wake"})
+            id (:id t)]
+        (is (wait-until #(some? @woken) 8000) "exit notifies the park layer")
+        (let [[wid result] @woken]
+          (is (= id wid) "dep-id is the bg id")
+          (is (= 3 (:exit result)))
+          (is (= "exited" (:status result)))
+          (is (= "wake" (:label result)))
+          (is (re-find #"park-wake-out" (str (:tail result))) "resume carries the output tail"))
+        (bg/forget! id)))))
+
+(deftest park-wake-failure-does-not-break-exit-tracking
+  (with-redefs [resolve (fn [_] (throw (RuntimeException. "boom")))]
+    (let [t (bg/launch! {:cmd "true" :agent-id "test-agent"})
+          id (:id t)]
+      (is (wait-until #(= :exited (:status (bg/status id))) 8000))
+      (bg/forget! id))))
