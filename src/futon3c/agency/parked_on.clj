@@ -151,6 +151,8 @@
    (history/capture! :parked
      (fn [] (ready-push! agent session park-id prompt :within-turn))))
   ([agent session park-id prompt mode]
+   (ready-push! agent session park-id prompt mode nil))
+  ([agent session park-id prompt mode arrived]
    (history/capture! :parked
      (fn []
        (ensure!)
@@ -165,8 +167,9 @@
               (if (or already-queued? already-leased?)
                 st
                 (let [k [(str agent) (str session)]
-                      item {:park-id park-id :prompt prompt
-                            :mode (or mode :within-turn)}]
+                      item (cond-> {:park-id park-id :prompt prompt
+                                    :mode (or mode :within-turn)}
+                             (seq arrived) (assoc :arrived arrived))]
                   (update-in st [:ready-inbox k] (fnil conj []) item))))))
          (if (= old @!parked)
            @!parked
@@ -200,11 +203,10 @@
                 (if (seq items)
                   (let [item (first items)
                         deadline (+ now-ms lease-ms)
-                        leased-entry {:agent (str agent) :session (str session)
-                                      :park-id (:park-id item) :prompt (:prompt item)
-                                      :mode (or (:mode item) :within-turn)
-                                      :lease-deadline-ms deadline}]
-                    (reset! leased-item (assoc item :lease-deadline-ms deadline))
+                        leased-entry (assoc item :agent (str agent) :session (str session)
+                                            :mode (or (:mode item) :within-turn)
+                                            :lease-deadline-ms deadline)]
+                    (reset! leased-item (assoc (dissoc item :arrived) :lease-deadline-ms deadline))
                     (-> st
                         (assoc-in [:leased (:park-id item)] leased-entry)
                         (assoc-in [:ready-inbox k] (subvec items 1))))
@@ -269,8 +271,8 @@
                   ;; so pk-1 should be redelivered first).
                   (reduce (fn [s' entry]
                             (let [k [(str (:agent entry)) (str (:session entry))]
-                                  item {:park-id (:park-id entry) :prompt (:prompt entry)
-                                        :mode (or (:mode entry) :within-turn)}]
+                                  item (assoc (select-keys entry [:park-id :prompt :arrived])
+                                              :mode (or (:mode entry) :within-turn))]
                               (-> s'
                                   (assoc-in [:ready-inbox k]
                                             (into [item] (get-in s' [:ready-inbox k])))
@@ -347,7 +349,7 @@
    their dependency index; released-but-unleased parks are removed from the
    ready inbox. A leased prompt cannot be revoked because the polling client
    may already hold it, so that state is refused unchanged. Records one
-   :promise/cancelled transition and returns {:status :cancelled :park-id ...}."
+   :promise/cancelled transition and returns the arrived results to the owner."
   ([park-id agent session reason]
    (cancel! park-id agent session reason {}))
   ([park-id agent session reason {:keys [now-ms]
@@ -409,7 +411,7 @@
              (persist-parked-transitions!
               old allocator
               [[:promise/cancelled record now-ms {:reason reason}]])
-             {:status :cancelled :park-id park-id})))))))
+             {:status :cancelled :park-id park-id :arrived (or (:arrived record) {})})))))))
 
 ;; ---------------------------------------------------------------------------
 ;; completion -> dep-keyed JOIN release (the genuine new logic, §3.3)
@@ -452,21 +454,29 @@
   "Fold dep DEP-ID (terminal, carrying RESULT) into every record awaiting it.
    Fires RESUME! exactly once for each record whose join just completed (budget
    permitting); budget-exhausted records are retracted and recorded. Returns
-   {:released [rid ...] :released-records [rec ...]}."
+   :released and :released-records identify completed joins. :absorbed-records
+   contains the updated pending joins that can deliver the result by their deadline."
   [dep-id result {:keys [resume! now-ms] :or {now-ms (System/currentTimeMillis)}}]
   (history/capture! :parked (fn []
   (ensure!)
   (if-not (contains? (:index @!parked) dep-id)
-    {:released [] :released-records []} ; nothing parked on this dep — cheap no-op, no swap/disk write
+    {:released [] :released-records [] :absorbed-records []}
     (let [[old new] (capture/swap-vals-state! :parked !parked #(apply-completion % dep-id result now-ms))
           fired (:just-released new)
+          ;; Use the committed swap's snapshots, even if another dep completes
+          ;; or the owner cancels before finalize makes its bellback decision.
+          affected (for [rid (get-in old [:index dep-id])
+                         :let [rec (get-in old [:records rid])]
+                         :when (and rec (not (:released? rec)))] rec)
+          absorbed (for [prior affected
+                         :let [rec (get-in new [:records (:id prior)])]
+                         :when (and (:deadline-ms rec) (seq (:awaiting rec))
+                                    (pos? (get-in rec [:budget :resumes-left] 1)))]
+                     rec)
           allocator (history/allocator-snapshot)]
       (when (seq fired)
         (capture/swap-state! :parked !parked (fn [st] (reduce (fn [s rec] (drop-record s (:id rec))) st fired))))
-      (let [affected (for [rid (get-in old [:index dep-id])
-                           :let [rec (get-in old [:records rid])]
-                           :when (and rec (not (:released? rec)))] rec)
-            exhausted (filterv #(and (not (get-in new [:records (:id %)]))
+      (let [exhausted (filterv #(and (not (get-in new [:records (:id %)]))
                                      (not (pos? (get-in % [:budget :resumes-left] 1))))
                                affected)
             transitions
@@ -485,7 +495,8 @@
       (doseq [rec fired]
         (when resume! (resume! rec)))
       {:released (mapv :id fired)
-       :released-records (mapv #(dissoc % :just-released) fired)})))))
+       :released-records (mapv #(dissoc % :just-released) fired)
+       :absorbed-records (vec absorbed)})))))
 
 ;; ---------------------------------------------------------------------------
 ;; park! — register a continuation (§3.2) + reconcile-on-park (case 1)
@@ -615,8 +626,8 @@
                ;; Reverse to preserve FIFO order (first leased → front of queue).
                (reduce (fn [s entry]
                          (let [k [(:agent entry) (:session entry)]
-                               item {:park-id (:park-id entry) :prompt (:prompt entry)
-                                     :mode (or (:mode entry) :within-turn)}]
+                               item (assoc (select-keys entry [:park-id :prompt :arrived])
+                                           :mode (or (:mode entry) :within-turn))]
                            (-> s
                                (assoc-in [:ready-inbox k]
                                          (into [item] (get-in s [:ready-inbox k])))

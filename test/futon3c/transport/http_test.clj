@@ -206,7 +206,7 @@
             "the poke frame carries no authoritative payload")
         (is (= [["claude-1" "sid" "pk-1"
                  "wake\n\n--- resumed: parked dependencies complete (0) ---\n"
-                 :background]]
+                 :background {}]]
                @pushed)))))
   (testing "missing targeted WS sender still enqueues exactly one inbox item"
     (let [sent (atom [])
@@ -224,7 +224,7 @@
         (is (= 1 (count @sent)))
         (is (= [["claude-1" "sid" "pk-2"
                  "wake\n\n--- resumed: parked dependencies complete (0) ---\n"
-                 :background]]
+                 :background {}]]
                @pushed))))))
 
 (deftest parked-ready-withholds-while-agent-busy

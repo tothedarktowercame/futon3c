@@ -402,6 +402,97 @@
            (select-keys (:auto-bellback (job "job-park-1"))
                         [:suppressed? :reason :park-id])))))
 
+(defn- with-pending-join [owner deadline-ms check]
+  (register-agent! "codex-1" :codex)
+  (register-agent! "claude-6" :claude)
+  (doseq [id ["A" "B"]]
+    (create-job! {:job-id id :agent-id "codex-1" :caller "claude-6"}))
+  (let [park (parked-on/park! {:agent owner :session "session-1"
+                               :surface "emacs-repl" :payload "resume"
+                               :awaiting ["A" "B"] :deadline-ms deadline-ms} {})
+        sent (atom [])]
+    (with-redefs-fn {#'http/auto-bellback-enabled? (constantly true)
+                     #'http/parked-on-enabled? (constantly true)
+                     #'http/*enqueue-auto-bellback!* #(swap! sent conj %)}
+      (fn []
+        (finalize! "A" "done" {:ok true :result "result A"})
+        (check (:id park) sent)))))
+
+(defn- check-pending-suppression [park-id sent]
+  (is (empty? @sent))
+  (is (= {:suppressed? true :reason :parked-on-pending :park-id park-id}
+         (select-keys (:auto-bellback (job "A")) [:suppressed? :reason :park-id])))
+  (is (nil? (http/parked-ready-pop! "claude-6" "session-1"))))
+
+(deftest pending-join-delivers-both-results-once
+  (with-pending-join "claude-6" Long/MAX_VALUE
+    (fn [park-id sent]
+      (check-pending-suppression park-id sent)
+      (finalize! "B" "done" {:ok true :result "result B"})
+      (is (empty? @sent))
+      (is (= :parked-on (get-in (job "B") [:auto-bellback :reason])))
+      (let [resume (http/parked-ready-pop! "claude-6" "session-1")]
+        (is (= park-id (:park-id resume)))
+        (is (str/includes? (:prompt resume) "• A: result A"))
+        (is (str/includes? (:prompt resume) "• B: result B")))
+      (is (nil? (http/parked-ready-pop! "claude-6" "session-1"))))))
+
+(defn- check-bellback-and-pending-control [sent]
+  (is (= ["claude-6"] (mapv :caller @sent)))
+  (is (true? (get-in (job "A") [:auto-bellback :sent?])))
+  ;; With the same caller and worker, a deadline-backed join on C and D
+  ;; must take over delivery of C while D is outstanding.
+  (doseq [id ["C" "D"]]
+    (create-job! {:job-id id :agent-id "codex-1" :caller "claude-6"}))
+  (let [park (parked-on/park! {:agent "claude-6" :session "session-1"
+                               :surface "emacs-repl" :payload "next"
+                               :awaiting ["C" "D"] :deadline-ms Long/MAX_VALUE} {})]
+    (finalize! "C")
+    (is (= 1 (count @sent)))
+    (is (= (:id park) (get-in (job "C") [:auto-bellback :park-id])))))
+
+(deftest pending-join-without-deadline-bells-back
+  (with-pending-join "claude-6" nil
+    (fn [_ sent] (check-bellback-and-pending-control sent))))
+
+(deftest pending-join-for-another-agent-bells-back
+  (with-pending-join "claude-7" Long/MAX_VALUE
+    (fn [_ sent] (check-bellback-and-pending-control sent))))
+
+(defn- cancel-join [park-id]
+  (#'http/handle-park-cancel
+   (json-request {:park-id park-id :agent "claude-6" :session "session-1"
+                  :reason "stop waiting"}) nil))
+
+(deftest pending-join-cancel-returns-suppressed-results
+  (with-pending-join "claude-6" Long/MAX_VALUE
+    (fn [park-id sent]
+      (check-pending-suppression park-id sent)
+      (let [response (cancel-join park-id)]
+        (is (= 200 (:status response)))
+        (is (= {"A" "result A"} (get (json/parse-string (:body response)) "arrived"))))
+      (finalize! "B")
+      (is (= 1 (count @sent)))
+      (is (nil? (http/parked-ready-pop! "claude-6" "session-1"))))))
+
+(deftest pending-join-deadline-resumes-with-suppressed-results
+  (with-pending-join "claude-6" 1000
+    (fn [park-id sent]
+      (check-pending-suppression park-id sent)
+      (#'http/parked-on-sweep-tick)
+      (let [resume (http/parked-ready-pop! "claude-6" "session-1")]
+        (is (= park-id (:park-id resume)))
+        (is (str/includes? (:prompt resume) "DEADLINE EXPIRED with 1 of 2"))
+        (is (str/includes? (:prompt resume) "• A: result A"))))))
+
+(deftest queued-join-cancel-returns-suppressed-results
+  (with-pending-join "claude-6" Long/MAX_VALUE
+    (fn [park-id sent]
+      (finalize! "B" "done" {:ok true :result "result B"})
+      (is (empty? @sent))
+      (is (= {"A" "result A" "B" "result B"}
+             (get (json/parse-string (:body (cancel-join park-id))) "arrived"))))))
+
 (deftest no-park-still-auto-bellbacks
   (register-agent! "codex-1" :codex)
   (register-agent! "claude-6" :claude)
@@ -585,6 +676,7 @@
   (is (false? (#'http/typed-bells-enabled?))))
 
 (deftest typed-bells-off-ignores-type-and-ref
+  (register-agent! "claude-6" :claude)
   (System/clearProperty "FUTON3C_TYPED_BELLS")
   (with-redefs-fn {#'http/invoke-executor (direct-executor)
                    #'http/run-invoke-job! (fn [_] {:ok true})
@@ -606,6 +698,7 @@
         (is (not (contains? j :ref)))))))
 
 (deftest typed-bells-rejects-unknown-type
+  (register-agent! "claude-6" :claude)
   (System/setProperty "FUTON3C_TYPED_BELLS" "true")
   (try
     (let [response (#'http/handle-bell
@@ -618,6 +711,7 @@
     (finally (System/clearProperty "FUTON3C_TYPED_BELLS"))))
 
 (deftest typed-bells-answer-requires-ref
+  (register-agent! "claude-6" :claude)
   (System/setProperty "FUTON3C_TYPED_BELLS" "true")
   (try
     (let [response (#'http/handle-bell
@@ -630,6 +724,7 @@
     (finally (System/clearProperty "FUTON3C_TYPED_BELLS"))))
 
 (deftest typed-query-creates-arse-thread-and-stamps-job-ref
+  (register-agent! "claude-6" :claude)
   (System/setProperty "FUTON3C_TYPED_BELLS" "true")
   (try
     (let [asked (atom [])]
@@ -658,6 +753,7 @@
     (finally (System/clearProperty "FUTON3C_TYPED_BELLS"))))
 
 (deftest typed-answer-writes-arse-answer-and-records-ref
+  (register-agent! "claude-6" :claude)
   (System/setProperty "FUTON3C_TYPED_BELLS" "true")
   (try
     (let [answered (atom [])]
@@ -685,6 +781,7 @@
     (finally (System/clearProperty "FUTON3C_TYPED_BELLS"))))
 
 (deftest typed-query-replay-with-same-job-id-does-not-write-second-arse-thread
+  (register-agent! "claude-6" :claude)
   (System/setProperty "FUTON3C_TYPED_BELLS" "true")
   (try
     (let [n (atom 0)]

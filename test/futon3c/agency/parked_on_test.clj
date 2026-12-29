@@ -6,6 +6,13 @@
             [futon3c.agency.parked-on :as p]
             [futon3c.agency.promise-history :as history]))
 
+(use-fixtures :once
+  (fn [tests]
+    (let [store (java.io.File/createTempFile "parked-on-test" ".edn")]
+      (try
+        (with-redefs-fn {#'p/store-path (constantly (.getPath store))} tests)
+        (finally (.delete store))))))
+
 (use-fixtures :each (fn [t] (p/clear!) (t)))
 
 (defn- collector [] (atom []))
@@ -22,6 +29,21 @@
       (p/note-completion! "b2" "sum2" {:resume! (resume-into fired) :now-ms 1002})
       (is (= [(:id r)] @fired) "resume fires once, when the join completes")
       (is (nil? (get-in (p/snapshot) [:records (:id r)])) "record retracted after release"))))
+
+(deftest completion-reports-only-deadline-backed-pending-joins
+  (let [request {:agent "claude-1" :session "s" :awaiting ["A" "B"] :payload "P"}
+        pending (p/park! (assoc request :deadline-ms 2000) {:now-ms 1000})
+        _ (p/park! request {:now-ms 1000})
+        _ (p/park! (assoc request :deadline-ms 2000 :budget {:resumes-left 0}) {:now-ms 1000})
+        released (p/park! (assoc request :deadline-ms 2000 :awaiting ["A"]) {:now-ms 1000})
+        result (p/note-completion! "A" "result A" {:now-ms 1001})]
+    (is (= [(:id released)] (:released result)))
+    (is (= [(:id pending)] (mapv :id (:absorbed-records result))))
+    (is (= {"A" "result A"} (:arrived (first (:absorbed-records result)))))
+    (is (= #{"B"} (:awaiting (first (:absorbed-records result)))))
+    (is (= [] (:absorbed-records (p/note-completion! "A" "duplicate" {:now-ms 1002}))))
+    (is (= {"A" "result A"}
+           (:arrived (p/cancel! (:id pending) "claude-1" "s" "cancelled" {:now-ms 1003}))))))
 
 (deftest case1-lost-wakeup-reconciled-at-park
   (testing "a dep already terminal in the ledger at park time -> immediate resume"
@@ -282,6 +304,13 @@ no-dep timer park resumes plainly"
     (let [redelivered (p/ready-lease-one! "a1" "s1" 200000 90000)]
       (is (= "pk-1" (:park-id redelivered)) "pk-1 redelivered first (front of queue)"))))
 
+(deftest cancellation-after-redelivery-returns-arrived-results
+  (doseq [requeue! [#(p/sweep-leased! {:now-ms 2000}) #(p/rehydrate! {:now-ms 2000})]]
+    (p/ready-push! "a1" "s1" "pk-1" "prompt" :within-turn {"A" "result A"})
+    (p/ready-lease-one! "a1" "s1" 1000 500)
+    (requeue!)
+    (is (= {"A" "result A"} (:arrived (p/cancel! "pk-1" "a1" "s1" "done"))))))
+
 (deftest old-file-rehydrate-tolerates-missing-new-keys
   (testing "rehydrate! tolerates an old persisted shape without :ready-inbox / :leased"
     ;; Simulate an old file by writing EDN without the new keys, then rehydrating.
@@ -289,7 +318,7 @@ no-dep timer park resumes plainly"
     (p/park! {:agent "claude-1" :awaiting ["b1"] :payload "P"}
              {:ledger-lookup (constantly nil) :resume! (constantly nil) :now-ms 1000})
     ;; Overwrite the store with an OLD-shape file (no :ready-inbox, no :leased).
-    (spit "/tmp/futon3c-parked-on.edn"
+    (spit (#'p/store-path)
           (pr-str {:records {"old-park" {:id "old-park" :agent "claude-1" :awaiting #{"b1"}
                                           :arrived {} :payload "old" :budget {:resumes-left 1}}}
                    :index {"b1" #{"old-park"}}}))
@@ -343,7 +372,7 @@ no-dep timer park resumes plainly"
                                {:now-ms 1100})]
         (is (= :cancelled (:status cancelled)))
         (is (nil? (get-in (p/snapshot) [:records park-id])))
-        (is (= {:released [] :released-records []}
+        (is (= {:released [] :released-records [] :absorbed-records []}
                (p/note-completion! "job-1" "done"
                                    {:resume! (resume-into fired) :now-ms 1200})))
         (is (= {:expired [] :timer-fired []}

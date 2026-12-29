@@ -1640,9 +1640,9 @@
   (= (some-> a str str/trim) (some-> b str str/trim)))
 
 (defn- auto-bellback-suppressing-park
-  [job released-park-records]
+  [job park-records]
   (let [caller (:caller job)]
-    (some #(when (same-agent-id? caller (:agent %)) %) released-park-records)))
+    (some #(when (same-agent-id? caller (:agent %)) %) park-records)))
 
 (defn- log-auto-bellback-suppressed!
   [job park]
@@ -1664,7 +1664,7 @@
    are passed in so tests and future recipient widening stay local."
   ([job recipient-type caller-registered? enabled?]
    (should-auto-bellback? job recipient-type caller-registered? enabled? nil))
-  ([job recipient-type caller-registered? enabled? released-park-records]
+  ([job recipient-type caller-registered? enabled? park-records]
    (boolean
     (and enabled?
          (terminal-invoke-state? (:state job))
@@ -1674,7 +1674,7 @@
          (not (auto-bellback-job? job))
          (nil? (:auto-bellback job))
          (not (cancelled-before-start? job))
-         (not (auto-bellback-suppressing-park job released-park-records))))))
+         (not (auto-bellback-suppressing-park job park-records))))))
 
 (defn- auto-bellback-recipient-type
   [agent-id]
@@ -1727,7 +1727,7 @@
   "A pull-only caller needs a completion inbox record even when the worker's
    type is outside the push auto-bellback allowlist. Preserve the loop,
    identity, duplicate, and parked-continuation guards used by push routing."
-  [job released-park-records]
+  [job park-records]
   (and (invoke-job-terminal-state? (:state job))
        (inbox-agent? (:caller job))
        (not (polling-result-caller? (:caller job)))
@@ -1735,16 +1735,16 @@
        (not (auto-bellback-job? job))
        (nil? (:auto-bellback job))
        (not (cancelled-before-start? job))
-       (not (auto-bellback-suppressing-park job released-park-records))))
+       (not (auto-bellback-suppressing-park job park-records))))
 
 (defn- auto-bellback-request
   ([job] (auto-bellback-request job nil))
-  ([job released-park-records]
+  ([job park-records]
   (let [recipient-type (auto-bellback-recipient-type (:agent-id job))
         caller-registered? (auto-bellback-caller-registered? (:caller job))]
     (when (or (should-auto-bellback? job recipient-type caller-registered?
-                                    (auto-bellback-enabled?) released-park-records)
-              (inbox-completion-bellback? job released-park-records))
+                                    (auto-bellback-enabled?) park-records)
+              (inbox-completion-bellback? job park-records))
       {:caller (str/trim (str (:caller job)))
        :bell-job-id (str "auto-bellback-" (:job-id job))
        :reply-to (str (:job-id job))   ;; the original bell this answers (bell-router)
@@ -1973,8 +1973,8 @@
 ;; expired unacked leases are returned to the queue front for redelivery
 ;; (E-park-delivery-losses bugs 2-3, 2026-07-13).
 
-(defn- parked-ready-push! [agent session park-id prompt mode]
-  (parked-on/ready-push! agent session park-id prompt mode))
+(defn- parked-ready-push! [agent session park-id prompt mode arrived]
+  (parked-on/ready-push! agent session park-id prompt mode arrived))
 
 (defn parked-ready-pop!
   "Lease ONE ready resume for AGENT/SESSION (FIFO, pop-one per call). Returns the
@@ -2019,7 +2019,7 @@
     (if (buffer-surface? (:surface rec))
       (do
         (parked-ready-push! agent (:session rec) (:id rec) prompt
-                            (or (:mode rec) :within-turn))
+                            (or (:mode rec) :within-turn) (:arrived rec))
         (let [poked? (ws-invoke/send-frame! (str agent)
                                             {:type "park-ready"
                                              :agent (str agent)
@@ -2066,9 +2066,9 @@
 
 (defn parked-on-notify!
   "Hot-path hook (flag-gated): job JOB-ID reached terminal state -> fold it into
-   any parked-on join awaiting it. Returns the records that actually released so
-   finalize can suppress the duplicate auto-bellback only after a resume was
-   enqueued. Never throws into finalize."
+   any parked-on join awaiting it. Return released joins and pending joins
+   with a deadline so finalize can suppress duplicate delivery. Never throws
+   into finalize."
   [job-id result]
   (when (parked-on-enabled?)
     (try
@@ -2078,7 +2078,7 @@
       (catch Throwable t
         (println (str "[parked-on] notify failed for " job-id ": "
                       (.getMessage t)))
-        {:released [] :released-records []}))))
+        {:released [] :released-records [] :absorbed-records []}))))
 (defn- parked-on-sweep-tick []
   (try
     (parked-on/sweep-deadlines!
@@ -2734,37 +2734,34 @@
       (when-let [controller (configured-invoke-ingress-controller)]
         (invoke-ingress/finish-job! controller job-id)))
     (when updated-terminal-job
-      (let [released-park-records
-            (:released-records (parked-on-notify! job-id result-text))
+      (let [{:keys [released-records absorbed-records]} (parked-on-notify! job-id result-text)
             bellback-request (atom nil)]
         (update-invoke-jobs-ledger!
            (fn [ledger]
              (if-let [job (get-in ledger [:jobs job-id])]
                (let [finished-at (or (:finished-at job) (str (Instant/now)))
-                     recipient-type (auto-bellback-recipient-type (:agent-id job))
-                     caller-registered? (auto-bellback-caller-registered? (:caller job))
-                     suppressing-park (auto-bellback-suppressing-park job released-park-records)]
+                     released (auto-bellback-suppressing-park job released-records)
+                     suppressing-park (or released (auto-bellback-suppressing-park job absorbed-records))
+                     request (auto-bellback-request job)]
                  (cond
-                   (and suppressing-park
-                        (should-auto-bellback? job recipient-type caller-registered?
-                                               (auto-bellback-enabled?)))
+                   (and request suppressing-park)
                    (do
                      (log-auto-bellback-suppressed! job suppressing-park)
                      (assoc-in ledger [:jobs job-id :auto-bellback]
                                {:suppressed? true
-                                :reason :parked-on
+                                :reason (if released :parked-on :parked-on-pending)
                                 :park-id (:id suppressing-park)
                                 :at finished-at}))
 
-                   :else
-                   (if-let [request (auto-bellback-request job)]
-                     (do
-                       (reset! bellback-request request)
-                       (assoc-in ledger [:jobs job-id :auto-bellback]
-                                 {:sent? true
-                                  :bell-job-id (:bell-job-id request)
-                                  :at finished-at}))
-                     ledger)))
+                   request
+                   (do
+                     (reset! bellback-request request)
+                     (assoc-in ledger [:jobs job-id :auto-bellback]
+                               {:sent? true
+                                :bell-job-id (:bell-job-id request)
+                                :at finished-at}))
+
+                   :else ledger))
                ledger)))
         (when-let [request @bellback-request]
           (try
