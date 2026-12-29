@@ -739,6 +739,66 @@
             (is (= "warm-sid" (:session-id result)))
             (is (false? (.exists (io/file (str (.getPath claude-bin) ".cold-ran")))))))))))
 
+(deftest make-claude-invoke-fn-does-not-replay-cold-after-warm-timeout
+  (testing "A warm turn that outlives its read bound is ended, never re-delivered cold
+            (E-usage-hacking-handoffs: 120 bells delivered twice, 60 min apart)"
+    (let [feed-calls (atom 0)
+          evicted (atom nil)
+          claude-bin (doto (java.io.File/createTempFile "futon3c-claude-cold-replay-" ".sh")
+                       (.deleteOnExit))
+          marker (io/file (str (.getPath claude-bin) ".cold-ran"))]
+      (spit claude-bin
+            (str "#!/usr/bin/env bash\n"
+                 "touch \"" (.getPath marker) "\"\n"
+                 "printf '{\"type\":\"result\",\"session_id\":\"cold-sid\",\"is_error\":false}\\n'\n"))
+      (.setExecutable claude-bin true)
+      (with-redefs [futon3c.agents.mfuton-invoke-override/claude-role-codex-opts (constantly nil)
+                    turn-queue/enabled? (constantly false)
+                    agent-pouch/enabled? (constantly true)
+                    agent-pouch/feed-turn!
+                    (fn [& _]
+                      (swap! feed-calls inc)
+                      (throw (java.util.concurrent.TimeoutException.
+                              "pouch feed timed out after 3600000ms")))
+                    agent-pouch/evict! (fn [aid] (reset! evicted aid) true)
+                    dev/start-invoke-ticker! (fn [& _] (fn [] nil))
+                    dev/emit-invoke-evidence! (fn [& _] nil)
+                    dev/context-retrieval! (fn [& _] nil)
+                    futon3c.blackboard/blackboard! (fn [& _] nil)]
+        (let [invoke-fn (dev/make-claude-invoke-fn {:agent-id "claude-timeout"
+                                                    :claude-bin (.getPath claude-bin)
+                                                    :timeout-ms 5000})
+              result (invoke-fn "long turn" "warm-sid")]
+          (is (= 1 @feed-calls))
+          (is (false? (.exists marker)) "the cold binary must not run")
+          (is (true? (:timeout? result)))
+          (is (nil? (:result result)))
+          (is (= "warm-sid" (:session-id result)))
+          (is (= "claude-timeout" @evicted)))))))
+
+(deftest make-claude-invoke-fn-warm-read-does-not-inherit-process-timeout
+  (testing "The cold path's process timeout is not the warm read bound; no ceiling = unbounded"
+    (let [fed (atom nil)
+          prop "FUTON3C_JOB_CEILING_MS"
+          old (System/getProperty prop)]
+      (try
+        (System/clearProperty prop)
+        (with-redefs [futon3c.agents.mfuton-invoke-override/claude-role-codex-opts (constantly nil)
+                      turn-queue/enabled? (constantly false)
+                      agent-pouch/enabled? (constantly true)
+                      agent-pouch/feed-turn!
+                      (fn [_ _ opts] (reset! fed opts) {:result "warm" :session-id "warm-sid"})]
+          (let [invoke-fn (dev/make-claude-invoke-fn {:agent-id "claude-bound"
+                                                      :timeout-ms 3600000})]
+            (when-not (System/getenv prop)
+              (invoke-fn "hello" nil)
+              (is (= 0 (:timeout-ms @fed))))
+            (System/setProperty prop "7200000")
+            (invoke-fn "hello" nil)
+            (is (= 7200000 (:timeout-ms @fed)))))
+        (finally
+          (if old (System/setProperty prop old) (System/clearProperty prop)))))))
+
 (deftest irc-invoke-prompt-mfuton-math-lane-pins-local-frontiermath-scope
   (testing "mfuton mode injects the n=3-only local contract on #math"
     (with-redefs [mfuton-mode/mfuton-mode (constantly "mfuton")]

@@ -3613,6 +3613,29 @@ RESPOND WITH ONLY:
 
 (def default-claude-model "claude-opus-5-5")
 
+(defn warm-feed-timeout-ms
+  "Bound for one warm-pouch turn read. Follows the job supervisor's policy
+   (futon3c.transport.http/job-ceiling-ms): a turn ends on cancel, process
+   death or an operator-configured FUTON3C_JOB_CEILING_MS, not on a clock.
+   Returns 0 (unbounded; agent-pouch treats non-positive as no bound) when no
+   ceiling is set.
+
+   Until 2026-12-29 the warm read inherited the cold path's 60-minute process
+   timeout. A turn longer than that threw, the catch below fell back cold, and
+   the cold invoke queued the SAME prompt into the still-busy session: 120
+   bells delivered twice between 2026-11 and 2026-12-29, every second copy
+   60.0 +/- 0.1 min after the first (futon0 E-usage-hacking-handoffs)."
+  []
+  (let [raw (or (System/getProperty "FUTON3C_JOB_CEILING_MS")
+                (System/getenv "FUTON3C_JOB_CEILING_MS"))
+        v (some-> raw str/trim not-empty parse-long)]
+    (if (and v (pos? v)) v 0)))
+
+(defn warm-feed-timeout?
+  "Did a warm-pouch feed end because its read bound expired?"
+  [t]
+  (instance? java.util.concurrent.TimeoutException t))
+
 (defn make-claude-invoke-fn
   "Create an invoke-fn that calls `claude -p` for real Claude interaction.
 
@@ -4059,7 +4082,9 @@ RESPOND WITH ONLY:
                                         :model model
                                         :cwd cwd
                                         :permission-mode permission-mode
-                                        :timeout-ms timeout-ms
+                                        ;; NOT the cold path's 60-min process
+                                        ;; timeout: see warm-feed-timeout-ms.
+                                        :timeout-ms (warm-feed-timeout-ms)
                                         ;; Surface tool activity to the registry
                                         ;; (→ *agents* buffer), like the cold
                                         ;; path's stdout loop does.
@@ -4172,7 +4197,34 @@ RESPOND WITH ONLY:
                                       :bb-opts bb-opts}))
                                   (assoc warm-result :invoke-trace-id invoke-trace-id))
                                 (catch Throwable t
-                                  (if @!warm-interrupted?
+                                  (cond
+                                    (warm-feed-timeout? t)
+                                    ;; The turn is still running inside the
+                                    ;; pouch. Replaying the same prompt cold
+                                    ;; delivered it to the session a second
+                                    ;; time (E-usage-hacking-handoffs: 120
+                                    ;; duplicate bells, each exactly 60 min
+                                    ;; after the first). End it instead.
+                                    (do
+                                      (println (str "[kangaroo] " agent-id
+                                                    " warm turn hit its ceiling; evicting, not replaying cold: "
+                                                    (.getMessage t)))
+                                      (flush)
+                                      (try (agent-pouch/evict! aid-val) (catch Throwable _ nil))
+                                      (emit-invoke-evidence! agent-id "invoke-error"
+                                                             {"warm" true
+                                                              "timeout" true
+                                                              "error" (str (.getMessage t))}
+                                                             :session-id warm-sid
+                                                             :tags ["invoke-error" "invoke-timeout"])
+                                      {:result nil
+                                       :session-id warm-sid
+                                       :error (str "warm turn exceeded its ceiling and was ended, not replayed: "
+                                                   (.getMessage t))
+                                       :timeout? true
+                                       :invoke-trace-id invoke-trace-id})
+
+                                    @!warm-interrupted?
                                     (do
                                       (println (str "[kangaroo] " agent-id
                                                     " warm pouch interrupted; not falling back cold"))
@@ -4188,6 +4240,8 @@ RESPOND WITH ONLY:
                                        :error "invoke interrupted"
                                        :interrupted? true
                                        :invoke-trace-id invoke-trace-id})
+
+                                    :else
                                     (do
                                       (println (str "[kangaroo] " agent-id
                                                     " warm pouch failed; falling back cold: "
