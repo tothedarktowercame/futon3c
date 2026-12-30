@@ -86,6 +86,14 @@
                                                 :infrastructure :safe :evidence-id "unbound"})))
         (is (= :terminal-without-start (refusal read-view)))))))
 
+(defn- write-admission-fixture! [root request click]
+  (let [dir (doto (io/file root (:attempt-id request)) .mkdir)]
+    (spit (io/file dir "reservation.edn")
+          (pr-str (#'admission/reservation-for request)))
+    (spit (io/file dir "click-result.edn")
+          (pr-str {:schema :wm/run4-attempt-click-result-v1
+                   :attempt-id (:attempt-id request) :click click}))))
+
 (deftest persisted-start-must-join-the-exact-durable-admission-click
   (with-controller
     (fn [root prepared-map]
@@ -97,9 +105,7 @@
         (spit (io/file root "001-started.edn") (pr-str started))
         (is (= :missing-persisted-admission (refusal read-view)))
         (is (not (.exists (io/file root ".admission.lock"))))
-        (admission/reserve! root request)
-        (admission/record-click! root (:attempt-id request) click)
-        (io/delete-file (io/file root ".admission.lock"))
+        (write-admission-fixture! root request click)
         (is (= started (get-in (read-view) [:trials 0 :started])))
         (is (not (.exists (io/file root ".admission.lock"))))
         (spit (io/file root "001-started.edn") (pr-str (assoc started :click-id "forged-click")))
@@ -110,9 +116,8 @@
     (fn [root prepared-map]
       (let [request (get-in prepared-map [1 :admission-request])
             read-view #(sut/read-lifecycle! root manifest-text prepared-map)]
-        (admission/reserve! root request)
-        (admission/record-click! root (:attempt-id request)
-                                 {:rejected :already-running :click-id "other"})
+        (write-admission-fixture! root request
+                                  {:rejected :already-running :click-id "other"})
         (doseq [[ordinal reason] [[1 :busy-admission-rejected] [2 :prior-infrastructure-stop]]]
           (spit (io/file root (format "%03d-terminal.edn" ordinal))
                 (pr-str (merge (event ordinal :wm/run4-series-terminal-v1)

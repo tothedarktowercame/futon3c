@@ -1,25 +1,9 @@
 (ns futon3c.wm.run4-attempt-admission
-  "Durable, append-only admission for one RUN4 trial attempt.
-
-  Reservation without a valid click result is indeterminate and requires
-  reconciliation. Existing malformed/orphan state is never treated as fresh."
+  "Read immutable RUN4 reservations and click results."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [futon2.aif.c-fold-config :as digest]
-            [futon3c.apm.library-loop-runner :as durable])
-  (:import [java.nio.channels FileChannel]
-           [java.nio.file Files Path StandardOpenOption]))
-
-(defonce ^:private !jvm-locks (atom {}))
-
-(def ^:dynamic *atomic-write!* durable/atomic-write-edn!)
-(def ^:dynamic *create-directory!* #(Files/createDirectory % (make-array java.nio.file.attribute.FileAttribute 0)))
-(def ^:dynamic *fsync-directory!*
-  (fn [^Path path]
-    (with-open [channel (FileChannel/open path (into-array StandardOpenOption
-                                                            [StandardOpenOption/READ]))]
-      (.force channel true))))
+            [futon2.aif.c-fold-config :as digest]))
 
 (defn- safe-id? [value]
   (and (string? value)
@@ -108,23 +92,6 @@
                       {:error :run4-admission-root-invalid :status 500})))
     file))
 
-(defn- with-store-lock [root f]
-  (let [root-file (canonical-root root)
-        root-key (.getPath root-file)
-        lock-file (io/file root-file ".admission.lock")
-        mutex (get (swap! !jvm-locks #(if (contains? % root-key) %
-                                         (assoc % root-key (Object.)))) root-key)]
-    (locking mutex
-      (with-open [channel (FileChannel/open (.toPath lock-file)
-                                            (into-array StandardOpenOption
-                                                        [StandardOpenOption/CREATE
-                                                         StandardOpenOption/WRITE]))
-                  lock (.lock channel)]
-        (when-not (.isValid lock)
-          (throw (ex-info "RUN4 admission lock unavailable"
-                          {:error :run4-admission-lock-unavailable :status 500})))
-        (f root-file)))))
-
 (defn- projection [reservation result duplicate?]
   (cond-> {:schema :wm/run4-attempt-admission-status-v1
            :attempt-id (:attempt-id reservation)
@@ -166,47 +133,3 @@
   (let [reservation (reservation-for request)]
     (existing-result (io/file (canonical-root root) (:attempt-id reservation))
                      reservation)))
-
-(defn reserve! [root {:keys [attempt-id] :as request}]
-  (let [reservation (reservation-for request)]
-    (with-store-lock
-      root
-      (fn [root-file]
-        (let [dir (io/file root-file attempt-id)]
-          (if (.exists dir)
-            (existing-result dir reservation)
-            (do
-              (*create-directory!* (.toPath dir))
-              (*fsync-directory!* (.toPath root-file))
-              (*atomic-write!* (io/file dir "reservation.edn") reservation)
-              {:ok true :new? true
-               :admission (projection reservation nil false)})))))))
-
-(defn record-click! [root attempt-id result]
-  (when-not (safe-id? attempt-id)
-    (throw (ex-info "RUN4 attempt id invalid"
-                    {:error :run4-attempt-identity-invalid :status 500})))
-  (let [click (select-keys result [:click-id :started-at :rejected])]
-    (when-not (click-shape? click)
-      (throw (ex-info "RUN4 click result malformed"
-                      {:error :run4-click-result-invalid :status 500})))
-    (with-store-lock
-      root
-      (fn [root-file]
-        (let [dir (io/file root-file attempt-id)
-              reservation (read-artifact (io/file dir "reservation.edn")
-                                         reservation-valid?)
-              result-file (io/file dir "click-result.edn")
-              observation {:schema :wm/run4-attempt-click-result-v1
-                           :attempt-id attempt-id :click click}]
-          (when-not reservation
-            (throw (ex-info "RUN4 reservation missing"
-                            {:error :run4-attempt-reservation-missing :status 500})))
-          (if-let [existing (read-artifact result-file
-                                          #(result-valid? % attempt-id))]
-            (if (= observation existing)
-              (projection reservation existing true)
-              (throw (ex-info "RUN4 click result conflicts"
-                              {:error :run4-click-result-conflict :status 409})))
-            (do (*atomic-write!* result-file observation)
-                (projection reservation observation false))))))))

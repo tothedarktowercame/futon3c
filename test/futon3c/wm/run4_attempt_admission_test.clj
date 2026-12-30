@@ -1,6 +1,7 @@
 (ns futon3c.wm.run4-attempt-admission-test
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
+            [futon2.aif.c-fold-config :as digest]
             [futon3c.wm.run4-attempt-admission :as sut]))
 
 (def attempt-identity
@@ -20,104 +21,44 @@
                        (make-array java.nio.file.attribute.FileAttribute 0)))]
     (try (f (.getPath root)) (finally (delete-tree! root)))))
 
-(deftest reserves-once-and-reopens-as-indeterminate
-  (with-store
-    (fn [root]
-      (let [first (sut/reserve! root request)
-            reopened (sut/reserve! (str root) request)]
-        (is (:new? first))
-        (is (= :reconciliation-required (get-in first [:admission :state])))
-        (is (false? (:new? reopened)))
-        (is (true? (get-in reopened [:admission :duplicate?])))
-        (is (= :reconciliation-required (get-in reopened [:admission :state])))))))
 
-(deftest concurrent-identical-reservations-admit-exactly-once
-  (with-store
-    (fn [root]
-      (let [start (promise)
-            calls (doall (repeatedly 12
-                                     #(future @start (sut/reserve! root request))))]
-        (deliver start true)
-        (let [results (mapv deref calls)]
-          (is (= 1 (count (filter :new? results))))
-          (is (= 11 (count (remove :new? results)))))))))
+(defn- write-history! [root click]
+  (let [dir (doto (io/file root (:attempt-id request)) .mkdir)
+        {:keys [series-id trial-id pin-sha256 casting]} attempt-identity
+        reservation (assoc request :schema :wm/run4-attempt-reservation-v1
+                           :content-sha256
+                           (digest/sha256 (pr-str [series-id trial-id pin-sha256 casting])))]
+    (spit (io/file dir "reservation.edn") (pr-str reservation))
+    (when click
+      (spit (io/file dir "click-result.edn")
+            (pr-str {:schema :wm/run4-attempt-click-result-v1
+                     :attempt-id (:attempt-id request) :click click})))
+    dir))
 
-(deftest same-attempt-with-different-content-refuses
-  (with-store
-    (fn [root]
-      (is (:ok (sut/reserve! root request)))
-      (let [conflict (sut/reserve! root
-                                   (assoc-in request [:identity :trial-id]
-                                             :different-trial))]
-        (is (= 409 (:status conflict)))
-        (is (= :run4-attempt-content-conflict (:error conflict)))))))
+(deftest historical-admission-is-read-only
+  (doseq [[click state] [[nil :reconciliation-required]
+                         [{:click-id "click-1" :started-at "2026-09-10T00:00:00Z"} :click-recorded]
+                         [{:rejected :already-running :click-id "other"} :busy-rejected]]]
+    (with-store
+      (fn [root]
+        (write-history! root click)
+        (let [result (sut/read-existing! root request)]
+          (is (:ok result))
+          (is (false? (:new? result)))
+          (is (= state (get-in result [:admission :state])))
+          (is (= click (get-in result [:admission :result :click])))
+          (is (not (.exists (io/file root ".admission.lock")))))))))
 
-(deftest durable-click-result-is-returned-to-duplicates
+(deftest missing-conflicting-or-corrupt-history-cannot-create-an-admission
   (with-store
     (fn [root]
-      (sut/reserve! root request)
-      (let [recorded (sut/record-click! root "attempt-1"
-                                        {:click-id "click-1"
-                                         :started-at "2026-09-10T00:00:00Z"
-                                         :secret "not-persisted"})
-            duplicate (sut/reserve! root request)]
-        (is (= :click-recorded (:state recorded)))
-        (is (= {:click-id "click-1" :started-at "2026-09-10T00:00:00Z"}
-               (get-in duplicate [:admission :result :click])))
-        (is (nil? (get-in duplicate [:admission :result :click :secret])))
-        (spit (io/file root "attempt-1" "click-result.edn")
-              "{:schema :wrong}\n{:trailing true}\n")
-        (is (= :run4-attempt-state-corrupt
-               (:error (try (sut/reserve! root request) nil
-                            (catch clojure.lang.ExceptionInfo e (ex-data e))))))))))
-
-(deftest failed-reservation-write-is-not-an-admission
-  (with-store
-    (fn [root]
-      (binding [sut/*atomic-write!*
-                (fn [& _] (throw (ex-info "disk failed" {:committed? false})))]
-        (is (thrown? clojure.lang.ExceptionInfo (sut/reserve! root request))))
-      (is (= :run4-attempt-state-corrupt
-             (:error (try (sut/reserve! root request) nil
-                          (catch clojure.lang.ExceptionInfo e (ex-data e)))))))))
-
-(deftest corrupt-existing-state-is-never-overwritten
-  (with-store
-    (fn [root]
-      (sut/reserve! root request)
-      (let [file (io/file root "attempt-1" "reservation.edn")]
-        (spit file "")
-        (is (= :run4-attempt-state-corrupt
-               (:error (try (sut/reserve! root request) nil
-                            (catch clojure.lang.ExceptionInfo e (ex-data e))))))
-        (is (= "" (slurp file))))
-      (let [orphan (io/file root "orphan")]
-        (.mkdir orphan)
-        (is (= :run4-attempt-state-corrupt
-               (:error (try (sut/reserve! root (assoc request :attempt-id "orphan")) nil
-                            (catch clojure.lang.ExceptionInfo e (ex-data e))))))))))
-
-(deftest parent-fsync-failure-and-malformed-click-stay-indeterminate
-  (with-store
-    (fn [root]
-      (binding [sut/*fsync-directory!*
-                (fn [_] (throw (ex-info "parent fsync failed" {})))]
-        (is (thrown? clojure.lang.ExceptionInfo
-                     (sut/reserve! root (assoc request :attempt-id "fsync-fail")))))
-      (sut/reserve! root request)
-      (is (= :run4-click-result-invalid
-             (:error (try (sut/record-click! root "attempt-1" {}) nil
-                          (catch clojure.lang.ExceptionInfo e (ex-data e))))))
-      (is (= :reconciliation-required
-             (get-in (sut/reserve! root request) [:admission :state]))))))
-
-(deftest busy-result-is-rejection-not-enacted-click
-  (with-store
-    (fn [root]
-      (sut/reserve! root request)
-      (let [recorded (sut/record-click! root "attempt-1"
-                                        {:rejected :already-running
-                                         :click-id "unrelated-click"})]
-        (is (= :busy-rejected (:state recorded)))
-        (is (= :already-running (get-in recorded [:result :click :rejected])))
-        (is (nil? (get-in recorded [:result :click :started-at])))))))
+      (is (thrown? clojure.lang.ExceptionInfo (sut/read-existing! root request)))
+      (is (empty? (.listFiles (io/file root))))
+      (let [dir (write-history! root nil)
+            file (io/file dir "reservation.edn")]
+        (is (= :run4-attempt-content-conflict
+               (:error (sut/read-existing! root (assoc-in request [:identity :trial-id] :other)))))
+        (spit file "broken")
+        (is (thrown? clojure.lang.ExceptionInfo (sut/read-existing! root request)))
+        (is (= "broken" (slurp file)))
+        (is (not (.exists (io/file root ".admission.lock"))))))))

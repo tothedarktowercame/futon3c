@@ -166,8 +166,6 @@
             [futon3c.circus.navigability :as circus-navigability]
             [futon3c.blackboard :as bb]
             [futon3c.mfuton-mode :as mfuton-mode]
-            [futon3c.wm.run4-attempt-admission :as run4-admission]
-            [futon3c.wm.run4-trusted-entry :as run4-entry]
             [futon3c.wm.ordinary-click-budget :as ordinary-budget]
             [meme.schema :as meme-schema]
             [meme.core :as meme-core]
@@ -11157,8 +11155,11 @@
     (if (nil? payload)
       (json-response 400 {:error "invalid-json"})
       (try
-        (let [ordinary? (and (not (true? (:r10-commissioned payload)))
-                             (not (contains? payload :run4-pin-ref)))
+        (let [_ (when-let [refusal ((requiring-resolve
+                                    'futon3c.wm.runner-service/run4-pin-refusal)
+                                   payload)]
+                  (throw (ex-info "WM click refused: RUN4 pin supplied" refusal)))
+              ordinary? (not (true? (:r10-commissioned payload)))
               _ (when ordinary?
                   (when-let [refusal ((requiring-resolve
                                        'futon3c.wm.runner-service/ordinary-hand-target-refusal)
@@ -11214,15 +11215,8 @@
 
                      (true? (:measured-acquisition payload))
                      (assoc :measured-acquisition? true))
-              _ (when (and (true? (:r10-commissioned payload))
-                           (contains? payload :run4-pin-ref))
-                  (throw (ex-info "R10 commissioned click cannot carry a RUN4 pin"
-                                  {:status 400
-                                   :error :r10-commissioned-with-run4-pin-ref})))
-              ;; Ordinary-trigger admission precedes RUN4 reservation, cast
-              ;; resolution, click-id allocation, running-state publication,
-              ;; worker creation and the ration callback.  The runner repeats
-              ;; this same predicate at click! for non-HTTP ordinary callers.
+              ;; Refuse supplied targets before trigger admission, cast resolution,
+              ;; click-id allocation, seat refresh and the ration callback.
               legacy-opts (if ordinary?
                             ((requiring-resolve
                               'futon3c.wm.runner-service/admit-ordinary-click-trigger!)
@@ -11231,105 +11225,84 @@
               legacy-opts ((requiring-resolve
                              'futon3c.wm.runner-service/admit-run-id!)
                             legacy-opts)
-              prepared (when (contains? payload :run4-pin-ref)
-                         (run4-entry/prepare config (:headers request) payload))
-              _ (when (and prepared (not (:ok prepared)))
-                  (throw (ex-info "RUN4 click refused" prepared)))
-              admission (when prepared
-                          (run4-admission/reserve!
-                           (get-in config [:run4 :admission-root])
-                           (:admission-request prepared)))
-              _ (when (and admission (not (:ok admission)))
-                  (throw (ex-info "RUN4 attempt admission refused" admission)))]
-          (if (and admission (not (:new? admission)))
-            (json-response 200 {:run4/admission (:admission admission)})
-            (let [commissioned? (true? (:r10-commissioned payload))
-                  click! (requiring-resolve
-                          (if commissioned?
-                            'futon3c.wm.r10-click-adapter/commissioned-click!
-                            'futon3c.wm.runner-service/click!))
-              base-opts (assoc (merge legacy-opts (:opts prepared))
-                                   :issuer-provenance issuer-provenance)
-                  base-opts (cond-> base-opts
-                              (nonblank-string? (:idempotency-key payload))
-                              (assoc :idempotency-key (:idempotency-key payload))
-                              ordinary?
-                              (assoc :acceptance-payload
-                                     (select-keys payload
-                                                  [:author :reviewer :repair-reviewer
-                                                   :run-id :trigger :measured-acquisition
-                                                   :issuing-caller :g-law :interpretation-seats
-                                                   :aligned-authority :aligned-source-pins])))
-                  ;; Ordinary clicks without an explicit cast acquire one
-                  ;; from the live Agency roster before their ration is
-                  ;; consumed. Keep that exact resolved cast through
-                  ;; preflight and execution; do not select it twice.
-                  base-opts (if (and (not commissioned?) (not prepared))
-                              ((requiring-resolve
-                                'futon3c.wm.runner-service/prepare-ordinary-click-opts)
-                               base-opts)
-                              base-opts)
-                  opts (cond-> base-opts
-                         (and (not commissioned?) (not prepared))
-                         (assoc :ordinary-click/issue!
-                                (fn [click-id issued-at]
-                                  (ordinary-budget/consume!
-                                   click-id issued-at
-                                   (when (nonblank-string? (:issuing-caller payload))
-                                     (:issuing-caller payload))))))
-                  ;; A rationed click must not be spent on a run that cannot
-                  ;; reach selection for a reason knowable now: every cast
-                  ;; seat on the roster and invoke-ready BEFORE the issue
-                  ;; callback (and its budget append) can fire.
-                  _ (when (and (not commissioned?) (not prepared))
-                      (when-let [refusal ((requiring-resolve
-                                           'futon3c.wm.runner-service/cast-preflight-refusal)
-                                          opts)]
-                        (throw (ex-info "WM click refused: a cast seat cannot be invoked"
-                                        refusal))))
-                  ;; Canonical freshness boundary: this runs after the read-only
-                  ;; cast preflight and before click! can consume the ration or
-                  ;; start its worker.
-                  opts (if (and ordinary? (not prepared))
-                         (assoc opts :cast-refresh
-                                (mapv
-                                 (fn [[role seat]]
-                                   (let [reset-at (str (java.time.Instant/now))
-                                         reset (reg/reset-session! seat)]
-                                     (when-not (:ok reset)
-                                       (throw
-                                        (ex-info
-                                         "WM click refused: a cast seat could not be refreshed"
-                                         {:status 409
-                                          :error :wm-click-cast-refresh-failed
-                                          :role role
-                                          :seat seat
-                                          :reset-error (:error reset)})))
-                                     {:agent-id seat
+              commissioned? (true? (:r10-commissioned payload))
+              click! (requiring-resolve
+                      (if commissioned?
+                        'futon3c.wm.r10-click-adapter/commissioned-click!
+                        'futon3c.wm.runner-service/click!))
+              base-opts (assoc legacy-opts :issuer-provenance issuer-provenance)
+              base-opts (cond-> base-opts
+                          (nonblank-string? (:idempotency-key payload))
+                          (assoc :idempotency-key (:idempotency-key payload))
+                          ordinary?
+                          (assoc :acceptance-payload
+                                 (select-keys payload
+                                              [:author :reviewer :repair-reviewer
+                                               :run-id :trigger :measured-acquisition
+                                               :issuing-caller :g-law :interpretation-seats
+                                               :aligned-authority :aligned-source-pins])))
+              ;; Ordinary clicks without an explicit cast acquire one
+              ;; from the live Agency roster before their ration is
+              ;; consumed. Keep that exact resolved cast through
+              ;; preflight and execution; do not select it twice.
+              base-opts (if ordinary?
+                          ((requiring-resolve
+                            'futon3c.wm.runner-service/prepare-ordinary-click-opts)
+                           base-opts)
+                          base-opts)
+              opts (cond-> base-opts
+                     ordinary?
+                     (assoc :ordinary-click/issue!
+                            (fn [click-id issued-at]
+                              (ordinary-budget/consume!
+                               click-id issued-at
+                               (when (nonblank-string? (:issuing-caller payload))
+                                 (:issuing-caller payload))))))
+              ;; A rationed click must not be spent on a run that cannot
+              ;; reach selection for a reason knowable now: every cast
+              ;; seat on the roster and invoke-ready BEFORE the issue
+              ;; callback (and its budget append) can fire.
+              _ (when ordinary?
+                  (when-let [refusal ((requiring-resolve
+                                       'futon3c.wm.runner-service/cast-preflight-refusal)
+                                      opts)]
+                    (throw (ex-info "WM click refused: a cast seat cannot be invoked"
+                                    refusal))))
+              ;; Canonical freshness boundary: this runs after the read-only
+              ;; cast preflight and before click! can consume the ration or
+              ;; start its worker.
+              opts (if ordinary?
+                     (assoc opts :cast-refresh
+                            (mapv
+                             (fn [[role seat]]
+                               (let [reset-at (str (java.time.Instant/now))
+                                     reset (reg/reset-session! seat)]
+                                 (when-not (:ok reset)
+                                   (throw
+                                    (ex-info
+                                     "WM click refused: a cast seat could not be refreshed"
+                                     {:status 409
+                                      :error :wm-click-cast-refresh-failed
                                       :role role
-                                      :old-session-id (:old-session-id reset)
-                                      :carried-before
-                                      {:status :absent
-                                       :reason :seat-context-state-not-readable-without-invoke}
-                                      :reset-at reset-at}))
-                                 [[:author (:author opts)]
-                                  [:reviewer (:reviewer opts)]
-                                  [:repair-reviewer (:repair-reviewer opts)]]))
-                         opts)
-                  result (if commissioned?
-                           (click! {:config config :issuer-provenance issuer-provenance})
-                           (click! opts))
-                  admission-status
-                  (when admission
-                    (run4-admission/record-click!
-                     (get-in config [:run4 :admission-root])
-                     (get-in prepared [:admission-request :attempt-id]) result))
-                  response (cond-> result
-                             admission-status
-                             (assoc :run4/admission admission-status))]
-              (if (= :already-running (:rejected result))
-                (json-response 409 response)
-                (json-response 200 response)))))
+                                      :seat seat
+                                      :reset-error (:error reset)})))
+                                 {:agent-id seat
+                                  :role role
+                                  :old-session-id (:old-session-id reset)
+                                  :carried-before
+                                  {:status :absent
+                                   :reason :seat-context-state-not-readable-without-invoke}
+                                  :reset-at reset-at}))
+                             [[:author (:author opts)]
+                              [:reviewer (:reviewer opts)]
+                              [:repair-reviewer (:repair-reviewer opts)]]))
+                     opts)
+              result (if commissioned?
+                       (click! {:config config :issuer-provenance issuer-provenance})
+                       (click! opts))]
+          (if (= :already-running (:rejected result))
+            (json-response 409 result)
+            (json-response 200 result)))
         (catch Throwable throwable
           (let [data (ex-data throwable)]
             (json-response (or (:status data) 500)
