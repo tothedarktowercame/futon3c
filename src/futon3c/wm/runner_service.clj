@@ -16,9 +16,7 @@
             [futon3c.test-registry.local-port]
             [futon3c.wm.machinery-execution-cohort :as machinery-cohort]
             [futon3c.wm.meta-self-heal-adapters :as self-heal-adapters]
-            [futon3c.wm.ordinary-click-budget :as ordinary-budget]
-            [futon3c.wm.run4-historical-projection :as run4-historical]
-            [futon3c.wm.run4-terminal-projection :as run4-terminal])
+            [futon3c.wm.ordinary-click-budget :as ordinary-budget])
   (:import [java.security MessageDigest]
            [java.time Instant]
            [java.util UUID]
@@ -115,10 +113,6 @@
      {:click-acceptance-dir (str (io/file futon3c-repo "data" "wm-click-acceptances"))
       :click-run-binding-dir (str (io/file futon3c-repo "data" "wm-click-run-bindings"))
       :run-record-dir (str (io/file futon2-data "wm-runs"))
-      :run4-terminal-projection-dir
-      (str (io/file futon3c-repo "data" "wm-run4-terminal-projections"))
-      :run4-historical-projection-dir
-      (str (io/file futon3c-repo "data" "wm-run4-historical-projections"))
       :p4ng-repo p4ng-repo
       :futon2-repo futon2-repo
       :route-check-script (str (io/file futon2-repo "scripts" "wm_route_check.py"))})))
@@ -595,12 +589,6 @@
 
 (def ^:dynamic *run-record-dir*
   (:run-record-dir configured-serving-paths))
-
-(def ^:dynamic *run4-terminal-projection-dir*
-  (:run4-terminal-projection-dir configured-serving-paths))
-
-(def ^:dynamic *run4-historical-projection-dir*
-  (:run4-historical-projection-dir configured-serving-paths))
 
 (def ^:dynamic *resolve-var*
   "Resolver seam for tests. Production always delegates to requiring-resolve."
@@ -1154,11 +1142,7 @@
 
 (defn- persist-click-run-binding!
   [click-id result]
-  (let [terminal-projection (run4-terminal/persist!
-                             *run4-terminal-projection-dir* click-id result)
-        historical-projection (run4-historical/persist!
-                               *run4-historical-projection-dir* click-id result)
-        run-id (:run/id result)
+  (let [run-id (:run/id result)
         run-record-path (:run-record result)
         run-record-text (when run-record-path
                           (try (slurp run-record-path)
@@ -1166,16 +1150,6 @@
         run-record (when run-record-text
                      (try (edn/read-string run-record-text)
                           (catch Throwable _ nil)))
-        _ (when (and terminal-projection
-                     (not= (:source-sha256 terminal-projection)
-                           (digest/sha256 run-record-text)))
-            (throw (ex-info "RUN4 run-record changed before binding publication"
-                            {:error :run4-terminal-source-changed})))
-        _ (when (and historical-projection
-                     (not= (:source-sha256 historical-projection)
-                           (digest/sha256 run-record-text)))
-            (throw (ex-info "RUN4 historical run-record changed before binding publication"
-                            {:error :run4-historical-source-changed})))
         run-record-status
         (cond
           (nil? run-record-path) :absent
@@ -1253,13 +1227,7 @@
                           :identity-mismatch :run-record-identity-mismatch))
 
                  (seq duplicate-clicks)
-                 (assoc :duplicate-of-clicks duplicate-clicks)
-
-                 terminal-projection
-                 (assoc :run4/terminal-projection terminal-projection)
-
-                 historical-projection
-                 (assoc :run4/historical-projection historical-projection))
+                 (assoc :duplicate-of-clicks duplicate-clicks))
         target (io/file dir (str "click-run-binding-" (safe-id click-id) ".edn"))
         tmp (io/file dir (str "." (.getName target) "." (UUID/randomUUID) ".tmp"))
         renamed? (volatile! false)]
