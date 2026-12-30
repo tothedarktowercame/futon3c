@@ -10,8 +10,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TOKEN=$(cat .admintoken)
-curl -s -X POST localhost:6768/eval -H "x-admin-token: $TOKEN" \
+# The route probe below can answer 200 from a half-loaded namespace (on
+# 2026-12-30 the reload stopped at a var missing from an unreloaded
+# dependency, and the probe still passed), so the eval result is checked too.
+out=$(curl -s -X POST localhost:6768/eval -H "x-admin-token: $TOKEN" \
   -H 'Content-Type: text/plain' \
-  --data-binary "(require 'futon3c.transport.http :reload)" >/dev/null
+  --data-binary "(try (require 'futon3c.transport.http :reload) :reloaded (catch Throwable t (str \"RELOAD-FAILED: \" (.getMessage t) \" | \" (some-> t .getCause .getMessage))))")
+case "$out" in
+  *":value :reloaded"*) ;;
+  *) echo "reload failed: $out" >&2
+     echo "(a changed dependency may need reloading first, e.g. futon3c.agency.registry)" >&2
+     exit 1 ;;
+esac
 code=$(curl -s -o /dev/null -w '%{http_code}' localhost:7070/api/alpha/agents/claude-16/pouch)
 if [ "$code" = 200 ]; then echo "routes restored (pouch probe 200)"; else echo "pouch probe still $code" >&2; exit 1; fi
