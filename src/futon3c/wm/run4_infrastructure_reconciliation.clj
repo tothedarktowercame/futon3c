@@ -4,17 +4,12 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [futon2.aif.c-fold-config :as digest]
-            [futon3c.wm.run4-realized-recording :as recording]))
+            [futon2.aif.c-fold-config :as digest]))
 
 (defn- refuse! [reason]
   (throw (ex-info "RUN4 infrastructure reconciliation refused"
                   {:error :run4-infrastructure-reconciliation-refused
                    :reason reason})))
-
-(defn- safe-id? [value]
-  (and (string? value)
-       (boolean (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]{0,127}" value))))
 
 (defn- admission-content-digest [identity]
   (digest/sha256 (pr-str [(:series-id identity) (:trial-id identity)
@@ -123,29 +118,3 @@
      :identity identity
      :evidence (mapv #(select-keys % [:path :sha256])
                      (concat [started reservation click binding repair] cells))}))
-
-(defn publish!
-  "Recapture and validate all sources at publication. Caller-supplied records
-  are deliberately not an admission API."
-  [root roots identity paths]
-  (let [record (construct! roots identity paths)]
-    (when-not (and (.isDirectory (io/file root))
-                 (safe-id? (get-in record [:identity :controller-attempt-id]))
-                 (= :wm/run4-infrastructure-reconciliation-v1 (:schema record))
-                 (= :reconciliation-required (:state record))
-                 (= :unknown (:task-verdict record))
-                 (false? (:redispatch-permitted? record))
-                 (= 11 (count (:evidence record)))
-                 (every? #(and (string? (:path %))
-                               (re-matches #"[0-9a-f]{64}" (:sha256 %)))
-                         (:evidence record)))
-      (refuse! :invalid-publication))
-    (let [base (.getCanonicalFile (io/file root))
-          file (.getCanonicalFile
-                (io/file base (str (get-in record [:identity :controller-attempt-id])
-                                   ".reconciliation.edn")))]
-      (when-not (= (.getCanonicalPath base)
-                   (.getCanonicalPath (.getParentFile file)))
-        (refuse! :publication-outside-authority))
-      (recording/*append-immutable!* file record)
-      record)))
