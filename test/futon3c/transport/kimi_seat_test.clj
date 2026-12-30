@@ -124,6 +124,7 @@
         (is (= 500 (:status response)))
         (is (= "restore-failed" (:err response)))
         (is (= "kimi" (:type response)))
+        (is (re-find #"builder failed|factory returned nil" (str (:message response))))
         (is (nil? (reg/get-agent (:agent-id kimi))))))))
 
 (deftest a-competing-insert-wins-without-a-refresh

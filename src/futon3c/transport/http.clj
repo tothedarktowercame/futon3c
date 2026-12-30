@@ -5626,6 +5626,7 @@
           :else
           (let [sid-atom (make-session-id-atom initial-session-id session-file)
                 session-reset-fn (make-session-reset-fn session-file sid-atom)
+                factory-error (volatile! nil)
                 invoke-fn (when-not apparatus?
                             (try
                               (make-local-agent-invoke-fn
@@ -5644,6 +5645,7 @@
                                 :irc-send-fn (:irc-send-fn config)})
                               (catch Throwable e
                                 (println "[agent-restore] factory failed" agent-type agent-id (.getMessage e))
+                                (vreset! factory-error (or (.getMessage e) (.getName (class e))))
                                 nil)))
                 metadata (cond-> (merge {:auto-registered? true}
                                         (when (map? raw-metadata) raw-metadata))
@@ -5668,7 +5670,10 @@
               (json-response 500 {:ok false
                                   :err "restore-failed"
                                   :type (name agent-type)
-                                  :message (str "Could not build " (name agent-type) " invoke-fn for " agent-id)})
+                                  :message (str "Could not build " (name agent-type) " invoke-fn for " agent-id
+                                                (if-let [cause @factory-error]
+                                                  (str ": " cause)
+                                                  " (factory returned nil)"))})
               (if existing
                 (let [effective-session-id (or initial-session-id
                                                (:agent/session-id existing))
