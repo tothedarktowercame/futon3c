@@ -25,7 +25,7 @@
       (is (= 400 (:status (handler (request {:g-law "unknown"})))) )
       (is (= 2 (count @calls))))))
 
-(deftest supplied-task-reaches-runner-and-acceptance-record
+(deftest supplied-task-refused-before-runner-and-acceptance
   (let [handler (http/make-handler {})
         calls (atom [])
         request (fn [payload]
@@ -40,12 +40,14 @@
                   service/prepare-ordinary-click-opts identity
                   service/cast-preflight-refusal (constantly nil)
                   registry/reset-session! (constantly {:ok true})]
-      (is (= 200 (:status (handler (request {:task "M-x"})))))
-      (is (= {:id "M-x"} (:task (first @calls))))
-      (is (= "M-x" (get-in (first @calls) [:acceptance-payload :task])))
+      (let [response (handler (request {:task "M-x"}))]
+        (is (= 400 (:status response)))
+        (is (= "wm-click-hand-target-refused"
+               (:error (json/parse-string (:body response) true))))
+        (is (empty? @calls)))
       (is (= 200 (:status (handler (request {})))))
-      (is (not (contains? (second @calls) :task)))
-      (is (not (contains? (:acceptance-payload (second @calls)) :task))))))
+      (is (not (contains? (first @calls) :task)))
+      (is (not (contains? (:acceptance-payload (first @calls)) :task))))))
 
 (deftest aligned-authority-and-source-pins-cross-http-unchanged
   (let [handler (http/make-handler {})

@@ -108,8 +108,7 @@
                                       ;; This mirrors the production entry
                                       ;; shape, it does not bypass any guard.
                                       :acceptance-payload
-                                      {:trigger :duree-click-on-demand
-                                       :task "f4a-cold-boot-no-provider-witness"}
+                                      {:trigger :duree-click-on-demand}
                                       :meta-injury-ledger-path ledger-path
                                       :meta-repair-transaction-path transaction-path})}
                      (catch clojure.lang.ExceptionInfo e
