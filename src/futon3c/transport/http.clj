@@ -5235,15 +5235,40 @@
                                     agent-id)
                       :agent-id agent-id}))
 
+(def ^:private local-factory-types
+  #{:claude-platform :claude-platform-tools :claude :codex :zai :kimi :openai})
+
+(declare restore-agent!)
+
+(defn- registration-response [agent-id ws-bridge? result]
+  (cond
+    (= false (:ok result))
+    (json-response 409 {:ok false :err "duplicate-registration"
+                        :message (str "Agent already registered: " agent-id)
+                        :detail result})
+
+    (:agent/id result)
+    (json-response 201 {:ok true
+                        :agent-id (get-in result [:agent/id :id/value])
+                        :type (name (:agent/type result))
+                        :delivery-mode (name (:agent/delivery-mode result))
+                        :proxy false :ws-bridge ws-bridge?})
+
+    :else
+    (json-response 409 {:ok false :err "registration-failed"
+                        :message (str "Could not register: " agent-id)
+                        :detail result})))
+
 (defn- handle-agents-register
   "POST /api/alpha/agents — register an agent via HTTP.
    Body: {\"agent-id\": \"codex-1\", \"type\": \"codex\",
           \"origin-url\": \"http://...\", \"proxy\": true,
           \"ws-bridge\": true}
-   Local registration (no origin-url): default no-op invoke-fn.
+   Local seats use the restore factories. Types without a factory retain
+   the registration placeholder.
    Set ws-bridge=true to register with no local invoke-fn and use WS fallback.
    Proxy registration (with origin-url): invoke-fn forwards to origin Agency."
-  [request _config]
+  [request config]
   (let [payload (parse-json-map (read-body request))]
     (if (nil? payload)
       (json-response 400 {:ok false :err "invalid-json"
@@ -5290,6 +5315,9 @@
           (and (not origin-url)
                (federation/remote-homed-agent-id? agent-id))
           (remote-home-refusal-response agent-id)
+
+          (and (not proxy?) (not ws-bridge?) (local-factory-types agent-type))
+          (restore-agent! payload config {:capabilities capabilities :home-site home-site})
 
           :else
           (if (and proxy? origin-url (not (str/blank? origin-url)))
@@ -5341,22 +5369,7 @@
                            :metadata (cond-> {}
                                        ws-bridge? (assoc :ws-bridge? true)
                                        home-site (assoc :home-site (keyword home-site)))})]
-              (if (and (map? result) (= false (:ok result)))
-                (json-response 409 {:ok false
-                                    :err "duplicate-registration"
-                                    :message (str "Agent already registered: " agent-id)
-                                    :detail result})
-                (if (and (map? result) (:agent/id result))
-                  (json-response 201 {:ok true
-                                      :agent-id (get-in result [:agent/id :id/value])
-                                      :type (name (:agent/type result))
-                                      :delivery-mode (name (:agent/delivery-mode result))
-                                      :proxy false
-                                      :ws-bridge ws-bridge?})
-                  (json-response 409 {:ok false
-                                      :err "registration-failed"
-                                      :message (str "Could not register: " agent-id)
-                                      :detail result}))))))))))
+              (registration-response agent-id ws-bridge? result))))))))
 
 (defn- handle-agents-auto-register
   "POST /api/alpha/agents/auto — allocate and register next available agent.
@@ -5505,15 +5518,11 @@
                                         :err "registration-failed"
                                         :message (str "Could not register: " agent-id)}))))))))))))
 
-(defn- handle-agent-restore
-  "POST /api/alpha/agents/restore — rehydrate or refresh an exact agent identity.
-   Body: {\"agent-id\": \"claude-17\", \"type\": \"claude\", \"session-id\": \"...\",
-          \"session-file\": \"/tmp/futon-session-id-claude-17\", \"cwd\": \"...\",
-          \"emacs-socket\": \"server\"}
-   If the agent is already live, refresh its invoke-fn/session metadata.
-   If it is missing, recreate the exact identity instead of allocating a new one."
-  [request config]
-  (let [payload (parse-json-map (read-body request))]
+(defn- restore-agent!
+  "Build the same local seat for both endpoints. Plain registration supplies
+   registration options and can only insert, even if a concurrent request wins."
+  [payload config registration]
+  (let [register-only? (some? registration)]
     (if (nil? payload)
       (json-response 400 {:ok false :err "invalid-json"})
       (let [agent-id (some-> (or (:agent-id payload) (get payload "agent-id"))
@@ -5611,26 +5620,35 @@
           (federation/remote-homed-agent-id? agent-id)
           (remote-home-refusal-response agent-id)
 
+          (and register-only? existing)
+          (registration-response agent-id false (reg/duplicate-registration agent-id))
+
           :else
           (let [sid-atom (make-session-id-atom initial-session-id session-file)
                 session-reset-fn (make-session-reset-fn session-file sid-atom)
                 invoke-fn (when-not apparatus?
-                            (make-local-agent-invoke-fn
-                             agent-type
-                             {:agent-id agent-id
-                              :session-file session-file
-                              :initial-session-id initial-session-id
-                              :session-id-atom sid-atom
-                              :requested-cwd effective-cwd
-                              :emacs-socket emacs-socket
-                              :model model
-                              :sandbox sandbox
-                              :approval-policy approval-policy
-                              :memory-domain memory-domain
-                              :evidence-store (evidence-store-for-config config)
-                              :irc-send-fn (:irc-send-fn config)}))
+                            (try
+                              (make-local-agent-invoke-fn
+                               agent-type
+                               {:agent-id agent-id
+                                :session-file session-file
+                                :initial-session-id initial-session-id
+                                :session-id-atom sid-atom
+                                :requested-cwd effective-cwd
+                                :emacs-socket emacs-socket
+                                :model model
+                                :sandbox sandbox
+                                :approval-policy approval-policy
+                                :memory-domain memory-domain
+                                :evidence-store (evidence-store-for-config config)
+                                :irc-send-fn (:irc-send-fn config)})
+                              (catch Throwable e
+                                (println "[agent-restore] factory failed" agent-type agent-id (.getMessage e))
+                                nil)))
                 metadata (cond-> (merge {:auto-registered? true}
                                         (when (map? raw-metadata) raw-metadata))
+                           (:home-site registration)
+                           (assoc :home-site (keyword (:home-site registration)))
                            apparatus? (assoc :apparatus? true)
                            (= agent-type :codex) (assoc :require-execution? true)
                            session-file (assoc :session-file session-file)
@@ -5649,75 +5667,83 @@
             (if (and (nil? invoke-fn) (not apparatus?))
               (json-response 500 {:ok false
                                   :err "restore-failed"
-                                  :message (str "Could not build invoke-fn for " agent-id)})
-              (let [existing existing]
-                (when (and session-file initial-session-id)
-                  (spit session-file initial-session-id))
-                (if existing
-                  (let [effective-session-id (or initial-session-id
-                                                 (:agent/session-id existing))
-                        metadata* (cond-> (merge (or (:agent/metadata existing) {})
-                                                 metadata)
-                                    true (dissoc :remote? "remote?"
-                                                 :proxy? "proxy?"
-                                                 :remote-proxy? "remote-proxy?"
-                                                 :origin-url "origin-url"
-                                                 :ws-bridge? "ws-bridge?"
-                                                 :note "note")
-                                    (nil? campaign-id) (dissoc :campaign-id "campaign-id")
-                                    (nil? mission-id) (dissoc :mission-id "mission-id")
-                                    (nil? excursion-id) (dissoc :excursion-id "excursion-id"))
-                        result (reg/update-agent!
-                                agent-id
-                                :agent/type agent-type
-                                :agent/delivery-mode delivery-mode
-                                :agent/invoke-fn invoke-fn
-                                :agent/session-reset-fn session-reset-fn
-                                :agent/capabilities (get default-capabilities agent-type [])
-                                :agent/metadata metadata*
-                                :agent/session-id effective-session-id
-                                :agent/status (if restored-detached?
-                                                :restored
-                                                (:agent/status existing)))]
-                    (when (and session-file effective-session-id)
-                      (spit session-file effective-session-id))
-                    (if (and (map? result) (= false (:ok result)))
-                      (json-response 409 {:ok false
-                                          :err "restore-failed"
-                                          :message (str "Could not refresh: " agent-id)
-                                          :detail result})
-                      (json-response 200 {:ok true
-                                          :action "updated"
-                                          :agent-id agent-id
-                                          :type (name agent-type)
-                                          :session-id effective-session-id
-                                          :session-file session-file
-                                          :cwd effective-cwd})))
-                  (let [result (reg/register-agent!
-                                {:agent-id {:id/value agent-id :id/type :continuity}
-                                 :type agent-type
-                                 :delivery-mode delivery-mode
-                                 :invoke-fn invoke-fn
-                                 :session-reset-fn session-reset-fn
-                                 :capabilities (get default-capabilities agent-type [])
-                                 :metadata metadata})]
-                    (when (and (map? result) (:agent/id result))
-                      (when initial-session-id
-                        (reg/update-agent! agent-id :agent/session-id initial-session-id))
-                      (when restored-detached?
-                        (reg/update-agent! agent-id :agent/status :restored)))
-                    (if (and (map? result) (:agent/id result))
-                      (json-response 201 {:ok true
-                                          :action "registered"
-                                          :agent-id agent-id
-                                          :type (name agent-type)
-                                          :session-id initial-session-id
-                                          :session-file session-file
-                                          :cwd effective-cwd})
-                      (json-response 409 {:ok false
-                                          :err "restore-failed"
-                                          :message (str "Could not restore: " agent-id)
-                                          :detail result}))))))))))))
+                                  :type (name agent-type)
+                                  :message (str "Could not build " (name agent-type) " invoke-fn for " agent-id)})
+              (if existing
+                (let [effective-session-id (or initial-session-id
+                                               (:agent/session-id existing))
+                      metadata* (cond-> (merge (or (:agent/metadata existing) {})
+                                               metadata)
+                                  true (dissoc :remote? "remote?"
+                                               :proxy? "proxy?"
+                                               :remote-proxy? "remote-proxy?"
+                                               :origin-url "origin-url"
+                                               :ws-bridge? "ws-bridge?"
+                                               :note "note")
+                                  (nil? campaign-id) (dissoc :campaign-id "campaign-id")
+                                  (nil? mission-id) (dissoc :mission-id "mission-id")
+                                  (nil? excursion-id) (dissoc :excursion-id "excursion-id"))
+                      result (reg/update-agent!
+                              agent-id
+                              :agent/type agent-type
+                              :agent/delivery-mode delivery-mode
+                              :agent/invoke-fn invoke-fn
+                              :agent/session-reset-fn session-reset-fn
+                              :agent/capabilities (get default-capabilities agent-type [])
+                              :agent/metadata metadata*
+                              :agent/session-id effective-session-id
+                              :agent/status (if restored-detached?
+                                              :restored
+                                              (:agent/status existing)))]
+                  (when (and session-file effective-session-id)
+                    (spit session-file effective-session-id))
+                  (if (and (map? result) (= false (:ok result)))
+                    (json-response 409 {:ok false
+                                        :err "restore-failed"
+                                        :message (str "Could not refresh: " agent-id)
+                                        :detail result})
+                    (json-response 200 {:ok true
+                                        :action "updated"
+                                        :agent-id agent-id
+                                        :type (name agent-type)
+                                        :session-id effective-session-id
+                                        :session-file session-file
+                                        :cwd effective-cwd})))
+                (let [result (reg/register-agent!
+                              {:agent-id {:id/value agent-id :id/type :continuity}
+                               :type agent-type
+                               :delivery-mode delivery-mode
+                               :invoke-fn invoke-fn
+                               :session-reset-fn session-reset-fn
+                               :capabilities (or (:capabilities registration)
+                                                 (get default-capabilities agent-type []))
+                               :session-id initial-session-id
+                               :metadata metadata})]
+                  (when (and (map? result) (:agent/id result))
+                    (when (and session-file initial-session-id)
+                      (spit session-file initial-session-id))
+                    (when restored-detached?
+                      (reg/update-agent! agent-id :agent/status :restored)))
+                  (cond
+                    register-only? (registration-response agent-id false result)
+                    (:agent/id result)
+                    (json-response 201 {:ok true
+                                        :action "registered"
+                                        :agent-id agent-id
+                                        :type (name agent-type)
+                                        :session-id initial-session-id
+                                        :session-file session-file
+                                        :cwd effective-cwd})
+                    :else
+                    (json-response 409 {:ok false
+                                        :err "restore-failed"
+                                        :message (str "Could not restore: " agent-id)
+                                        :detail result})))))))))))
+
+(defn- handle-agent-restore
+  "POST /api/alpha/agents/restore — rehydrate or refresh an exact agent identity."
+  [request config]
+  (restore-agent! (parse-json-map (read-body request)) config nil))
 
 (defn- handle-agent-rebind
   "POST /api/alpha/agents/:id/rebind — update an agent's invoke-fn socket.

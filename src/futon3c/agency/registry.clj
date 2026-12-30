@@ -637,6 +637,14 @@
   [typed-id]
   (some? (get-agent typed-id)))
 
+(defn duplicate-registration
+  "The same refusal for an early duplicate check and the atomic registry insert."
+  [agent-id]
+  {:ok false
+   :error (make-social-error :duplicate-registration
+                             (str "Agent already registered: " agent-id)
+                             :existing-id agent-id)})
+
 (defn register-agent!
   "Register an agent with the registry.
 
@@ -718,12 +726,7 @@
       (swap! !registry
            (fn [m]
              (if (contains? m aid-val)
-               (do (reset! result
-                           {:ok false
-                            :error (make-social-error
-                                    :duplicate-registration
-                                    (str "Agent already registered: " aid-val)
-                                    :existing-id aid-val)})
+               (do (reset! result (duplicate-registration aid-val))
                    m)
                (if-let [owner (session-owner m aid-val session-id)]
                  (do (reset! result
