@@ -167,7 +167,6 @@
             [futon3c.blackboard :as bb]
             [futon3c.mfuton-mode :as mfuton-mode]
             [futon3c.wm.run4-attempt-admission :as run4-admission]
-            [futon3c.wm.run4-series-service :as run4-series-service]
             [futon3c.wm.run4-trusted-entry :as run4-entry]
             [futon3c.wm.ordinary-click-budget :as ordinary-budget]
             [meme.schema :as meme-schema]
@@ -11376,21 +11375,6 @@
                            {:error "wm-click-child-verdict-failed"
                             :message (.getMessage throwable)})))))))
 
-(defn- handle-wm-run4-series-step [request config]
-  (let [payload (parse-json-map (read-body request))]
-    (if (nil? payload)
-      (json-response 400 {:error "invalid-json"})
-      (try
-        (json-response 200
-                       (run4-series-service/step! config (:headers request) payload))
-        (catch Throwable throwable
-          (let [data (ex-data throwable)]
-            (json-response (or (:status data) 500)
-                           {:error (or (some-> (:error data) name)
-                                       "run4-series-step-failed")
-                            :reason (some-> (:reason data) name)
-                            :message (.getMessage throwable)})))))))
-
 (defn- pattern-card-caller [payload]
   ;; Agency's bell, invoke and cancellation write routes carry the initiating
   ;; identity in the body-level caller field. Pattern-card writes use the same
@@ -14313,9 +14297,6 @@
 
       (and (= :post method) (= "/api/alpha/wm/click/child-verdict" uri))
       (handle-wm-click-child-verdict request)
-
-      (and (= :post method) (= "/api/alpha/wm/run4/series/step" uri))
-      (handle-wm-run4-series-step request config)
 
       (and (= :get method) (= "/api/alpha/wm/click" uri))
       (handle-wm-click-status request)

@@ -138,38 +138,49 @@
     (nil? result) (assoc :state :reconciliation-required
                          :reason :reservation-exists-without-durable-click-result)))
 
-(defn reserve! [root {:keys [attempt-id identity]}]
+(defn- reservation-for [{:keys [attempt-id identity]}]
   (when-not (and (safe-id? attempt-id) (valid-identity? identity))
     (throw (ex-info "RUN4 attempt admission refused"
                     {:error :run4-attempt-identity-invalid :status 403})))
-  (with-store-lock
-    root
-    (fn [root-file]
-      (let [dir (io/file root-file attempt-id)
-            reservation-file (io/file dir "reservation.edn")
-            result-file (io/file dir "click-result.edn")
-            reservation {:schema :wm/run4-attempt-reservation-v1
-                         :attempt-id attempt-id :identity identity
-                         :content-sha256 (content-digest identity)}]
-        (if (.exists dir)
-          (let [existing (read-artifact reservation-file reservation-valid?)
-                result (when existing
-                         (read-artifact result-file #(result-valid? % attempt-id)))]
-            (when-not existing
-              (throw (ex-info "RUN4 orphan attempt directory"
-                              {:error :run4-attempt-state-corrupt :status 409
-                               :path (.getAbsolutePath dir)})))
-            (if (= reservation existing)
-              {:ok true :new? false
-               :admission (projection existing result true)}
-              {:ok false :status 409 :error :run4-attempt-content-conflict
-               :attempt-id attempt-id}))
-          (do
-            (*create-directory!* (.toPath dir))
-            (*fsync-directory!* (.toPath root-file))
-            (*atomic-write!* reservation-file reservation)
-            {:ok true :new? true
-             :admission (projection reservation nil false)}))))))
+  {:schema :wm/run4-attempt-reservation-v1
+   :attempt-id attempt-id :identity identity
+   :content-sha256 (content-digest identity)})
+
+(defn- existing-result [dir {:keys [attempt-id] :as reservation}]
+  (let [existing (read-artifact (io/file dir "reservation.edn") reservation-valid?)
+        result (when existing
+                 (read-artifact (io/file dir "click-result.edn")
+                                #(result-valid? % attempt-id)))]
+    (when-not existing
+      (throw (ex-info "RUN4 orphan attempt directory"
+                      {:error :run4-attempt-state-corrupt :status 409
+                       :path (.getAbsolutePath dir)})))
+    (if (= reservation existing)
+      {:ok true :new? false :admission (projection existing result true)}
+      {:ok false :status 409 :error :run4-attempt-content-conflict
+       :attempt-id attempt-id})))
+
+(defn read-existing!
+  "Read immutable admission artifacts without taking a write lock or reserving."
+  [root request]
+  (let [reservation (reservation-for request)]
+    (existing-result (io/file (canonical-root root) (:attempt-id reservation))
+                     reservation)))
+
+(defn reserve! [root {:keys [attempt-id] :as request}]
+  (let [reservation (reservation-for request)]
+    (with-store-lock
+      root
+      (fn [root-file]
+        (let [dir (io/file root-file attempt-id)]
+          (if (.exists dir)
+            (existing-result dir reservation)
+            (do
+              (*create-directory!* (.toPath dir))
+              (*fsync-directory!* (.toPath root-file))
+              (*atomic-write!* (io/file dir "reservation.edn") reservation)
+              {:ok true :new? true
+               :admission (projection reservation nil false)})))))))
 
 (defn record-click! [root attempt-id result]
   (when-not (safe-id? attempt-id)

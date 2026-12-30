@@ -270,26 +270,3 @@
                             :repair-status :awaiting-validation
                             :infrastructure :unknown
                             :production-successor-required? true}}))))))
-
-(defn persist-observation!
-  "Persist an observational historical admission. It is not a task terminal."
-  [root bundle]
-  (when-not (and (string? root) (.isDirectory (io/file root))
-                 (= :wm/run4-historical-admission-bundle-v1 (:schema bundle)))
-    (refuse! :invalid-observation))
-  (let [attempt (:attempt-id bundle)]
-    (when-not (and (nonblank? attempt)
-                   (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]{0,127}" attempt))
-      (refuse! :invalid-observation-identity))
-    (let [value {:schema :wm/run4-historical-admission-observation-v1
-                 :attempt-id attempt :identity (:identity bundle)
-                 :click-id (get-in bundle [:started :click-id])
-                 :run-id (get-in bundle [:projection :run/id])
-                 :repair (get-in bundle [:projection :repair])
-                 :task-verdict :unknown
-                 :controller-state :awaiting-terminal-evidence
-                 :visibility {:stage "review" :result "pending"
-                              :reason "historical repair awaiting validation"}}
-          file (io/file root (str "run4-historical-observation-" attempt ".edn"))]
-      (recording/publish-immutable! file value)
-      {:path (.getAbsolutePath file) :sha256 (digest/sha256 (pr-str value))})))
