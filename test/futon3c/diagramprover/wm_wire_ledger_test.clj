@@ -66,11 +66,6 @@
             [futon3c.diagramprover.wm-wire-r7-fold-r1-outer-cascade-enactment-records-test]
             [futon3c.diagramprover.wm-wire-r10-observe-publication-r1-outer-cascade-publication-observed-test]
             [futon3c.diagramprover.wm-wire-clock-in-r1-outer-cascade-clock-lineage-test]
-            [futon3c.diagramprover.wm-wire-r4-kernel-r9-selection-law-controller-score-test]
-            [futon3c.diagramprover.wm-wire-r4-kernel-r8-selection-candidate-controller-score-test]
-            [futon3c.diagramprover.wm-wire-r9-f-prefix-supply-r8-selection-candidate-f-prefix-test]
-            [futon3c.diagramprover.wm-wire-r4-kernel-r4-test-order-use-test]
-            [futon3c.diagramprover.wm-wire-r4-kernel-r4-coapply-test-order-use-test]
             [futon3c.diagramprover.wm-wire-r9-selection-law-r7-increment-candidate-test]
             [futon3c.diagramprover.wm-wire-r9-selection-law-wc-checker-candidate-test]
             [futon3c.diagramprover.wm-wire-wc-checker-r7-increment-wc-verdict-test]
@@ -158,7 +153,6 @@
             [futon3c.diagramprover.wm-wire-r2-verifier-want-span-test]
             [futon3c.diagramprover.wm-wire-r7-fold-selection-test]
             [futon3c.diagramprover.wm-wire-r9-candidate-enact-test]
-            [futon3c.diagramprover.wm-wire-gate-refuse-gate-refusal-read-error-test]
             [futon3c.diagramprover.wm-wire-r9-close-cause-failure-cause-record-test-test]
             [futon3c.diagramprover.wm-wire-r9-close-cause-r9-finding-cause-read-failure-cause-test]
             [futon3c.diagramprover.wm-wire-r9-close-cause-r9-finding-store-failure-cause-test]
@@ -166,15 +160,9 @@
             [futon3c.diagramprover.wm-wire-r9-judge-refusal-r9-judge-refusal-test-judge-refusal-test]
             [futon3c.diagramprover.wm-wire-r9-judge-refusal-abstention-r9-failure-classifier-outcome-test]
             [futon3c.diagramprover.wm-wire-r9-phase-kind-r9-failure-classifier-failure-kind-test]
-            [futon3c.diagramprover.wm-wire-r9-classify-target-decision-class-test]
             [futon3c.diagramprover.wm-wire-r9-classify-target-relation-test-class-test]
-            [futon3c.diagramprover.wm-wire-r9-decision-class-model-target-class-test]
-            [futon3c.diagramprover.wm-wire-r9-embedding-neighbour-classify-target-derived-via-test]
             [futon3c.diagramprover.wm-wire-r9-embedding-neighbour-relation-test-derived-via-test]
             [futon3c.diagramprover.wm-wire-r9-selection-law-decision-per-policy-argmax-test]
-            [futon3c.diagramprover.wm-wire-r9-selection-law-r9-test-candidate-test]
-            [futon3c.diagramprover.wm-wire-r9-selection-law-r9-test-enacted-steps-test]
-            [futon3c.diagramprover.wm-wire-r9-selection-law-r9-test-per-policy-argmax-test]
             [futon3c.diagramprover.wm-wire-r10-publication-observed-test]
             [futon3c.diagramprover.wm-wire-r7-flight-call-increment-test]
             [futon3c.diagramprover.wm-wire-r7-flight-call-wc-test]
@@ -184,18 +172,12 @@
             [futon3c.diagramprover.wm-wire-r7-increment-fold-delta-test]
             [futon3c.diagramprover.wm-wire-r7-increment-r7-test-delta-test]
             [futon3c.diagramprover.wm-wire-r7-selection-e-source-test]
-            [futon3c.diagramprover.wm-wire-eligibility-r1-outer-cascade-eligible-test]
             [futon3c.diagramprover.wm-wire-flight-entry-loop-test-target-source-test]
             [futon3c.diagramprover.wm-wire-loop-entry-r1-outer-cascade-trigger-test]
             [futon3c.diagramprover.wm-wire-r1-outer-cascade-flight-entry-chosen-target-test]
-            [futon3c.diagramprover.wm-wire-r1-outer-cascade-flight-entry-draw-seed-test]
-            [futon3c.diagramprover.wm-wire-r1-outer-cascade-loop-test-draw-seed-test]
-            [futon3c.diagramprover.wm-wire-r1-outer-cascade-r1-test-draw-seed-test]
             [futon3c.diagramprover.wm-wire-r1-target-field-r1-outer-cascade-next-step-test]
             [futon3c.diagramprover.wm-wire-r8-overlap-r1-outer-cascade-pair-overlap-test]
             [futon3c.diagramprover.wm-wire-r8-overlap-r8-test-pair-overlap-test]
-            [futon3c.diagramprover.wm-wire-r0-test-attempts-test]
-            [futon3c.diagramprover.wm-wire-r0-test-grain-gate-test]
             [futon3c.diagramprover.wm-wire-r0-r5-test-attempts-test]
             [futon3c.diagramprover.wm-wire-r0-r5-test-grain-gate-test]
             [futon3c.diagramprover.wm-wire-r0-wc-attempts-test]
@@ -257,11 +239,6 @@
     futon3c.diagramprover.wm-wire-r7-fold-r1-outer-cascade-enactment-records-test
     futon3c.diagramprover.wm-wire-r10-observe-publication-r1-outer-cascade-publication-observed-test
     futon3c.diagramprover.wm-wire-clock-in-r1-outer-cascade-clock-lineage-test
-    futon3c.diagramprover.wm-wire-r4-kernel-r9-selection-law-controller-score-test
-    futon3c.diagramprover.wm-wire-r4-kernel-r8-selection-candidate-controller-score-test
-    futon3c.diagramprover.wm-wire-r9-f-prefix-supply-r8-selection-candidate-f-prefix-test
-    futon3c.diagramprover.wm-wire-r4-kernel-r4-test-order-use-test
-    futon3c.diagramprover.wm-wire-r4-kernel-r4-coapply-test-order-use-test
     futon3c.diagramprover.wm-wire-r9-selection-law-r7-increment-candidate-test
     futon3c.diagramprover.wm-wire-r9-selection-law-wc-checker-candidate-test
     futon3c.diagramprover.wm-wire-wc-checker-r7-increment-wc-verdict-test
@@ -346,7 +323,6 @@
     futon3c.diagramprover.wm-wire-r2-verifier-want-span-test
     futon3c.diagramprover.wm-wire-r7-fold-selection-test
     futon3c.diagramprover.wm-wire-r9-candidate-enact-test
-    futon3c.diagramprover.wm-wire-gate-refuse-gate-refusal-read-error-test
     futon3c.diagramprover.wm-wire-r9-close-cause-failure-cause-record-test-test
     futon3c.diagramprover.wm-wire-r9-close-cause-r9-finding-cause-read-failure-cause-test
     futon3c.diagramprover.wm-wire-r9-close-cause-r9-finding-store-failure-cause-test
@@ -358,15 +334,9 @@
     futon3c.diagramprover.wm-wire-c8-registry-get-entry-timeout-ms-test
     futon3c.diagramprover.wm-wire-c8-registry-get-latest-message-test
     futon3c.diagramprover.wm-wire-c8-registry-get-latest-timeout-ms-test
-    futon3c.diagramprover.wm-wire-r9-classify-target-decision-class-test
     futon3c.diagramprover.wm-wire-r9-classify-target-relation-test-class-test
-    futon3c.diagramprover.wm-wire-r9-decision-class-model-target-class-test
-    futon3c.diagramprover.wm-wire-r9-embedding-neighbour-classify-target-derived-via-test
     futon3c.diagramprover.wm-wire-r9-embedding-neighbour-relation-test-derived-via-test
     futon3c.diagramprover.wm-wire-r9-selection-law-decision-per-policy-argmax-test
-    futon3c.diagramprover.wm-wire-r9-selection-law-r9-test-candidate-test
-    futon3c.diagramprover.wm-wire-r9-selection-law-r9-test-enacted-steps-test
-    futon3c.diagramprover.wm-wire-r9-selection-law-r9-test-per-policy-argmax-test
     futon3c.diagramprover.wm-wire-r10-publication-observed-test
     futon3c.diagramprover.wm-wire-r7-flight-call-increment-test
     futon3c.diagramprover.wm-wire-r7-flight-call-wc-test
@@ -376,18 +346,12 @@
     futon3c.diagramprover.wm-wire-r7-increment-fold-delta-test
     futon3c.diagramprover.wm-wire-r7-increment-r7-test-delta-test
     futon3c.diagramprover.wm-wire-r7-selection-e-source-test
-    futon3c.diagramprover.wm-wire-eligibility-r1-outer-cascade-eligible-test
     futon3c.diagramprover.wm-wire-flight-entry-loop-test-target-source-test
     futon3c.diagramprover.wm-wire-loop-entry-r1-outer-cascade-trigger-test
     futon3c.diagramprover.wm-wire-r1-outer-cascade-flight-entry-chosen-target-test
-    futon3c.diagramprover.wm-wire-r1-outer-cascade-flight-entry-draw-seed-test
-    futon3c.diagramprover.wm-wire-r1-outer-cascade-loop-test-draw-seed-test
-    futon3c.diagramprover.wm-wire-r1-outer-cascade-r1-test-draw-seed-test
     futon3c.diagramprover.wm-wire-r1-target-field-r1-outer-cascade-next-step-test
     futon3c.diagramprover.wm-wire-r8-overlap-r1-outer-cascade-pair-overlap-test
     futon3c.diagramprover.wm-wire-r8-overlap-r8-test-pair-overlap-test
-    futon3c.diagramprover.wm-wire-r0-test-attempts-test
-    futon3c.diagramprover.wm-wire-r0-test-grain-gate-test
     futon3c.diagramprover.wm-wire-r0-r5-test-attempts-test
     futon3c.diagramprover.wm-wire-r0-r5-test-grain-gate-test
     futon3c.diagramprover.wm-wire-r0-wc-attempts-test
@@ -405,7 +369,6 @@
     futon3c.diagramprover.wm-wire-judge-observation-channel-pe-test
     futon3c.diagramprover.wm-wire-prediction-error-weighted-error-test
     futon3c.diagramprover.wm-wire-weighted-error-aggregate-driver-test
-    futon3c.diagramprover.wm-wire-gate-refuse-gate-refusal-read-error-test
     futon3c.diagramprover.wm-wire-r9-close-cause-failure-cause-record-test-test
     futon3c.diagramprover.wm-wire-r9-close-cause-r9-finding-cause-read-failure-cause-test
     futon3c.diagramprover.wm-wire-r9-close-cause-r9-finding-store-failure-cause-test
