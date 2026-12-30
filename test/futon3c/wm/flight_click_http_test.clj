@@ -67,7 +67,9 @@
     (doseq [payload [{} {:aligned-authority nil}
                      {:aligned-authority (dissoc complete :lean-revision)}
                      {:aligned-authority (assoc complete :hazel-engine-revision "")}
-                     {:aligned-authority (assoc complete :hazel-rooms-revision 42)}]]
+                     {:aligned-authority (assoc complete :hazel-rooms-revision 42)}
+                     ;; two faults: the envelope refusal wins and no admission runs
+                     {:trigger "custom-operator-trigger"}]]
       (let [{:keys [status body calls]} (observe-http payload)]
         (is (= 400 status))
         (is (= "wm-aligned-authority-incomplete" (:error body)))
