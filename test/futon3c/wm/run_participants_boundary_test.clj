@@ -4,9 +4,14 @@
             [futon2.aif.run-participants :as participants]
             [futon2.aif.run-participants-test :as fixture]
             [futon3c.transport.http :as http]
+            [futon3c.agency.registry :as reg]
+            [futon2.aif.hermetic-repair-fixture :as hermetic]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.machinery-execution-cohort :as machinery]
             [futon3c.wm.ordinary-click-budget :as budget]
             [futon3c.wm.runner-service :as service]))
+
+(clojure.test/use-fixtures :once hermetic/with-hermetic-stores)
 
 (defn boundary-record [payload drop-provenance?]
   (let [record (atom nil)
@@ -15,16 +20,20 @@
         persist (fn [opts] (reset! record (fixture/write-record opts)) {:outcome :incomplete})]
     (with-redefs-fn
       {#'machinery/apply-binding identity
+       #'reg/reset-session! (constantly {:ok true})
+       #'service/persist-click-state! (fn [& _] nil)
+       #'service/acquire-medic-authority (fn [opts _] opts)
        #'service/phase-sink (fn [& _] (constantly nil))
        #'service/close-click! (fn [& _] nil)
        #'service/fail-click! (fn [_ _ e] (throw e))
        #'budget/consume! (fn [& args] (swap! consumed conj args))
        #'service/click!
        (fn [opts]
-         ;; Exercise the real synchronous worker handoff. Its readiness
-         ;; admission callback owns budget consumption.
-         (#'service/run-click! "test-click" "test-time"
-          (cond-> opts drop-provenance? (dissoc :issuer-provenance))
+         ;; Reproduce acceptance's issue callback before the synchronous worker handoff.
+         ((:ordinary-click/issue! opts) "test-click" "test-time")
+         (#'service/run-click! "test-click"
+          (cond-> (assoc opts :run-id "2026-12-30-12345678-1234-4234-8234-123456789abc")
+            drop-provenance? (dissoc :issuer-provenance))
           (promise) (promise))
          {:started true})}
       (fn []
@@ -35,13 +44,16 @@
                       futon2.aif.full-loop-runtime/run-opportunity!
                       (fn [opts]
                         ((:readiness-admitted-fn opts))
-                        (persist opts))))
+                        (persist opts))
+                      nil))
                   service/*roster-fn*
                   (fn [_]
-                    {:codex-1 {:status "idle" :invoke-ready? true}
-                     :zai-1 {:status "idle" :invoke-ready? true}})]
-          (is (= 200 (:status (handler {:request-method :post :uri "/api/alpha/wm/click"
-                                       :body (json/generate-string payload)})))))))
+                    {:wm-author {:status "idle" :invoke-ready? true}
+                     :wm-reviewer {:status "idle" :invoke-ready? true}})]
+          (let [response (handler {:request-method :post :uri "/api/alpha/wm/click"
+                                   :body (json/generate-string
+                                          (assoc payload :aligned-authority fixture-authority))})]
+            (is (= 200 (:status response)) (pr-str response))))))
     {:record @record :consumed @consumed}))
 
 (deftest issuer-survives-http-worker-writer

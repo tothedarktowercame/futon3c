@@ -9,6 +9,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.ordinary-click-budget :as budget]
             [futon3c.wm.runner-service :as service]
             [futon3c.agency.registry :as reg]
@@ -89,7 +90,7 @@
                   reg/clear-external-invoke! (fn [& _])]
       (reset! service/!status service/initial-status)
       (let [response (h {:request-method :post :uri "/api/alpha/wm/click"
-                         :body (json/generate-string body)})]
+                         :body (json/generate-string (assoc body :aligned-authority fixture-authority))})]
         [response (json/parse-string (:body response) true)]))))
 
 (defn- with-fixture [f]
@@ -101,7 +102,21 @@
         before (mapv (fn [p] (count (filter #(.isFile %) (file-seq (io/file p))))) production)
         h (http/make-handler {})]
     (with-hermetic-stores
-      (fn [] (f h root)))
+      (fn []
+        (reg/reset-registry!)
+        (doseq [seat (concat (vals cast-seats) ["wm-author" "wm-reviewer"])]
+          (reg/register-agent! {:agent-id seat :type :mock :capabilities []
+                                :invoke-fn (fn [& _] (throw (ex-info "Unexpected cast invocation" {})))}))
+        (binding [service/*source-readiness* (constantly {:status :current})
+                  service/*click-run-binding-dir* (str root)
+                  service/*click-acceptance-dir* (str root "/acceptances")
+                  service/*launch-route-check!* (fn [& _] {:id "bg-fixture"})]
+          (with-redefs [cohort/apply-binding identity]
+            (try
+              (f h root)
+              (finally
+                (when-let [click-id (:click-id (service/status))]
+                  (service/await-click! click-id))))))))
     (is (= before (mapv (fn [p] (count (filter #(.isFile %) (file-seq (io/file p))))) production))
         "the production stores are untouched")))
 
@@ -215,7 +230,8 @@
            (reset! service/!status service/initial-status)
            (let [response (h {:request-method :post :uri "/api/alpha/wm/click"
                               :body (json/generate-string
-                                     {:trigger "duree-click-on-demand"})})
+                                     {:trigger "duree-click-on-demand"
+                                      :aligned-authority fixture-authority})})
                  body (json/parse-string (:body response) true)]
              (is (= 409 (:status response)) (pr-str body))
              (is (= "wm-click-cast-not-admitted" (:error body)))
@@ -245,7 +261,8 @@
                   (with-redefs [cohort/apply-binding identity]
                     (let [response (h {:request-method :post :uri "/api/alpha/wm/click"
                                        :body (json/generate-string
-                                              (assoc cast-seats :trigger "duree-click-on-demand"))})]
+                                              (assoc cast-seats :trigger "duree-click-on-demand"
+                                                     :aligned-authority fixture-authority))})]
                              [response (json/parse-string (:body response) true)])))]
        (is (= 503 (:status response)) (pr-str body))
        (is (= "wm-click-roster-unavailable" (:error body)))

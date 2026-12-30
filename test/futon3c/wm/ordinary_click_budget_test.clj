@@ -4,12 +4,11 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.ordinary-click-budget :as budget]
             [futon3c.wm.runner-service :as service]
-            #_{:clj-kondo/ignore [:unused-namespace]}
             [futon3c.agency.registry :as reg]
             [futon3c.wm.r10-click-adapter :as r10]
-            #_{:clj-kondo/ignore [:unused-namespace]}
             [futon3c.wm.machinery-execution-cohort :as cohort]
             #_{:clj-kondo/ignore [:unused-namespace]}
             [futon2.aif.hermetic-repair-fixture :as hermetic-fixture]))
@@ -129,7 +128,15 @@
   (let [h (http/make-handler {}) calls (atom 0)]
     (reset! service/!status (assoc service/initial-status :running? true :click-id "in-flight"))
     (try
-      (with-redefs [budget/consume! (fn [& _] (swap! calls inc))]
-        (is (= 409 (:status (h {:request-method :post :uri "/api/alpha/wm/click" :body "{}"}))))
-        (is (zero? @calls)))
+      (with-redefs [cohort/apply-binding identity
+                    service/meta-self-heal-preflight! identity
+                    service/*resolve-var* (constantly nil)
+                    service/prepare-ordinary-click-opts identity
+                    service/cast-preflight-refusal (constantly nil)
+                    reg/reset-session! (constantly {:ok true})
+                    budget/consume! (fn [& _] (swap! calls inc))]
+        (let [response (h {:request-method :post :uri "/api/alpha/wm/click"
+                           :body (json/generate-string {:aligned-authority fixture-authority})})]
+          (is (= 409 (:status response)) (pr-str response))
+          (is (zero? @calls))))
       (finally (reset! service/!status service/initial-status)))))

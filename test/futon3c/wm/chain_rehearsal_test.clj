@@ -12,6 +12,7 @@
             [futon3c.agency.registry :as reg]
             [futon3c.social.test-fixtures :as fix]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.code-identity :as identity]
             [futon3c.wm.runner-service :as service]
             [futon3c.wm.ordinary-click-budget :as budget]
@@ -116,7 +117,8 @@
       (let [h (handler)
             observe! (resolve 'checks.wm-click-resource-observer/observe!)]
         (reset! observed-receipt
-                (observe! {:payload {:author "wm-author"
+                (observe! {:payload {:aligned-authority fixture-authority
+                                     :author "wm-author"
                                      :reviewer "wm-reviewer"}
                            :post-click #(json/parse-string
                                          (:body (h {:request-method :post

@@ -9,6 +9,7 @@
             [futon3c.agency.registry :as reg]
             [futon3c.social.test-fixtures :as fix]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.runner-service :as service]
             [futon3c.wm.meta-self-heal-adapters :as self-heal-adapters]
             [futon3c.wm.ordinary-click-budget :as budget]
@@ -26,11 +27,6 @@
       (is (= :completed (:status completion))
           (str "runner fixture did not join actual worker completion: "
                (pr-str completion))))))
-
-(def ^:private fixture-authority
-  {:lean-revision "fixture-lean"
-   :hazel-engine-revision "fixture-engine"
-   :hazel-rooms-revision "fixture-rooms"})
 
 (def ^:private park-cast
   {:author "zai-2" :reviewer "codex-2" :repair-reviewer "codex-1"})
