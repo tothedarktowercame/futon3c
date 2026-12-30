@@ -11158,7 +11158,14 @@
     (if (nil? payload)
       (json-response 400 {:error "invalid-json"})
       (try
-        (let [issuer-provenance {:status :present
+        (let [ordinary? (and (not (true? (:r10-commissioned payload)))
+                             (not (contains? payload :run4-pin-ref)))
+              _ (when ordinary?
+                  (when-let [refusal ((requiring-resolve
+                                       'futon3c.wm.runner-service/ordinary-hand-target-refusal)
+                                      payload)]
+                    (throw (ex-info "WM click refused: caller-supplied target" refusal))))
+              issuer-provenance {:status :present
                                  :identity (if (nonblank-string? (:issuing-caller payload))
                                              (:issuing-caller payload)
                                              :caller-unknown)
@@ -11187,9 +11194,6 @@
                      (nonblank-string? (:repair-reviewer payload))
                      (assoc :repair-reviewer (:repair-reviewer payload))
 
-                     (nonblank-string? (:task payload))
-                     (assoc :task {:id (:task payload)})
-
                      (contains? payload :run-id)
                      (assoc :run-id (:run-id payload))
 
@@ -11210,26 +11214,12 @@
                      (assoc :trigger (keyword (:trigger payload)))
 
                      (true? (:measured-acquisition payload))
-                     (assoc :measured-acquisition? true)
-
-                     ;; A flight (futon2.aif.flight): the click assembles
-                     ;; only the flight's target with the flight's wants.
-                     ;; Sent as an EDN string so keyword tokens survive the
-                     ;; JSON boundary; read with clojure.edn (no eval).
-                     (nonblank-string? (:flight-edn payload))
-                     (assoc :flight (let [f (edn/read-string (:flight-edn payload))]
-                                      (when-not (and (map? f) (nonblank-string? (:target f))
-                                                     (vector? (:wants f)))
-                                        (throw (ex-info "flight-edn must be a map with :target and :wants"
-                                                        {:status 400 :error :invalid-flight-edn})))
-                                      f)))
+                     (assoc :measured-acquisition? true))
               _ (when (and (true? (:r10-commissioned payload))
                            (contains? payload :run4-pin-ref))
                   (throw (ex-info "R10 commissioned click cannot carry a RUN4 pin"
                                   {:status 400
                                    :error :r10-commissioned-with-run4-pin-ref})))
-              ordinary? (and (not (true? (:r10-commissioned payload)))
-                             (not (contains? payload :run4-pin-ref)))
               ;; Ordinary-trigger admission precedes RUN4 reservation, cast
               ;; resolution, click-id allocation, running-state publication,
               ;; worker creation and the ration callback.  The runner repeats
@@ -11268,9 +11258,8 @@
                               (assoc :acceptance-payload
                                      (select-keys payload
                                                   [:author :reviewer :repair-reviewer
-                                                   :task
                                                    :run-id :trigger :measured-acquisition
-                                                   :flight-edn :issuing-caller :g-law :interpretation-seats
+                                                   :issuing-caller :g-law :interpretation-seats
                                                    :aligned-authority :aligned-source-pins])))
                   ;; Ordinary clicks without an explicit cast acquire one
                   ;; from the live Agency roster before their ration is
@@ -11352,7 +11341,7 @@
                                                         :unready :cause :trigger :run-id :format
                                                         :run-record :prior-click-ids
                                                         :role :seat :reset-error
-                                                        :accepted-triggers])})))))))
+                                                        :accepted-triggers :fields])})))))))
 
 (defn- handle-wm-click-status
   [request]

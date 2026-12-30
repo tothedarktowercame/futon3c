@@ -34,6 +34,17 @@
    contracts and do not consult this declaration."
   #{:duree-click-on-demand})
 
+(defn ordinary-hand-target-refusal
+  "Check the submitted keys and any retained acceptance payload before
+   decoding or replacing either. Even a blank or nil field is supplied."
+  [opts]
+  (let [payload (:acceptance-payload opts)
+        fields (filterv #(or (contains? opts %)
+                             (and (map? payload) (contains? payload %)))
+                        [:task :flight-edn :flight])]
+    (when (seq fields)
+      {:status 400 :error :wm-click-hand-target-refused :fields fields})))
+
 (defn admit-ordinary-click-trigger!
   "Return OPTS with its ordinary trigger normalized, or throw before click
    lifecycle state exists.  A missing trigger denotes the ordinary on-demand
@@ -1586,6 +1597,10 @@
   parent click, and the child gets its own from the Futon2 runner."
   ([opts retry] (retry-child-opts opts retry nil))
   ([opts retry parent-click-id]
+   ;; Replacing the parent's acceptance payload must not erase a refusal.
+   (when-let [refusal (or (ordinary-hand-target-refusal opts)
+                          (ordinary-hand-target-refusal retry))]
+     (throw (ex-info "WM retry refused: caller-supplied target" refusal)))
    (cond-> (-> opts
                       (dissoc :ordinary-click/issue! :idempotency-key :run-id)
                       (assoc :accepted-click-id (:retry-click retry)
@@ -1638,12 +1653,18 @@
     ;; single-flight acquisition from inside the parent opportunity.
     (when-let [retry (peek @!post-release-retries)]
       (swap! !post-release-retries pop)
-      (bind-child! click-id retry)
-      (future
-        (try
-          (click! (retry-child-opts opts retry click-id))
-          (catch Throwable t
-            (println "[wm-self-heal] queued retry launch failed" (ex-message t))))))))
+      (try
+        (let [child-opts (retry-child-opts opts retry click-id)]
+          (bind-child! click-id retry)
+          (future
+            (try
+              (click! child-opts)
+              (catch Throwable t
+                (println "[wm-self-heal] queued retry launch failed" (ex-message t))))))
+        (catch clojure.lang.ExceptionInfo e
+          (if (= :wm-click-hand-target-refused (:error (ex-data e)))
+            (println "[wm-self-heal] queued retry refused" (pr-str (ex-data e)))
+            (throw e)))))))
 
 (defn- fail-click!
   [agent-id click-id throwable]
@@ -1749,6 +1770,10 @@
    running, returns {:rejected :already-running :click-id ...} without
    starting another thread."
   [opts]
+  ;; A retry drops the issue callback. Check the original submission before
+  ;; trigger admission, authority lookup and even an idempotency hit.
+  (when-let [refusal (ordinary-hand-target-refusal opts)]
+    (throw (ex-info "WM click refused: caller-supplied target" refusal)))
   ;; The issue callback identifies the rationed ordinary path.  Validate it
   ;; before reading or mutating !status, allocating an id, publishing registry
   ;; state, starting a worker, or giving the callback any chance to consume.
