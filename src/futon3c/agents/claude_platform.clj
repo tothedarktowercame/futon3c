@@ -95,7 +95,17 @@
         status (.statusCode response)
         parsed (json/parse-string (.body response) true)]
     (when-not (<= 200 status 299)
-      (throw (ex-info "Claude Platform request failed" {:status status :body parsed})))
+      ;; A rate limit or an exhausted credit balance is the provider's quota:
+      ;; type it so whistle callers fail over (E-usage-hacking-handoffs,
+      ;; 2026-12-30: 539 馬 readings were lost as untyped "request failed").
+      (let [message (str (get-in parsed [:error :message]))
+            quota? (or (= 429 status)
+                       (= "rate_limit_error" (get-in parsed [:error :type]))
+                       (re-find #"(?i)credit balance|billing|spend limit" message))]
+        (throw (ex-info (str "Claude Platform request failed (HTTP " status
+                             (when-not (str/blank? message) (str ": " message)) ")")
+                        (cond-> {:status status :body parsed}
+                          quota? (assoc :error/code :provider/quota))))))
     {:text (->> (:content parsed)
                 (filter #(= "text" (:type %)))
                 (map :text)

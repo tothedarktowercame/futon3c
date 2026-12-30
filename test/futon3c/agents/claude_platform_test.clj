@@ -164,3 +164,38 @@
      "read" nil)
     (is (= {:type "between_tools"} (:thinking (first @seen))))
     (is (nil? (:thinking (second @seen))))))
+
+(defn- refusing-server
+  "A local HTTP server that answers every POST with STATUS and BODY."
+  [status body]
+  (doto (com.sun.net.httpserver.HttpServer/create
+         (java.net.InetSocketAddress. "127.0.0.1" 0) 0)
+    (.createContext "/" (reify com.sun.net.httpserver.HttpHandler
+                          (handle [_ ex]
+                            (let [bytes (.getBytes ^String (json/generate-string body) "UTF-8")]
+                              (.sendResponseHeaders ex (int status) (long (alength bytes)))
+                              (with-open [o (.getResponseBody ex)] (.write o bytes))))))
+    (.start)))
+
+(defn- call-refused [status body]
+  (let [server (refusing-server status body)]
+    (try
+      (try (platform/call! {:api-key "k" :model "claude-haiku-4-5" :prompt "p" :max-tokens 8
+                            :url (str "http://127.0.0.1:" (.getPort (.getAddress server)) "/v1/messages")})
+           nil
+           (catch clojure.lang.ExceptionInfo e e))
+      (finally (.stop server 0)))))
+
+(deftest provider-refusals-for-quota-are-typed-and-others-are-not
+  (testing "rate limit and exhausted credit carry :provider/quota so whistle callers fail over"
+    (doseq [[status body] [[429 {:type "error" :error {:type "rate_limit_error" :message "Number of requests has exceeded your rate limit"}}]
+                           [400 {:type "error" :error {:type "invalid_request_error"
+                                                       :message "Your credit balance is too low to access the Anthropic API."}}]]]
+      (let [e (call-refused status body)]
+        (is (= :provider/quota (:error/code (ex-data e))) (str status))
+        (is (= status (:status (ex-data e))))
+        (is (re-find #"HTTP \d+: " (.getMessage e))))))
+  (testing "an ordinary bad request stays untyped"
+    (let [e (call-refused 400 {:type "error" :error {:type "invalid_request_error" :message "max_tokens: field required"}})]
+      (is (nil? (:error/code (ex-data e))))
+      (is (= 400 (:status (ex-data e)))))))
