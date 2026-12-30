@@ -1,5 +1,6 @@
 (ns futon3c.wm.clean-click-admission-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
             [futon2.aif.load-identity :as identity]
             [futon3c.wm.runner-service :as service]))
 
@@ -16,8 +17,14 @@
                     #'clojure.core/requiring-resolve (fn [_] (swap! loads inc) identity)}
       (fn []
         (binding [service/*resolve-var* requiring-resolve]
-          (is (= {:fixture true}
-                 ((ns-resolve 'futon3c.wm.runner-service 'configured-runner-opts) {:fixture true})))
+          (let [dir (:run-record-dir @#'service/configured-serving-paths)
+                configured (#'service/configured-runner-opts {:fixture true})]
+            (is (= {:fixture true
+                    :want-selection-census
+                    {:dir dir
+                     :cache-file (str (io/file dir "want-selection-census-cache.edn"))
+                     :max-uncached-bytes Long/MAX_VALUE}}
+                   configured)))
           (is (zero? @loads))
           (is (= before @identity/registry)))))))
 
