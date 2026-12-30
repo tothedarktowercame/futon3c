@@ -1,13 +1,9 @@
 (ns futon3c.wm.run4-series-queue
-  "Read durable RUN4 queue state and visibility, or record an operator stop."
+  "Read durable RUN4 queue state and visibility."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [futon2.aif.c-fold-config :as digest]
-            [futon3c.apm.library-loop-runner :as durable]
-            [futon3c.wm.run4-run-visibility :as run-visibility])
-  (:import (java.nio.channels FileChannel)
-           (java.nio.file StandardOpenOption)))
+            [futon2.aif.c-fold-config :as digest]))
 
 (def schema :wm/run4-series-queue-state-v1)
 (def visibility-schema "wm/run4-series-queue-visibility-v1")
@@ -17,7 +13,6 @@
                   :manifest-sha256 :cohort-id :cohort-sha256})
 (def state-keys #{:schema :queue-id :config-sha256 :status :cursor
                   :completed-entry-ids :in-flight :reason :updated-at})
-(defonce ^:private queue-monitor (Object.))
 
 (defn- refuse! [reason & [data]]
   (throw (ex-info "RUN4 series queue refused"
@@ -115,7 +110,6 @@
             :visibility-file (.getCanonicalPath (io/file (:visibility-file config)))
             :entries (mapv entry-authority (:entries config))})))
 (defn- state-file [config] (io/file (:state-root config) "queue-state.edn"))
-(defn- lock-file [config] (io/file (:state-root config) ".queue.lock"))
 (defn- initial-state [config]
   {:schema schema :queue-id (:queue-id config) :config-sha256 (config-digest config)
    :status :stopped :cursor 0 :completed-entry-ids [] :in-flight nil :reason :not-started
@@ -138,15 +132,14 @@
        (valid-in-flight? config (:cursor x) (:in-flight x))
        (or (nil? (:reason x)) (keyword? (:reason x)))
        (instant? (:updated-at x))))
-(defn- read-state* [config validate-sources?]
-  (when validate-sources? (validate-config! config))
+(defn read-state! [config]
+  (validate-config! config)
   (let [f (state-file config)
         state (cond (.isFile f) (parse-one (slurp f) :state-corrupt)
                     (.exists f) (refuse! :state-not-regular-file)
                     :else (initial-state config))]
     (when-not (valid-state? config state) (refuse! :state-invalid))
     state))
-(defn read-state! [config] (read-state* config true))
 
 (defn- visibility [config state]
   (let [entry (get (:entries config) (:cursor state))
@@ -160,27 +153,5 @@
                                   :repair_reviewer (:repair-reviewer casting)})
      :active_actors []
      :in_flight (:in-flight state)}))
-(defn- persist! [config state]
-  (let [state (assoc state :updated-at (str (java.time.Instant/now)))]
-    (durable/atomic-write-edn! (state-file config) state)
-    (run-visibility/publish! (:visibility-file config) (visibility config state))
-    state))
+
 (defn status [config] (visibility config (read-state! config)))
-
-(defn- with-lifecycle-lock [config f]
-  (locking queue-monitor
-    (with-open [ch (FileChannel/open (.toPath (lock-file config))
-                                    (into-array StandardOpenOption
-                                                [StandardOpenOption/CREATE
-                                                 StandardOpenOption/WRITE]))
-                _lock (.lock ch)]
-      (f))))
-
-(defn stop!
-  "Record an operator stop even after the frozen sources have drifted."
-  [config]
-  (with-lifecycle-lock
-   config
-   (fn []
-     (persist! config (assoc (read-state* config false) :status :stopped
-                             :reason :operator-stopped)))))
