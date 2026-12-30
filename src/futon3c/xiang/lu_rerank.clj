@@ -286,25 +286,25 @@
                                    (mention-writer/default-config)))
           rejections (when-not (pattern-use/off?) (recent-rejections store record-id))
           t0 (System/nanoTime)
-          reply (when (and (:ask opts) (seq pool))
-                  (try ((:ask opts) {:seat (:seat opts)
-                                     :prompt (prompt-for source-text pool rejections)
-                                     :timeout-ms (:timeout-ms opts)})
-                       (catch Throwable t
-                         (throw (ex-info "ask-failed"
-                                         {:reason (.getMessage t)})))))
+          {reply :result served-by :seat}
+          (when (and (:ask opts) (seq pool))
+            (try (wa/call-reader (:ask opts) {:seat (:seat opts)
+                                              :prompt (prompt-for source-text pool rejections)
+                                              :timeout-ms (:timeout-ms opts)})
+                 (catch Throwable t
+                   (throw (ex-info "ask-failed" {:reason (.getMessage t)})))))
           ms (quot (- (System/nanoTime) t0) 1000000)]
       (if (and (seq pool) (string? reply))
         (let [rows (filter map? (or (extract-array reply) []))
               picks (check-picks source-text pool rows (:keep opts))]
           (if (seq picks)
-            (cond-> {:ranked picks :source "驴" :ms ms
+            (cond-> {:ranked picks :source "驴" :seat served-by :ms ms
                      :pool-n (count pool) :candidate_ids (vec pool)}
               (seq rejections) (assoc :rejections_shown (mapv :pattern rejections)))
             {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                        (embedding-top source-text (:keep opts))))
              :source "embedding-fallback" :ms ms
-             :reason "zero-surviving-picks" :pool-n (count pool)
+             :seat served-by :reason "zero-surviving-picks" :pool-n (count pool)
              :candidate_ids (vec pool)}))
         (let [outcome (cond
                         (map? reply) reply
@@ -334,12 +334,8 @@
 
 ;; ------------------------------------------------------------ live wiring
 
-(defn whistle-ask
-  "The production :ask: a bounded whistle to SEAT through Agency's HTTP API,
-  synchronous, as ma-reading's. Returns the seat's text or a typed model
-  failure map."
-  [request]
-  (wa/ask (assoc request :caller "lu-rerank")))
+(defn whistle-ask [request]
+  (wa/ask-served (assoc request :caller "lu-rerank")))
 
 ;; ------------------------------------------- Packet B: the record-time trigger
 
@@ -422,7 +418,7 @@
                    (not (str/blank? (str (or (:source_text record) ""))))
                    (not (:lu_ranked record)))
           (reset! stage :rerank)
-          (let [{:keys [ranked source ms reason model_outcome rejections_shown candidate_ids]}
+          (let [{:keys [ranked source seat ms reason model_outcome rejections_shown candidate_ids]}
                 (rerank opts store (str id))
                 lu (cond-> {:version 1
                     :at (str (java.time.Instant/now))
@@ -430,6 +426,7 @@
                     :ranked (mapv (fn [r] (select-keys r [:id :rank :quote]))
                                   (or ranked []))
                     :candidate_ids (vec (or candidate_ids []))}
+                     seat (assoc :seat seat)
                      model_outcome (assoc :model_outcome model_outcome)
                      (seq rejections_shown) (assoc :rejections_shown rejections_shown))]
             (reset! stage :store-ranked)

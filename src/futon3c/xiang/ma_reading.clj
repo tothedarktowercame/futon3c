@@ -32,11 +32,11 @@
    (origin \"agent\") are declared and need no reading."
   (:require [cheshire.core :as json]
             [clojure.string :as str]
-            [clojure.java.io :as io]
             [futon3c.arxana.turn-mention-writer :as mention-writer]
             [futon3c.arxana.xiang-interpretations :as interpretations]
             [futon3c.xiang.turn-service :as turn-service]
-            [futon3c.xiang.turn-store :as ts])
+            [futon3c.xiang.turn-store :as ts]
+            [futon3c.xiang.whistle-ask :as wa])
   (:import [java.util.concurrent Executors ExecutorService ThreadFactory]))
 
 (def defaults
@@ -186,8 +186,9 @@
                         "(a report, an explanation) the reply takes into account without "
                         "answering it, quoting where it does; use \"not-answered\" for an act "
                         "the reply neither answers nor takes into account.")
-            reply (try (ask {:seat seat :prompt prompt :timeout-ms timeout-ms})
-                       (catch Exception _ nil))
+            {reply :result served-by :seat}
+            (try (wa/call-reader ask {:seat seat :prompt prompt :timeout-ms timeout-ms})
+                 (catch Exception _ nil))
             verdicts* (when (string? reply) (extract-json-array reply))]
         (if-not (sequential? verdicts*)
           {:seat nil :entries (mapv #(unread % "no model verdict") open)
@@ -208,7 +209,7 @@
                                     (unread entry "quote not found")
                                     :else (merge entry v))))
                               open)]
-            {:seat (some-> seat str)
+            {:seat (some-> served-by str)
              :entries entries
              :unanswered (count (filter #(= "unread" (:verdict %)) entries))}))))))
 
@@ -305,26 +306,8 @@
 
 ;; ------------------------------------------------------------ live wiring
 
-(defn whistle-ask
-  "The production :ask: a bounded whistle to SEAT through Agency's HTTP API
-  (synchronous, so the request and its answer cannot cross).  Returns the
-  seat's text, or nil on any failure or timeout."
-  [{:keys [seat prompt timeout-ms]}]
-  (try
-    (let [conn (doto ^java.net.HttpURLConnection
-                (.openConnection (java.net.URL. "http://127.0.0.1:7070/api/alpha/whistle"))
-                 (.setRequestMethod "POST")
-                 (.setDoOutput true)
-                 (.setConnectTimeout 5000)
-                 (.setReadTimeout (int (+ (or timeout-ms 60000) 15000)))
-                 (.setRequestProperty "Content-Type" "application/json"))]
-      (with-open [w (io/writer (.getOutputStream conn))]
-        (.write w (json/generate-string {:agent-id seat :prompt prompt
-                                         :timeout-ms (or timeout-ms 60000)
-                                         :caller "ma-reading"})))
-      (let [body (json/parse-string (slurp (.getInputStream conn)) true)]
-        (when (:ok body) (some-> (:response body) str))))
-    (catch Throwable _ nil)))
+(defn whistle-ask [request]
+  (wa/ask-served (assoc request :caller "ma-reading")))
 
 (defn- live-service []
   (try (some-> (requiring-resolve 'futon3c.transport.http/xiang-bell-service) deref (apply []))

@@ -563,24 +563,24 @@
         batches
         (mapv
          (fn [batch-index batch]
-           (let [reply (cond
+           (let [{reply :result served-by :seat}
+                 (when (and ask (seq batch))
+                   (try
+                     (wa/call-reader ask {:seat seat
+                                          :prompt (prompt-for window record-id batch)
+                                          :timeout-ms timeout-ms})
+                     (catch Exception e
+                       {:result (model-failure "model/error" nil (.getMessage e))})))
+                 reply (cond
                          (not ask) (model-failure "model/no-reader")
-                         (seq batch)
-                         (try
-                           (let [result (ask {:seat seat
-                                              :prompt (prompt-for window record-id batch)
-                                              :timeout-ms timeout-ms})]
-                             (cond
-                               (string? result) result
-                               (and (map? result) (:failure_kind result)) result
-                               :else (model-failure "model/error" nil "ask returned nil")))
-                           (catch Exception e
-                             (model-failure "model/error" nil (.getMessage e))))
-                         :else (model-failure "model/no-reader"))
+                         (string? reply) reply
+                         (:failure_kind reply) reply
+                         :else (model-failure "model/error" nil "ask returned nil"))
                  result (if (string? reply) (reply-result reply) reply)
                  failure-kind (:failure_kind result)
                  outcome (-> (dissoc result :parsed)
-                             (assoc :batch batch-index
+                             (assoc :reader served-by
+                                    :batch batch-index
                                     :patterns (mapv :id batch)))
                  rows (if failure-kind
                         (mapv #(no-reader-pattern
@@ -603,6 +603,7 @@
          (range)
          (partition-all batch-size patterns))
         outcomes (mapv :outcome batches)
+        readers (distinct (keep :reader outcomes))
         rows (into [] (mapcat :rows) batches)
         first-failure (some #(when (:failure_kind %) %) outcomes)
         model-outcome (assoc (or first-failure {:failure_kind nil})
@@ -610,7 +611,10 @@
     {:version 1
      :at (str (java.time.Instant/now))
      :window (mapv :id window)
-     :reader (if ask (str (or seat "unknown")) "none")
+     :reader (cond
+               (not ask) "none"
+               (next readers) "mixed"
+               :else (str (or (first readers) "unknown")))
      :model_outcome model-outcome
      :patterns (vec rows)}))
 
@@ -823,12 +827,8 @@
      (.submit executor ^Runnable #((resolve `handle-event) opts event))))
   nil)
 
-(defn whistle-ask
-  "The production :ask: a bounded whistle to SEAT through Agency's HTTP API
-  (synchronous, so the request and its answer cannot cross). Returns the
-  seat's text or one typed model failure map."
-  [request]
-  (wa/ask (assoc request :caller "ma-occurrence")))
+(defn whistle-ask [request]
+  (wa/ask-served (assoc request :caller "ma-occurrence")))
 
 (defn- live-service []
   (try (some-> (requiring-resolve 'futon3c.transport.http/xiang-bell-service) deref (apply []))

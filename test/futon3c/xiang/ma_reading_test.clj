@@ -7,6 +7,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [futon3c.arxana.xiang-interpretations :as interpretations]
             [futon3c.xiang.ma-reading :as ma]
+            [futon3c.xiang.whistle-ask :as wa]
             [futon3c.xiang.turn-record :as turn-record]
             [futon3c.xiang.turn-service :as svc]
             [futon3c.xiang.turn-store :as ts]))
@@ -163,6 +164,23 @@
         out (ma/classical-pass record)]
     (is (= "㊢" (get-in out [:entries 0 :mark])))
     (is (true? (:reply-paragraphs-absent out)))))
+
+(deftest alignment-records-the-actual-fallback-reader
+  (let [[store id] (record!)
+        calls (atom [])]
+    (binding [wa/*benches* (atom {})]
+      (with-redefs [wa/post! (fn [req]
+                              (swap! calls conj (:seat req))
+                              (if (= "馬-sonnet" (:seat req))
+                                {:status 502 :body {:error "Claude Platform monthly budget exhausted"}}
+                                {:status 200 :body {:ok true
+                                                    :response (str "[{\"act\":\"claude-3-turn-9-f-s1-1\","
+                                                                   "\"verdict\":\"deferred\","
+                                                                   "\"quote\":\"deferred to tomorrow\"}]")}}))]
+        (ma/align! {:store store :ask ma/whistle-ask} id)))
+    (is (= ["馬-sonnet" "馬-1"] @calls))
+    (is (= "馬-1" (:seat (alignment store id))))
+    (is (= "deferred" (:verdict (by-act store id "claude-3-turn-9-f-s1-1"))))))
 
 (deftest an-open-act-is-answered-by-the-model-with-a-verbatim-quote
   (let [[store id] (record!)
