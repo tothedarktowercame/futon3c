@@ -3,6 +3,7 @@
             [clojure.test :refer [deftest is testing]]
             [futon3c.agency.registry :as registry]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.ordinary-click-budget :as ordinary-budget]
             [futon3c.wm.runner-service :as service]))
 
@@ -14,6 +15,7 @@
           (.getBytes
            (json/generate-string
             {:run-id "2026-10-22-aab6ddc5-924e-46e5-b28a-c12feccf4ddf"
+             :aligned-authority fixture-authority
              :trigger "duree-click-on-demand"
              :author "author-seat"
              :reviewer "reviewer-seat"

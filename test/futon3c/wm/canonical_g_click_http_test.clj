@@ -3,6 +3,7 @@
             [clojure.test :refer [deftest is]]
             [futon3c.agency.registry :as registry]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.runner-service :as service]))
 
 (deftest g-law-reaches-click-with-default-unchanged
@@ -12,6 +13,7 @@
                    :body (java.io.ByteArrayInputStream.
                           (.getBytes (json/generate-string
                                       (merge {:run-id "2026-10-22-aab6ddc5-924e-46e5-b28a-c12feccf4ddf"
+                                              :aligned-authority fixture-authority
                                               :trigger "duree-click-on-demand"} extra)) "UTF-8"))})]
     (with-redefs [service/click! (fn [opts] (swap! calls conj opts) {:started true})
                   service/prepare-ordinary-click-opts identity
@@ -20,7 +22,7 @@
       (is (= 200 (:status (handler (request {:g-law "canonical-coapply"})))) )
       (is (= :canonical-coapply (:g-law (first @calls))))
       (is (= "canonical-coapply" (get-in (first @calls) [:acceptance-payload :g-law])))
-      (is (= 200 (:status (handler (request {})))))
+      (is (= 200 (:status (handler (request {:aligned-authority fixture-authority})))))
       (is (not (contains? (second @calls) :g-law)))
       (is (= 400 (:status (handler (request {:g-law "unknown"})))) )
       (is (= 2 (count @calls))))))
@@ -45,7 +47,7 @@
         (is (= "wm-click-hand-target-refused"
                (:error (json/parse-string (:body response) true))))
         (is (empty? @calls)))
-      (is (= 200 (:status (handler (request {})))))
+      (is (= 200 (:status (handler (request {:aligned-authority fixture-authority})))))
       (is (not (contains? (first @calls) :task)))
       (is (not (contains? (:acceptance-payload (first @calls)) :task))))))
 

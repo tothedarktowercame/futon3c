@@ -849,6 +849,15 @@
       (catch Throwable _
         bound-opts))))
 
+(defn aligned-authority-complete?
+  "Check the revision envelope before admission and again at worker entry."
+  [authority]
+  (and (map? authority)
+       (every? #(and (string? %) (seq %))
+               [(:lean-revision authority)
+                (:hazel-engine-revision authority)
+                (:hazel-rooms-revision authority)])))
+
 (defn prepare-aligned-runner-opts!
   "Validate the specification authority envelope for one worker.
 
@@ -859,11 +868,7 @@
   (let [authority (:wm/aligned-authority opts)]
     (when-not (and (string? (:run-id opts)) (seq (:run-id opts))
                    (string? click-id) (seq click-id)
-                   (map? authority)
-                   (every? #(and (string? %) (seq %))
-                           [(:lean-revision authority)
-                            (:hazel-engine-revision authority)
-                            (:hazel-rooms-revision authority)]))
+                   (aligned-authority-complete? authority))
       (throw (ex-info "WM aligned authority envelope is incomplete"
                       {:status 409 :error :wm-aligned-authority-incomplete})))
     opts))

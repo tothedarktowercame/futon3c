@@ -11225,6 +11225,12 @@
               legacy-opts ((requiring-resolve
                              'futon3c.wm.runner-service/admit-run-id!)
                             legacy-opts)
+              _ (when (and ordinary?
+                           (not ((requiring-resolve
+                                  'futon3c.wm.runner-service/aligned-authority-complete?)
+                                 (:wm/aligned-authority legacy-opts))))
+                  (throw (ex-info "WM aligned authority envelope is incomplete"
+                                  {:status 400 :error :wm-aligned-authority-incomplete})))
               commissioned? (true? (:r10-commissioned payload))
               click! (requiring-resolve
                       (if commissioned?

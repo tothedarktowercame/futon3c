@@ -9,6 +9,7 @@
             [futon3c.agency.registry :as reg]
             [futon3c.social.test-fixtures :as fix]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.runner-service :as service]
             [futon3c.wm.meta-self-heal-adapters :as self-heal-adapters]
             [futon3c.wm.ordinary-click-budget :as budget]
@@ -26,6 +27,27 @@
       (is (= :completed (:status completion))
           (str "runner fixture did not join actual worker completion: "
                (pr-str completion))))))
+
+(def ^:private park-cast
+  {:author "zai-2" :reviewer "codex-2" :repair-reviewer "codex-1"})
+
+(defn- ordinary-opts
+  "Keep the submitted HTTP fields separate from the service's executable ports."
+  [opts]
+  (let [payload (assoc opts :aligned-authority fixture-authority)]
+    (assoc opts
+           :wm/aligned-authority (:aligned-authority payload)
+           :acceptance-payload
+           (select-keys payload
+                        [:author :reviewer :repair-reviewer
+                         :run-id :trigger :measured-acquisition
+                         :issuing-caller :g-law :interpretation-seats
+                         :aligned-authority :aligned-source-pins]))))
+
+(defn- register-cast! []
+  (doseq [seat (vals park-cast)]
+    (reg/register-agent! {:agent-id seat :type :mock :capabilities []
+                          :invoke-fn (fn [& _] (throw (ex-info "Unexpected cast invocation" {})))})))
 
 (defn- reset-service!
   [f]
@@ -129,10 +151,10 @@
         charges (atom 0)
         run! (fn [_] (deliver entered true) @release
                {:attempt-id "slow" :outcome :grounded-change})
-        opts {:wm-agent-id scratch-agent-id
-              :idempotency-key "request-1"
-              :acceptance-payload {:cast ["wm-author" "wm-reviewer"]}
-              :ordinary-click/issue! (fn [_ _] (swap! charges inc))}]
+        opts (ordinary-opts
+              {:wm-agent-id scratch-agent-id
+               :idempotency-key "request-1"
+               :ordinary-click/issue! (fn [_ _] (swap! charges inc))})]
     (binding [service/*resolve-var* (resolver run! (constantly {:selected-policy-id "unused"}))]
       (let [accepted (service/click! opts)
             _ (is (= true (deref entered 1000 false)))
@@ -157,10 +179,10 @@
 (deftest route-check-launch-sees-the-completed-click-state-and-never-rewrites-it
   (let [seen (atom nil)
         run! (fn [_] {:attempt-id "route-after-close" :outcome :grounded-change})
-        opts {:wm-agent-id scratch-agent-id
-              :idempotency-key "route-after-close"
-              :acceptance-payload {:cast ["wm-author" "wm-reviewer"]}
-              :ordinary-click/issue! (fn [& _] nil)}]
+        opts (ordinary-opts
+              {:wm-agent-id scratch-agent-id
+               :idempotency-key "route-after-close"
+               :ordinary-click/issue! (fn [& _] nil)})]
     (binding [service/*resolve-var* (resolver run! (constantly {:selected-policy-id "unused"}))
               service/*launch-route-check!*
               (fn [_ click-id]
@@ -184,11 +206,11 @@
   (let [launched (atom [])
         env-reads (atom [])
         run! (fn [_] run-result)
-        opts {:wm-agent-id scratch-agent-id
-              :author "wm-author" :reviewer "wm-reviewer"
-              :idempotency-key (str "click-test-launch-" (System/nanoTime))
-              :acceptance-payload {:cast ["wm-author" "wm-reviewer"]}
-              :ordinary-click/issue! (fn [& _] nil)}]
+        opts (ordinary-opts
+              {:wm-agent-id scratch-agent-id
+               :author "wm-author" :reviewer "wm-reviewer"
+               :idempotency-key (str "click-test-launch-" (System/nanoTime))
+               :ordinary-click/issue! (fn [& _] nil)})]
     (with-redefs [bg-process/launch!
                   (fn [m]
                     (when (and launch-throws (str/starts-with? (:label m) "click test"))
@@ -281,12 +303,14 @@
                (service/launch-click-test-after-close! "/fixture/r.edn" click-id "wm-author")))))))
 
 (deftest http-lost-response-retry-and-per-click-query
+  (register-cast!)
   (let [release (promise)
         run! (fn [_] @release {:attempt-id "http-slow" :outcome :grounded-change})
         h (handler)
         request {:request-method :post :uri "/api/alpha/wm/click"
                  :body (json/generate-string
                         {:author "zai-2" :reviewer "codex-2" :repair-reviewer "codex-1"
+                         :aligned-authority fixture-authority
                          :idempotency-key "lost-http-response"})}]
     (binding [service/*resolve-var* (resolver run! (constantly {:selected-policy-id "unused"}))]
       (let [first (response-body (h request))
@@ -385,11 +409,12 @@
     (is (zero? @calls))))
 
 (deftest http-preserves-valid-and-omitted-run-id-contract
+  (register-cast!)
   (let [seen (atom [])
         valid "2099-12-31-3084e87d-7154-46c8-a70b-681589061d3d"
         invoke (fn [payload]
                  ((handler) {:request-method :post :uri "/api/alpha/wm/click"
-                             :body (json/generate-string payload)}))]
+                             :body (json/generate-string (merge park-cast {:aligned-authority fixture-authority} payload))}))]
     (with-redefs [service/prepare-ordinary-click-opts identity
                   service/cast-preflight-refusal (constantly nil)
                   service/click! (fn [opts]
@@ -422,6 +447,7 @@
       nil)))
 
 (deftest single-flight-routes-and-registry-status
+  (register-cast!)
   (let [release (promise)
         phase-seen (promise)
         selection-request (atom nil)
@@ -473,17 +499,16 @@
                        {:author "zai-2"
                         :reviewer "codex-2"
                         :repair-reviewer "codex-1"
+                        :aligned-authority fixture-authority
                         :run-id "2099-12-31-2084e87d-7154-46c8-a70b-681589061d3d"})})
             first-body (response-body first-response)
             _ (is (= true (deref phase-seen 1000 false)))
             second-response
             (h {:request-method :post
                 :uri "/api/alpha/wm/click"
-                :body "{}"})
+                :body (json/generate-string {:aligned-authority fixture-authority})})
             second-body (response-body second-response)
-            direct-second (service/click! {:author "zai-2"
-                                           :reviewer "codex-2"
-                                           :repair-reviewer "codex-1"})
+            direct-second (service/click! (ordinary-opts park-cast))
             get-response
             (h {:request-method :get :uri "/api/alpha/wm/click"})
             get-body (response-body get-response)
@@ -578,7 +603,7 @@
               (case sym
                 futon2.aif.full-loop-runner/config identity
                 (throw (ex-info "runner unavailable" {:symbol sym}))))]
-    (let [accepted (service/click! {:wm-agent-id scratch-agent-id})
+    (let [accepted (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))
           click-id (:click-id accepted)]
       (is (= :queued (:status accepted)))
       (is (wait-until #(false? (:running? (service/status))) 5000))
@@ -597,7 +622,7 @@
                {:attempt-id "attempt-race-control" :outcome :grounded-change})]
     (binding [service/*resolve-var*
               (resolver run! (fn [_] {:selected-policy-id "unused"}))]
-      (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= true (deref entered 1000 false)))
         ;; This is the pre-fix ordering: the next fixture erased the status
         ;; projection while the prior worker was still alive.
@@ -628,7 +653,7 @@
                     @release-close)]
       (binding [service/*resolve-var*
                 (resolver run! (fn [_] {:selected-policy-id "unused"}))]
-        (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+        (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
           (is (= true (deref phase-entered 1000 false)))
           (is (= :author-wait (:phase (service/status))))
           (is (= {:status :pending :stage :phase}
@@ -662,7 +687,7 @@
                       :run/id run-id})]
     (binding [service/*resolve-var*
               (resolver run! (fn [_] {:selected-policy-id "unused"}))]
-      (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :completed (:status (service/await-click! click-id))))
         (let [last-result (:last-result (service/status))
               record (edn/read-string (slurp (:run-binding last-result)))]
@@ -693,7 +718,7 @@
               (fn [stage _]
                 (when (= :temp-forced stage)
                   (throw (ex-info "pre-rename failure" {}))))]
-      (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :completed (:status (service/await-click! click-id))))
         (is (= :service-failed
                (get-in (service/status) [:last-result :outcome])))
@@ -712,7 +737,7 @@
               (fn [stage _]
                 (when (= :renamed stage)
                   (throw (ex-info "directory force failure" {}))))]
-      (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :completed (:status (service/await-click! click-id))))
         (let [last-result (:last-result (service/status))
               record (edn/read-string (slurp (:run-binding last-result)))]
@@ -741,7 +766,7 @@
                 :run-record record-path})]
     (binding [service/*resolve-var*
               (resolver run! (fn [_] {:selected-policy-id "unused"}))]
-      (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :completed (:status (service/await-click! click-id))))
         (is (= :identity-mismatch
                (get-in (service/status) [:last-result :run-record-status])))
@@ -764,7 +789,7 @@
                   :run-record record-path}))]
     (binding [service/*resolve-var*
               (resolver run! (fn [_] {:selected-policy-id "unused"}))]
-      (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :completed (:status (service/await-click! click-id))))
         (is (= :verified
                (get-in (service/status) [:last-result :binding-status])))
@@ -779,11 +804,11 @@
                       :run/id run-id})]
     (binding [service/*resolve-var*
               (resolver run! (fn [_] {:selected-policy-id "unused"}))]
-      (let [{first-click :click-id} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{first-click :click-id} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :completed (:status (service/await-click! first-click))))
         (is (= :unavailable
                (get-in (service/status) [:last-result :binding-status])))
-        (let [{second-click :click-id} (service/click! {:wm-agent-id scratch-agent-id})]
+        (let [{second-click :click-id} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
           (is (= :completed (:status (service/await-click! second-click))))
           (is (= :duplicate
                  (get-in (service/status) [:last-result :binding-status])))
@@ -803,7 +828,7 @@
                     (throw (ex-info "registry unavailable" {:control true})))]
       (binding [service/*resolve-var*
                 (resolver run! (fn [_] {:selected-policy-id "unused"}))]
-        (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+        (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
           (is (= :completed (:status (service/await-click! click-id))))
           (is (= :grounded-change
                  (get-in (service/status) [:last-result :outcome])))
@@ -820,7 +845,7 @@
     (binding [service/*resolve-var*
               (resolver (fn [_] (throw (ex-info "runner failed" {})))
                         (fn [_] {:selected-policy-id "unused"}))]
-      (let [{:keys [click-id]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :completed (:status (service/await-click! click-id))))
         (is (false? (:running? (service/status))))
         (is (= :service-failed
@@ -841,7 +866,7 @@
                 (case sym
                   futon2.aif.full-loop-runner/config identity
                   (throw throwable)))]
-      (let [accepted (service/click! {:wm-agent-id scratch-agent-id})
+      (let [accepted (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))
             click-id (:click-id accepted)]
         (is (= :queued (:status accepted)))
         (is (= :completed (:status (service/await-click! click-id))))
@@ -870,9 +895,6 @@
          (if admit? (base sym) run!)
          (base sym))))))
 
-(def ^:private park-cast
-  {:author "zai-2" :reviewer "codex-2" :repair-reviewer "codex-1"})
-
 (deftest durable-acceptance-does-not-wait-for-runner-readiness
   (let [release (promise)
         entered (promise)
@@ -890,8 +912,8 @@
     (binding [service/*resolve-var* pre-admission-resolver
               service/*admission-wait-ms* 20]
       (let [answer (service/click!
-                    (assoc park-cast :ordinary-click/issue!
-                           (fn [& _] (swap! issued inc))))]
+                    (ordinary-opts (assoc park-cast :ordinary-click/issue!
+                           (fn [& _] (swap! issued inc)))))]
         (is (= true (deref entered 1000 false)))
         (is (= :queued (:status answer)))
         (is (= (:click-id answer) (:click-id (service/status))))
@@ -905,7 +927,7 @@
   (let [signals (atom [])
         run! (fn [_] {:attempt-id "attempt-test" :outcome :grounded-change})]
     (binding [service/*resolve-var* (park-signal-resolver run! signals)]
-      (let [{:keys [click-id]} (service/click! park-cast)]
+      (let [{:keys [click-id]} (service/click! (ordinary-opts park-cast))]
         (service/await-click! click-id)
         (is (= [service/click-end-dep (str service/click-end-dep "/" click-id)]
                (mapv first @signals)))
@@ -917,7 +939,7 @@
         run! (fn [_] (throw (ex-info "budget gone"
                                      {:error :ordinary-click-budget-exhausted})))]
     (binding [service/*resolve-var* (park-signal-resolver run! signals)]
-      (let [click-id (try (:click-id (service/click! park-cast))
+      (let [click-id (try (:click-id (service/click! (ordinary-opts park-cast)))
                           (catch Exception _ (:click-id (service/status))))]
         (service/await-click! click-id)
         (is (= [service/click-end-dep (str service/click-end-dep "/" click-id)]
@@ -961,8 +983,8 @@
     (reset! test-debugger-stops {})
     (binding [service/*resolve-var* (park-signal-resolver run! signals false)]
       (let [answer (deref (future (service/click!
-                                   (assoc park-cast
-                                          :ordinary-click/issue! (fn [& _]))))
+                                   (ordinary-opts (assoc park-cast
+                                          :ordinary-click/issue! (fn [& _])))))
                           5000 ::blocked)]
         (is (not= ::blocked answer))
         (is (= :queued (:status answer)))
@@ -1139,7 +1161,7 @@
                                                              :acceptance-review-port]}})
                          (base sym)))]
     (binding [service/*resolve-var* f2a-resolver]
-      (let [{:keys [click-id status]} (service/click! {:wm-agent-id scratch-agent-id})]
+      (let [{:keys [click-id status]} (service/click! (ordinary-opts {:wm-agent-id scratch-agent-id}))]
         (is (= :queued status))
         (is (= :completed (:status (service/await-click! click-id))))
         (is (= :ordinary (:meta-self-heal/readiness-route @seen)))

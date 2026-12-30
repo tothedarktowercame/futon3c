@@ -4,6 +4,7 @@
             [clojure.test :refer [deftest is testing]]
             [futon3c.agency.registry :as registry]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.wm.ordinary-click-budget :as budget]
             [futon3c.wm.r10-click-adapter :as r10]
             [futon3c.wm.runner-service :as service]))
@@ -61,8 +62,20 @@
   (check-refused {:flight {:target "M-x"}} ["flight"])
   (check-refused {:flight-edn "{" :flight {} :task "M-x"} ["task" "flight-edn" "flight"]))
 
+(deftest incomplete-authority-refused-before-cast-reset-acceptance-or-ration
+  (let [complete fixture-authority]
+    (doseq [payload [{} {:aligned-authority nil}
+                     {:aligned-authority (dissoc complete :lean-revision)}
+                     {:aligned-authority (assoc complete :hazel-engine-revision "")}
+                     {:aligned-authority (assoc complete :hazel-rooms-revision 42)}]]
+      (let [{:keys [status body calls]} (observe-http payload)]
+        (is (= 400 status))
+        (is (= "wm-aligned-authority-incomplete" (:error body)))
+        (is (= [:trigger :run-id] calls))))))
+
 (deftest ordinary-payload-still-reaches-trigger-admission
-  (let [{:keys [status calls]} (observe-http {:trigger "duree-click-on-demand"})]
+  (let [{:keys [status calls]} (observe-http {:trigger "duree-click-on-demand"
+                                              :aligned-authority fixture-authority})]
     (is (= 200 status))
     (is (= [:trigger :run-id :cast :preflight :reset :reset :reset :click :ration] calls))))
 
