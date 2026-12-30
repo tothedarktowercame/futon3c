@@ -403,7 +403,8 @@
                    ((handler) {:request-method :post
                                :uri "/api/alpha/wm/click"
                                :body (json/generate-string
-                                      {:run-id "2026-10-02-"})}))]
+                                      {:aligned-authority fixture-authority
+                                       :run-id "2026-10-02-"})}))]
     (is (= 400 (:status response)))
     (is (= "wm-click-run-id-malformed" (:error (response-body response))))
     (is (zero? @calls))))

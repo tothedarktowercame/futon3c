@@ -71,7 +71,7 @@
       (let [{:keys [status body calls]} (observe-http payload)]
         (is (= 400 status))
         (is (= "wm-aligned-authority-incomplete" (:error body)))
-        (is (= [:trigger :run-id] calls))))))
+        (is (empty? calls))))))
 
 (deftest ordinary-payload-still-reaches-trigger-admission
   (let [{:keys [status calls]} (observe-http {:trigger "duree-click-on-demand"
