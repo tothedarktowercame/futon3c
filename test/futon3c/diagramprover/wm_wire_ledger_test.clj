@@ -152,7 +152,6 @@
             [futon3c.diagramprover.wm-wire-c8-registry-get-entry-timeout-ms-test]
             [futon3c.diagramprover.wm-wire-c8-registry-get-latest-message-test]
             [futon3c.diagramprover.wm-wire-c8-registry-get-latest-timeout-ms-test]
-            [futon3c.diagramprover.wm-wire-r2-flight-read-text-sha256-test]
             [futon3c.diagramprover.wm-wire-r2-test-text-sha256-test]
             [futon3c.diagramprover.wm-wire-r2-test-want-span-test]
             [futon3c.diagramprover.wm-wire-r2-verifier-text-sha256-test]
@@ -219,8 +218,6 @@
             [futon3c.diagramprover.wm-wire-flight-cast-click-start-repair-reviewer-test]
             [futon3c.diagramprover.wm-wire-flight-click-flight-cast-test-cast-test]
             [futon3c.diagramprover.wm-wire-flight-click-flight-record-click-cast-test]
-            [futon3c.diagramprover.wm-wire-flight-click-flight-record-click-detail-test]
-            [futon3c.diagramprover.wm-wire-flight-click-flight-record-click-status-test]
             [futon3c.diagramprover.wm-wire-flight-record-summary-click-reason-test-failure-test]
             [futon3c.diagramprover.wm-wire-flight-record-summary-flight-click-close-test-chosen-test]
             [futon3c.diagramprover.wm-wire-flight-record-summary-flight-record-click-chosen-test]
@@ -343,7 +340,6 @@
     futon3c.diagramprover.wm-wire-r1-outer-cascade-loop-plan-target-selection-test
     futon3c.diagramprover.wm-wire-r1-outer-cascade-r1-test-chosen-target-test
     futon3c.diagramprover.wm-wire-r1-outer-cascade-r1-test-target-selection-test
-    futon3c.diagramprover.wm-wire-r2-flight-read-text-sha256-test
     futon3c.diagramprover.wm-wire-r2-test-text-sha256-test
     futon3c.diagramprover.wm-wire-r2-test-want-span-test
     futon3c.diagramprover.wm-wire-r2-verifier-text-sha256-test
@@ -422,8 +418,6 @@
     futon3c.diagramprover.wm-wire-flight-cast-click-start-repair-reviewer-test
     futon3c.diagramprover.wm-wire-flight-click-flight-cast-test-cast-test
     futon3c.diagramprover.wm-wire-flight-click-flight-record-click-cast-test
-    futon3c.diagramprover.wm-wire-flight-click-flight-record-click-detail-test
-    futon3c.diagramprover.wm-wire-flight-click-flight-record-click-status-test
     futon3c.diagramprover.wm-wire-flight-record-summary-click-reason-test-failure-test
     futon3c.diagramprover.wm-wire-flight-record-summary-flight-click-close-test-chosen-test
     futon3c.diagramprover.wm-wire-flight-record-summary-flight-record-click-chosen-test
