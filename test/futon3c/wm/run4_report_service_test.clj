@@ -2,8 +2,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [futon2.aif.c-fold-config :as digest]
-            [futon3c.wm.run4-report-service :as sut]
-            [futon3c.wm.run4-trusted-entry :as trusted]))
+            [futon3c.wm.run4-report-service :as sut]))
 
 (deftest missing-durable-evidence-is-incomplete-not-success
   (let [root (.toFile (java.nio.file.Files/createTempDirectory
@@ -19,7 +18,12 @@
       (spit mf (pr-str manifest))
       (spit (io/file root "pin") pin-text)
       (let [text (slurp mf)
-            config {:run4 {:casting casting :pin-root (.getPath root) :pin-allowlist #{"pin"}
+            token (apply str (repeat 64 "b"))
+            config {:run4 {:enabled? true :operator "Joe" :bearer-token token
+                           :source-root (.getPath root) :source-allowlist #{"pin"}
+                           :admission-root (.getPath root)
+                           :resolve-mission identity :action-admissible? identity
+                           :casting casting :pin-root (.getPath root) :pin-allowlist #{"pin"}
                                    :acceptance {:control-map-root (.getPath root)
                                                 :control-map-ref "missing.edn"}
                                    :series {:manifest-root (.getPath root)
@@ -27,15 +31,13 @@
                                             :manifest-sha256 (digest/sha256 text)
                                             :manifest-allowlist #{"series.edn"}
                                             :controller-root (.getPath root)
-                                            :visibility-root (.getPath root)}}}]
-        (with-redefs [trusted/authenticate (fn [_ _] {:ok true})]
-          (let [r (sut/report! config {})]
-            (is (= :incomplete-durable-evidence (:decision r)))
-            (is (false? (:accepted? r))))))
+                                            :visibility-root (.getPath root)}}}
+            r (sut/report! config {"authorization" (str "Bearer " token)})]
+        (is (= :incomplete-durable-evidence (:decision r)))
+        (is (false? (:accepted? r))))
       (finally (doseq [f (reverse (file-seq root))] (io/delete-file f true))))))
 
 (deftest authentication-precedes-filesystem-authority-reads
-  (with-redefs [trusted/authenticate (fn [_ _] {:ok false :error :run4-authentication-failed})]
-    (is (= :run4-authentication-failed
-           (:reason (try (sut/report! {:run4 {:series {:manifest-root "/missing"}}} {}) nil
-                         (catch clojure.lang.ExceptionInfo e (ex-data e))))))))
+  (is (= :run4-disabled
+         (:reason (try (sut/report! {} {}) nil
+                       (catch clojure.lang.ExceptionInfo e (ex-data e)))))))

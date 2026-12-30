@@ -30,9 +30,29 @@
 
 (def ordinary-click-triggers
   "The complete trigger vocabulary admitted by the rationed ordinary-click
-   entrypoint.  Commissioned and RUN4 clicks have separate admission
-   contracts and do not consult this declaration."
+   entrypoint.  Commissioned clicks have a separate admission contract."
   #{:duree-click-on-demand})
+
+(defn- run4-option? [k]
+  (let [field (if (keyword? k) (subs (str k) 1) k)]
+    (and (string? field)
+         (or (= "run4-pin-ref" field)
+             (str/starts-with? field "run4/")
+             (contains? #{"run4-attempt-id" "run4-task-pin-text"
+                          "run4-task-pin-ports" "run4-trusted-boundary-fn"} field)))))
+
+(defn run4-pin-refusal
+  "Check both option maps before projecting or replacing a stored payload.
+   Presence alone is sufficient, including a nil or blank pin reference."
+  [opts]
+  (let [fields (->> [opts (:acceptance-payload opts)]
+                    (filter map?)
+                    (mapcat keys)
+                    (filter run4-option?)
+                    distinct
+                    vec)]
+    (when (seq fields)
+      {:status 400 :error :wm-click-run4-pin-refused :fields fields})))
 
 (defn ordinary-hand-target-refusal
   "Check the submitted keys and any retained acceptance payload before
@@ -234,6 +254,8 @@
     (conj queue request)))
 
 (defn- enqueue-post-release-retry! [request]
+  (when-let [refusal (run4-pin-refusal request)]
+    (throw (ex-info "WM retry refused: RUN4 pin supplied" refusal)))
   (swap! !post-release-retries enqueue-coalesced-retry request)
   request)
 
@@ -1598,7 +1620,9 @@
   ([opts retry] (retry-child-opts opts retry nil))
   ([opts retry parent-click-id]
    ;; Replacing the parent's acceptance payload must not erase a refusal.
-   (when-let [refusal (or (ordinary-hand-target-refusal opts)
+   (when-let [refusal (or (run4-pin-refusal opts)
+                          (run4-pin-refusal retry)
+                          (ordinary-hand-target-refusal opts)
                           (ordinary-hand-target-refusal retry))]
      (throw (ex-info "WM retry refused: caller-supplied target" refusal)))
    (cond-> (-> opts
@@ -1662,7 +1686,8 @@
               (catch Throwable t
                 (println "[wm-self-heal] queued retry launch failed" (ex-message t))))))
         (catch clojure.lang.ExceptionInfo e
-          (if (= :wm-click-hand-target-refused (:error (ex-data e)))
+          (if (contains? #{:wm-click-hand-target-refused :wm-click-run4-pin-refused}
+                         (:error (ex-data e)))
             (println "[wm-self-heal] queued retry refused" (pr-str (ex-data e)))
             (throw e)))))))
 
@@ -1772,7 +1797,8 @@
   [opts]
   ;; A retry drops the issue callback. Check the original submission before
   ;; trigger admission, authority lookup and even an idempotency hit.
-  (when-let [refusal (ordinary-hand-target-refusal opts)]
+  (when-let [refusal (or (run4-pin-refusal opts)
+                         (ordinary-hand-target-refusal opts))]
     (throw (ex-info "WM click refused: caller-supplied target" refusal)))
   ;; The issue callback identifies the rationed ordinary path.  Validate it
   ;; before reading or mutating !status, allocating an id, publishing registry

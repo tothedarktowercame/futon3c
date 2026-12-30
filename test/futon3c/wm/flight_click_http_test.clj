@@ -23,9 +23,12 @@
         calls (atom [])
         record (fn [key value] (fn [& _] (swap! calls conj key) value))
         admit service/admit-ordinary-click-trigger!
+        admit-id service/admit-run-id!
         response
         (with-redefs [service/admit-ordinary-click-trigger!
                       (fn [opts] (swap! calls conj :trigger) (admit opts))
+                      service/admit-run-id!
+                      (fn [opts] (swap! calls conj :run-id) (admit-id opts))
                       service/prepare-ordinary-click-opts
                       (fn [opts] (swap! calls conj :cast)
                         (assoc opts :author "a" :reviewer "b" :repair-reviewer "c"))
@@ -61,19 +64,19 @@
 (deftest ordinary-payload-still-reaches-trigger-admission
   (let [{:keys [status calls]} (observe-http {:trigger "duree-click-on-demand"})]
     (is (= 200 status))
-    (is (= [:trigger :cast :preflight :reset :reset :reset :click :ration] calls))))
+    (is (= [:trigger :run-id :cast :preflight :reset :reset :reset :click :ration] calls))))
 
 (deftest separate-admission-contracts-retained
   (testing "R10 dispatch receives only commissioned inputs"
     (let [{:keys [status calls]} (observe-http {:r10-commissioned true :task "M-x"
                                                :flight-edn "{:target \"M-x\" :wants []}"})]
       (is (= 200 status))
-      (is (= [:commissioned] calls))))
-  (testing "RUN4 rejects unlisted request keys under its own contract"
+      (is (= [:run-id :commissioned] calls))))
+  (testing "RUN4 refusal takes precedence over other supplied keys"
     (doseq [extra [{:task "M-x"} {:flight-edn "{"} {:flight {}}]]
       (let [{:keys [status body calls]} (observe-http (assoc extra :run4-pin-ref "pin.edn"))]
-        (is (= 403 status))
-        (is (= "run4-request-key-forbidden" (:error body)))
+        (is (= 400 status))
+        (is (= "wm-click-run4-pin-refused" (:error body)))
         (is (empty? calls))))))
 
 (defn- refusal-data [f]
@@ -111,3 +114,60 @@
                  (refusal-data #(service/click! (assoc child :flight {}
                                                         :acceptance-payload {:flight-edn "{"}))))))
         (is (empty? @calls))))))
+
+(deftest retained-run4-options-refuse-before-retry-or-idempotency
+  (let [calls (atom [])
+        entered (fn [& _]
+                  (swap! calls conj :entered)
+                  (throw (ex-info "Unexpected downstream call" {})))
+        parent {:ordinary-click/issue! entered :idempotency-key "old"}
+        retry {:retry-click "child" :repair-id "repair" :attempt 1}
+        queue (atom clojure.lang.PersistentQueue/EMPTY)]
+    (with-redefs-fn
+      {#'service/admit-ordinary-click-trigger! entered
+       #'service/admit-run-id! entered
+       #'service/prepare-ordinary-click-opts entered
+       #'service/cast-preflight-refusal entered
+       #'registry/reset-session! entered
+       #'budget/consume! entered
+       #'service/!post-release-retries queue}
+      (fn []
+        (doseq [key [:run4-pin-ref :run4/requested-pin :run4/controller-attempt-id
+                     :run4/other-option :run4-task-pin-text :run4-task-pin-ports
+                     :run4-trusted-boundary-fn :run4-attempt-id]]
+          (let [stored {key nil}
+                retained (assoc parent :acceptance-payload stored)
+                child (#'service/retry-child-opts parent retry)
+                expected {:status 400 :error :wm-click-run4-pin-refused :fields [key]}]
+            (is (= expected (refusal-data #(service/click! retained))))
+            (is (= expected (refusal-data #(service/click! (merge parent stored)))))
+            (is (= expected (refusal-data #(#'service/retry-child-opts retained retry))))
+            (is (= expected (refusal-data #(#'service/retry-child-opts parent (merge retry stored)))))
+            (is (= expected (refusal-data #(#'service/enqueue-post-release-retry!
+                                             (assoc retry :acceptance-payload stored)))))
+            (is (= expected (refusal-data #(service/click! (assoc child :acceptance-payload stored)))))
+            (is (empty? @queue))
+            (is (empty? @calls))))))))
+
+(deftest post-release-rechecks-already-queued-pin-before-child-binding
+  (let [calls (atom [])
+        entered (fn [& _] (swap! calls conj :entered))
+        retry {:retry-click "child" :run4-pin-ref "pin.edn"}
+        queued (atom (conj clojure.lang.PersistentQueue/EMPTY retry))
+        status (atom (assoc service/initial-status :click-id "parent" :running? true))]
+    (with-redefs-fn
+      {#'service/!status status
+       #'service/!post-release-retries queued
+       #'service/result-summary (constantly {:attempt-id "parent-attempt"})
+       #'service/publish-registry! (constantly nil)
+       #'service/persist-click-state! (constantly nil)
+       #'service/launch-route-check-after-close! (constantly nil)
+       #'service/launch-click-test-after-close! (constantly nil)
+       #'service/signal-park-deps! (constantly nil)
+       #'service/bind-child! entered
+       #'service/click! entered}
+      (fn []
+        (let [log (with-out-str (#'service/close-click! "agent" "parent" {} {}))]
+          (is (re-find #":wm-click-run4-pin-refused" log))
+          (is (empty? @queued))
+          (is (empty? @calls)))))))
