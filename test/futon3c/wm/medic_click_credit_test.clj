@@ -42,9 +42,7 @@
   "Call the real completion-path summary with temp binding dirs."
   [root click-id result]
   (binding [service/*click-run-binding-dir* (str root "/bindings")
-            service/*run-record-dir* (str root "/runs")
-            service/*run4-terminal-projection-dir* (str root "/terminal")
-            service/*run4-historical-projection-dir* (str root "/historical")]
+            service/*run-record-dir* (str root "/runs")]
     (#'service/result-summary click-id result "attempt-1")))
 
 (deftest medic-discharge-refunds-once-through-completion-path

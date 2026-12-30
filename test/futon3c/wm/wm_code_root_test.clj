@@ -15,10 +15,6 @@
             :click-run-binding-dir
             (under "futon3c" "data" "wm-click-run-bindings")
             :run-record-dir (under "futon2" "data" "wm-runs")
-            :run4-terminal-projection-dir
-            (under "futon3c" "data" "wm-run4-terminal-projections")
-            :run4-historical-projection-dir
-            (under "futon3c" "data" "wm-run4-historical-projections")
             :p4ng-repo (under "p4ng")
             :futon2-repo (under "futon2")
             :route-check-script
@@ -36,10 +32,6 @@
             :click-run-binding-dir
             "/home/joe/code/futon3c/data/wm-click-run-bindings"
             :run-record-dir "/home/joe/code/futon2/data/wm-runs"
-            :run4-terminal-projection-dir
-            "/home/joe/code/futon3c/data/wm-run4-terminal-projections"
-            :run4-historical-projection-dir
-            "/home/joe/code/futon3c/data/wm-run4-historical-projections"
             :p4ng-repo "/home/joe/code/p4ng"
             :futon2-repo "/home/joe/code/futon2"
             :route-check-script

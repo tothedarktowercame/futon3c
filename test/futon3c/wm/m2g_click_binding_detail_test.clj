@@ -15,9 +15,7 @@
                "m2g-click-binding"
                (make-array java.nio.file.attribute.FileAttribute 0)))]
     (binding [service/*click-run-binding-dir* (temp-dir root "bindings")
-              service/*run-record-dir* (temp-dir root "runs")
-              service/*run4-terminal-projection-dir* (temp-dir root "terminal")
-              service/*run4-historical-projection-dir* (temp-dir root "historical")]
+              service/*run-record-dir* (temp-dir root "runs")]
       (let [written (#'service/persist-click-run-binding!
                      "click-m2g"
                      {:status :refused

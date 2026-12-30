@@ -5,6 +5,7 @@
             [clojure.test :refer [deftest is testing]]
             [futon2.aif.c-fold-config :as digest]
             [futon3c.wm.run4-terminal-projection :as sut]
+            [futon3c.wm.run4-historical-projection :as historical]
             [futon3c.wm.runner-service :as service]))
 
 (def pin {:sha256 (apply str (repeat 64 "a")) :series-id "RUN4"
@@ -147,17 +148,47 @@
               (:reason (try (sut/persist! projections "click-1" result) nil
                             (catch clojure.lang.ExceptionInfo e (ex-data e))))))))))
 
-(deftest runner-binding-references-projection-only-for-run4
+(deftest ordinary-binding-does-not-publish-run4-projections
   (fixture
-   (fn [{:keys [projections bindings result]}]
-     (binding [service/*run4-terminal-projection-dir* projections
-               service/*click-run-binding-dir* bindings]
-       (let [binding (#'service/persist-click-run-binding! "click-1" result)
-             stored (read-string (slurp (:path binding)))]
-         (is (= (:run4/terminal-projection stored)
-                (:run4/terminal-projection binding)))
-         (is (= #{:path :sha256 :source-sha256}
-                (set (keys (:run4/terminal-projection stored))))))))))
+   (fn [{:keys [root bindings]}]
+     (let [record (io/file root "verified-run.edn")
+           ordinary {:attempt-id "attempt-verified" :outcome :grounded-change
+                     :run/id "run-verified" :run-record (.getPath record)}
+           refusal {:status :refused :stage :ordinary-ingress :refusal-case :refused
+                    :reason :no-entry-field-choice
+                    :details {:detail :no-layer-1-chooser :futon0-sha "fixture-head"
+                              :counts {:ids 1 :admitted 1 :selectable 1 :selectable-with-p1 0}}}
+           pinned (assoc-in (assoc refusal :run4/task-pin nil)
+                            [:checkpoints :selection :ground :run4/task-pin] nil)
+           historical-action (assoc-in refusal [:checkpoints :selection :ground :run4/enacted-action]
+                                       {:type :revalidate-historical-repair})
+           calls (atom [])]
+       (spit record (pr-str {:run/id "run-verified" :click/id "ordinary"}))
+       (binding [service/*click-run-binding-dir* bindings]
+         (with-redefs [sut/persist! (fn [& _] (swap! calls conj :terminal) nil)
+                       historical/persist! (fn [& _] (swap! calls conj :historical) nil)
+                       service/admit-ordinary-click-trigger!
+                       (fn [_] (throw (ex-info "Unexpected admission" {})))]
+           (let [request (assoc pinned :ordinary-click/issue! (constantly nil))
+                 refused (try (service/click! request)
+                              (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+             (is (= {:status 400 :error :wm-click-run4-pin-refused :fields [:run4/task-pin]}
+                    refused)))
+           (doseq [[click-id result status record-status]
+                   [["ordinary" ordinary :verified :present]
+                    ["refusal" refusal :absent :absent]
+                    ["pin" pinned :absent :absent]
+                    ["historical" historical-action :absent :absent]]]
+             (let [binding (#'service/persist-click-run-binding! click-id result)
+                   stored (edn/read-string (slurp (:path binding)))]
+               (is (= click-id (:click/id stored)))
+               (is (= status (:binding-status stored)))
+               (is (= record-status (:run-record-status stored)))
+               (is (= (select-keys result [:status :reason])
+                      (or (:runtime-disposition stored) {})))
+               (is (not-any? #(contains? stored %)
+                             [:run4/terminal-projection :run4/historical-projection]))))
+           (is (empty? @calls) (pr-str @calls))))))))
 
 (deftest captured-f11-unreached-checkpoints-roundtrip
   ;; Captured verbatim from both real cohort files; pins are not regenerated.
