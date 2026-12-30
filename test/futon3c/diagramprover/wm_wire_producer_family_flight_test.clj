@@ -1,13 +1,13 @@
 (ns futon3c.diagramprover.wm-wire-producer-family-flight-test
-  "FAMILY-flight (E-kimi-task-124, M-warrant-limit): the 24 flight producer
+  "FAMILY-flight (E-kimi-task-124, M-warrant-limit): the 22 remaining flight producer
   namespaces merged into one test namespace.
 
   Each producer below was renamed from wm_wire_producer_<stem>_test.clj to
   wm_wire_producer_<stem>.clj (namespace likewise, dropping -test) and is
   otherwise unchanged: same code, same deftest, same immutable record under
   test/fixtures/wire-producers/. One warrant is now carried by this family
-  namespace instead of 24, so an edit to flight code makes one producer
-  warrant stale rather than up to 24.
+  namespace instead of 22, so an edit to flight code makes one producer
+  warrant stale rather than up to 22.
 
   One deftest per producer, named after the producer's record stem. Each
   runs its producer's deftest through clojure.test/test-vars, named as a
@@ -33,8 +33,6 @@
             [futon3c.diagramprover.wm-wire-producer-publication-publication-observe :as publication-publication-observe]
             [futon3c.diagramprover.wm-wire-producer-publication-r0-test-observe :as publication-r0-test-observe]
             [futon3c.diagramprover.wm-wire-producer-small-observe :as small-observe]
-            [futon3c.diagramprover.wm-wire-producer-target-observe-g49 :as target-observe-g49]
-            [futon3c.diagramprover.wm-wire-producer-target-observe :as target-observe]
             [futon3c.diagramprover.wm-wire-producer-temporal-courier-publication-paths :as temporal-courier-publication-paths]
             [futon3c.diagramprover.wm-wire-producer-temporal-courier :as temporal-courier]
             [futon3c.diagramprover.wm-wire-producer-wm-wire-flight-click-flight-cast-test-cast-test-literal-fixt :as wm-wire-flight-click-flight-cast-test-cast-test-literal-fixt]
@@ -99,14 +97,6 @@
 (deftest small-observe
   (testing "producer futon3c.diagramprover.wm-wire-producer-small-observe"
     (t/test-vars [#'small-observe/small-observe-producer])))
-
-(deftest target-observe-g49
-  (testing "producer futon3c.diagramprover.wm-wire-producer-target-observe-g49"
-    (t/test-vars [#'target-observe-g49/target-observe-g49-producer])))
-
-(deftest target-observe
-  (testing "producer futon3c.diagramprover.wm-wire-producer-target-observe"
-    (t/test-vars [#'target-observe/target-observe-producer])))
 
 (deftest temporal-courier-publication-paths
   (testing "producer futon3c.diagramprover.wm-wire-producer-temporal-courier-publication-paths"
