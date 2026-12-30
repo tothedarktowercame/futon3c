@@ -3,6 +3,7 @@
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [futon3c.transport.http :as http]
+            [futon3c.test-support.wm-click :refer [fixture-authority]]
             [futon3c.agency.registry :as registry]
             [futon3c.wm.r10-click-adapter :as r10]
             [futon3c.wm.ordinary-click-budget :as budget]
@@ -56,10 +57,12 @@
                   service/prepare-ordinary-click-opts identity
                   service/cast-preflight-refusal (constantly nil)
                   registry/reset-session! (constantly {:ok true})]
-      (is (= 200 (:status (handler (request {:author "legacy"} {})))))
+      (is (= 200 (:status (handler (request {:author "legacy"
+                                             :aligned-authority fixture-authority} {})))))
       (is (= [{:author "legacy"
                 :trigger :duree-click-on-demand
-                :acceptance-payload {:author "legacy"}
+                :wm/aligned-authority fixture-authority
+                :acceptance-payload {:author "legacy" :aligned-authority fixture-authority}
                 :issuer-provenance {:status :present :identity :caller-unknown
                                     :source :wm-click-http-boundary}}] (mapv #(dissoc % :ordinary-click/issue! :cast-refresh) @calls)))
       (is (fn? (:ordinary-click/issue! (first @calls)))))
@@ -67,7 +70,7 @@
                   service/prepare-ordinary-click-opts identity
                   service/cast-preflight-refusal (constantly nil)
                   registry/reset-session! (constantly {:ok true})]
-      (is (= 409 (:status (handler (request {} {}))))))))
+      (is (= 409 (:status (handler (request {:aligned-authority fixture-authority} {}))))))))
 
 (deftest unsupported-ordinary-trigger-refuses-before-click-or-ration-side-effects
   (let [handler (http/make-handler {})
@@ -82,7 +85,8 @@
                     budget/consume!
                     (fn [& _] (swap! rations inc))]
         (let [response (handler
-                        (request {:trigger "custom-operator-trigger"
+                        (request {:aligned-authority fixture-authority
+                                  :trigger "custom-operator-trigger"
                                   :run-id (.getPath (io/file run-root "must-not-exist"))}
                                  {}))
               body (json/parse-string (:body response) true)]

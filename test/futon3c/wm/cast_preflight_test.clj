@@ -1,6 +1,6 @@
 (ns futon3c.wm.cast-preflight-test
-  "Failed runs never refund a grant, so the endpoint refuses known-bad casts
-  and the runner admits the ration only after its authoritative readiness read.
+  "The endpoint refuses known-bad casts before charging. Durable acceptance
+  charges once, even if a seat becomes busy before worker readiness.
   Incident: wm-click-ff7c0384 (2026-09-23) spent a grant on default
   repair-reviewer codex-24, absent from the roster; the run ended
   :agent-unavailable and the ledger kept the spend (claude-5's report)."
@@ -189,7 +189,7 @@
        (is (zero? (count (binding [budget/*ledger-path* (str root "/consumption.jsonl")] (rows)))))
        (is (empty? @observed))))))
 
-(deftest automatically-selected-seat-becoming-busy-refuses-before-consumption
+(deftest seat-becoming-busy-after-acceptance-fails-the-worker-with-one-charge
   (with-fixture
    (fn [h root]
      (let [idle-roster (roster-with {"wm-author" idle-seat
@@ -202,7 +202,8 @@
            reads (atom 0)
            roster-fn (fn [_]
                        (if (<= (swap! reads inc) 2) idle-roster busy-roster))
-           runner-outcome (atom nil)]
+           runner-outcome (atom nil)
+           charges-at-readiness (atom nil)]
        (binding [budget/*ledger-path* (str root "/consumption.jsonl")
                  service/*roster-fn* roster-fn
                  service/*resolve-var*
@@ -213,6 +214,7 @@
                      (fn [opts]
                        ;; Reproduce the runner's authoritative readiness read:
                        ;; wm-author was idle at endpoint preflight and is busy now.
+                       (reset! charges-at-readiness (rows))
                        (let [roster (roster-fn nil)
                              author (:author opts)]
                          (if (= "invoking" (get-in roster [(keyword author) :status]))
@@ -233,11 +235,18 @@
                                      {:trigger "duree-click-on-demand"
                                       :aligned-authority fixture-authority})})
                  body (json/parse-string (:body response) true)]
-             (is (= 409 (:status response)) (pr-str body))
-             (is (= "wm-click-cast-not-admitted" (:error body)))
-             (is (= :agent-unavailable @runner-outcome))
-             (is (zero? (count (rows)))
-                 "runner readiness refused before the ration callback"))))))))
+             (is (= 200 (:status response)) (pr-str body))
+             (is (= "queued" (:status body)))
+             (let [click-id (:click-id body)]
+               (is (= :completed (:status (service/await-click! click-id))))
+               (is (= :agent-unavailable @runner-outcome))
+               (is (= [click-id] (mapv :click-id @charges-at-readiness)))
+               (is (= @charges-at-readiness (rows)) "no second charge or refund")
+               (let [state (service/click-status click-id)]
+                 (is (= :failed (:status state)))
+                 (is (= :service-failed (get-in state [:result :outcome])))
+                 (is (= :busy (get-in (service/status)
+                                      [:last-result :error-data :failure-detail]))))))))))))
 
 ;; Case 3b -- a seat that is present but NOT invoke-ready is a refusal too,
 ;; and an unreadable roster is a 503 (nothing else can be checked), never a
