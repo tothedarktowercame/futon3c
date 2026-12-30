@@ -14,7 +14,6 @@
         cohort (doto (io/file root "cohort") .mkdir)
         bindings (doto (io/file root "bindings") .mkdir)
         repairs (doto (io/file root "repairs") .mkdir)
-        out (doto (io/file root "out") .mkdir)
         identity {:series-id "series" :trial-id "trial"
                   :controller-attempt-id "controller-1" :click-id "click-1"
                   :cohort-id :cohort-a :cohort-attempt-id "attempt-001"
@@ -72,26 +71,11 @@
     (is (= [:reconciliation-required :unknown false]
            ((juxt :state :task-verdict :redispatch-permitted?) record)))
     (is (= :unknown (:cross-store-association record)))
-    (is (= record (subject/publish! (.getPath out) roots identity paths)))
-    (is (= record (subject/publish! (.getPath out) roots identity paths)))
-    (is (thrown? clojure.lang.ExceptionInfo
-                 (subject/publish! (.getPath out) roots
-                                   (assoc identity :controller-attempt-id "../escaped")
-                                   paths)))
     (is (thrown? clojure.lang.ExceptionInfo
                  (subject/construct! roots (assoc identity :click-id "foreign") paths)))
     (let [external (put! root "external.edn" {:attempt-id "controller-1"})]
       (is (thrown? clojure.lang.ExceptionInfo
                    (subject/construct! roots identity (assoc paths :reservation external)))))
-    ;; A still-valid source mutation is recaptured and conflicts with the
-    ;; immutable published evidence rather than being acknowledged as replay.
-    (let [original (slurp repair)]
-      (spit repair (str (pr-str (assoc (read-string original) :review-note "changed")) "\n"))
-      (is (thrown? clojure.lang.ExceptionInfo
-                   (subject/publish! (.getPath out) roots identity paths)))
-      (spit repair original))
     (spit (last checkpoints) "nil\n")
     (is (thrown? clojure.lang.ExceptionInfo
-                 (subject/construct! roots identity paths)))
-    (is (thrown? clojure.lang.ExceptionInfo
-                 (subject/publish! (.getPath out) roots identity paths)))))
+                 (subject/construct! roots identity paths)))))

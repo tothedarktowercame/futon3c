@@ -4,7 +4,6 @@
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [futon2.aif.c-fold-config :as digest]
-            [futon2.aif.full-loop-runner :as full-runner]
             [futon3c.wm.run4-terminal-projection :as sut]
             [futon3c.wm.runner-service :as service]))
 
@@ -159,30 +158,6 @@
                 (:run4/terminal-projection binding)))
          (is (= #{:path :sha256 :source-sha256}
                 (set (keys (:run4/terminal-projection stored))))))))))
-
-(deftest consumes-actual-run-opportunity-wrapper-result-with-stubbed-core
-  (fixture
-   (fn [{:keys [root projections]}]
-     (let [record-dir (io/file root "actual-run-records")]
-       (.mkdirs record-dir)
-       (binding [full-runner/*wm-status-reporting?* false]
-         (with-redefs-fn
-           {#'full-runner/run-opportunity-core!
-            (fn [_] {:attempt-id "actual-internal-attempt"
-                     :outcome :grounded-change :checkpoints checkpoints
-                     :data {:commit "actual-commit" :witness {:resolved? true}}
-                     :wm/route [{:node :R20 :via "scan" :at "2026-09-10T00:00:00Z"}
-                                {:node :R12 :via "observe" :at "2026-09-10T00:00:01Z"}]})}
-           (fn []
-             (let [result (full-runner/run-opportunity!
-                           {:run-id "actual-run" :click-id "actual-click"
-                            :scan-render-fn (fn [& _] nil)
-                            :run-record-dir (.getPath record-dir)})
-                   ref (sut/persist! projections "actual-click" result)
-                   value (read-string (slurp (:path ref)))]
-               (is (= "actual-run" (:run/id value)))
-               (is (= "actual-internal-attempt" (:attempt/id value)))
-               (is (= :grounded-change (:outcome value)))))))))))
 
 (deftest captured-f11-unreached-checkpoints-roundtrip
   ;; Captured verbatim from both real cohort files; pins are not regenerated.

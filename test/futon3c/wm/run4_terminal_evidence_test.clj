@@ -4,10 +4,7 @@
             [futon2.aif.c-fold-config :as digest]
             [futon2.aif.full-loop-cohort :as cohort]
             [futon2.aif.run4-route-conformance :as route]
-            [futon2.aif.repair-obligation :as repair]
-            [futon3c.wm.run4-terminal-evidence :as sut]
-            [futon3c.wm.run4-historical-projection :as historical]
-            [futon3c.wm.run4-historical-successor :as successor]))
+            [futon3c.wm.run4-terminal-evidence :as sut]))
 
 (def pin {:sha256 (apply str (repeat 64 "a")) :series-id "RUN4"
           :trial-id :outer-loop :mission-id "M-run4" :action {:type :mission}})
@@ -275,117 +272,6 @@
                 (:reason (try (sut/read-terminal-evidence-bundle roots request started)
                               nil
                               (catch clojure.lang.ExceptionInfo e (ex-data e)))))))))))
-
-(deftest validated-bundle-authorizes-distinct-historical-successor
-  (fixture
-   (fn [{:keys [roots execution-cohort]}]
-     (let [store (.toFile (java.nio.file.Files/createTempDirectory
-                           "historical-successor"
-                           (make-array java.nio.file.attribute.FileAttribute 0)))
-           foreign-root (.toFile (java.nio.file.Files/createTempDirectory
-                                  "historical-successor-foreign"
-                                  (make-array java.nio.file.attribute.FileAttribute 0)))
-           finding-file (io/file store "findings/repair-057.edn")
-           obligation {:repair/id "repair-057" :repair/status :open
-                       :repair/class :machine-failure :attempt-id "failed-057"}
-           _ (write! finding-file obligation)
-           verification-root (doto (io/file store "incoming") .mkdir)
-           verification-file (io/file verification-root "verification.edn")
-           verification {:schema :wm/historical-repair-verification-v1
-                         :verification-id "verification-057" :repair-id "repair-057"
-                         :state :awaiting-validation :repair-resolved? false
-                         :actors {:author "zai-2" :reviewer "codex-10"}
-                         :review {:job-id "review-job-057" :verdict :approve
-                                  :execution {:executed true :tool-events 1}}
-                         :qualification {:path "/qualified/output" :sha256 (apply str (repeat 64 "a"))
-                                         :check-ids [:timeout-recovery :timeout-exhaustion]}
-                         :finding {:path (.getCanonicalPath finding-file)
-                                   :sha256 (digest/sha256 (slurp finding-file))}
-                         :implementation {:first "9ab503bd" :last "3bdc381e"
-                                          :source-head "8bf149c5"}}
-           _ (write! verification-file verification)
-           verification-cohort (closed-cohort! store :verification-cohort
-                                                "attempt-001"
-                                                :historical-verification-awaiting-validation)
-           foreign-successor (closed-cohort! foreign-root :successor-cohort
-                                              "attempt-001" :grounded-change)
-           verification-execution (cohort/closed-execution verification-cohort
-                                                             "attempt-001")
-           verification-attempt (select-keys verification-execution [:kind :id])
-           _ (repair/commit-historical-verification!
-              (.getPath store) verification-attempt
-              {:verification-root (.getPath verification-root)
-               :path (.getPath verification-file)
-               :sha256 (digest/sha256 (slurp verification-file))})
-           config {:repair-root (.getPath store) :evidence-roots roots
-                   :admission-request request :started started :repair-id "repair-057"
-                   :verification-id "verification-057"
-                   :verification-attempt verification-attempt
-                   :verification-cohort verification-cohort
-                   :historical-evidence {:roots {} :admission-request {} :started {}}
-                   :successor-cohort execution-cohort}]
-       (try
-         (with-redefs [historical/read-bundle!
-                       (fn [& _]
-                         {:projection {:repair {:id "repair-057"
-                                                :verification-id "verification-057"}
-                                       :execution-attempt {:kind :runner-execution
-                                                           :id (:id verification-attempt)}
-                                       :runner-attempt/id "attempt-001"
-                                       :cohort {:cohort-id :verification-cohort
-                                                :sha256 (:sha256 verification-cohort)}}
-                          :closed-execution verification-execution})]
-         (is (thrown? clojure.lang.ExceptionInfo
-                      (successor/resolve-from-durable!
-                       (dissoc config :verification-cohort))))
-         (is (thrown? clojure.lang.ExceptionInfo
-                      (successor/resolve-from-durable!
-                       (assoc config :successor-cohort
-                              (assoc execution-cohort :sha256
-                                     (apply str (repeat 64 "d")))))))
-         (is (thrown? clojure.lang.ExceptionInfo
-                      (successor/resolve-from-durable!
-                       (assoc config :successor-cohort
-                              (assoc execution-cohort :cohort-id :foreign-cohort)))))
-         (is (thrown? clojure.lang.ExceptionInfo
-                      (successor/resolve-from-durable!
-                       (assoc config :successor-cohort foreign-successor)))
-             "same cohort/preregistration/local attempt in another root is foreign")
-         (is (thrown? clojure.lang.ExceptionInfo
-                      (successor/resolve-from-durable!
-                       (assoc config :verification-cohort execution-cohort)))
-             "different controller labels cannot distinguish one physical execution")
-         (is (thrown? clojure.lang.ExceptionInfo
-                      (successor/resolve-from-durable!
-                       (assoc config :verification-attempt
-                              {:kind :runner-execution
-                               :id "successor-cohort--attempt-001"}))))
-         (is (thrown? clojure.lang.ExceptionInfo
-                      (successor/resolve-from-durable!
-                       (assoc config :verification-id "foreign-verification"))))
-         (let [commit-resolution repair/commit-historical-resolution!]
-           (with-redefs [repair/commit-historical-resolution!
-                         (fn [root repair-id authority]
-                           (let [record (repair/historical-successor-record authority)]
-                             (commit-resolution
-                              root repair-id
-                              (reify repair/HistoricalSuccessorAuthority
-                                (historical-successor-record [_]
-                                  (assoc record :validation-attempt
-                                         (:verification-attempt record)))))))]
-             (is (thrown? clojure.lang.ExceptionInfo
-                          (successor/resolve-from-durable! config))
-                 "store must independently reject verification as its own successor")))
-         (let [resolution (successor/resolve-from-durable! config)]
-           (is (= :resolved (:repair/status resolution)))
-           (is (= (select-keys (cohort/closed-execution execution-cohort "attempt-001")
-                               [:kind :id])
-                  (:validation-attempt resolution)))
-           (is (= (dissoc (cohort/closed-execution execution-cohort "attempt-001")
-                          :outcome)
-                  (:validation-execution resolution)))
-           (is (empty? (repair/open-obligations (.getPath store))))))
-         (finally (delete-tree! store) (delete-tree! foreign-root)))))))
 
 (deftest validated-bundle-feeds-the-shared-u49-route-core
   (fixture

@@ -51,7 +51,7 @@
                        "wm-chain-rehearsal-"
                        (make-array java.nio.file.attribute.FileAttribute 0)))
         source (io/file root identity/production-runner)
-        body (str "(ns futon2.aif.full-loop-runner (:require [clojure.edn :as edn]))\n"
+        body (str "(ns futon3c.wm.chain-rehearsal-fixture (:require [clojure.edn :as edn]))\n"
                   "(defn config [x] x)\n"
                   "(defn run-opportunity! [_]\n"
                   "  (when-let [admit (:readiness-admitted-fn _)] (admit))\n"
@@ -73,9 +73,9 @@
 (defn- resolver [sym]
   (case sym
     futon2.aif.full-loop-runner/config
-    (resolve 'futon2.aif.full-loop-runner/config)
+    (resolve 'futon3c.wm.chain-rehearsal-fixture/config)
     futon2.aif.full-loop-runtime/run-opportunity!
-    (resolve 'futon2.aif.full-loop-runner/run-opportunity!)
+    (resolve 'futon3c.wm.chain-rehearsal-fixture/run-opportunity!)
     futon3c.wm.code-identity/status identity/status
     futon3c.peripheral.live-wm-selection/validated-selection
     (fn [_] {:selected-policy-id "rehearsal-policy"})

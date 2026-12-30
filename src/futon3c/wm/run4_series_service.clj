@@ -4,7 +4,6 @@
             [clojure.string :as str]
             [futon2.aif.c-fold-config :as digest]
             [futon3c.wm.run4-series-controller :as controller]
-            [futon3c.wm.run4-historical-successor :as historical-successor]
             [futon3c.wm.run4-trusted-entry :as trusted]))
 
 (def allowed-request-keys #{:run4-series-ref})
@@ -69,65 +68,6 @@
       (slurp (exact-file (:source-root run4) (:source-allowlist run4) ref :source))
 
       :else (refuse! :run4-series-source-refused {:ref ref}))))
-
-(defn- execution-identity? [x]
-  (and (map? x) (= #{:kind :id} (set (keys x)))
-       (= :runner-execution (:kind x))
-       (string? (:id x)) (not (str/blank? (:id x)))))
-
-(defn- reconcile-linked-row!
-  [run4 prepared evidence-roots trial prepared-trial started terminal]
-  (when-let [link (:historical-successor run4)]
-    (let [successor (:successor link)
-          identity (get-in prepared-trial [:admission-request :identity])
-          attempt-id (get-in prepared-trial [:admission-request :attempt-id])]
-      (when (= (:trial-id successor) (:trial-id trial))
-        (when-not (and terminal started
-                       (= (:series-id successor) (:series-id identity))
-                       (= (:trial-id successor) (:trial-id identity))
-                       (= (:attempt-id successor) attempt-id)
-                       (= prepared-trial (get prepared (:ordinal trial))))
-          (refuse! :historical-successor-link-mismatch))
-        (historical-successor/resolve-from-durable!
-         {:repair-root (get-in link [:historical-evidence :roots :repair-root])
-          :evidence-roots evidence-roots
-          :admission-request (:admission-request prepared-trial)
-          :started started
-          :repair-id (:repair-id link)
-          :verification-id (:verification-id link)
-          :verification-attempt (:verification-attempt link)
-          :verification-cohort (:verification-cohort link)
-          :historical-evidence (:historical-evidence link)
-          :successor-cohort (:execution-cohort run4)})))))
-
-;; Preserve explicit reconciliation for the open historical obligation.
-(defn- linked-successor! [run4 series manifest-text prepared evidence-roots]
-  (when-let [link (:historical-successor run4)]
-    (let [successor (:successor link)]
-      (when-not (and (= #{:repair-id :verification-id :verification-attempt
-                          :verification-cohort :historical-evidence :successor}
-                         (set (keys link)))
-                     (every? #(and (string? %) (not (str/blank? %)))
-                             ((juxt :repair-id :verification-id) link))
-                     (execution-identity? (:verification-attempt link))
-                     (map? (:verification-cohort link))
-                     (map? (:historical-evidence link))
-                     (= #{:series-id :trial-id :attempt-id} (set (keys successor)))
-                     (every? #(or (and (string? %) (not (str/blank? %)))
-                                  (keyword? %))
-                             (vals successor)))
-        (refuse! :historical-successor-link-invalid))
-      (when (.isFile (io/file (:controller-root series) "series.edn"))
-        (let [lifecycle (controller/read-lifecycle!
-                         (:controller-root series) manifest-text prepared)
-              row (some #(when (= (:trial-id successor)
-                                  (get-in % [:trial :trial-id])) %)
-                        (:trials lifecycle))]
-          (when (and row (:terminal row))
-            (reconcile-linked-row! run4 prepared evidence-roots
-                                   (assoc (:trial row) :ordinal (:ordinal row))
-                                   (get prepared (:ordinal row))
-                                   (:started row) (:terminal row))))))))
 
 (defn inspect-started!
   "Authenticate and inspect a persisted click without advancing the series."

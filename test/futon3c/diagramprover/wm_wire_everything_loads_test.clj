@@ -363,7 +363,6 @@
     futon3c.wm.run4-execution-cohort
     futon3c.wm.run4-historical-action
     futon3c.wm.run4-historical-projection
-    futon3c.wm.run4-historical-successor
     futon3c.wm.run4-pinned-run-config
     futon3c.wm.run4-realized-recording
     futon3c.wm.run4-run-visibility
