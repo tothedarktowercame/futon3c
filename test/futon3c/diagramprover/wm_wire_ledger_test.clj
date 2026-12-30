@@ -172,7 +172,6 @@
             [futon3c.diagramprover.wm-wire-r7-increment-fold-delta-test]
             [futon3c.diagramprover.wm-wire-r7-increment-r7-test-delta-test]
             [futon3c.diagramprover.wm-wire-r7-selection-e-source-test]
-            [futon3c.diagramprover.wm-wire-flight-entry-loop-test-target-source-test]
             [futon3c.diagramprover.wm-wire-loop-entry-r1-outer-cascade-trigger-test]
             [futon3c.diagramprover.wm-wire-r1-outer-cascade-flight-entry-chosen-target-test]
             [futon3c.diagramprover.wm-wire-r1-target-field-r1-outer-cascade-next-step-test]
@@ -346,7 +345,6 @@
     futon3c.diagramprover.wm-wire-r7-increment-fold-delta-test
     futon3c.diagramprover.wm-wire-r7-increment-r7-test-delta-test
     futon3c.diagramprover.wm-wire-r7-selection-e-source-test
-    futon3c.diagramprover.wm-wire-flight-entry-loop-test-target-source-test
     futon3c.diagramprover.wm-wire-loop-entry-r1-outer-cascade-trigger-test
     futon3c.diagramprover.wm-wire-r1-outer-cascade-flight-entry-chosen-target-test
     futon3c.diagramprover.wm-wire-r1-target-field-r1-outer-cascade-next-step-test

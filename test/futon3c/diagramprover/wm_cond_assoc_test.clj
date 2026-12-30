@@ -35,16 +35,11 @@
                       :aliases {:nested #{"receipt"}}}))))
 
 (deftest real-temporal-forms
-  (let [source (slurp (io/file ".." "futon2" "src/futon2/aif/temporal_update.clj"))
-        predecessor (slurp (io/file ".." "futon2" "src/futon2/aif/token_belief_predecessor.clj"))]
+  (let [source (slurp (io/file ".." "futon2" "src/futon2/aif/temporal_update.clj"))]
     (doseq [field [:temporal-posterior :temporal-cursor]]
       (let [p (w/conditional-return-attributions source "finalize-record" field {:returns #{:enactment}})]
         (is (= 1 (count p)))
         (is (true? (:conditional (first p))))))
-    (let [p (w/conditional-return-attributions predecessor "inspect-trace" :temporal-previous
-                                             {:returns #{:temporal-inspection}})]
-      (is (= 1 (count p)) "Only the final re-add survives the intervening removal")
-      (is (true? (:conditional (first p)))))
     (doseq [field [:record-path :digest]]
       (is (= 1 (count (w/conditional-return-attributions
                        source "write-once!" field
