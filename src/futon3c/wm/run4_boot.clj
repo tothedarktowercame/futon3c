@@ -109,9 +109,7 @@
   mission reads."
   ([enabled?] (materialize enabled? {}))
   ([enabled? {:keys [read-template read-secret resolve-mission admissible? attest!
-                     execution-cohort cohort-preflight! historical-action
-                     historical-successor construction-wiring-fn
-                     construction-wiring-authority]
+                     execution-cohort cohort-preflight! historical-action]
               :or {read-template #(slurp template-path)
                    read-secret production-secret
                    admissible? action-admissible
@@ -132,13 +130,7 @@
                                  (or cohort-preflight!
                                      full-loop-cohort/execution-preflight))
                           historical-action
-                          (assoc :historical-action historical-action)
-                          historical-successor
-                          (assoc :historical-successor historical-successor)
-                          construction-wiring-fn
-                          (assoc :construction-wiring-fn construction-wiring-fn
-                                 :construction-wiring-authority
-                                 construction-wiring-authority))
+                          (assoc :historical-action historical-action))
            config (deployment/materialize
                    template-text
                    dependencies)]

@@ -360,7 +360,6 @@
     futon3c.wm.ordinary-click-budget
     futon3c.wm.run4-attempt-admission
     futon3c.wm.run4-effective-environment
-    futon3c.wm.run4-execution-cohort
     futon3c.wm.run4-historical-action
     futon3c.wm.run4-historical-projection
     futon3c.wm.run4-pinned-run-config
