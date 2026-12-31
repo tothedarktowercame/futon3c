@@ -1,4 +1,5 @@
 # M-populate-substrate-2 — D3 Slice 2 design note (historical re-ingest)
+**Status:** OPEN — Draft historical replay design awaiting sign-off
 
 **Author:** claude-4 · **Date:** 2026-06-25 · **Status:** DRAFT for claude-2 sign-off (do not code until ack)
 **Builds on:** D3 slice 1 (futon1a `a525adb`, futon3c `e916975`) — valid-time plumbing, forward.

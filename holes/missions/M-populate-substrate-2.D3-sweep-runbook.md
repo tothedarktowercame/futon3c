@@ -1,6 +1,6 @@
 # D3 full historical re-ingest — 14-repo sweep RUNBOOK
 
-**STATUS: ✅ COMPLETED 2026-06-25** — all 13 remaining repos replayed & verified
+**STATUS: CLOSED — ✅ COMPLETED 2026-06-25** — all 13 remaining repos replayed & verified
 (14/14 cursors match last-non-merge HEAD); D0 stayed healthy throughout; serving
 JVM never restarted. See **§9 CHECKPOINT: Run complete** at the bottom for the
 per-repo table, what was checked, and three findings.

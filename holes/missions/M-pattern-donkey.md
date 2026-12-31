@@ -1,6 +1,6 @@
 # M-pattern-donkey: show that retrieved patterns are useful, and make picking them improvable
 
-**Status:** DERIVE, second pass (2026-12-08). ARGUE and two days of piloting sent the design back; the design to implement is the section "DERIVE, second pass"
+**Status:** OPEN — DERIVE, second pass (2026-12-08). ARGUE and two days of piloting sent the design back; the design to implement is the section "DERIVE, second pass"
 
 **Type**: Mission
 **Lifecycle**: HEAD (2026-12-07, operator turns verbatim) → IDENTIFY (written 2026-12-07 by claude-4; agreed by Joe the same day on its summary, with an amendment) → MAP (run and closed 2026-12-07 by claude-4) → DERIVE (closed 2026-12-07) → ARGUE (2026-12-07 to 12-08) → back to DERIVE (Joe, 2026-12-08). Phases per `futon4/holes/mission-lifecycle.md`.

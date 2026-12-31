@@ -1,6 +1,6 @@
 # Mission: M-autoclock-in
 
-**Status:** DONE (2026-11-16). Durable clock decisions (INSTANTIATE-5), restoration (6), dispatch lineage (7a), Codex edit activity (7b), requisition-scoped Kimi seats (8), visible-buffer reconciliation, and requisition/decision target agreement are implemented and pinned. The bounded completion packet repaired the slow fixture for the read-only `~/code` parent, represented refusal-retained inheritance in its assertions, proved that the Emacs clock reflects an exact operator decision while ordinary mention promotion remains floor-only, and made an explicit dispatched `Requisition:` authoritative for that turn's durable clock decision.
+**Status:** CLOSED — DONE (2026-11-16). Durable clock decisions (INSTANTIATE-5), restoration (6), dispatch lineage (7a), Codex edit activity (7b), requisition-scoped Kimi seats (8), visible-buffer reconciliation, and requisition/decision target agreement are implemented and pinned. The bounded completion packet repaired the slow fixture for the read-only `~/code` parent, represented refusal-retained inheritance in its assertions, proved that the Emacs clock reflects an exact operator decision while ordinary mention promotion remains floor-only, and made an explicit dispatched `Requisition:` authoritative for that turn's durable clock decision.
 
 ## Acceptance checklist (2026-09-30)
 

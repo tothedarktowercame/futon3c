@@ -1,6 +1,6 @@
 # M-substrate-metric R2 Curvature Sample - E1 Propose Surface
 
-Status: complete
+Status: CLOSED — complete
 
 **Date:** 2026-06-01  
 **Scope:** bounded on-box Ollivier-Ricci sample over the E1 `feeds-mu?` graph.  

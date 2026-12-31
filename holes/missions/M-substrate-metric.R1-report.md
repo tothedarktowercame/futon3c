@@ -1,6 +1,6 @@
 # M-substrate-metric R1 Report - E1 feeds-mu graph
 
-Status: complete
+Status: CLOSED — complete
 
 **Date:** 2026-06-01  
 **Rung:** Campaign `C-substrate-completion` RUN/DELIVER R1  

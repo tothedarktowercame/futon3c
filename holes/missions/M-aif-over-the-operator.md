@@ -1,6 +1,6 @@
 # M-aif-over-the-operator — close the AIF loop over the operator's responses
 
-**Status:** MAP (opened 2026-10-01 at IDENTIFY, claude-17 with codex-10; MAP recorded 2026-10-02). Live; open work is the unchecked items under "Work items".
+**Status:** OPEN — MAP (opened 2026-10-01 at IDENTIFY, claude-17 with codex-10; MAP recorded 2026-10-02). Live; open work is the unchecked items under "Work items".
 **Owner:** Joe · interactive side claude-17 · War Machine side codex-10.
 
 ## Origin

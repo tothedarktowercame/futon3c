@@ -1,4 +1,5 @@
 # QA: M-forum-refactor (Evidence Landscape)
+**Status:** OPEN — Forum refactor exit-condition verification
 
 Date: 2026-02-10
 

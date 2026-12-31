@@ -1,6 +1,6 @@
 # M-inbox-zero-claim-lifecycle
 
-**Status:** DERIVE pending; MAP complete (2026-09-27)
+**Status:** OPEN — DERIVE pending; MAP complete (2026-09-27)
 **Owner:** codex-5 (initial author); claude-8 is the requesting discovery owner/reviewer.
 **Repos:** futon3c, futon3/inbox-zero-lib; operational state in storage/inbox-zero.
 **Lifecycle:** [Futonic Mission Lifecycle](../../../futon4/holes/mission-lifecycle.md)

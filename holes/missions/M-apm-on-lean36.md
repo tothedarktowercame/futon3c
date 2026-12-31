@@ -1,7 +1,7 @@
 # Mission: APM on Lean 4.36 / current Mathlib
 
 **Date:** 2026-11-04 (IDENTIFY; outline by claude-14 from Joe's request)
-**Status:** IDENTIFY — outline, nothing dispatched; target version decided 11-04
+**Status:** OPEN — IDENTIFY — outline, nothing dispatched; target version decided 11-04
 **Repos:** apm-lean (`~/code/apm-lean`, master on Lean 4.29.0-rc8, Mathlib 5ee50502f),
 bump-probe worktree `~/worktrees/apm-lean/bump` (Lean v4.36.0-rc2, Mathlib 80ac13cbf),
 mfuton-share (EmitPython), `~/vendor/openai-math`

@@ -1,6 +1,6 @@
 # M-象-cascade
 
-Status: DERIVE draft (reopened 2026-11-02 by Joe; claude-16 working through the lifecycle. The lab ran past IDENTIFY on 2026-09-30 without this line changing.)
+Status: OPEN — DERIVE draft (reopened 2026-11-02 by Joe; claude-16 working through the lifecycle. The lab ran past IDENTIFY on 2026-09-30 without this line changing.)
 
 **Type**: Mission
 **Lifecycle**: HEAD (2026-09-28, operator turns verbatim) → IDENTIFY (drafted 2026-09-28). Phases per `futon4/holes/mission-lifecycle.md`.
