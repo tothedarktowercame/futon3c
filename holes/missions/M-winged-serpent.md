@@ -164,6 +164,35 @@ IDENTIFY to test):
 - Keyed by pattern id and hash, so a selection pattern learned on one text
   of a pattern does not silently carry over to an edited text.
 
+## WM co-occurrence as a weight for 驴 (Joe, 2027-01-01)
+
+Joe: "Similarly, WM co-occurrence patterns could possibly weight the library
+too, so it could feed info for 驴?"
+
+- **Where it would enter.** 驴 already widens its candidate pool from the
+  session's seed patterns through a mined pattern graph
+  (`src/futon3c/xiang/lu_rerank.clj`: `publication-edn`, `graph-neighbours`,
+  `edge-kind-order ["why" "how" "co-cited" "rejected-beside"
+  "next-in-session"]`). The published graph (sha `df8f0d9c…`) was mined on
+  2026-10-24 and has 6,316 edges: next-in-session 3,570, co-cited 1,093,
+  rejected-beside 1,010, why 555, how 88. It has not been re-mined since.
+  WM co-occurrence would be one more edge kind in that graph ("used together
+  in one mission"), not a new mechanism.
+- **Where the edges would come from.** `PatternUse.lean` records per mission
+  which pattern (id + hash) was used on which row and what the work gave.
+  Two patterns used in the same mission, with both uses' outcomes, is an
+  edge. Usable only once P-OV-1b is verified.
+- **Constraints carried over from claude-67's answer.** The edge reorders
+  pool expansion and never removes a candidate; it is keyed by id + hash,
+  so an edge made on an old text does not carry to an edited one; the edge
+  kind's place in `edge-kind-order` is a convention and must show as one
+  in 驴's record.
+- **The direction of flow.** This makes the WM a source for the REPL's
+  graph; the WM itself still reads no relationship graph (claude-67, item 3).
+  So it fits 蜴's job: 蜴 would be the one that decides when the mined graph
+  is re-published with the new edge kind, and checks afterwards whether 驴's
+  offers in similar contexts were voted better.
+
 ## Material to read before IDENTIFY
 
 - **※ as Joe uses it now:** `futon4/dev/mojira-dispatch.el` (<f9>), and the
