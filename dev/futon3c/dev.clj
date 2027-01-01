@@ -4578,6 +4578,28 @@ RESPOND WITH ONLY:
                                      (sink payload)
                                      (catch Throwable _)))))))
         on-event (fn [evt]
+                   ;; Publish the session id as soon as Codex names it. Until
+                   ;; 2027-01-01 it was persisted only when the run returned,
+                   ;; so a fresh seat showed "session pending" in its buffer
+                   ;; and null in the roster for its whole first turn.
+                   (when (= "thread.started" (:type evt))
+                     (when-let [sid (some-> (or (:thread_id evt) (:session_id evt))
+                                            str str/trim not-empty)]
+                       (try
+                         (when session-file
+                           (persist-session-id! session-file sid))
+                         (when session-id-atom
+                           (reset! session-id-atom sid))
+                         (when-let [update-agent! (ns-resolve 'futon3c.agency.registry
+                                                              'update-agent!)]
+                           (when-let [get-agent (ns-resolve 'futon3c.agency.registry
+                                                            'get-agent)]
+                             ;; Only fill an empty slot: a replaced session is
+                             ;; recorded by mark-idle!, which emits the
+                             ;; session-end transition.
+                             (when (nil? (:agent/session-id (get-agent aid-val)))
+                               (update-agent! aid-val :agent/session-id sid))))
+                         (catch Throwable _))))
                    (let [activity (codex-cli/event->activity evt)
                          summary (or activity (codex-fallback-event-summary evt))
                          command-snippet (codex-event-command-snippet evt)]

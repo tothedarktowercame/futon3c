@@ -365,6 +365,9 @@ touches the input area."
 (defvar-local codex-repl--last-modeline-state nil
   "Cache of the most recently computed modeline state.")
 
+(defvar-local codex-repl--session-file-last-mtime nil
+  "Modification time of `codex-repl-session-file' when last read.")
+
 (defconst codex-repl--registry-source "emacs-codex-repl"
   "Stable source key used when publishing Codex REPL invoke state to the JVM registry.")
 
@@ -4145,8 +4148,39 @@ With REFRESH non-nil, recompute the state even if cached."
                                   (plist-get entry :status))))))
     (string-join lines "\n")))
 
+(defun codex-repl--sync-session-from-file ()
+  "Adopt a session id that Agency wrote to `codex-repl-session-file'.
+Turns dispatched through Agency (bells) run in the JVM, which writes
+the session file; the buffer used to read that file only at init, so
+its header said \"pending\" for seats whose sessions were days old.
+Called from the header's redisplay: it only stats the file, and when
+the file has changed it defers the update out of redisplay."
+  (when (and (not codex-repl--mirror-mode-p)
+             (stringp codex-repl-session-file))
+    (let ((mtime (file-attribute-modification-time
+                  (file-attributes codex-repl-session-file))))
+      (when (and mtime (not (equal mtime codex-repl--session-file-last-mtime)))
+        (setq codex-repl--session-file-last-mtime mtime)
+        (let ((buf (current-buffer)))
+          (run-at-time
+           0 nil
+           (lambda ()
+             (when (buffer-live-p buf)
+               (with-current-buffer buf
+                 (condition-case err
+                     (let ((sid (codex-repl--read-session-id-file
+                                 codex-repl-session-file)))
+                       (when (and (stringp sid)
+                                  (not (string-empty-p sid))
+                                  (not (equal sid codex-repl-session-id)))
+                         (codex-repl--set-session-id-local! sid)))
+                   (error
+                    (message "codex-repl session sync for %s: %s"
+                             (buffer-name) (error-message-string err)))))))))))))
+
 (defun codex-repl--header-line ()
   "Return header line string summarizing Codex transport state."
+  (ignore-errors (codex-repl--sync-session-from-file))
   (let* ((state (codex-repl-modeline-state))
          (session (plist-get state :session-id))
          (agency (if codex-repl--mirror-mode-p
