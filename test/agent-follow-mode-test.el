@@ -188,3 +188,33 @@ as seen and not inserted; a running job still renders."
                              (previews . ["check-demo-ports.sh"]))))))))
       (should (string-match-p "launch Arxana JVM" shown))
       (should-not (string-match-p "check-demo-ports" shown)))))
+
+;; claude-3, 2027-01-01: through a pty, curl's ~1 MB job list reached Emacs in
+;; ~500-byte chunks, each a process event and a redisplay (87% of the desk
+;; Emacs's 1,300 redisplays a second).  Real curl, real 1 MB body.
+(ert-deftest agent-follow-large-response-arrives-in-few-chunks ()
+  (skip-unless (executable-find "curl"))
+  (let* ((root (make-temp-file "agent-follow-chunks" t))
+         (dir (expand-file-name "api/alpha/invoke/jobs" root))
+         (job (concat "{\"ok\":true,\"job\":{\"job-id\":\"J1\",\"note\":\""
+                      (make-string 1000000 ?x) "\"}}"))
+         (chunks 0)
+         (count (lambda (&rest _)
+                  (when (string-prefix-p " *agent-follow-pin*" (buffer-name))
+                    (setq chunks (1+ chunks))))))
+    (make-directory dir t)
+    (with-temp-file (expand-file-name "J1" dir) (insert job))
+    (add-hook 'after-change-functions count)
+    (unwind-protect
+        (with-temp-buffer
+          (cl-letf (((symbol-function 'agent-follow--agency-url)
+                     (lambda () (concat "file://" root))))
+            (let ((before (length (process-list))))
+              (agent-follow--fetch-pinned-job (current-buffer) "J1")
+              (with-timeout (20 (ert-fail "curl did not finish"))
+                (while (> (length (process-list)) before)
+                  (accept-process-output nil 0.05))))
+            (should (> chunks 0))
+            (should (< chunks 60))))
+      (remove-hook 'after-change-functions count)
+      (delete-directory root t))))

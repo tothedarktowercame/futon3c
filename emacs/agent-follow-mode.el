@@ -327,6 +327,8 @@ Never touches the progress line while the REPL streams its own turn."
      :name "agent-follow-pin"
      :buffer outbuf
      :command (list "curl" "-sS" "--max-time" "10" url)
+     ;; Pipe, not pty: see `agent-follow--poll'.
+     :connection-type 'pipe
      :noquery t
      :sentinel
      (lambda (process _event)
@@ -460,6 +462,10 @@ by this poll, so a lost sentinel cannot wedge the buffer indefinitely."
                        :name "agent-follow"
                        :buffer outbuf
                        :command (list "curl" "-sS" "--max-time" "10" url)
+                       ;; A pipe, not a pty: a pty delivered each ~1 MB job list in ~500-byte
+                       ;; chunks, each a process event and a redisplay (87% of the desk
+                       ;; Emacs's 1,300 redisplays a second; claude-3, 2027-01-01).
+                       :connection-type 'pipe
                        :noquery t
                        :sentinel
                        (lambda (p _event)
@@ -490,6 +496,8 @@ jobs still in flight plus anything new."
      :name "agent-follow-init"
      :buffer (generate-new-buffer " *agent-follow-init*")
      :command (list "curl" "-sS" "--max-time" "10" url)
+     ;; Pipe, not pty: see `agent-follow--poll'.
+     :connection-type 'pipe
      :noquery t
      :sentinel
      (lambda (p _event)
