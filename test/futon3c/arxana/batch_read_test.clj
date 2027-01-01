@@ -23,6 +23,24 @@
     (is (= [] (batch/records s [] fixture/at true)))
     (is (= [] (batch/sets s {:query/type :attestations :limit 200} [])))))
 
+(deftest current-sets-and-records-require-the-entire-requested-population
+  (let [answer (atom nil)
+        s (reify store/ArxanaGraphStore
+            (bounded-query! [_ _] {:ok @answer}))
+        row {:id "subject" :status :ok :total 1 :truncated? false :attestation-ids ["a"]}]
+    (doseq [bad [(assoc row :total 2)
+                 (assoc row :total 2 :attestation-ids ["a" "a"])
+                 (assoc row :status :refused)
+                 (dissoc row :truncated?)]]
+      (reset! answer {:status :ok :watermark 1 :results [bad]})
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (batch/current-sets s {:query/type :attestations} ["subject"]))))
+    (doseq [bad [{:status :ok :record-id "a" :record {:id "b"}}
+                 {:status :ok :record-id "a" :record nil}
+                 {:status :missing :record-id "a"}]]
+      (reset! answer {:status :ok :truncated? false :results [bad]})
+      (is (thrown? clojure.lang.ExceptionInfo (batch/current-records s ["a"]))))))
+
 (deftest appended-member-and-incomplete-sets
   (cache/bump-epoch!)
   (let [members (atom ["a"]) calls (atom []) bad (atom nil)

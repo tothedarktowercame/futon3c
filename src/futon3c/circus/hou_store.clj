@@ -9,6 +9,7 @@
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [futon3c.arxana.batch-read :as batch]
             [futon3c.arxana.digest :as digest]
             [futon3c.arxana.giraffe-needs :as giraffe-needs]
             [futon3c.arxana.records :as records]
@@ -113,7 +114,8 @@
         local-records (concat refs basis-records (map :record (:readings need-data)))
         arxana ms
         stored (into (into {} (map (juxt :id identity)) local-records)
-                     (map (fn [r] [(:id r) (:ok (store/get-entity (:graph-store cfg) (:id r)))])) arxana)
+                     (map (juxt :id identity))
+                     (batch/current-records (:graph-store cfg) (map :id arxana)))
         text-by-ref (into {} (keep #(when (:reference %) [(get-in % [:reference :id]) (:text %)])) plans)
         turn-source {:kind :turn :dir (:dir (:turn-store cfg)) :id (:id turn)
                      :sha256 (digest/canonical-digest (select-keys turn [:source_text :reply_text :mission_id :analysis_status :created_at :origin]))}]
@@ -159,7 +161,10 @@
               (not= "operator" (or (:origin turn) "operator")) {:failed :invalidEvidence}
               :else (try (hou/hou-run (snapshot cfg turn))
                          (catch Exception e
-                           (let [reason (or (:reason (ex-data e)) :invalidEvidence)]
+                           ;; A missing stored mention used to fail evidence-valid?.
+                           (let [reason (case (:reason (ex-data e))
+                                          (nil :record-unavailable) :invalidEvidence
+                                          (:reason (ex-data e)))]
                              (binding [*out* *err*]
                                (println "[hou] snapshot refused" (:id turn) reason
                                         (.getName (class e)) (.getMessage e) (pr-str (ex-data e))))

@@ -4,9 +4,11 @@
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [futon3c.arxana.batch-read :as batch]
             [futon3c.arxana.digest :as digest]
             [futon3c.arxana.item-inventory :as inventory]
             [futon3c.arxana.pattern-proposals :as proposals]
+            [futon3c.arxana.read-cache :as cache]
             [futon3c.arxana.records :as records]
             [futon3c.arxana.store :as store]
             [futon3c.arxana.store-http :as http]
@@ -294,11 +296,7 @@
      :unchanged (reduce + (map #(or (:unchanged %) 0) results))
      :skipped (reduce + (map #(count (:skipped %)) results))})))
 
-(defn- run-attestations
-  "CLAIM's attestations matching MEMBER-PINS, latest per reading member. Two readings
-  can assert the same edge: one clusion, one attestation each, and each
-  reading keeps it (its incident items depend on it)."
-  [cfg claim member-pins]
+(defn- attestation-history [cfg claim]
   (let [limit 200
         refuse! (fn [detail]
                   (throw (ex-info "Giraffe needs evidence refused"
@@ -353,18 +351,26 @@
                        :pages page-number))))]
     (when-let [observed! (:history-query-observed! cfg)]
       (observed! (select-keys q [:status :watermark :limit :truncated? :total :pages])))
-    (->> (:attestation-ids q)
-         (keep #(-> (store/get-entity (:graph-store cfg) %) :ok))
-         (filter (fn [att]
-                   (let [member (get-in att [:content :reading-member])
-                         expected (get member-pins member)]
-                     (or (nil? member-pins)
-                         (and expected
-                              (= (:sha256 expected)
-                                 (get-in att [:content :record-pin :sha256])))))))
-         (group-by #(get-in % [:content :reading-member]))
-         vals
-         (map #(last (sort-by (fn [a] (str (get-in a [:content :written-at]))) %))))))
+    q))
+
+(defn- select-attestations [attestations member-pins]
+  ;; A shared edge can have an attestation from each reading member.
+  (->> attestations
+       (filter (fn [att]
+                 (let [member (get-in att [:content :reading-member])
+                       expected (get member-pins member)]
+                   (or (nil? member-pins)
+                       (and expected
+                            (= (:sha256 expected)
+                               (get-in att [:content :record-pin :sha256])))))))
+       (group-by #(get-in % [:content :reading-member]))
+       vals
+       (map #(last (sort-by (fn [a] (str (get-in a [:content :written-at]))) %)))))
+
+(defn- run-attestations [cfg claim member-pins]
+  (let [history (attestation-history cfg claim)]
+    (select-attestations (batch/current-records (:graph-store cfg) (:attestation-ids history))
+                         member-pins)))
 
 (defn- query-needing [cfg item-id]
   (let [ref-id (:id (inventory/item-record item-id))
@@ -382,6 +388,45 @@
      (newThread [_ r] (doto (Thread. ^Runnable r "giraffe-needs-read")
                         (.setDaemon true))))))
 
+(defn- claim-ids [cfg items]
+  (let [s (:graph-store cfg)]
+    (if (batch/batch-store? s)
+      (let [refs (map (comp :id inventory/item-record) items)
+            sets (batch/current-sets s {:query/type :role-reverse :edge-type [:needs 1]
+                                        :endpoint-role :needing} refs)]
+        (require! (not-any? :truncated? sets) :invalidEvidence)
+        ;; The bulk index is descending. The original role query asks for ascending.
+        (distinct (mapcat #(reverse (:edge-ids %)) sets)))
+      (let [tasks (mapv #(.submit read-executor ^Callable (fn [] (query-needing cfg %))) items)]
+        (distinct (mapcat #(.get %) tasks))))))
+
+(defn- histories [cfg claims]
+  (let [s (:graph-store cfg)]
+    (if (batch/batch-store? s)
+      (mapv (fn [row]
+              (if (:truncated? row)
+                ;; Only the single-subject endpoint offers a continuation cursor.
+                (let [full (attestation-history cfg row)]
+                  (require! (= (select-keys row [:total :watermark])
+                               (select-keys full [:total :watermark])) :needs-unavailable)
+                  (require! (= (:attestation-ids row) (take 200 (:attestation-ids full)))
+                            :needs-unavailable)
+                  (assoc full :id (:id row)))
+                row))
+            (batch/current-sets s {:query/type :attestations} (map :id claims)))
+      (mapv #(assoc (attestation-history cfg %) :id (:id %)) claims))))
+
+(defn- pinned-attestations [cfg claims member-pins]
+  (let [pages (histories cfg claims)
+        records (batch/current-records (:graph-store cfg) (mapcat :attestation-ids pages))
+        by-id (into {} (map (juxt :id identity)) records)]
+    (into {}
+          (map (fn [{:keys [id attestation-ids]}]
+                 (let [atts (mapv by-id attestation-ids)]
+                   (require! (every? #(= id (:subject-clusion-id %)) atts) :invalidEvidence)
+                   [id (select-attestations atts member-pins)])))
+          pages)))
+
 (defn expected-members
   "Reading members RUN's needs writer publishes: accepted edges whose two
   endpoints are in the writer's item set (plan skips the rest). This is the
@@ -398,9 +443,8 @@
 
 (defn- census
   "Expected members of RUN for a read that observed OBSERVED. The writer's
-  item set is the verified inventory (mentions/inventory: 30 s for the whole
-  census), so start from the file census (35 ms) and verify graph records
-  only for the endpoints of members that look missing."
+  item set is the verified inventory. If a member looks missing, check its
+  endpoints against the shared verification of the full file census."
   [cfg run observed]
   (let [ids (or (:writer-item-ids cfg) (mapv :id (inventory/current-items cfg)))
         candidate (expected-members cfg run ids)
@@ -413,7 +457,9 @@
                            (filter #(missing-set (id-text (:reading-member %))))
                            (mapcat (juxt (comp id-text :from) (comp id-text :to)))
                            distinct)
-            verified (set (mentions/inventory (dissoc cfg :item-ids) (str/join " " endpoints)))
+            verified (set (if (batch/batch-store? (:graph-store cfg))
+                            (mentions/inventory (dissoc cfg :item-ids) nil)
+                            (mentions/inventory (dissoc cfg :item-ids) (str/join " " endpoints))))
             unverified (set (remove verified endpoints))]
         (expected-members cfg run (remove unverified ids))))))
 
@@ -424,21 +470,23 @@
                           (into {} (map (fn [[member row]] [member (:record-pin row)]))
                                 (:members run-context))))
         items (vec (:item-ids cfg))
-        tasks (mapv #(.submit read-executor ^Callable (fn [] (query-needing cfg %))) items)
-        ids (->> tasks (mapcat #(.get %)) distinct vec)]
+        ids (claim-ids cfg items)]
     (when (empty? ids)
       (throw (ex-info "GCC needs unavailable" {:reason :needs-unavailable})))
     (let [item-by-ref (into {} (map (fn [id] [(:id (inventory/item-record id)) id])) items)
-          claims (keep #(-> (store/get-entity (:graph-store cfg) %) :ok) ids)
+          claims (batch/current-records (:graph-store cfg) ids)
+          eligible (keep (fn [claim]
+                           (let [from (item-by-ref (get-in claim [:endpoints 0 :target :ref/id]))
+                                 to (item-by-ref (get-in claim [:endpoints 1 :target :ref/id]))]
+                             (when (and from to) {:claim claim :from from :to to})))
+                         claims)
+          pinned (pinned-attestations cfg (map :claim eligible) member-pins)
           ;; A run selects the attestation matching each reading's current
           ;; record pin. The attestation may have been written by an earlier
           ;; run when the reading line is unchanged.
-          rows (mapcat (fn [claim]
-                         (let [from (item-by-ref (get-in claim [:endpoints 0 :target :ref/id]))
-                               to (item-by-ref (get-in claim [:endpoints 1 :target :ref/id]))]
-                           (when (and from to)
-                             (for [att (run-attestations cfg claim member-pins)]
-                               {:claim claim :att att :from from :to to})))) claims)
+          rows (for [{:keys [claim] :as edge} eligible
+                     att (get pinned (:id claim))]
+                 (assoc edge :att att))
           _ (when (empty? rows)
               (throw (ex-info "GCC needs unavailable for the party's run"
                               {:reason :needs-unavailable :run run})))
@@ -489,39 +537,45 @@
 
 (defonce ^:private read-cache (atom {}))
 
+(defn- sources-current? [result]
+  (every? (fn [{:keys [path sha256 current-sha]}]
+            (= (or current-sha sha256) (sha-file path)))
+          (:sources result)))
+
+(defn- complete? [{:keys [expected-members readings]}]
+  (let [observed (set (map #(get-in % [:record :id]) readings))]
+    (every? #(observed (str "giraffe-reading/" %)) expected-members)))
+
 (defn read-needs-gcc
-  "Read the current needs projection. Successful production reads are cached
-  by store and inventory census. Typed unavailability is cached for five
-  seconds only, so repeated per-turn reads stay cheap without hiding backfill."
+  "Share a complete needs projection for at most a minute from the start of
+  verification. Recheck the run and its sources on hits. A refused or partial
+  read never suppresses a retry."
   [cfg]
-  (let [run (party-run cfg)
-        ;; Key by the store's identity, not the HttpStore object: every
-        ;; default-config builds a new HttpClient, so object equality missed
-        ;; the cache on each call (CL-55: 45.9 s cold, 2 ms on a hit).
-        store (:graph-store cfg)
-        store-key (if (and (map? store) (contains? store :base-url))
-                    [(:base-url store) (:principal store)]
-                    store)
-        k [store-key (hash (vec (:item-ids cfg))) run]
-        now (System/currentTimeMillis)
-        cached (get @read-cache k)]
-    (cond
-      (and (:cache-needs? cfg) (:result cached)) (:result cached)
-      (and (:cache-needs? cfg) (:error cached) (< (- now (:at cached)) 5000))
-      (throw (:error cached))
-      :else
-      (try
-        (let [result (read-needs-gcc* cfg run)]
-          ;; One party run at a time: drop entries for runs the party has
-          ;; moved past, so the cache does not grow with every mint.
-          (when (:cache-needs? cfg)
-            (swap! read-cache (fn [m] (assoc (into {} (filter #(= run (peek (key %)))) m)
-                                             k {:result result :at now}))))
-          result)
-        (catch clojure.lang.ExceptionInfo e
-          (when (and (:cache-needs? cfg) (= :needs-unavailable (:reason (ex-data e))))
-            (swap! read-cache assoc k {:error e :at now}))
-          (throw e))))))
+  (if-not (:cache-needs? cfg)
+    (read-needs-gcc* cfg (party-run cfg))
+    (locking read-cache
+      (let [run (party-run cfg)
+            s (:graph-store cfg)
+            store-key (if (and (map? s) (contains? s :base-url))
+                        [(:base-url s) (:principal s)]
+                        (cache/identity-key s))
+            dir (:runs-dir cfg)
+            manifest (when dir (sha-file (io/file dir run "manifest.edn")))
+            k [store-key (vec (:item-ids cfg)) (:writer-item-ids cfg)
+               (:member-pins cfg) dir manifest run]
+            now (cache/*clock*)
+            cached (get @read-cache k)
+            fresh? (fn [at] (<= 0 (- (cache/*clock*) at) 59999))]
+        (if (and cached (fresh? (:at cached))
+                 (or (not dir) (sources-current? (:result cached)))
+                 (fresh? (:at cached)))
+          (:result cached)
+          (do
+            (reset! read-cache {})
+            (let [result (read-needs-gcc* cfg run)]
+              (when (and (complete? result) (fresh? now))
+                (reset! read-cache {k {:result result :at now}}))
+              result)))))))
 
 (defn write-run!
   "Write RUN's needs (the reread service calls this for each minted run,

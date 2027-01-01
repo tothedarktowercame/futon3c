@@ -7,6 +7,7 @@
             [futon3c.arxana.digest :as digest]
             [futon3c.arxana.giraffe-needs :as sut]
             [futon3c.arxana.item-inventory :as inventory]
+            [futon3c.arxana.read-cache :as cache]
             [futon3c.arxana.store :as store]
             [futon3c.arxana.store-http :as http]
             [futon3c.arxana.turn-mention-writer :as mentions]))
@@ -382,6 +383,27 @@
       (is (= 2 @reads))
       (is (= #{"run-2"} (set (map #(peek (key %)) @@#'sut/read-cache)))
           "entries for runs the party moved past are dropped"))))
+
+(deftest needs-cache-expires-and-never-caches-refusals-or-partial-coverage
+  (let [clock (atom 0)
+        calls (atom 0)
+        cfg {:graph-store :needs-cache-fixture :cache-needs? true}
+        read! (fn [_ _]
+                (case (swap! calls inc)
+                  1 (throw (ex-info "refused" {:reason :needs-unavailable}))
+                  2 {:expected-members ["M-a"] :readings []}
+                  {:expected-members ["M-a"] :readings [{:record {:id "giraffe-reading/M-a"}}]}))]
+    (binding [cache/*clock* #(deref clock)]
+      (with-redefs [sut/party-run (constantly "fixture") sut/read-needs-gcc* read!]
+        (is (thrown? clojure.lang.ExceptionInfo (sut/read-needs-gcc cfg)))
+        (is (empty? (:readings (sut/read-needs-gcc cfg))))
+        (is (seq (:readings (sut/read-needs-gcc cfg))))
+        (reset! clock 59999)
+        (sut/read-needs-gcc cfg)
+        (is (= 3 @calls))
+        (reset! clock 60000)
+        (sut/read-needs-gcc cfg)
+        (is (= 4 @calls))))))
 
 (defn publication-fixture [f]
   (let [{:keys [run batch]} (fixture)

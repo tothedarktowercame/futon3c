@@ -1,6 +1,7 @@
 (ns futon3c.circus.hou-store-test
   (:require [cheshire.core :as json]
             [clojure.java.io :as io]
+            [futon3c.arxana.batch-read :as batch]
             [futon3c.arxana.digest :as digest]
             [futon3c.arxana.giraffe-needs :as giraffe-needs]
             [futon3c.arxana.item-inventory :as items]
@@ -23,7 +24,8 @@
 (deftest snapshots-share-one-verification-per-census
   (let [census (atom [{:id "M-a"} {:id "M-b"}])
         records (mapv items/item-record ["M-a" "M-b" "M-c"])
-        by-id (into {} (map (juxt :id identity)) records)
+        planned (:mentions (mentions/plan-field cfg turn :source_text))
+        by-id (into {} (map (juxt :id identity)) (concat records planned))
         reads (atom [])
         c (assoc (dissoc cfg :item-ids) :graph-store (Object.)
                  :read-needs (constantly {:readings [] :basis-records [] :sources []}))]
@@ -31,7 +33,9 @@
       (with-redefs [items/current-items (fn [_] @census)
                     store/get-entity (fn [_ id]
                                        (if-let [item (get by-id id)]
-                                         (do (swap! reads conj id) {:ok item})
+                                         (do (when (= [:workplan/item 1] (:type-revision item))
+                                               (swap! reads conj id))
+                                             {:ok item})
                                          {:error {:error/category :missing}}))]
         (let [a (sut/snapshot c turn)
               b (sut/snapshot c turn)]
@@ -118,6 +122,110 @@
 
 (defn delete-world! [world]
   (doseq [f (reverse (file-seq (:root world)))] (io/delete-file f)))
+
+(defn- counted-store [records calls]
+  (let [by-id (into {} (map (juxt :id identity)) records)
+        claims (filter #(= [:needs 1] (:type-revision %)) records)
+        history (group-by :subject-clusion-id records)
+        edges (group-by #(get-in % [:endpoints 0 :target :ref/id]) claims)
+        page (fn [id ids-key group]
+               (let [ids (mapv :id (get group id))]
+                 {:id id :status :ok :total (count ids) :truncated? (> (count ids) 200)
+                  ids-key (vec (take 200 ids))}))]
+    (reify store/ArxanaGraphStore
+      (get-entity [_ id]
+        (swap! calls conj :get-entity)
+        {:ok (get by-id id)})
+      (bounded-query! [_ query]
+        (let [kind (:query/type query)]
+          (swap! calls conj kind)
+          {:ok (case kind
+                 :role-reverse (assoc (page (:endpoint-id query) :edge-ids edges) :watermark 1)
+                 :attestations (let [id (:subject-id query)
+                                     ids (mapv :id (get history id))
+                                     remaining (if (:after query) (drop 200 ids) ids)]
+                                 (assoc (page id :attestation-ids history)
+                                        :attestation-ids (vec (take 200 remaining))
+                                        :watermark 1
+                                        :next-after (when (> (count remaining) 200) ["stamp" "cursor"])))
+                 :role-reverse-many {:status :ok :watermark 1
+                                     :results (mapv #(page % :edge-ids edges) (:endpoint-ids query))}
+                 :attestations-by-subjects
+                 {:status :ok :watermark 1
+                  :results (mapv #(page % :attestation-ids history) (:subject-ids query))}
+                 :records-by-ids
+                 {:status :ok :truncated? false
+                  :results (mapv (fn [id] (if-let [record (get by-id id)]
+                                            {:status :ok :record-id id :record record}
+                                            {:status :missing :record-id id}))
+                                 (:record-ids query))})})))))
+
+(deftest snapshot-bounds-all-reads-and-rechecks-changed-inputs
+  (let [world (temp-world)
+        c (:cfg world)
+        ids (:item-ids c)
+        readings (:readings (giraffe-needs/full-plan (dissoc c :graph-store)))
+        mentions (mapcat :mentions (map #(mentions/plan-field c turn %) [:source_text :reply_text]))
+        records (concat (map items/item-record ids) mentions (map :record (mapcat :rows readings)))
+        calls (atom [])
+        s (counted-store records calls)
+        config (assoc (dissoc c :item-ids) :graph-store s :cache-needs? true
+                      :read-evidence (fn [_] (swap! calls conj :evidence)
+                                       {:evidence/body {:text (:source_text turn)}}))]
+    (try
+      (binding [cache/*enabled* true]
+        (with-redefs [items/current-items (constantly (mapv #(hash-map :id %) ids))]
+          (let [first-snap (sut/snapshot config turn)]
+            (is (= {:evidence 1 :records-by-ids 4 :role-reverse-many 1
+                    :attestations-by-subjects 1} (frequencies @calls)))
+            (reset! calls [])
+            (is (= first-snap (sut/snapshot config turn)))
+            (is (= [:evidence :records-by-ids] @calls))
+            (is (= first-snap (sut/snapshot (assoc config :cache-needs? false) turn)))
+            (with-redefs [batch/batch-store? (constantly false)]
+              (is (= first-snap (sut/snapshot (assoc config :cache-needs? false) turn))))
+            (reset! calls [])
+            (spit (:doc world) "replacement")
+            (let [changed (sut/snapshot config turn)]
+              (is (some :stale-source (:sources changed)))
+              (is (= 1 (get (frequencies @calls) :attestations-by-subjects)))
+              (is (= changed (sut/snapshot (assoc config :cache-needs? false) turn))))
+            (spit (:batch world) "{}\n")
+            (is (thrown? clojure.lang.ExceptionInfo (sut/snapshot config turn))))))
+      (finally (delete-world! world)))))
+
+(deftest snapshot-pages-only-the-long-history-and-retries-a-refused-batch
+  (let [world (temp-world)
+        c (:cfg world)
+        rows (map :record (mapcat :rows (:readings (giraffe-needs/full-plan (dissoc c :graph-store)))))
+        att (first (filter :subject-clusion-id rows))
+        old (map #(-> att (assoc :id (str "old-" %))
+                      (assoc-in [:content :record-pin :sha256] "old-pin")) (range 200))
+        calls (atom [])
+        s (counted-store (concat old rows) calls)
+        refused? (atom true)
+        port (reify store/ArxanaGraphStore
+               (bounded-query! [_ query]
+                 (if (and @refused? (= :attestations-by-subjects (:query/type query)))
+                   (do (swap! calls conj :refused) {:error {:error/category :failed}})
+                   (store/bounded-query! s query))))
+        config (assoc c :graph-store port :cache-needs? true
+                      :read-evidence (constantly {:evidence/body {:text "no items"}}))
+        empty-turn (assoc turn :source_text "no items")]
+    (try
+      (is (thrown? clojure.lang.ExceptionInfo (sut/snapshot config empty-turn)))
+      (reset! refused? false)
+      (reset! calls [])
+      (let [snap (sut/snapshot config empty-turn)]
+        (is (= [["M-b" "M-c"]] (mapcat :needs (:readings snap))))
+        (is (= {:role-reverse-many 1 :records-by-ids 2 :attestations-by-subjects 1
+                :attestations 2} (frequencies @calls)))
+        (reset! calls [])
+        (is (= snap (sut/snapshot config empty-turn)))
+        (is (empty? @calls))
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (sut/snapshot (assoc config :read-evidence (:read-evidence c)) turn))))
+      (finally (delete-world! world)))))
 
 (deftest actual-snapshot-port-checks-pins-and-normalized-needs
   (let [w (temp-world)]

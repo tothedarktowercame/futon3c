@@ -2,7 +2,8 @@
   "Staged bounded acquisition. Cache misses/revalidations are coalesced within
   each known input group; no speculative reads or unbounded response acceptance."
   (:require [futon3c.arxana.queries :as q]
-            [futon3c.arxana.read-cache :as cache]))
+            [futon3c.arxana.read-cache :as cache]
+            [futon3c.arxana.store :as store]))
 (def ^:dynamic *receipts* nil)
 (defn fetch! [f s options]
   (let [r (f s options)]
@@ -11,13 +12,78 @@
                                                                       (= f q/attestations-by-subjects) :attestations-by-subjects
                                                                       :else :role-reverse-many)) :response (select-keys r [:status :watermark :truncated?])})) r))
 (defn checked [r]
-  (when (or (not= :ok (:status r)) (:truncated? r))
+  (when (or (:error r) (not= :ok (:status r)) (:truncated? r))
     (throw (ex-info "batch read incomplete" {:reason (if (:truncated? r) :truncated (or (:status r) :query-error)) :response r}))) r)
 (defn- batch-results [r requested]
   (checked r)
   (when-not (and (vector? (:results r)) (= (count requested) (count (:results r))) (= (set requested) (set (map #(or (:id %) (:record-id %)) (:results r)))))
     (throw (ex-info "incomplete batch membership" {:reason :invalid-response :response r})))
   (:results r))
+
+(defn batch-store? [s]
+  (and (satisfies? store/ArxanaGraphStore s)
+       (not (instance? futon3c.arxana.store.MockStore s))))
+
+(defn current-records
+  "Fetch required records at the current view, in first-request order.
+  An index hit must resolve even for an old revision."
+  [s ids]
+  (let [ids (distinct ids)]
+    (if (batch-store? s)
+      (into []
+            (mapcat
+             (fn [chunk]
+               (let [r (fetch! q/records-by-ids s {:record-ids chunk})
+                     rows (batch-results r chunk)
+                     by-id (into {} (map (juxt :record-id identity)) rows)]
+                 (mapv (fn [id]
+                         (let [row (get by-id id)
+                               record (:record row)]
+                           (when-not (and (false? (:truncated? r)) (= :ok (:status row))
+                                          (not (:error row)) (not (:truncated? row))
+                                          (= id (:id record)))
+                             (throw (ex-info "required record unavailable"
+                                             {:reason :record-unavailable :id id})))
+                           record))
+                       chunk))))
+            (mapv vec (partition-all 1000 ids)))
+      (mapv (fn [id]
+              (let [{:keys [ok error]} (store/get-entity s id)]
+                (when (or error (not= id (:id ok)))
+                  (throw (ex-info "required record unavailable"
+                                  {:reason :record-unavailable :id id})))
+                ok))
+            ids))))
+
+(defn current-sets
+  "Read complete current index sets in requested order. A full first page
+  with a larger total is returned explicitly for the caller to paginate."
+  [s query ids]
+  (let [att? (= :attestations (:query/type query))
+        ids-key (if att? :attestation-ids :edge-ids)
+        input-key (if att? :subject-ids :endpoint-ids)
+        fetch (if att? q/attestations-by-subjects q/role-reverse-many)]
+    (into []
+          (mapcat
+           (fn [chunk]
+             (let [r (fetch! fetch s (assoc (dissoc query :query/type) input-key chunk :limit 200))
+                   rows (batch-results r chunk)
+                   by-id (into {} (map (juxt :id identity)) rows)]
+               (mapv (fn [id]
+                       (let [row (get by-id id)
+                             members (ids-key row)
+                             total (:total row)]
+                         (when-not (and (integer? (:watermark r)) (= :ok (:status row))
+                                        (not (:error row)) (nat-int? total)
+                                        (vector? members) (every? string? members)
+                                        (= (min total 200) (count members) (count (distinct members)))
+                                        (= (:truncated? row) (> total 200)))
+                           (throw (ex-info "incomplete index set"
+                                           {:reason :invalid-response :id id})))
+                         (assoc row :watermark (:watermark r))))
+                     chunk))))
+          (mapv vec (partition-all 1000 (distinct ids))))))
+
 (defn records [s ids at optional?]
   (vec (mapcat
         (fn [chunk]
