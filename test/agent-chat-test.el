@@ -1036,8 +1036,34 @@ already recorded the park-id, so refusing here would destroy the resume."
                        "--evidence-url" "http://localhost:7070/api/alpha/evidence")))
       (should (null (plist-get captured :buffer))))))
 
+(ert-deftest agent-chat-evidence-post-leaves-delivery-to-the-outbox ()
+  "By default a turn's evidence is queued and never POSTed in the caller."
+  (let ((agent-chat-evidence-outbox-directory
+         (make-temp-file "agent-chat-evidence-outbox-" t))
+        (agent-chat-evidence-post-synchronously nil)
+        (posts 0) (drains 0))
+    (unwind-protect
+        (cl-letf (((symbol-function 'agent-chat-evidence-request-json)
+                   (lambda (&rest _) (cl-incf posts) '(:status 201)))
+                  ((symbol-function 'agent-chat-evidence-start-outbox!) #'ignore)
+                  ((symbol-function 'run-at-time)
+                   (lambda (_time _repeat fn &rest _)
+                     (when (eq fn #'agent-chat-evidence-drain-outbox!)
+                       (cl-incf drains))
+                     nil)))
+          (let ((id (agent-chat-evidence-post-entry-id
+                     "http://store.test/api/alpha/evidence" 1
+                     '((type . "chat") (body . ((text . "hello")))))))
+            (should (stringp id))
+            (should (= posts 0))
+            (should (= drains 1))
+            (should (eq agent-chat--last-evidence-delivery-outcome 'queued))
+            (should (= 1 (length (agent-chat-evidence--queue-files))))))
+      (delete-directory agent-chat-evidence-outbox-directory t))))
+
 (ert-deftest agent-chat-evidence-outbox-replays-stable-id-after-timeout ()
-  (let* ((agent-chat-evidence-outbox-directory
+  (let* ((agent-chat-evidence-post-synchronously t)
+         (agent-chat-evidence-outbox-directory
           (make-temp-file "agent-chat-evidence-outbox-" t))
          (responses '((:status 0 :error "timed out")
                       (:status 201 :json (:evidence/id "ignored-server-id"))))
@@ -1078,7 +1104,8 @@ already recorded the park-id, so refusing here would destroy the resume."
       (delete-directory agent-chat-evidence-outbox-directory t))))
 
 (ert-deftest agent-chat-evidence-outbox-treats-duplicate-as-ack ()
-  (let ((agent-chat-evidence-outbox-directory
+  (let ((agent-chat-evidence-post-synchronously t)
+         (agent-chat-evidence-outbox-directory
          (make-temp-file "agent-chat-evidence-outbox-" t)))
     (unwind-protect
         (cl-letf (((symbol-function 'agent-chat-evidence-request-json)
@@ -1095,7 +1122,8 @@ already recorded the park-id, so refusing here would destroy the resume."
       (delete-directory agent-chat-evidence-outbox-directory t))))
 
 (ert-deftest agent-chat-evidence-outbox-retains-terminal-rejection ()
-  (let ((agent-chat-evidence-outbox-directory
+  (let ((agent-chat-evidence-post-synchronously t)
+         (agent-chat-evidence-outbox-directory
          (make-temp-file "agent-chat-evidence-outbox-" t)))
     (unwind-protect
         (cl-letf (((symbol-function 'agent-chat-evidence-request-json)
@@ -1113,7 +1141,8 @@ already recorded the park-id, so refusing here would destroy the resume."
 
 (ert-deftest agent-chat-evidence-outbox-retries-reply-not-found ()
   "A 409 reply-not-found is transient (parent in flight / server restarting)."
-  (let ((agent-chat-evidence-outbox-directory
+  (let ((agent-chat-evidence-post-synchronously t)
+         (agent-chat-evidence-outbox-directory
          (make-temp-file "agent-chat-evidence-outbox-" t))
         (agent-chat--evidence-outbox-timer nil))
     (unwind-protect
@@ -1224,7 +1253,8 @@ already recorded the park-id, so refusing here would destroy the resume."
 
 (ert-deftest agent-chat-turn-commits-do-not-reanchor-the-chat-thread ()
   "Commit evidence branches from, but does not replace, the assistant turn."
-  (let* ((agent-chat-evidence-outbox-directory
+  (let* ((agent-chat-evidence-post-synchronously t)
+         (agent-chat-evidence-outbox-directory
           (make-temp-file "agent-chat-evidence-outbox-" t))
          (session-id "session-threading")
          (agent-chat--evidence-session-id session-id)

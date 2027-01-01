@@ -4670,7 +4670,11 @@ sentinel runs, so the status is not necessarily the final text."
   (when (buffer-live-p process-buffer) (kill-buffer process-buffer))
   (setq agent-chat--evidence-outbox-process nil)
   (agent-chat-evidence--release-drain-lease)
-  (agent-chat-evidence--refresh-delivery-status))
+  (agent-chat-evidence--refresh-delivery-status)
+  ;; Turns now arrive through the queue; deliver the next one at once rather
+  ;; than one record per retry period.
+  (when (agent-chat-evidence--eligible-record)
+    (run-at-time 0 nil #'agent-chat-evidence-drain-outbox!)))
 
 (defun agent-chat-evidence--start-replay! (path record)
   "Asynchronously replay RECORD from PATH without blocking the Emacs UI."
@@ -4757,8 +4761,20 @@ sentinel runs, so the status is not necessarily the final text."
           (run-at-time 0 agent-chat-evidence-outbox-retry-seconds
                        #'agent-chat-evidence-drain-outbox!))))
 
+(defcustom agent-chat-evidence-post-synchronously nil
+  "When non-nil, POST evidence inside the caller and wait up to its timeout.
+The default queues the record and lets the asynchronous outbox deliver it.
+Every finished agent turn posts evidence; waiting for the reply froze Joe's
+Emacs for the full 1 s timeout whenever futon1b was slow, which showed as
+\"uninstrumented\" 1000 ms stalls in loop-lag and made Teletype unusable
+(2027-01-01)."
+  :type 'boolean
+  :group 'agent-chat)
+
 (defun agent-chat-evidence-post-entry-id (evidence-url timeout payload)
   "Durably queue PAYLOAD, POST it, and return its stable id.
+Unless `agent-chat-evidence-post-synchronously', the POST is left to the
+asynchronous outbox and the id is returned at once.
 Transport and retryable server failures retain the record for replay. A 409
 acknowledges an earlier successful attempt. Permanent 4xx failures are retained
 under outbox/failed and return nil."
@@ -4774,10 +4790,17 @@ under outbox/failed and return nil."
                                           "%Y-%m-%dT%H:%M:%S%z")))))
       (agent-chat-evidence--write-record path record)
       (setq agent-chat--last-evidence-delivery-outcome
-            (agent-chat-evidence--attempt-record record timeout))
+            (if agent-chat-evidence-post-synchronously
+                (agent-chat-evidence--attempt-record record timeout)
+              'queued))
       (pcase agent-chat--last-evidence-delivery-outcome
         ('acked
          (delete-file path)
+         (agent-chat-evidence--refresh-delivery-status)
+         evidence-id)
+        ('queued
+         (agent-chat-evidence-start-outbox!)
+         (run-at-time 0 nil #'agent-chat-evidence-drain-outbox!)
          (agent-chat-evidence--refresh-delivery-status)
          evidence-id)
         ('retry
