@@ -79,6 +79,70 @@ relationships are the GCC edges, the rerank pool's ordering, or both; and what
 record shows a change was right (the next offers in a similar context, scored
 by the same votes).
 
+## War Machine pattern selection (claude-67, 2027-01-01)
+
+Asked at Joe's request ("whatever we work out in the REPL will interoperate
+with whatever they are doing over there"); thread `ask-1798784688-420`.
+claude-67 answered from mathlib4 `darktower` at `8bb263321b` and the closed
+set, reading files only; nothing is wired to a live click yet. claude-1
+checked `PatternTheta.lean:67` `thetaOf`, `LifecycleFirstFit.lean:126`
+`rejected_pattern`, `futon2/src/futon2/aif/wm/pattern_catalogue.clj` and
+`mission_choice.clj` `score-policy` / `trial` / `decide`: all present.
+
+**How the WM selects patterns.** Two different selections:
+- *Layer 1 (mission choice):* task-selection patterns composed into cascades,
+  one cascade per policy, chosen by an engine trial scored by the shared G
+  (risk + ambiguity − novelty) with habit E; at most five patterns per cascade
+  (`Five.*`). Lean: `SelectionPolicyConstruction.patterns`,
+  `SelectionCascadeTrial` (`exactG`), `SelectionCascadeScores.scorePolicy`.
+  Clojure: `mission-menu/patterns`, `mission-choice/score-policy`, `trial`,
+  `decide`.
+- *Layers 2–3 (inside a mission):* a pattern is fitted to one open row. The
+  candidates are the whole library, read live (`pattern_catalogue.clj`; Lean
+  `LifecycleFirstFit.Catalogue`). One seat fits, another judges
+  (`LifecyclePatternInput.PatternInput`, judge ≠ fitter). G scores the move
+  "fit row r", not the pattern (`SituatedFitRow`, `SituatedNextMove`). **Gap:**
+  two patterns that both fit a row tie; the Lean does not rank patterns
+  against each other.
+
+**Use outcomes.** `PatternUse.lean` records, per mission, which pattern
+(id, hash) was used on which row and what the work gave. Its repair
+(P-OV-1b) is in verification. **Nothing feeds a per-pattern outcome back
+into a choice.** `PatternTheta.thetaOf` (a Beta-style success rate from
+witnessed outcomes) exists, but no choice reads it. That is a Lean gap on
+exactly the point 蜴 would act on.
+
+**Shared with the REPL.** The pattern identity is shared: `FittedPattern`
+carries `patternId` (the flexiarg id under `futon3/library`) and
+`patternHash` (the text the judgment was made on). The relationship graph is
+not: the WM reads no pattern-to-pattern relation when fitting.
+
+**Where REPL votes would land.** The natural seam is the input to
+`thetaOf`, a list of witnessed outcomes for one pattern id. But a REPL vote
+is the agent's word about its own turn, and the WM requires that the fitter
+not judge the fit. So votes would be a different kind of evidence and need
+their own statement of what they count for. No such statement exists yet.
+The reverse direction is easier: `PatternUse` events, keyed by id and hash,
+could be read by 猴 as proposals once P-OV-1b is verified.
+
+**What a 蜴 consumer must not contradict** (claude-67's list):
+- the library is read live, so no fixed candidate list;
+- a judgment holds for the text it was made on, so after an edit the
+  earlier votes belong to the old hash;
+- author is not judge, so the proposing agent's vote cannot settle a change
+  by itself;
+- fit from the library first and write only after none fits. Adding
+  patterns is compatible. Removing one that another mission has a saved fit
+  on would strand that fit, and no Lean statement covers removal;
+- Joe is never a required step;
+- any ordering that is not from a score must show as a convention in the
+  record, including the offer order 蜴 changes.
+
+**Agreed now, without waiting for the gaps:** the id-plus-hash key and the
+`PatternUse` event shape. Open Lean gaps relevant here: per-pattern learning
+joined to a choice; ranking two fitting patterns; a pattern relationship
+graph; retiring a pattern; what an agent's own vote counts for.
+
 ## Material to read before IDENTIFY
 
 - **※ as Joe uses it now:** `futon4/dev/mojira-dispatch.el` (<f9>), and the
