@@ -276,14 +276,16 @@ What runs (LIVE) and what does not:
 - Votes: parsed per turn, in 蜴's graph (1,744 at T), shown to 驴 across
   sessions. The futon1b feedback path is degraded (200-attestation page
   limit since 2026-12-13), so two of the seven threshold rules cannot fire.
-- 狗 reads and writes memories through :7093, which is down, so recall is a
-  typed absence and bury fails into receipts. The harness m40 tools reach
-  minus40 by another route and are live.
+- 狗 reads and writes memories through the live futon1b on :7073 (the
+  :7093 scratch store was retired on 2026-11-12, futon3c 1959d43e6 and
+  minus40 3aaf95b; the survey read a stale docstring and reported it down).
+  Live bury receipts show `dog/bury-error "request timed out"` against
+  :7073.
 - Memory-to-pattern links are prose only, apart from thin PSR/PUR records
   that selection never reads.
 
 Gaps: proposals → nothing; 象 candidates → nothing since 2026-11-11; no
-positive channel; :7093 down; WM per-pattern learning stated in Lean, not
+positive channel; 狗's bury timing out on :7073; WM per-pattern learning stated in Lean, not
 coded; votes carry no text hash.
 
 ### What 蜴 could take on (proposal, not yet agreed)

@@ -9,7 +9,7 @@
    the 驴 patterns\") AND from the operator turn's own text keywords —
    both queries run and their items take the slots alternately (驴,
    keyword, 驴; see merge-items). The read is the same one m40_find makes:
-   GET <minus40-store :7093>/api/alpha/evidence/text-search?q=... (the
+   GET <memory store, :7073 by default>/api/alpha/evidence/text-search?q=... (the
    store's FTS5 sidecar; hits whose body is a claude-code memory are
    grouped by project/name, one item per memory). Dated directives
    (\"stop dispatches on 2026-10-23\") are dropped — a lapsed order is
@@ -32,7 +32,7 @@
    :settled: it writes the use check as :dog_use on the operator
    record, then buries Joe's rulings as new memories at once —
    ~/.claude/projects/狗/memory/<slug>.md plus the two store documents
-   in ingest_hook's exact shape, POSTed to the minus40 store at :7093
+   in ingest_hook's exact shape, POSTed to the memory store (:7073 by default)
    (paths /api/alpha/evidence and /api/alpha/hyperedge only). That is
    the ONE exception, made 2026-11-11 by the 2b packet, to this
    namespace's former \"never writes to the store\" rule: buried
@@ -63,21 +63,17 @@
 
 (defn resolve-minus40-base
   "Env precedence for the memory-store base URL: FUTON_MEMORY_BASE, then the
-   historical default (the minus40 store, user unit minus40-store on :7093).
-   Joe's 2026-11-12 decision migrates that store into the live :7073
-   (M-repl-circus MEM); the default stays :7093 until FUTON_MEMORY_BASE is
-   set for the switch, so nothing changes until then. Pure (env-map in) so
-   the precedence is testable."
+   live futon1b on :7073. The minus40 scratch store on :7093 was retired by
+   Joe's 2026-11-12 migration (M-repl-circus MEM; minus40 3aaf95b) and its
+   user unit is disabled. Pure (env-map in) so the precedence is testable."
   [env]
   (or (get env "FUTON_MEMORY_BASE") "http://127.0.0.1:7073"))
 
 (def minus40-base
-  "The memory store this provider reads and (bury only) writes. Resolution:
-   FUTON_MEMORY_BASE if set, else the historical default :7093 (the minus40
-   store, user unit minus40-store). The former rule \"never the live :7073\"
-   is superseded by Joe's 2026-11-12 migration decision (M-repl-circus MEM,
-   MEM-migration-discovery-2026-11-12.md) — the switch to :7073 is made by
-   setting FUTON_MEMORY_BASE, not by editing this file."
+  "The memory store this provider reads and (bury only) writes:
+   FUTON_MEMORY_BASE if set, else the live futon1b on :7073 (Joe's
+   2026-11-12 migration, M-repl-circus MEM; the :7093 scratch store is
+   retired)."
   (resolve-minus40-base
    (let [env (into {} (System/getenv))
         prop (System/getProperty "FUTON_MEMORY_BASE")]
@@ -171,7 +167,7 @@
 (def ^:dynamic *request-fn*
   "Seam over the HTTP read (fn [url-string] -> parsed JSON map), so tests
    and the provider's own background kick never touch a real store. Nil
-   means the production GET against :7093."
+   means the production GET against the memory store."
   nil)
 
 (defn- default-request-fn
@@ -595,7 +591,7 @@
   "Where a memory handle (\"project/slug\") lives on disk:
    <dir>/<project>/memory/<slug>.md. The file is the canonical source
    the minus40 store ingests, so reading it is an exact address (no FTS
-   ambiguity) and puts no load on :7093 — the recall's :memory handles
+   ambiguity) and puts no load on the memory store — the recall's :memory handles
    are exactly these project/slug pairs (verified against the live
    11-11 recalls: -home-joe*, zai-*, 象-* projects all resolve here)."
   (or (System/getenv "FUTON3C_CLAUDE_PROJECTS_ROOT")
@@ -1266,7 +1262,7 @@
    seat's PostToolUse ingest_hook run). OPTS :bury-dir (default
    <memory-projects-dir>/狗/memory), :ingest-fn (fn [candidate text
    modified-ms] → HTTP statuses; default posts bury-store-docs to
-   :7093). Returns {:slug :path :status \"buried\"|\"exists\"|\"failed\"}."
+   the memory store). Returns {:slug :path :status \"buried\"|\"exists\"|\"failed\"}."
   [opts {:keys [slug basis] :as candidate}]
   (let [dir (io/file (str (or (:bury-dir opts)
                               (str memory-projects-dir "/" bury-project "/memory"))))
