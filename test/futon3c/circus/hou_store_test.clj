@@ -3,6 +3,8 @@
             [clojure.java.io :as io]
             [futon3c.arxana.digest :as digest]
             [futon3c.arxana.giraffe-needs :as giraffe-needs]
+            [futon3c.arxana.item-inventory :as items]
+            [futon3c.arxana.read-cache :as cache]
             [clojure.test :refer [deftest is]]
             [clojure.string :as str]
             [futon3c.arxana.records :as records]
@@ -17,6 +19,30 @@
 (def turn {:id "toy" :evidence_id "toy-evidence" :created_at "2026-01-01" :analysis_status "analyzed"
            :source_text "M-a M-b" :reply_text ""})
 (def cfg {:read-evidence (fn [_] {:evidence/body {:text "M-a M-b"}}) :graph-store :stub :turn-store {:dir "/invented"} :item-ids ["M-a" "M-b" "M-c" "M-d"]})
+
+(deftest snapshots-share-one-verification-per-census
+  (let [census (atom [{:id "M-a"} {:id "M-b"}])
+        records (mapv items/item-record ["M-a" "M-b" "M-c"])
+        by-id (into {} (map (juxt :id identity)) records)
+        reads (atom [])
+        c (assoc (dissoc cfg :item-ids) :graph-store (Object.)
+                 :read-needs (constantly {:readings [] :basis-records [] :sources []}))]
+    (binding [cache/*enabled* true]
+      (with-redefs [items/current-items (fn [_] @census)
+                    store/get-entity (fn [_ id]
+                                       (if-let [item (get by-id id)]
+                                         (do (swap! reads conj id) {:ok item})
+                                         {:error {:error/category :missing}}))]
+        (let [a (sut/snapshot c turn)
+              b (sut/snapshot c turn)]
+          (is (= a b))
+          (is (= ["M-a" "M-b"] (:items a)))
+          (is (= (mapv :id (take 2 records)) @reads)))
+        (swap! census conj {:id "M-c"})
+        (is (= ["M-a" "M-b" "M-c"] (:items (sut/snapshot c turn))))
+        (is (= (mapv :id (concat (take 2 records) records)) @reads))
+        (swap! census pop)
+        (is (= ["M-a" "M-b"] (:items (sut/snapshot c turn))))))))
 
 (deftest snapshot-defaults-to-gcc-needs-without-opening-run-input
   (let [called (atom 0)

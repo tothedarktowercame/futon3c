@@ -4,6 +4,7 @@
             [futon3c.arxana.store-http :as http]
             [futon3c.arxana.store :as store]
             [futon3c.arxana.item-inventory :as items]
+            [futon3c.arxana.read-cache :as cache]
             [futon3c.arxana.records :as records]
             [futon3c.arxana.turn-mention-writer :as writer]))
 
@@ -51,6 +52,64 @@
                   store/get-entity (fn [_ id] (if (= id (:id c)) {:ok c}
                                                   {:error {:error/category :missing}}))]
       (is (= ["M-toy"] (writer/inventory {:graph-store :stub} "M-toy M-absent"))))))
+
+(deftest refused-inventory-is-retried-and-expiry-rechecks-presence
+  (let [clock (atom 1000)
+        reads (atom 0)
+        result (atom {:error {:error/category :failed}})
+        c {:graph-store (Object.)}]
+    (binding [cache/*enabled* true cache/*clock* #(deref clock)]
+      (with-redefs [items/current-items (constantly [{:id "M-toy"}])
+                    store/get-entity (fn [_ _] (swap! reads inc) @result)]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"item inventory read refused"
+                              (writer/inventory c nil)))
+        (reset! result {:ok (items/item-record "M-toy")})
+        (is (= ["M-toy"] (writer/inventory c nil)))
+        (reset! result {:error {:error/category :missing}})
+        (swap! clock + 59999)
+        (is (= ["M-toy"] (writer/inventory c nil)))
+        (is (= 2 @reads))
+        (swap! clock inc)
+        (is (= [] (writer/inventory c nil)))
+        (is (= 3 @reads))))))
+
+(deftest batch-inventory-matches-the-uncached-read-and-rejects-incomplete-results
+  (let [rows [{:id "M-a"} {:id "M-missing"} {:id "M-b"}]
+        records (mapv (comp items/item-record :id) rows)
+        present (into {} (map (juxt :id identity)) [(first records) (last records)])
+        ids (mapv :id records)
+        calls (atom [])
+        reply (atom {:status :ok :truncated? false
+                     :results (mapv (fn [id]
+                                      (if-let [record (get present id)]
+                                        {:status :ok :record-id id :record record}
+                                        {:status :missing :record-id id}))
+                                    (reverse ids))})
+        c {:graph-store (reify store/ArxanaGraphStore
+                          (bounded-query! [_ q] (swap! calls conj q) {:ok @reply}))}]
+    (binding [cache/*enabled* true]
+      (with-redefs [items/current-items (constantly rows)
+                    store/get-entity (fn [_ id]
+                                       (if-let [record (get present id)]
+                                         {:ok record} {:error {:error/category :missing}}))]
+        (let [fresh (writer/inventory (assoc c :graph-store (Object.)) nil)]
+          (is (= ["M-a" "M-b"] fresh (writer/inventory c nil)))
+          (is (= fresh (writer/inventory c nil)))
+          (is (= [{:query/type :records-by-ids :record-ids ids}] @calls)))
+        (cache/bump-epoch!)
+        (let [complete @reply]
+          (doseq [bad [(update complete :results pop)
+                       (assoc complete :truncated? true)
+                       (assoc-in complete [:results 0 :record] (first records))
+                       (assoc-in complete [:results 0 :status] :refused)
+                       (assoc-in complete [:results 0 :record-id] (first ids))
+                       (assoc complete :status :stale-index)]]
+            (reset! reply bad)
+            (is (thrown? clojure.lang.ExceptionInfo (writer/inventory c nil))))
+          (reset! reply complete)
+          (is (= ["M-a" "M-b"] (writer/inventory c nil)))
+          ;; Five ordinary refusals, five stale-index attempts, then recovery.
+          (is (= 12 (count @calls))))))))
 
 (deftest evidence-authority-quote-roles-and-unavailable
   (let [text "🈸 猴\n>>> M-toy\n>>>\nM-toy"

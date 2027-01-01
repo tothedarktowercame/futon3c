@@ -31,6 +31,43 @@
 (defn page [s at]
   [(q/attestations s {:subject-clusion-id "subject" :limit 200})
    (dep/reverse-records s [:supersedes 1] :predecessor "rule" at)])
+(deftest inventory-shares-an-in-flight-pass-only-with-the-same-store
+  (let [a (http/http-store "http://127.0.0.1:1/" "reader")
+        b (http/http-store "http://127.0.0.1:1" "reader")
+        other (http/http-store "http://127.0.0.1:1" "other")
+        started (promise)
+        release (promise)
+        calls (atom 0)
+        fetch #(do (swap! calls inc)
+                   (deliver started true)
+                   (deref release 3000 nil)
+                   ["M-a"])
+        first-read (future (c/verified-inventory! a ["M-a"] fetch))]
+    (try
+      (is (true? (deref started 3000 false)))
+      (let [second-read (future (c/verified-inventory! b ["M-a"] fetch))]
+        (deliver release true)
+        (is (= ["M-a"] (deref first-read 3000 nil) (deref second-read 3000 nil)))
+        (is (= 1 @calls)))
+      (is (= ["M-a"] (c/verified-inventory! other ["M-a"] fetch)))
+      (is (= 2 @calls))
+      (finally (deliver release true)))))
+
+(deftest inventory-refill-cannot-extend-its-first-observation-or-cross-an-epoch
+  (let [clock (atom 0)
+        calls (atom 0)
+        fetch #(do (swap! calls inc) ["M-a"])]
+    (binding [c/*clock* #(deref clock)]
+      (c/verified-inventory! :store ["M-a"] #(do (swap! clock + 59999) (fetch)))
+      (swap! clock inc)
+      (c/verified-inventory! :store ["M-a"] #(do (c/bump-epoch!) (fetch)))
+      (is (= 2 @calls))
+      (c/verified-inventory! :store ["M-a"] fetch)
+      (is (= 3 @calls))
+      (binding [c/*enabled* false]
+        (c/verified-inventory! :store ["M-a"] fetch))
+      (is (= 4 @calls)))))
+
 (deftest repeated-page-and-append
   (let [{:keys [s ids calls]} (fixture) first-page (page s t1)]
     (reset! calls [])

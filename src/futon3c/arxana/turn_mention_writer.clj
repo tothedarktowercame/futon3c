@@ -6,6 +6,8 @@
             [futon3c.xiang.turn-record :as turn-record]
             [clojure.string :as str]
             [futon3c.arxana.digest :as digest]
+            [futon3c.arxana.queries :as queries]
+            [futon3c.arxana.read-cache :as cache]
             [futon3c.arxana.records :as records]
             [futon3c.arxana.store :as store]
             [futon3c.arxana.store-http :as http]
@@ -21,27 +23,58 @@
   {:graph-store (http/http-store "http://localhost:7073" "arxana-service")
    :turn-store (turns/store) :pause-ms 200})
 
+(defn- verify-item [id record result]
+  (cond
+    (and (= record (:ok result)) (not (:error result))) id
+    (and (not (:ok result)) (= :missing (get-in result [:error :error/category]))) nil
+    :else (throw (ex-info "item inventory read refused" {:item id :result result}))))
+
+(defn- verify-individually [graph-store ids]
+  (into [] (keep (fn [id]
+                   (let [record (items/item-record id)]
+                     (verify-item id record (store/get-entity graph-store (:id record))))))
+        ids))
+
+(defn- verify-batch [graph-store ids]
+  (let [expected (mapv items/item-record ids)
+        requested (mapv :id expected)
+        ;; Omit valid-time for the current view, as get-entity does.
+        response (queries/records-by-ids graph-store {:record-ids requested})
+        rows (:results response)
+        by-id (when (vector? rows) (into {} (map (juxt :record-id identity)) rows))]
+    (when-not (and (= :ok (:status response)) (false? (:truncated? response))
+                   (not (:error response)) (vector? rows)
+                   (= (count requested) (count rows) (count by-id))
+                   (every? #(contains? by-id %) requested))
+      (throw (ex-info "item inventory read refused" {:result response})))
+    (keep (fn [[id record]]
+            (let [row (get by-id (:id record))]
+              (cond
+                (and (= :ok (:status row)) (not (:error row)))
+                (verify-item id record {:ok (:record row)})
+                (and (= :missing (:status row)) (not (:record row)) (not (:error row))) nil
+                :else (throw (ex-info "item inventory read refused" {:item id :result row})))))
+          (map vector ids expected))))
+
+(defn- verify-inventory [graph-store ids]
+  (if (and (satisfies? store/ArxanaGraphStore graph-store)
+           (not (instance? futon3c.arxana.store.MockStore graph-store)))
+    (into [] (mapcat #(verify-batch graph-store %)) (partition-all 1000 ids))
+    (verify-individually graph-store ids)))
+
 (defn inventory
-  "Read candidate IDs from the current file census and verify their exact clusions. A text
-  limits queries to possible matches; nil verifies the whole census for CLI.
-  Missing records are excluded; unavailable reads refuse rather than silently
-  shrinking the inventory. :item-ids injects an already verified inventory."
+  "Verify exact clusions for the current file census. Text limits the read to
+  possible matches. Nil text shares a complete pass for the same store and
+  census for at most one minute. Explicitly missing records are excluded;
+  refused or incomplete reads fail the pass. :item-ids supplies verified IDs."
   [cfg text]
-  (if (contains? cfg :item-ids)
-    (filterv #(or (nil? text) (str/includes? text %)) (:item-ids cfg))
-    (let [ids (mapv :id (items/current-items cfg))]
-      (into []
-            (keep (fn [id]
-                    (when (or (nil? text) (str/includes? text id))
-                      (let [record (records/make-clusion
-                                    {:type-revision [:workplan/item 1] :endpoints []
-                                     :asserted-content {:item/id id}})
-                            result (store/get-entity (:graph-store cfg) (:id record))]
-                        (cond
-                          (= record (:ok result)) id
-                          (= :missing (get-in result [:error :error/category])) nil
-                          :else (throw (ex-info "item inventory read refused"
-                                                {:item id :result result}))))))) ids))))
+  (let [ids (if (contains? cfg :item-ids) (:item-ids cfg)
+              (mapv :id (items/current-items cfg)))
+        graph-store (:graph-store cfg)]
+    (cond
+      (contains? cfg :item-ids) (filterv #(or (nil? text) (str/includes? text %)) ids)
+      (some? text) (verify-individually graph-store (filterv #(str/includes? text %) ids))
+      :else (cache/verified-inventory! graph-store ids #(verify-inventory graph-store ids)))))
 
 (defonce ^:private evidence-client
   (-> (HttpClient/newBuilder) (.connectTimeout (Duration/ofSeconds 2)) .build))

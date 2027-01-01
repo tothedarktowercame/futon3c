@@ -38,6 +38,35 @@
 (defn- touch! [key]
   (swap! state (fn [s] (if (contains? (:entries s) key)
                         (-> s (update :tick inc) (assoc-in [:entries key :used] (inc (:tick s)))) s))))
+
+(defonce ^:private inventory-lock (Object.))
+
+(defn verified-inventory!
+  "Share a complete inventory verification across concurrent turns.
+  Keep one revision per store. Age starts before the first read, so a slow
+  refill cannot extend the lifetime of the earliest observation. FETCH must
+  throw on refusal. An epoch change during FETCH prevents publication."
+  [store candidate-ids fetch]
+  (if-not (and *enabled* (pos? *capacity*) (pos? *ttl-ms*))
+    (fetch)
+    (locking inventory-lock
+      (let [key [:verified-inventory (identity-key store)]
+            {:keys [epoch entries]} @state
+            cached (get entries key)
+            now (*clock*)
+            ttl (min 60000 *ttl-ms*)
+            age (when cached (- now (:started cached)))]
+        (if (and cached (= candidate-ids (:candidate-ids cached))
+                 (<= 0 age) (< age ttl))
+          (do (count! :hits) (touch! key) (:ids cached))
+          (do (count! :misses)
+              (drop! key)
+              (let [ids (fetch)
+                    elapsed (- (*clock*) now)]
+                (when (and (<= 0 elapsed) (< elapsed ttl))
+                  (save! epoch key {:candidate-ids candidate-ids :started now :ids ids}))
+                ids)))))))
+
 (defn- valid-time? [t]
   (and (string? t) (re-matches #"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z" t)
        (try (java.time.Instant/parse t) true (catch Exception _ false))))
