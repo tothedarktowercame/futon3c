@@ -147,13 +147,14 @@
     (json/parse-string (slurp out) false)))
 
 (defn- edge-set
-  "Edges as a set of {a b kind evidence-set}; evidence order is not stable
-  in the Python (set iteration), so compare evidence as sets."
+  "Edges as a set of {a b kind evidence-counts}; evidence order is not
+  stable in the Python (set iteration), so compare evidence as a multiset:
+  a set would hide an incremental pass that records the same evidence twice."
   [edges]
   (into #{}
         (map (fn [e]
                {"a" (get e "a") "b" (get e "b") "kind" (get e "kind")
-                "evidence" (set (get e "evidence"))}))
+                "evidence" (frequencies (get e "evidence"))}))
         edges))
 
 (defn- same-graph? [clj-graph py-graph]
