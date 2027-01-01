@@ -4478,7 +4478,7 @@ nil means no mission."
 (define-key codex-repl-frame-mode-map (kbd "TAB")
             (if (fboundp 'outline-cycle) #'outline-cycle #'ignore))
 
-(define-derived-mode codex-repl-mode nil "Codex-REPL"
+(define-derived-mode codex-repl-mode nil "›"
   "Chat with Codex via CLI.
 Type after the prompt, RET to send, C-c C-c to interrupt, C-c C-n for fresh session, C-c C-a for the `*agents*' HUD, C-c M-a to toggle persistent popup behavior, C-c M-h to toggle external HUD mode.
 \\{codex-repl-mode-map}"

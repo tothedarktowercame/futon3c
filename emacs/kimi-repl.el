@@ -335,7 +335,7 @@ must never break buffer setup."
     ;; ("kimi-1⇐claude-4: [run_shell …") — color the bracketed part.
     ("⇐[^:\n]*: \\(\\[[a-z_].*\\)$" 1 'kimi-repl-tool-line-face t)))
 
-(define-derived-mode kimi-repl-mode nil "KIMI-REPL"
+(define-derived-mode kimi-repl-mode nil "›"
   "Chat with a Kimi Agency lane."
   (setq-local truncate-lines nil)
   (setq-local word-wrap t)

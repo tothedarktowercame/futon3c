@@ -489,7 +489,7 @@ the id is display-only, so a failed read must never break buffer setup."
     ;; ("zai-7⇐claude-16: [run_shell …") — color the bracketed part.
     ("⇐[^:\n]*: \\(\\[[a-z_].*\\)$" 1 'zai-repl-tool-line-face t)))
 
-(define-derived-mode zai-repl-mode nil "ZAI-REPL"
+(define-derived-mode zai-repl-mode nil "›"
   "Chat with Z.AI through its OpenAI-compatible API."
   (setq-local truncate-lines nil)
   (setq-local word-wrap t)

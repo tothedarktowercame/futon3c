@@ -5,6 +5,9 @@
 (load-file (expand-file-name "../emacs/agent-follow-mode.el"
                             (file-name-directory load-file-name)))
 
+(ert-deftest agent-follow-mode-lighter ()
+  (should (equal (cadr (assq 'agent-follow-mode minor-mode-alist)) " ⟲")))
+
 (ert-deftest agent-follow-poll-queues-behind-live-process ()
   (with-temp-buffer
     (let ((agent-follow--inflight 'live-process)

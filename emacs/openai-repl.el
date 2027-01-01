@@ -355,7 +355,7 @@ must never break buffer setup."
     ;; ("openai-1⇐claude-4: [run_shell …") — color the bracketed part.
     ("⇐[^:\n]*: \\(\\[[a-z_].*\\)$" 1 'openai-repl-tool-line-face t)))
 
-(define-derived-mode openai-repl-mode nil "OPENAI-REPL"
+(define-derived-mode openai-repl-mode nil "›"
   "Chat with a OpenAI Agency lane."
   (setq-local truncate-lines nil)
   (setq-local word-wrap t)

@@ -1399,7 +1399,7 @@ CALLBACK is called with the final response text on completion."
 (define-key claude-repl-mode-map (kbd "C-c M-a") #'futon3c-blackboard-toggle-agents-window-display)
 (define-key claude-repl-mode-map (kbd "C-c M-h") #'futon3c-blackboard-toggle-external-hud-mode)
 
-(define-derived-mode claude-repl-mode nil "Claude-REPL"
+(define-derived-mode claude-repl-mode nil "›"
   "Chat with Claude via futon3c API.
 Type after the prompt, RET to send, C-c C-n for fresh session, C-c C-a for the `*agents*' HUD, C-c M-a to toggle persistent popup behavior, C-c M-h to toggle external HUD mode.
 \\{claude-repl-mode-map}"

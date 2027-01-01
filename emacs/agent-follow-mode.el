@@ -570,7 +570,7 @@ are still emitting events (capped-but-alive) count as in-flight: their
 history renders and they stay pinned — fetched individually if job traffic
 pushes them out of the poll window — until done or quiet past
 `agent-follow-overrun-grace'."
-  :lighter " ⟲follow"
+  :lighter " ⟲"
   (if agent-follow-mode
       (let ((aid (agent-follow--detect-agent-id)))
         (if (not aid)
