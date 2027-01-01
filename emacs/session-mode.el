@@ -1182,7 +1182,11 @@ corrections override the vocabulary and remain recorded as human labels."
 Match case-insensitively with word/underscore boundaries and either apostrophe.
 Literal phrases do not absorb their targets or force a single turn category."
   (let ((case-fold-search t) hits)
-    (with-temp-buffer
+    ;; An empty draft has no matches.  Without this, every delivery-status
+    ;; refresh built one regexp per phrase (2,859 of them) in every chat
+    ;; buffer: 76 MB allocated in 30 s in Joe's Emacs (profile, 2027-01-01).
+    (unless (string-empty-p text)
+     (with-temp-buffer
       ;; Fix boundaries independently of the conversation's major-mode syntax.
       (set-syntax-table (standard-syntax-table))
       (insert text)
@@ -1201,7 +1205,7 @@ Literal phrases do not absorb their targets or force a single turn category."
                                  (not (string-match-p "[[:alnum:]_]"
                                                       (char-to-string (char-after end))))))
                     (push (list (1- beg) (1- end) (car entry)
-                                (buffer-substring-no-properties beg end)) hits)))))))))
+                                (buffer-substring-no-properties beg end)) hits))))))))))
     (sort (delete-dups hits) (lambda (a b) (< (car a) (car b))))))
 
 (defun session-mode--tag-input-start ()

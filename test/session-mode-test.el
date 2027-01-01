@@ -1454,3 +1454,14 @@ agent text is left alone."
                             (progn (session-mode--xiang-log '((kind . "turn"))) nil)
                           (error t)))))
       (delete-file log))))
+
+(ert-deftest session-mode-turn-matches-empty-text-builds-no-regexps ()
+  "An empty draft is answered without scanning the phrase vocabulary."
+  (let ((calls 0))
+    (cl-letf (((symbol-function 'regexp-quote)
+               (lambda (s) (setq calls (1+ calls)) s)))
+      (should-not (session-mode--turn-matches ""))
+      (should (= calls 0)))
+    (should (session-mode--turn-matches
+             (cadr (seq-find (lambda (e) (seq-some (lambda (p) (not (string-empty-p p))) (cdr e)))
+                             session-mode-turn-vocabulary))))))
