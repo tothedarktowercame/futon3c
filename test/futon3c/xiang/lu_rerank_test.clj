@@ -501,3 +501,105 @@
           (spit off "")
           (is (= "q/a" (get-in (lu/rerank {:ask ask} store "turn-now") [:ranked 0 :id]))
               "holding the feedback channel absent restores the control result"))))))
+
+;; ------------------------------------------------------------- step 2b: votes
+
+(defn- vote
+  [over]
+  (merge {"outcome" "applied" "text" "a reason" "rejection_kind" nil
+          "session" "sess-2" "turn" "turn-x" "at" "2026-10-20T00:00:00Z"
+          "agent" "claude-9" "offered_with" []}
+         over))
+
+(deftest vote-lines-filters
+  (let [votes {"p/a" [(vote {"session" "sess-1" "text" "same session"})
+                      (vote {"outcome" nil "text" "no outcome"})
+                      (vote {"outcome" "rejected" "rejection_kind" "text"
+                             "text" "wording fault"})
+                      (vote {"outcome" "adapted" "text" "counts"})]}]
+    (is (= ["- p/a adapted by claude-9 (2026-10-20): counts"]
+           (mapv :line (lu/vote-lines votes ["p/a"] "sess-1")))
+        "same-session, outcome-less and text-fault votes are not shown")))
+
+(deftest vote-lines-prefers-overlap-then-newest
+  (let [votes {"p/a" [(vote {"text" "old no overlap" "at" "2026-10-18"})
+                      (vote {"text" "newest no overlap" "at" "2026-10-19"})
+                      (vote {"text" "overlaps pool" "at" "2026-10-17"
+                             "offered_with" ["p/b" "p/c"]})]}]
+    (is (= ["- p/a applied by claude-9 (2026-10-17): overlaps pool"
+            "- p/a applied by claude-9 (2026-10-19): newest no overlap"]
+           (mapv :line (lu/vote-lines votes ["p/a" "p/b" "p/c"] "sess-1")))
+        "overlap outranks recency; per-candidate cap of 2")))
+
+(deftest vote-lines-caps
+  (let [many (vec (for [i (range 5)]
+                    (vote {"text" (str "reason " i)
+                           "at" (str "2026-10-1" i "T00:00:00Z")})))
+        votes (into {} (map (fn [i] [(str "p/" i) many])) (range 6))]
+    (testing "per-candidate cap"
+      (is (= 2 (count (lu/vote-lines {"p/a" many} ["p/a"] "sess-1")))))
+    (testing "overall cap takes candidates in pool order"
+      (let [lines (lu/vote-lines votes ["p/0" "p/1" "p/2" "p/3" "p/4" "p/5"]
+                                 "sess-1")]
+        (is (= 8 (count lines)))
+        (is (= ["p/0" "p/0" "p/1" "p/1" "p/2" "p/2" "p/3" "p/3"]
+               (mapv :pattern lines)))))))
+
+(deftest vote-lines-trims-long-reasons
+  (let [long-reason (str/join " " (repeat 60 "word"))
+        [line] (lu/vote-lines {"p/a" [(vote {"text" long-reason})]} ["p/a"]
+                              "sess-1")]
+    (is (str/ends-with? (:line line) "…"))
+    (is (>= (+ 200 1) (count (subs (:line line)
+                                   (+ 2 (count "- p/a applied by claude-9 (2026-10-20): "))))))))
+
+(deftest prompt-with-no-votes-is-byte-identical
+  (is (= (lu/prompt-for "source words" ["q/a"] nil nil)
+         (lu/prompt-for "source words" ["q/a"] nil)
+         (lu/prompt-for "source words" ["q/a"]))))
+
+(deftest prompt-votes-block-wording
+  (let [votes [{:pattern "p/a" :line "- p/a applied by claude-9 (2026-10-20): fit"}]
+        prompt (lu/prompt-for "source words" ["q/a"] nil votes)]
+    (is (str/includes? prompt "- p/a applied by claude-9 (2026-10-20): fit"))
+    (is (str/includes? prompt "may concern an older wording")
+        "the header says votes carry no hash of the pattern text")
+    (is (str/includes? prompt "Do not drop a candidate"))))
+
+(deftest load-graph-keeps-votes
+  (let [f (java.io.File/createTempFile "graph" ".json")]
+    (spit f (json/generate-string
+             {"edges" [{"a" "p/a" "b" "p/b" "kind" "why" "evidence" []}]
+              "votes" {"p/a" [{"outcome" "applied" "text" "x"
+                               "session" "s" "offered_with" ["p/b"]}]}}))
+    (let [g (lu/load-graph (.getPath f))]
+      (is (= 1 (count (:edges g))))
+      (is (= {"p/a" [{"outcome" "applied" "text" "x"
+                      "session" "s" "offered_with" ["p/b"]}]}
+             (:votes g))
+          "votes survive with string keys"))
+    (.delete f)))
+
+(deftest rerank-shows-cross-session-votes-and-returns-votes-shown
+  (let [store (temp-store)
+        off (java.io.File/createTempFile "pattern-mining-off" "")]
+    (.delete off)
+    (record! store "turn-now" {:created_at "2026-10-24T00:00:02Z"
+                               :source_text "please choose a useful pattern for this operator turn"})
+    (let [graph {:edges []
+                 :votes {"q/a" [(vote {"text" "fit a similar turn"})]
+                         "q/b" [(vote {"text" "same session" "session" "sess-1"})]}}
+          seen (atom nil)
+          ask (fn [{:keys [prompt]}]
+                (reset! seen prompt)
+                (json/generate-string
+                 [{"pattern" "q/a"
+                   "quote" "choose a useful pattern for"}]))]
+      (binding [pattern-use/*off-switch-path* (.getPath off)]
+        (with-redefs [lu/embedding-top (stub-search ["q/a" "q/b"])]
+          (let [result (lu/rerank {:ask ask :graph graph} store "turn-now")]
+            (is (= ["q/a"] (:votes_shown result)))
+            (is (str/includes? @seen "- q/a applied by claude-9 (2026-10-20): fit a similar turn"))
+            (is (not (str/includes? @seen "same session"))
+                "the same-session vote on q/b is not shown")
+            (is (= "驴" (:source result)))))))))

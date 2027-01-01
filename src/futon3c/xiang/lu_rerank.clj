@@ -63,13 +63,91 @@
             (catch Throwable _ nil))
        (str (io/file (.getParentFile (io/file pointer-path)) "graph.json")))))
 
+(defn- stringify-keys*
+  "Keyword keys back to strings, recursively (votes are consumed with
+  string keys, as the miner wrote them)."
+  [x]
+  (cond
+    (map? x) (into {} (map (fn [[k v]] [(if (keyword? k) (str (symbol k)) (str k))
+                            (stringify-keys* v)])) x)
+    (vector? x) (mapv stringify-keys* x)
+    :else x))
+
 (defn load-graph
-  "The graph as {:edges [{:a .. :b .. :kind ..}]}; nil when absent/unreadable."
+  "The graph as {:edges [{:a .. :b .. :kind ..}] :votes {pattern-id
+  [vote ..]}}; nil when absent/unreadable."
   [path]
   (try
     (let [parsed (json/parse-string (slurp path) true)]
-      {:edges (vec (:edges parsed))})
+      (cond-> {:edges (vec (:edges parsed))}
+        (:votes parsed) (assoc :votes (stringify-keys* (:votes parsed)))))
     (catch Throwable _ nil)))
+
+;; ------------------------------------------------------- cross-session votes
+;;
+;; M-winged-serpent step 2b: the published graph carries "votes" (蜴 step
+;; 2a). The prompt shows earlier votes from OTHER sessions on the pooled
+;; candidates, so relevance learned in one session reaches the next.
+;; Same-session rejections stay with recent-rejections; votes carry no hash
+;; of the pattern text, so a vote may concern an older wording.
+
+(def votes-per-candidate
+  "At most this many votes shown per candidate."
+  2)
+
+(def vote-line-limit
+  "At most this many vote lines in the prompt overall."
+  8)
+
+(def vote-reason-max
+  "Vote reasons are trimmed to this many characters."
+  200)
+
+(defn- vote-date [at]
+  (let [s (str at)]
+    (subs s 0 (min 10 (count s)))))
+
+(defn vote-lines
+  "The cross-session vote lines to show for POOL: votes on the pool's
+  candidates from sessions other than SESSION-ID, skipping outcome-less
+  votes and text-fault rejections (those concern the pattern's wording,
+  not its relevance). Per candidate at most votes-per-candidate votes,
+  preferring votes whose offered_with overlaps POOL most, then newest;
+  at most vote-line-limit lines overall, candidates in pool order.
+  VOTES is the graph's :votes map {pattern-id [vote ..]} with string
+  keys. Returns [{:pattern .. :line ..}]."
+  [votes pool session-id]
+  (let [pool-set (set pool)
+        showable? (fn [v]
+                    (and (some? (get v "outcome"))
+                         (not= "text" (get v "rejection_kind"))
+                         (not= (str session-id) (str (get v "session")))))
+        overlap (fn [v] (count (filter pool-set (get v "offered_with"))))
+        reason (fn [v]
+                 (let [t (str/replace (str (or (get v "text") "")) #"\s+" " ")]
+                   (if (> (count t) vote-reason-max)
+                     (str (subs t 0 vote-reason-max) "\u2026")
+                     t)))]
+    (vec
+     (take vote-line-limit
+           (mapcat (fn [pid]
+                     (map (fn [v]
+                            {:pattern pid
+                             :line (str "- " pid " " (get v "outcome")
+                                        " by " (or (get v "agent") "?")
+                                        " (" (vote-date (get v "at")) "): "
+                                        (reason v))})
+                          (take votes-per-candidate
+                                     ;; newest first, then stable-sort so
+                                     ;; best pool-overlap comes first and
+                                     ;; ties stay newest-first
+                                     (sort-by (fn [v] (- (overlap v)))
+                                              (sort-by (fn [v]
+                                                         (str (get v "at")))
+                                                       #(compare %2 %1)
+                                                       (filter showable?
+                                                               (get votes pid)))))))
+                   pool)))))
 
 (def seed-turn-limit 8)
 
@@ -214,7 +292,8 @@
   lu_rerank_offline.py. REJECTIONS (recent-rejections) are listed when there
   are any; with none the prompt is byte-identical to the two-argument form."
   ([source-text pool] (prompt-for source-text pool nil))
-  ([source-text pool rejections]
+  ([source-text pool rejections] (prompt-for source-text pool rejections nil))
+  ([source-text pool rejections votes]
   (str
    "A reranking task. You write one JSON reply; nothing else.\n\n"
    "Below are candidate patterns and one operator turn. Rank the SIX "
@@ -230,6 +309,16 @@
           "it was rejected for, and do not pick another pattern that would "
           "fail for the same reason.\n"
           (str/join "\n" (map #(str "- " (:pattern %) ": " (:reason %)) rejections))
+          "\n\n"))
+   (when (seq votes)
+     (str "Other agents judged some of these patterns in earlier, possibly "
+          "different situations (no hash of the pattern text is recorded "
+          "with a vote, so a vote may concern an older wording of the "
+          "pattern). A pattern applied before may fit again where this "
+          "turn's situation is similar; pick one rejected before for scope "
+          "only if this turn differs from the reason given. Do not drop a "
+          "candidate from the pool because of a vote.\n"
+          (str/join "\n" (map :line votes))
           "\n\n"))
    (str/join "\n\n" (mapv candidate-block pool))
    "\n\nReply with strict JSON only, an array of at most 6 objects in ranked order:\n"
@@ -285,18 +374,21 @@
           ;; The live listener's opts carry no :graph; until 2027-01-01
           ;; that passed nil, so live 驴 never had the graph leg. Read the
           ;; published graph unless the caller supplied one (nil included).
+          graph (if (contains? opts :graph)
+                  (:graph opts)
+                  (load-graph (graph-path)))
           pool (candidate-pool store record-id
-                               (if (contains? opts :graph)
-                                 (:graph opts)
-                                 (load-graph (graph-path)))
+                               graph
                                (or (:occurrence-config opts)
                                    (mention-writer/default-config)))
           rejections (when-not (pattern-use/off?) (recent-rejections store record-id))
+          votes (when-not (pattern-use/off?)
+                  (vote-lines (:votes graph) pool (:session_id record)))
           t0 (System/nanoTime)
           {reply :result served-by :seat}
           (when (and (:ask opts) (seq pool))
             (try (wa/call-reader (:ask opts) {:seat (:seat opts)
-                                              :prompt (prompt-for source-text pool rejections)
+                                              :prompt (prompt-for source-text pool rejections votes)
                                               :timeout-ms (:timeout-ms opts)})
                  (catch Throwable t
                    (throw (ex-info "ask-failed" {:reason (.getMessage t)})))))
@@ -307,7 +399,8 @@
           (if (seq picks)
             (cond-> {:ranked picks :source "驴" :seat served-by :ms ms
                      :pool-n (count pool) :candidate_ids (vec pool)}
-              (seq rejections) (assoc :rejections_shown (mapv :pattern rejections)))
+              (seq rejections) (assoc :rejections_shown (mapv :pattern rejections))
+              (seq votes) (assoc :votes_shown (mapv :pattern votes)))
             {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                        (embedding-top source-text (:keep opts))))
              :source "embedding-fallback" :ms ms
