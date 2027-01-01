@@ -136,10 +136,25 @@ service level of E-circus-in-practice)."
        (cl-remove-if-not (lambda (s) (string-prefix-p prefix (or (alist-get 'id s) "")))
                          (alist-get 'seats circus-modeline--data))))
 
+(defvar circus-modeline--time-cache (make-hash-table :test 'equal)
+  "ISO timestamp string -> epoch seconds.
+Every build of the block compares each seat's `last_active' per animal; with
+hundreds of seats that was thousands of `date-to-time' parses per build, and
+the parses were a large share of the garbage in Joe's Emacs (memory profile,
+2027-01-01 17:46).")
+
+(defun circus-modeline--seconds (at)
+  "Epoch seconds of ISO timestamp AT, parsed once; signals on a bad AT."
+  (or (gethash at circus-modeline--time-cache)
+      (progn
+        (when (> (hash-table-count circus-modeline--time-cache) 4096)
+          (clrhash circus-modeline--time-cache))
+        (puthash at (float-time (date-to-time at)) circus-modeline--time-cache))))
+
 (defun circus-modeline--turn-age ()
   "Seconds since the latest turn was recorded, or nil."
   (when-let* ((at (circus-modeline--get circus-modeline--data 'turn 'recorded)))
-    (ignore-errors (- (float-time) (float-time (date-to-time at))))))
+    (ignore-errors (- (float-time) (circus-modeline--seconds at)))))
 
 (defun circus-modeline--state (row)
   "Return (STATE . FACTS) for animal ROW of `circus-modeline-animals'.
@@ -157,7 +172,7 @@ FACTS is a list of strings for the tooltip."
                (seat-ages (delq nil (mapcar (lambda (s)
                                               (when-let* ((at (alist-get 'last-active s)))
                                                 (ignore-errors
-                                                  (- (float-time) (float-time (date-to-time at))))))
+                                                  (- (float-time) (circus-modeline--seconds at)))))
                                             seats)))
                (seat-since-poll (and circus-modeline--previous-at
                                      (cl-some (lambda (a) (< a (- (float-time) circus-modeline--previous-at)))

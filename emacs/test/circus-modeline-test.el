@@ -76,3 +76,18 @@
         (circus-modeline--segment)
         (should (= builds 3))))))
 
+(ert-deftest circus-modeline-parses-each-timestamp-once ()
+  "Repeated builds read a seat's timestamp from the cache, not the parser."
+  (require 'time-date)
+  (let ((circus-modeline--time-cache (make-hash-table :test 'equal))
+        (parses 0)
+        (at "2027-01-01T17:00:00Z"))
+    (cl-letf* ((real (symbol-function 'date-to-time))
+               ((symbol-function 'date-to-time)
+                (lambda (s) (cl-incf parses) (funcall real s))))
+      (dotimes (_ 50) (circus-modeline--seconds at))
+      (should (= parses 1))
+      (should (= (circus-modeline--seconds at)
+                 (float-time (date-to-time at))))
+      (should-error (circus-modeline--seconds "not a time")))))
+
