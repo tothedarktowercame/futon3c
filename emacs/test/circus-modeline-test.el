@@ -46,6 +46,8 @@
     (should (eq 'failed (circus-modeline-test--state 'giraffe nil nil '(:failed 2))))
     (should (eq 'idle (circus-modeline-test--state 'giraffe nil)))))
 
-(ert-deftest circus-modeline-block-has-no-lizard ()
-  (should-not (cl-find "蜴" circus-modeline-animals :key #'cadr :test #'equal))
-  (should (equal (mapconcat #'cadr circus-modeline-animals "") "驴象狗馬猴颈")))
+(ert-deftest circus-modeline-block-order ()
+  ;; 蜴 joined on 2027-01-01, once futon3c.circus.serpent existed; its
+  ;; activity key must be one the JVM reports.
+  (should (eq 'serpent (nth 4 (cl-find "蜴" circus-modeline-animals :key #'cadr :test #'equal))))
+  (should (equal (mapconcat #'cadr circus-modeline-animals "") "驴象狗馬猴颈蜴")))

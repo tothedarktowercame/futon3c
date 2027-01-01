@@ -4,9 +4,10 @@
 ;; modeline in one block, so that they light up when the corresponding agent
 ;; is active.  That way I can monitor circus performance."
 ;;
-;;   驴象狗馬猴颈
+;;   驴象狗馬猴颈蜴
 ;;
-;; 蜴 is left out until it exists (M-winged-serpent).  Each glyph is
+;; 蜴 (M-winged-serpent) mines new turn analyses into 驴's pattern graph
+;; every 10 minutes (futon3c.circus.serpent).  Each glyph is
 ;;   bold green   running now, or ran since the last poll
 ;;   red          its latest run, or its work on the latest turn, failed
 ;;   orange       its work on the latest turn is pending after 15 minutes
@@ -54,7 +55,8 @@ service level of E-circus-in-practice)."
     (dog     "狗" "dog: memories for agent turns"       nil dog)
     (ma      "馬" "horse: tensions on agent replies"    "馬-" ma)
     (hou     "猴" "monkey: operator focus"              nil hou)
-    (giraffe "颈" "neck: Giraffe rereads"               "颈-" nil))
+    (giraffe "颈" "neck: Giraffe rereads"               "颈-" nil)
+    (serpent "蜴" "winged serpent: keeps 驴's pattern graph current" nil serpent))
   "Key, glyph, gloss, seat prefix and activity key, in mode-line order.")
 
 (defconst circus-modeline-colours
@@ -229,9 +231,9 @@ FACTS is a list of strings for the tooltip."
                         "\nmouse-1: explain the block (C-c l ? c)"))))
 
 (defun circus-modeline--segment ()
-  "The block, e.g. \" 驴象狗馬猴颈\"."
+  "The block, e.g. \" 驴象狗馬猴颈蜴\"."
   (if (and (null circus-modeline--data) circus-modeline--error)
-      (propertize " 驴象狗馬猴颈?" 'face '(:foreground "gray45")
+      (propertize " 驴象狗馬猴颈蜴?" 'face '(:foreground "gray45")
                   'help-echo (concat "Circus activity unreadable: " circus-modeline--error))
     (concat " "
             (mapconcat
@@ -259,7 +261,8 @@ FACTS is a list of strings for the tooltip."
       (insert "  " (propertize "象" 'face '(:strike-through t))
               "  struck   this buffer captures turns but does not send them\n")
       (insert "\n象 keeps the 象 trace's ! marks after it (C-c l ? x explains them).\n"
-              "蜴 is not shown until it exists (M-winged-serpent).\n\nNow:\n")
+              "蜴 runs a pass every 10 minutes; red means a pass failed or a\n"
+              "shrunken graph was refused (M-winged-serpent).\n\nNow:\n")
       (dolist (row circus-modeline-animals)
         (pcase-let ((`(,state . ,facts) (circus-modeline--state row)))
           (insert "  " (propertize (nth 1 row) 'face (nth 1 (assq state circus-modeline-colours)))
@@ -281,7 +284,7 @@ FACTS is a list of strings for the tooltip."
 
 ;;;###autoload
 (define-minor-mode circus-modeline-mode
-  "Show the REPL Circus (驴象狗馬猴颈) as one block in the mode line.
+  "Show the REPL Circus (驴象狗馬猴颈蜴) as one block in the mode line.
 Replaces the separate 象 lighter and 颈 segment while on."
   :global t :group 'session-mode
   (when circus-modeline--timer (cancel-timer circus-modeline--timer))
