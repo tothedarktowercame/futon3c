@@ -79,4 +79,18 @@
     (should (get-buffer "*claude-repl:claude-92*"))
     (should (get-buffer "*claude-92*"))))
 
+(ert-deftest agent-chat-repl-names-mode-line-not-padded ()
+  ;; "%12b" padded *claude-2* (10 columns) with two blank columns
+  (with-temp-buffer
+    (setq-local mode-line-buffer-identification
+                (list (propertize "%12b" 'face 'mode-line-buffer-id)
+                      '(:eval (when nil "%12b"))))
+    (agent-chat-unpad-buffer-identification)
+    (let ((first (car mode-line-buffer-identification)))
+      (should (equal "%b" first))
+      (should (eq 'mode-line-buffer-id (get-text-property 0 'face first))))
+    ;; :eval forms are code, not mode-line strings: left alone
+    (should (equal '(:eval (when nil "%12b"))
+                   (cadr mode-line-buffer-identification)))))
+
 ;;; agent-chat-repl-names-test.el ends here

@@ -410,6 +410,30 @@ Accepts *PROVIDER-repl:ID* and *PROVIDER-N* for a known provider."
   "Agent id encoded in REPL buffer NAME (default: current buffer name)."
   (cdr (agent-chat-repl-buffer-parse (or name (buffer-name)))))
 
+(defun agent-chat--unpad-identification (elt)
+  "ELT with every \"%12b\" mode-line construct replaced by \"%b\".
+Keeps the string's text properties (face, keymap, help-echo)."
+  (cond
+   ((and (stringp elt) (string= elt "%12b"))
+    (let ((s (copy-sequence "%b")))
+      (set-text-properties 0 (length s) (text-properties-at 0 elt) s)
+      s))
+   ((and (consp elt) (not (eq (car elt) :eval)))
+    (mapcar #'agent-chat--unpad-identification elt))
+   (t elt)))
+
+(defun agent-chat-unpad-buffer-identification ()
+  "Show this buffer's name in the mode line without padding.
+Emacs pads the name to 12 columns (\"%12b\"); *claude-2* is 10, so the
+mode line showed two blank columns after it."
+  (setq-local mode-line-buffer-identification
+              (agent-chat--unpad-identification
+               mode-line-buffer-identification)))
+
+(dolist (hook '(claude-repl-mode-hook codex-repl-mode-hook zai-repl-mode-hook
+                kimi-repl-mode-hook openai-repl-mode-hook))
+  (add-hook hook #'agent-chat-unpad-buffer-identification))
+
 (defun agent-chat-retitle-repl-buffers ()
   "Rename live *PROVIDER-repl:PROVIDER-N* buffers to *PROVIDER-N*.
 Also renames Codex invoke traces and updates the buffer-local name
