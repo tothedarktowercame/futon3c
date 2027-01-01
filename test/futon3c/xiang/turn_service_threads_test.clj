@@ -36,3 +36,18 @@
     (#'svc/evidence-async! s (fn [] (swap! ran conj :thunk)))
     (#'svc/evidence-later! s 30 (fn [] (swap! ran conj :later)))
     (is (= [0 :thunk 30 :later] @ran))))
+
+(deftest hou-scheduled-on-the-listener-thread-moves-to-the-evidence-thread
+  ;; Tasks queued on the listener thread before the split (and any future
+  ;; caller that schedules 猴 there) must not run the snapshot there.
+  (let [wrote-on (promise)
+        s (svc/service {:store (temp-store)
+                        :hou-config {}
+                        :hou-writer! (fn [_ _]
+                                       (deliver wrote-on (.getName (Thread/currentThread)))
+                                       {:ok true})})]
+    (try
+      ((get-in s [:config :schedule!]) 0
+       #(#'svc/write-hou-with-retry! s {:id "turn-x"} []))
+      (is (= "xiang-turn-evidence" (deref wrote-on 2000 :timeout)))
+      (finally (svc/stop! s)))))

@@ -586,8 +586,19 @@
 (def ^:private hou-retryable-failures
   #{:invalidEvidence :evidenceChanged :readerFailedAfterRetries})
 
+(defn- on-listener-thread?
+  "True when this runs on the listener scheduler thread of a service that
+  owns it (see evidence-async!)."
+  [svc]
+  (and (:scheduler svc) (not (cfg svc :evidence-async!))
+       (= "xiang-turn-service" (.getName (Thread/currentThread)))))
+
 (defn- write-hou-with-retry!
   [svc turn delays]
+  (if (on-listener-thread? svc)
+    ;; 猴's snapshot takes ~30 s; on the listener thread it delays every
+    ;; listener's events (2027-01-01). Whoever scheduled it there, move it.
+    (evidence-async! svc #(write-hou-with-retry! svc turn delays))
   (activity/with-activity :hou
     (let [current (assoc (or (ts/read-record (cfg svc :store) (:id turn)) turn)
                        :id (:id turn))
@@ -607,7 +618,7 @@
     (when (and (contains? hou-retryable-failures (:failed out)) (empty? delays))
       (hou-store/write-attempt! (or (cfg svc :hou-config) (hou-store/default-config))
                                 current :readerFailedAfterRetries :failed))
-      out)))
+      out))))
 
 (defn- mention-fields-label [fields]
   (if (= 1 (count fields)) (first fields) (vec fields)))
