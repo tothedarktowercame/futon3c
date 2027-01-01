@@ -169,3 +169,29 @@
       (is (= :serpent/shrunk (:kind res)))
       (is (= {:was 3 :now 1} (get-in res [:detail :votes]))))
     (is (= (:sha256 pub1) (:sha256 (publication))) "publication unchanged")))
+
+(deftest turn-requests-during-a-pass-collapse-into-one-more-pass
+  ;; Joe 2027-01-01: passes are turn-driven. Requests that arrive while a
+  ;; pass runs must give exactly one more pass, not one per request and
+  ;; not none.
+  (let [calls (atom 0)
+        first-started (promise)
+        release (promise)
+        done (promise)]
+    (with-redefs [serpent/run-once! (fn []
+                                      (when (= 1 (swap! calls inc))
+                                        (deliver first-started true)
+                                        @release)
+                                      (when (= 2 @calls) (deliver done true))
+                                      {:status :skipped})]
+      (is (= :started (serpent/request-pass! "turn-a")))
+      (is (true? (deref first-started 2000 false)))
+      (is (= :queued (serpent/request-pass! "turn-b")))
+      (is (= :queued (serpent/request-pass! "turn-c")))
+      (deliver release true)
+      (is (true? (deref done 2000 false)))
+      (Thread/sleep 200)
+      (is (= 2 @calls))
+      (is (= :started (serpent/request-pass! "turn-d")) "idle again after the extra pass")
+      (Thread/sleep 200)
+      (is (= 3 @calls)))))

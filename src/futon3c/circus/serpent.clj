@@ -1,9 +1,10 @@
 (ns futon3c.circus.serpent
   "蜴: keeps the pattern graph 驴 reads current, inside the futon3c JVM.
 
-  Every INTERVAL-MS a single daemon thread named \"serpent\" runs one
-  incremental serpent-graph/advance over the analysis inputs and publishes
-  the result under ROOT:
+  On every turn-service event (coalesced, see request-pass!) a single
+  daemon thread named \"serpent\" runs one incremental
+  serpent-graph/advance over the analysis inputs and publishes the result
+  under ROOT:
 
     <root>.generations/<sha256>/graph.json       the graph value
     <root>.generations/<sha256>/graph.json.pin.edn  counts + provenance
@@ -44,9 +45,6 @@
    :turns (str (System/getProperty "user.home")
                "/.emacs-graph/session-turn-analysis")})
 
-(def interval-ms
-  "One pass every 10 minutes."
-  (* 10 60 1000))
 
 (def shrink-threshold
   "Refuse a pass whose per-kind edge count falls below this fraction of
@@ -220,38 +218,61 @@
      (catch Throwable t
        {:status :failed :error (.getMessage t)}))))
 
-;; ------------------------------------------------------------- daemon
+;; ------------------------------------------------------------- turn-driven
+;;
+;; Joe 2027-01-01: turn-based, not timer-based, so the graph is current when
+;; the next turn is ranked. Every turn-service event requests a pass; passes
+;; run one at a time on the "serpent" thread (never on the turn service's
+;; listener thread), and requests arriving during a pass collapse into one
+;; more pass after it. A pass with nothing new costs ~3 s (mtime checks).
 
-(defonce ^:private !daemon (atom nil))
+(defonce ^:private !executor (atom nil))
+(defonce ^:private !pass (atom {:running? false :again? false :requested-by nil}))
+
+(declare ^:private drain!)
+
+(defn- executor ^java.util.concurrent.ExecutorService []
+  (or @!executor
+      (swap! !executor
+             #(or % (java.util.concurrent.Executors/newSingleThreadExecutor
+                     (reify java.util.concurrent.ThreadFactory
+                       (newThread [_ r]
+                         (doto (Thread. ^Runnable r "serpent") (.setDaemon true)))))))))
+
+(defn request-pass!
+  "Ask for a pass on behalf of TURN-ID (may be nil). Returns :started when
+  this call starts one, :queued when a pass is already running (one more
+  pass will follow it)."
+  [turn-id]
+  (let [[old _] (swap-vals! !pass (fn [{:keys [running?] :as st}]
+                                    (if running?
+                                      (assoc st :again? true :requested-by turn-id)
+                                      (assoc st :running? true :again? false
+                                             :requested-by turn-id))))]
+    (if (:running? old)
+      :queued
+      (do (.submit (executor) ^Runnable #(drain!))
+          :started))))
+
+(defn- drain! []
+  (loop []
+    (run-once!)
+    (let [[old _] (swap-vals! !pass (fn [st]
+                                      (if (:again? st)
+                                        (assoc st :again? false)
+                                        (assoc st :running? false))))]
+      (when (:again? old) (recur)))))
 
 (defn start!
-  "Start the serpent daemon thread (idempotent). Runs one pass
-  immediately, then one every INTERVAL-MS."
+  "Register the turn listener and run one pass now (idempotent)."
   []
-  (if (:thread @!daemon)
-    (:thread @!daemon)
-    (let [stop (atom false)
-          t (doto (Thread.
-                   ^Runnable
-                   (fn []
-                     (loop []
-                       (when-not @stop
-                         (run-once!)
-                         (try
-                           (Thread/sleep interval-ms)
-                           (catch InterruptedException _ nil))
-                         (recur))))
-                   "serpent")
-              (.setDaemon true))]
-      (reset! !daemon {:thread t :stop stop})
-      (.start t)
-      t)))
+  ((requiring-resolve 'futon3c.xiang.turn-service/add-turn-listener!)
+   ::serpent
+   (fn [{:keys [id]}] ((resolve `request-pass!) id)))
+  (request-pass! nil))
 
 (defn stop!
-  "Stop the serpent daemon thread."
+  "Remove the turn listener. A pass already running finishes."
   []
-  (when-let [{:keys [thread stop]} @!daemon]
-    (reset! stop true)
-    (.interrupt ^Thread thread)
-    (reset! !daemon nil))
+  ((requiring-resolve 'futon3c.xiang.turn-service/remove-turn-listener!) ::serpent)
   nil)
