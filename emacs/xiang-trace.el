@@ -261,27 +261,62 @@ signals: an evaluation error is caught and shown as one message."
     map)
   "Keymap on the violation segment: mouse-1 opens `*象 trace check*'.")
 
+(defconst xiang-trace-rule-colours
+  '(("reply end → dispatch"          "orange" "R1: a reply end is followed by a dispatch of the same turn")
+    ("dispatch → reading or failure" "gold"   "R3: a dispatch ends in a reading or a failure, never silence")
+    ("reading → stepper reload"      "cyan"   "R4: a reading for the session on screen reloads the stepper")
+    ("dispatched once"               "purple" "R2: a turn is dispatched at most once"))
+  "Rule name, mode-line colour and gloss, in mode-line order.
+The 象 glyph already uses red, hot pink and grey, so these avoid them.
+Read by `xiang-trace--modeline-segment' and `xiang-trace-explain-modeline'.")
+
+(defun xiang-trace--segment-help ()
+  "Help-echo text for the violation segment."
+  (concat "象 trace violations:\n"
+          (mapconcat #'identity
+                     (delq nil
+                           (mapcar (lambda (row)
+                                     (let ((n (cl-count (car row) xiang-trace--violations
+                                                        :key #'car :test #'equal)))
+                                       (when (> n 0)
+                                         (format "  %s %s ×%d" (nth 1 row) (car row) n))))
+                                   xiang-trace-rule-colours))
+                     "\n")
+          "\nmouse-1: run xiang-trace-check; C-c l ? x explains these codes"
+          (when xiang-trace--live-check-error
+            (concat "\n(live check error: " xiang-trace--live-check-error ")"))))
+
 (defun xiang-trace--modeline-segment ()
   "The violation segment beside the 象 lighter, or nil when all is well.
-Names the first violated rule and the count, e.g. `!reply end → dispatch ×2'."
+One bold `!' per violated rule, in that rule's colour from
+`xiang-trace-rule-colours' (Joe, 2027-01-01: the rule's name took 26
+columns of the mode line).  The names are in the help-echo and in
+`xiang-trace-explain-modeline'."
   (cond
    (xiang-trace--violations
-    (let ((rules (delete-dups (mapcar #'car xiang-trace--violations))))
-      (propertize
-       (format "!%s ×%d" (car rules) (length xiang-trace--violations))
-       'face '(:foreground "hot pink" :weight bold)
-       'mouse-face 'mode-line-highlight
-       'local-map xiang-trace--segment-map
-       'help-echo
-       (concat (format "象 trace violation: %s\nmouse-1: run xiang-trace-check"
-                       (mapconcat #'identity rules ", "))
-               (when xiang-trace--live-check-error
-                 (concat "\n(live check error: " xiang-trace--live-check-error ")"))))))
+    (let* ((help (xiang-trace--segment-help))
+           (marks (delq nil
+                        (mapcar (lambda (row)
+                                  (when (cl-find (car row) xiang-trace--violations
+                                                 :key #'car :test #'equal)
+                                    (propertize "!" 'face `(:foreground ,(nth 1 row) :weight bold))))
+                                xiang-trace-rule-colours)))
+           ;; A rule not in the table still shows, uncoloured.
+           (unknown (cl-remove-if (lambda (v) (assoc (car v) xiang-trace-rule-colours))
+                                  xiang-trace--violations))
+           (s (concat (apply #'concat marks) (if unknown (propertize "!" 'face 'bold) ""))))
+      (add-text-properties 0 (length s)
+                           (list 'mouse-face 'mode-line-highlight
+                                 'local-map xiang-trace--segment-map
+                                 'help-echo help)
+                           s)
+      s))
    (xiang-trace--live-check-error
-    (propertize "!?"
-                'face '(:foreground "orange")
+    (propertize "?"
+                'face 'bold
                 'help-echo (concat "象 trace live check error: "
-                                   xiang-trace--live-check-error)))))
+                                   xiang-trace--live-check-error
+                                   "\nC-c l ? x explains these codes")))))
 
 (defun xiang-trace--lighter-with-violations (orig)
   "Append the violation segment to the 象 lighter drawn by ORIG.
@@ -326,6 +361,39 @@ With prefix arg SINCE-HOURS, only the last that many hours."
       (special-mode)
       (display-buffer (current-buffer)))
     vs))
+
+(declare-function session-mode--analysis-lighter "session-turn-analysis")
+
+(defun xiang-trace-explain-modeline ()
+  "Explain the 象 mode-line codes, and what they say now (`C-c l ? x')."
+  (interactive)
+  (with-help-window "*象 mode line*"
+    (with-current-buffer standard-output
+      (insert "象 in the mode line\n\nThe glyph:\n")
+      (dolist (row '(("red" "turns are captured and sent for interpretation")
+                     ("hot pink" "interpretation is failing (hover for the last message)")
+                     ("gray50" "象-off, or the Codex autorunner: turns are captured, not sent")))
+        (insert "  " (propertize "象" 'face `(:foreground ,(car row)))
+                (format " %-9s %s\n" (if (equal (car row) "gray50") "grey" (car row))
+                        (cadr row))))
+      (insert "\nAfter the glyph, one ! per broken turn rule:\n")
+      (dolist (row xiang-trace-rule-colours)
+        (insert "  " (propertize "!" 'face `(:foreground ,(nth 1 row) :weight bold))
+                (format "  %-9s %s\n" (nth 1 row) (nth 2 row))))
+      (insert "  " (propertize "?" 'face 'bold)
+              (format "  %-9s %s\n\n" "" "the live rule check itself raised an error"))
+      (insert (format "A step younger than %d s is still open, not broken.  mouse-1 on the !\nmarks, or M-x xiang-trace-check, lists every violation with its turn.\n\n"
+                      xiang-trace-open-after))
+      (insert "Now: ")
+      (when (fboundp 'session-mode--analysis-lighter)
+        (insert (string-trim (format-mode-line (session-mode--analysis-lighter)))))
+      (insert "\n")
+      (if (null xiang-trace--violations)
+          (insert "  no broken rules\n")
+        (dolist (v xiang-trace--violations)
+          (insert (format "  %-30s %s\n" (nth 0 v) (nth 1 v)))))
+      (when xiang-trace--live-check-error
+        (insert (format "  live check error: %s\n" xiang-trace--live-check-error))))))
 
 (provide 'xiang-trace)
 ;;; xiang-trace.el ends here

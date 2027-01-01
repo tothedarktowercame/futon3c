@@ -253,7 +253,41 @@ Type a colon after it to answer the agent's paragraph with that mark: 🈸:yes."
   (concat "\nREPL Circus animals\n\n"
           (mapconcat (lambda (k) (format "_%s_ %s  %s" (nth 0 k) (nth 1 k) (nth 2 k)))
                      xiaoxiang-animal-keys "\n")
-          "\n\n_q_ quit\n"))
+          "\n\n_?_ explain an animal's mode-line code   _q_ quit\n"))
+
+(defvar xiaoxiang-modeline-explainers
+  '(("x" "象" xiang-trace-explain-modeline xiang-trace))
+  "Key, animal, command and feature for `C-c l ?'.
+Only animals whose mode-line code has an explainer are listed.")
+
+(defun xiaoxiang--explain (cmd feature)
+  "Run explainer CMD, loading FEATURE first."
+  (require feature nil t)
+  (if (fboundp cmd)
+      (call-interactively cmd)
+    (user-error "%s is not loaded" feature)))
+
+(declare-function xiaoxiang-explain-hydra/body "xiaoxiang-preview")
+
+(defun xiaoxiang-explain-modeline ()
+  "Choose an animal and explain its mode-line code (`C-c l ?')."
+  (interactive)
+  (if (or (fboundp 'defhydra) (require 'hydra nil t))
+      (progn
+        (eval
+         `(defhydra xiaoxiang-explain-hydra (:hint nil :color blue)
+            ,(concat "\nExplain the mode-line code of\n\n"
+                     (mapconcat (lambda (e) (format "_%s_ %s" (nth 0 e) (nth 1 e)))
+                                xiaoxiang-modeline-explainers "\n")
+                     "\n\n_q_ quit\n")
+            ,@(mapcar (lambda (e) (list (nth 0 e)
+                                        `(xiaoxiang--explain ',(nth 2 e) ',(nth 3 e))))
+                      xiaoxiang-modeline-explainers)
+            ("q" nil)))
+        (xiaoxiang-explain-hydra/body))
+    (let* ((choices (mapcar (lambda (e) (cons (nth 1 e) e)) xiaoxiang-modeline-explainers))
+           (e (cdr (assoc (completing-read "Explain: " choices nil t) choices))))
+      (xiaoxiang--explain (nth 2 e) (nth 3 e)))))
 
 (declare-function xiaoxiang-animal-hydra/body "xiaoxiang-preview")
 
@@ -267,6 +301,7 @@ Type a colon after it to answer the agent's paragraph with that mark: 🈸:yes."
             ,(xiaoxiang--animal-hydra-hint)
             ,@(mapcar (lambda (k) (list (nth 0 k) `(xiaoxiang--insert ,(nth 1 k))))
                       xiaoxiang-animal-keys)
+            ("?" (xiaoxiang-explain-modeline))
             ("q" nil)))
         (xiaoxiang-animal-hydra/body))
     (let* ((choices (mapcar (lambda (k) (cons (format "%s %s" (nth 1 k) (nth 2 k)) (nth 1 k)))
