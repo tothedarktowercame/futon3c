@@ -1,6 +1,6 @@
 (ns futon3c.circus.activity
   "In-flight activity counters for the JVM-resident Circus animals
-   (驴 :lu, 狗 :dog, 馬 :ma, 猴 :hou), for the Circus mode-line block
+   (驴 :lu, 狗 :dog, 馬 :ma, 猴 :hou, 蜴 :serpent), for the Circus mode-line block
    (E-circus-in-practice, packet 2).
 
    Per animal: an in-flight count, last start and end (epoch ms), the
@@ -25,7 +25,7 @@
   "How long an (end-ms, ok?) pair stays in :recent: 15 minutes."
   (* 15 60 1000))
 
-(def animals [:lu :dog :ma :hou])
+(def animals [:lu :dog :ma :hou :serpent])
 
 (defn- empty-animal []
   {:in-flight 0

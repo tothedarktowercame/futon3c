@@ -39,11 +39,11 @@
 (def publication-edn
   "The published-graph pointer; the newest published graph is located through
   it. Configurable per call with :graph-path."
-  "/home/joe/notes/experiments/2026-10-24-session-cascade/mined-pattern-graph.json.publication.edn")
+  "/home/joe/storage/serpent/pattern-graph/mined-pattern-graph.json.publication.edn")
 
 (def edge-kind-order
   "Neighbours are ranked by edge kind, best first."
-  ["why" "how" "co-cited" "rejected-beside" "next-in-session"])
+  ["why" "how" "used-together" "co-cited" "rejected-beside" "next-in-session"])
 
 (def min-quote-words 5)
 
