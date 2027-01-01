@@ -3,6 +3,7 @@
   writes go to a temp root, never the real storage root."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.pprint :as pp]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [futon3c.giraffe.excursions :as excursions]
@@ -14,6 +15,17 @@
             [futon3c.circus.operator-focus :as operator-focus]
             [futon3c.giraffe.tickets :as gt])
   (:import [java.util.concurrent CountDownLatch CyclicBarrier TimeUnit]))
+
+;; Original adapter printer, including normalization of map keys and sets.
+(defn- adapter-sorted [x]
+  (cond
+    (map? x) (into (sorted-map) (map (fn [[k v]] [(adapter-sorted k) (adapter-sorted v)])) x)
+    (sequential? x) (mapv adapter-sorted x)
+    (set? x) (into (sorted-set) (map adapter-sorted) x)
+    :else x))
+
+(defn- adapter-reference [x]
+  (with-out-str (pp/pprint (adapter-sorted x))))
 
 (defn- object-count [root]
   (with-open [c (run-data/connect-objects root false)
@@ -129,10 +141,13 @@
 
 (deftest two-writes-of-the-same-input-are-deterministic
   (let [root (temp-root "determinism")
-        w1 (:written (pilot-run root))
+        {:keys [adapter-result] w1 :written} (pilot-run root)
         w2 (:written (pilot-run root))
         id1 (:run-id w1) id2 (:run-id w2)]
     (is (not= id1 id2) "timestamps differ, so run ids differ")
+    (is (str/ends-with? id1 (subs (gr/sha256 (adapter-reference (:input adapter-result))) 0 8)))
+    (is (= (adapter-reference (:manifest w1)) (slurp (io/file (:dir w1) "manifest.edn"))))
+    (is (= (adapter-reference (:rejected adapter-result)) (slurp (io/file (:dir w1) "rejected.edn"))))
     (is (= (subs id1 (- (count id1) 8)) (subs id2 (- (count id2) 8)))
         "the hash part of the run id is the sha of the same input")
     (is (= (slurp (io/file (:dir w1) "pass.edn"))
@@ -538,6 +553,34 @@
                     ;; deliberately NO :index-file -- a field manifest
                     :edges-file edges-file})))
 
+(deftest adapter-digest-matches-original-printer
+  (let [root (temp-root "adapter-reference")
+        input {:values [nil true false 0 Long/MIN_VALUE 123456789012345678901234567890N
+                        7/13 1.2300M -0.0 1.2e100 ##Inf ##-Inf ##NaN
+                        "" "é雪🙂" "\n\r\b\f\t\"\\ " \newline \space \tab \λ
+                        :foo/bar 'foo/bar #inst "2026-01-01T10:00:00.123Z"
+                        #uuid "ee5d5c74-620e-4e29-aa0b-462b0a1a1b56"]
+               :nested {:a/x (list 1 2 3) :a/y #{:z :a :b}}
+               :keys {(list 1 2) {:a #{3 2 1}}}
+               :numbers {nil 0 1 :a 2N :b 3/2 :c}
+               :metadata (with-meta [(with-meta 'foo {:flag true})] {:m 1})}]
+    (doseq [lift? [false true]]
+      (binding [*print-namespace-maps* lift?]
+        (let [text (adapter-reference input)
+              result (gr/check-freshness {:root root :adapter-result {:input input}})]
+          (is (= text (run-data/canonical-edn input)))
+          (is (= (gr/sha256 text) (:adapter-input-sha256 result))))))))
+
+(deftest adapter-freshness-large-input
+  (let [root (temp-root "adapter-timing")
+        text (apply str (repeat 210 "x"))
+        input (mapv (fn [n] {:id n :text text :tags [:a :b]}) (range 1500))
+        start (System/nanoTime)
+        result (gr/check-freshness {:root root :adapter-result {:input input}})
+        elapsed (/ (- (System/nanoTime) start) 1e9)]
+    (is (= 64 (count (:adapter-input-sha256 result))))
+    (is (< elapsed 1.5) (str "adapter freshness took " elapsed " s"))))
+
 (deftest check-freshness-matching-run-is-fresh
   (let [root (temp-root "fresh")
         written (field-run! root)
@@ -691,14 +734,17 @@
         "fixture ordering: the tickets run has the newer directory name")
     (is (= (:run-id field) (:run-id (gr/newest-field-run root))))))
 
-;; The watcher asks for the newest field run every 5 s; re-hashing the input
-;; each time kept a core busy in pprint (2026-11-30).
+;; Verification also hashes the focus pins. Count only the expanded input
+;; whose hash is shared across directory fingerprints.
 (deftest newest-field-run-is-cached-until-the-run-changes
   (let [root (temp-root "cached-newest")
         field (field-run! root)
+        input (run-data/read-run-file (:dir field) "input.edn")
         hashes (atom 0)
         real-logical-sha run-data/logical-sha]
-    (with-redefs [run-data/logical-sha (fn [x] (swap! hashes inc) (real-logical-sha x))]
+    (with-redefs [run-data/logical-sha (fn [x]
+                                         (when (= input x) (swap! hashes inc))
+                                         (real-logical-sha x))]
       (let [first-answer (gr/newest-field-run root)]
         (is (= (:run-id field) (:run-id first-answer)))
         (is (= 1 @hashes))
@@ -717,7 +763,7 @@
       (is (nil? (gr/newest-field-run root))
           "an edited run no longer verifies, cached answer or not"))))
 
-(defn- concurrent-lookups [root]
+(defn- concurrent-lookups [root input]
   (let [start (CyclicBarrier. 8)
         verifying (CountDownLatch. 8)
         verifies (atom 0)
@@ -732,9 +778,9 @@
                                  (.await verifying 1 TimeUnit/SECONDS)
                                  (real-verify dir))
                   run-data/logical-sha
-                  (fn [input]
-                    (swap! hashes inc)
-                    (real-hash input))]
+                  (fn [x]
+                    (when (= input x) (swap! hashes inc))
+                    (real-hash x))]
       (let [calls (mapv (fn [_]
                           (future
                             (.await start 10 TimeUnit/SECONDS)
@@ -750,7 +796,8 @@
         ;; The first SQLite read can create a zero-length WAL and change
         ;; the fingerprint. Start with a stable store and a cold entry.
         _ (gr/verify-run (:dir field))
-        {:keys [answers verifies hashes]} (concurrent-lookups root)]
+        input (run-data/read-run-file (:dir field) "input.edn")
+        {:keys [answers verifies hashes]} (concurrent-lookups root input)]
     (is (= 1 verifies))
     (is (= 1 hashes))
     (is (= (repeat 8 (:run-id field)) (map :run-id answers)))))
@@ -758,14 +805,15 @@
 (deftest newest-field-run-retries-a-failed-hash
   (let [root (temp-root "retry")
         field (field-run! root)
+        input (run-data/read-run-file (:dir field) "input.edn")
         attempts (atom 0)
         real-hash run-data/logical-sha]
     (is (:ok? (gr/verify-run (:dir field))))
     (with-redefs [run-data/logical-sha
-                  (fn [input]
-                    (when (= 1 (swap! attempts inc))
+                  (fn [x]
+                    (when (and (= input x) (= 1 (swap! attempts inc)))
                       (throw (ex-info "first hash failed" {})))
-                    (real-hash input))]
+                    (real-hash x))]
       (is (nil? (gr/newest-field-run root)))
       (is (= (:run-id field) (:run-id (gr/newest-field-run root))))
       (is (= 2 @attempts)))))
@@ -773,6 +821,7 @@
 (deftest concurrent-newest-field-run-matches-uncached-entry
   (let [root (temp-root "entry")
         {:keys [dir]} (field-run! root)
+        input (run-data/read-run-file dir "input.edn")
         expected (#'gr/field-run-entry (io/file dir))
         ;; Change the store fingerprint alone. The entry must be verified
         ;; again, while the verified input's logical hash remains reusable.
@@ -780,7 +829,7 @@
     (is (some? expected))
     (is (= expected (gr/newest-field-run root)))
     (is (.setLastModified db (+ 10000 (.lastModified db))))
-    (let [{:keys [answers verifies hashes]} (concurrent-lookups root)]
+    (let [{:keys [answers verifies hashes]} (concurrent-lookups root input)]
       (is (= (repeat 8 expected) answers))
       (is (= 1 verifies))
       (is (zero? hashes)))))
@@ -793,7 +842,7 @@
     (gr/write-run! {:root root :run-id run-id :adapter-result {:input input}
                     :pass-output (gp/pass input) :git-sha "fixture"})
     (is (:ok? (gr/verify-run dir)))
-    (let [{:keys [answers verifies hashes]} (concurrent-lookups root)]
+    (let [{:keys [answers verifies hashes]} (concurrent-lookups root input)]
       (is (= 1 verifies))
       (is (= 1 hashes))
       (is (not= (:input-sha256 before) (:input-sha256 (first answers))))

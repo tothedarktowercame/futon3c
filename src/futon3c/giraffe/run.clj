@@ -13,13 +13,12 @@
   later packet.
 
   Determinism: run-id is a UTC timestamp plus the first 8 hex of the
-  sha256 of input.edn, so two writes of the same input share the hash
+  logical SHA-256 of the input, so two writes of the same input share the hash
   part and produce byte-identical pass.edn (maps are normalized to
   sorted maps before printing)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.java.shell :as shell]
-            [clojure.pprint :as pp]
             [clojure.string :as str]
             [futon3c.giraffe.corpus-generation :as corpus-generation]
             [futon3c.circus.operator-focus :as operator-focus]
@@ -66,19 +65,6 @@
 
 ;; ---------------------------------------------------------- printing
 
-(defn- sorted
-  "Recursively turn every map into a sorted map so printed output is
-  byte-stable for the same value."
-  [x]
-  (cond
-    (map? x) (into (sorted-map) (map (fn [[k v]] [(sorted k) (sorted v)])) x)
-    (sequential? x) (mapv sorted x)
-    (set? x) (into (sorted-set) (map sorted) x)
-    :else x))
-
-(defn- print-edn [value]
-  (with-out-str (pp/pprint (sorted value))))
-
 (def ^:private focus-schema [:hou/focus 1])
 
 (defn- canonical-focus-pins
@@ -101,7 +87,7 @@
   "Version record for the exact focus evidence pins sealed by a run."
   [evidence-pin]
   {:schema focus-schema
-   :digest (sha256 (print-edn (canonical-focus-pins evidence-pin)))})
+   :digest (run-data/logical-sha (canonical-focus-pins evidence-pin))})
 
 (defn focus-content-sha
   "Change digest for focus evidence, relations/weights and completeness.
@@ -129,8 +115,8 @@
       (.format (java.time.format.DateTimeFormatter/ofPattern
                 "yyyyMMdd'T'HHmmss'.'SSS'Z'"))))
 
-(defn- run-id-for [input-bytes]
-  (str (timestamp) "-" (subs (sha256 input-bytes) 0 8)))
+(defn- run-id-for [stamp input-sha]
+  (str stamp "-" (subs input-sha 0 8)))
 
 ;; ------------------------------------------------------------ report
 
@@ -302,8 +288,11 @@
   (let [input (:input adapter-result)
         usable-focus? (and focus-relation-input
                            (not= :refused (:status focus-relation-input)))
-        input-bytes (.getBytes ^String (print-edn input) "UTF-8")
-        run-id (or run-id (run-id-for input-bytes))
+        ;; Keep the timestamp at the start of the write. The new index
+        ;; supplies the digest of this input for the run-id suffix.
+        stamp (when-not run-id (timestamp))
+        indexes (run-data/make-indexes! root input pass-output)
+        run-id (or run-id (run-id-for stamp (get-in indexes [:input-index :logical-sha256])))
         dir (io/file root run-id)
         rejected (:rejected adapter-result)
         _ (.mkdirs dir)
@@ -311,16 +300,14 @@
                  (let [f (io/file dir name)]
                    (spit f content)
                    {:file name :sha256 (sha256 f)}))
-        indexes (run-data/make-indexes! root input pass-output)
-        input-entry (assoc (write! "input.edn" (run-data/canonical-edn (:input-index indexes)))
-                           :bytes input-bytes)
-        rejected-entry (write! "rejected.edn" (print-edn rejected))
+        input-entry (write! "input.edn" (run-data/canonical-edn (:input-index indexes)))
+        rejected-entry (write! "rejected.edn" (run-data/canonical-edn rejected))
         excluded-entry (when (contains? adapter-result :excluded)
-                         (write! "excluded.edn" (print-edn (:excluded adapter-result))))
+                         (write! "excluded.edn" (run-data/canonical-edn (:excluded adapter-result))))
         pass-entry (write! "pass.edn" (run-data/canonical-edn (:pass-index indexes)))
         priority-entry (when usable-focus?
                          (write! "priority.edn"
-                                 (print-edn
+                                 (run-data/canonical-edn
                                   (priority/priority-projection
                                    pass-output focus-relation-input
                                    (or priority-cutoff 20)))))
@@ -330,7 +317,7 @@
                                       :pass pass-output}))
         manifest (cond-> {:run-id run-id
                           :git-sha (or git-sha (git-head-sha))
-                          :files (cond-> [(dissoc input-entry :bytes)
+                          :files (cond-> [input-entry
                                           rejected-entry pass-entry report-entry]
                                    excluded-entry (conj excluded-entry)
                                    priority-entry (conj priority-entry))
@@ -374,7 +361,7 @@
 
                     (:focus/completeness focus-relation-input)
                     (assoc :focus/completeness (:focus/completeness focus-relation-input)))]
-    (write! "manifest.edn" (print-edn manifest))
+    (write! "manifest.edn" (run-data/canonical-edn manifest))
     {:run-id run-id :dir (str dir) :manifest manifest}))
 
 (def ^:private run-files
@@ -462,7 +449,7 @@
 
            :else
            (let [new-rows (mapv #(dissoc % :evidence-pin) rows)
-                 text (print-edn new-rows)
+                 text (run-data/canonical-edn new-rows)
                  after (alength (.getBytes text "UTF-8"))
                  old-sha (sha256 priority-file)
                  new-sha (sha256 (.getBytes text "UTF-8"))
@@ -479,7 +466,7 @@
                                   (assoc :migrated migration))]
              (when write?
                (spit priority-file text)
-               (spit manifest-file (print-edn new-manifest)))
+               (spit manifest-file (run-data/canonical-edn new-manifest)))
              {:run-id (.getName dir)
               :status (if write? :migrated :would-migrate)
               :before-bytes before :after-bytes after
@@ -616,7 +603,7 @@
                        (run-data/make-indexes! root logical-input logical-pass)
                        (replace-file! input-file input-text)
                        (replace-file! pass-file pass-text)
-                       (replace-file! manifest-file (print-edn new-manifest))
+                       (replace-file! manifest-file (run-data/canonical-edn new-manifest))
                        (when (.isFile cluster-file) (.delete cluster-file)))
                      {:run-id (.getName dir)
                       :status (if write? :migrated :would-migrate)
@@ -764,8 +751,7 @@
   this is the staleness probe the WM click preparation gates its mint
   on (deficits row Q1-GIRAFFE-FIELD-STALENESS)."
   [{:keys [root adapter-result]}]
-  (let [adapter-sha (sha256 (.getBytes ^String (print-edn (:input adapter-result))
-                                       "UTF-8"))
+  (let [adapter-sha (run-data/logical-sha (:input adapter-result))
         newest (newest-field-run root)
         newest-sha (:input-sha256 newest)
         fresh? (boolean (and newest-sha (= newest-sha adapter-sha)))]
@@ -844,9 +830,7 @@
      (when (and newest invocation)
        (let [adapter-result (binding [*comparison-store* {:root root}]
                               (build-adapter-result invocation))
-             computed-sha (sha256 (.getBytes ^String
-                                             (print-edn (:input adapter-result))
-                                             "UTF-8"))
+             computed-sha (run-data/logical-sha (:input adapter-result))
              run-sha (:input-sha256 newest)]
          {:fresh? (= computed-sha run-sha)
           :computed-sha256 computed-sha
@@ -1060,9 +1044,7 @@
     (println "status-contradictions-computed:"
              (count (:status-contradictions/computed adapter-result))
              (pr-str (:status-contradictions/computed adapter-result)))
-    (println "input-sha256:" (sha256 (.getBytes ^String
-                                              (print-edn (:input adapter-result))
-                                              "UTF-8")))
+    (println "input-sha256:" (run-data/logical-sha (:input adapter-result)))
     (println "open:" (get-in pass-output [:counts :open])
              "ready:" (get-in pass-output [:counts :ready])
              "ready ignoring externals:"

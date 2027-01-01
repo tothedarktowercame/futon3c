@@ -2,7 +2,6 @@
   "Read-only, public-safe projection of one recorded Circus decision chain."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.pprint :as pp]
             [clojure.set :as set]
             [clojure.string :as str]
             [futon3c.arxana.store :as store]
@@ -28,7 +27,7 @@
     :else x))
 
 (defn canonical-edn [x]
-  (with-out-str (pp/pprint (sorted-value x))))
+  (run-data/normalized-edn (sorted-value x)))
 
 (defn- query! [cfg query]
   ;; A lagging index answers :stale-index; retry briefly before refusing
@@ -264,7 +263,7 @@
               :priority {:items (let [by-item (into {} (map (juxt :item-id identity)) ranked)]
                                   (mapv #(get by-item % {:item-id % :status :not-ranked}) items))
                          :top-10 (vec (take 10 ranked))}}
-        digest (giraffe/sha256 (canonical-edn body))]
+        digest (run-data/normalized-sha (sorted-value body))]
     (assoc body :record/sha256 digest)))
 
 (defn -main [& [turn-id run-dir]]

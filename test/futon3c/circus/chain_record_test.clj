@@ -1,5 +1,6 @@
 (ns futon3c.circus.chain-record-test
   (:require [clojure.java.io :as io]
+            [clojure.pprint :as pp]
             [clojure.test :refer [deftest is testing]]
             [futon3c.circus.chain-record :as chain]
             [futon3c.giraffe.run :as giraffe]))
@@ -95,6 +96,30 @@
                 (fixture-config (fixture-run [["ma-1" "sha"]]) nil))]
     (is (= ["ma-1"] (:focus-link record)))
     (is (not (some #{"lu-1"} (:focus-link record))))))
+
+(defn- reference-sorted [x]
+  (cond
+    (map? x) (into (sorted-map) (map (fn [[k v]] [k (reference-sorted v)])) x)
+    (set? x) (into (sorted-set) (map reference-sorted) x)
+    (sequential? x) (mapv reference-sorted x)
+    :else x))
+
+(defn- reference-edn [x]
+  (with-out-str (pp/pprint (reference-sorted x))))
+
+(deftest chain-printing-preserves-map-keys-and-record-digest
+  (let [record (chain/chain-record (fixture-config (fixture-run []) nil))
+        body (dissoc record :record/sha256)]
+    (is (= (reference-edn record) (chain/canonical-edn record)))
+    (is (= (giraffe/sha256 (reference-edn body)) (:record/sha256 record))))
+  (doseq [x [{[:k (list 1 2)] #{:y :x}}
+             {[:k (list 'quote 'a)] :quoted}
+             {[:k {:b 2 :a 1}] {:b 2 :a 1}}
+             {:ns/a ["é雪🙂" "\n\t\"\\"] :ns/b (list 7/13 -0.0)}]]
+    (is (= (reference-edn x) (chain/canonical-edn x))))
+  (doseq [x [{(list 1 2) :list} {{:b 2 :a 1} :map}]]
+    (is (thrown? ClassCastException (reference-edn x)))
+    (is (thrown? ClassCastException (chain/canonical-edn x)))))
 
 (deftest canonical-record-sha-is-stable-under-map-order
   (let [a {:turn {:id "t" :origin "operator"} :items ["M-one"]}

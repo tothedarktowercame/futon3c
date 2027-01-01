@@ -127,30 +127,39 @@
     :else (pr-str x)))
 
 (defn- write-value [^LinearOutput out x depth]
-  (if (coll? x)
-    (let [depth (inc depth)
-          map-value? (map? x)
-          [ns entries] (when map-value? (#'clojure.core/lift-ns x))
-          prefix (cond ns (str "#:" ns "{") map-value? "{" (set? x) "#{" :else "[")]
-      (.addToken out :open prefix depth)
-      (loop [items (seq (or entries x))]
-        (when items
-          (if map-value?
-            (let [[k v] (first items)
-                  pair-depth (inc depth)]
-              (.addToken out :open "" pair-depth)
-              (write-value out k pair-depth)
-              (.addToken out :space " " pair-depth)
-              (write-value out v pair-depth)
-              (.addToken out :close "" pair-depth))
-            (write-value out (first items) depth))
-          (when-let [more (next items)]
+  ;; Circus preserves composite map keys, including lists and reader forms.
+  (let [reader-prefix (when (and (seq? x) (= 2 (count x)))
+                        (#'pp/reader-macros (first x)))]
+    (cond
+      reader-prefix
+      (do (.addToken out :text reader-prefix depth)
+          (write-value out (second x) depth))
+
+      (coll? x)
+      (let [depth (inc depth)
+            map-value? (map? x)
+            [ns entries] (when (and map-value? (not (record? x))) (#'clojure.core/lift-ns x))
+            prefix (cond ns (str "#:" ns "{") map-value? "{" (set? x) "#{" (seq? x) "(" :else "[")]
+        (.addToken out :open prefix depth)
+        (loop [items (seq (or entries x))]
+          (when items
             (if map-value?
-              (.addToken out :comma ", " depth)
-              (.addToken out :space " " depth))
-            (recur more))))
-      (.addToken out :close (if (vector? x) "]" "}") depth))
-    (.addToken out :text (scalar-text x) depth)))
+              (let [[k v] (first items)
+                    pair-depth (inc depth)]
+                (.addToken out :open "" pair-depth)
+                (write-value out k pair-depth)
+                (.addToken out :space " " pair-depth)
+                (write-value out v pair-depth)
+                (.addToken out :close "" pair-depth))
+              (write-value out (first items) depth))
+            (when-let [more (next items)]
+              (if map-value?
+                (.addToken out :comma ", " depth)
+                (.addToken out :space " " depth))
+              (recur more))))
+        (.addToken out :close (cond (vector? x) "]" (seq? x) ")" :else "}") depth))
+
+      :else (.addToken out :text (scalar-text x) depth))))
 
 (defn- write-canonical [^Writer out x]
   (if (and (identical? pp/*print-pprint-dispatch* pp/simple-dispatch)
@@ -165,10 +174,15 @@
     ;; Preserve caller-selected print modes outside ordinary readable EDN.
     (pp/pprint x out)))
 
-(defn canonical-edn [x]
+(defn normalized-edn
+  "Render an already normalized value, preserving its collection order."
+  [x]
   (let [out (StringWriter.)]
-    (write-canonical out (sorted-value x))
+    (write-canonical out x)
     (.toString out)))
+
+(defn canonical-edn [x]
+  (normalized-edn (sorted-value x)))
 
 (defn- hex-digest [^MessageDigest md]
   (.formatHex (HexFormat/of) (.digest md)))
@@ -178,14 +192,19 @@
     (.update md bs)
     (hex-digest md)))
 
-(defn logical-sha [x]
+(defn normalized-sha
+  "Hash the same UTF-8 bytes as normalized-edn without materializing the text."
+  [x]
   (let [md (MessageDigest/getInstance "SHA-256")]
     (with-open [out (BufferedWriter.
                      (OutputStreamWriter.
                       (DigestOutputStream. (OutputStream/nullOutputStream) md)
                       "UTF-8"))]
-      (write-canonical out (sorted-value x)))
+      (write-canonical out x))
     (hex-digest md)))
+
+(defn logical-sha [x]
+  (normalized-sha (sorted-value x)))
 
 (defn object-file
   "Legacy object location, used only when objects.sqlite is absent."
