@@ -419,6 +419,111 @@
       (is (= "say \\\"hi\\\"" (escape "say \"hi\"")))
       (is (= "back\\\\slash" (escape "back\\slash"))))))
 
+(defn- await-projections []
+  (let [deadline (+ (System/nanoTime) 10000000000)]
+    (while (and (seq @@#'bb/!async-emacsclient-queues)
+                (< (System/nanoTime) deadline))
+      (Thread/sleep 10))
+    (is (empty? @@#'bb/!async-emacsclient-queues))))
+
+(deftest large-projection-uses-a-temporary-file
+  (let [content (str (apply str (repeat (* 300 1024) "a")) "㊟\n\\\"")
+        command (atom nil)
+        file (atom nil)
+        contents (atom nil)
+        build @#'bb/build-emacsclient-cmd]
+    (with-redefs [emacs-policy/enabled? (constantly true)
+                  bb/build-emacsclient-cmd
+                  (fn [form socket options]
+                    (reset! command (build form socket options))
+                    (when-let [[_ path] (re-find #"insert-file-contents \"([^\"]+)\"" form)]
+                      (reset! file (java.io.File. path))
+                      (reset! contents (slurp @file :encoding "UTF-8")))
+                    ["/bin/true"])]
+      (is (:ok (bb/blackboard! "*large*" content {:emacs-socket "test-large"})))
+      (is (true? (every? #(< (alength (.getBytes ^String % "UTF-8")) (* 128 1024))
+                         @command)))
+      (is (true? (str/includes? (last @command) "insert-file-contents")))
+      (is (true? (str/includes? (last @command) "delete-file")))
+      (is (true? (= content @contents)))
+      (is (and @file (not (.exists ^java.io.File @file)))))))
+
+(deftest rapid-projections-coalesce-per-buffer
+  (let [forms (atom [])
+        opts {:emacs-socket "test-burst" :async? true}]
+    (with-redefs [emacs-policy/enabled? (constantly true)
+                  bb/build-emacsclient-cmd
+                  (fn [form _ _] (swap! forms conj form) ["/bin/true"])]
+      (doseq [n (range 10)]
+        (bb/blackboard! "*burst*" (str "value-" n) opts))
+      (bb/blackboard! "*other*" "independent" opts)
+      (await-projections)
+      (is (= 2 (count @forms)))
+      (is (some #(str/includes? % "value-9") @forms))
+      (is (some #(str/includes? % "independent") @forms)))))
+
+(deftest identical-projections-are-skipped-after-success
+  (let [forms (atom [])
+        opts {:emacs-socket "test-identical" :async? true}]
+    (with-redefs [emacs-policy/enabled? (constantly true)
+                  bb/build-emacsclient-cmd
+                  (fn [form _ _] (swap! forms conj form) ["/bin/true"])]
+      (dotimes [_ 2]
+        (bb/blackboard! "*identical*" "same" opts)
+        (await-projections))
+      (is (= 1 (count @forms)))
+      (bb/blackboard! "*identical*" "same" (assoc opts :no-display true))
+      (await-projections)
+      (is (= 2 (count @forms))))))
+
+(deftest failures-are-throttled-per-buffer-and-retried
+  (let [attempts (atom 0)
+        opts {:emacs-socket "test-failures" :async? true}]
+    (with-redefs [emacs-policy/enabled? (constantly true)
+                  bb/build-emacsclient-cmd
+                  (fn [& _]
+                    (swap! attempts inc)
+                    (throw (java.io.IOException. "simulated spawn failure")))]
+      (let [log (with-out-str
+                  (doseq [name ["*bad*" "*bad*" "*other-bad*"]]
+                    (bb/blackboard! name "same" opts)
+                    (await-projections)))]
+        (is (= 3 @attempts))
+        (is (= 1 (count (re-seq #"\*bad\*" log))))
+        (is (= 1 (count (re-seq #"\*other-bad\*" log))))
+        (is (= 2 (count (re-seq #"simulated spawn failure" log))))))))
+
+(deftest delivery-eval-follows-delayed-projection
+  (let [forms (atom [])
+        opts {:emacs-socket "test-delivery" :async? true}]
+    (with-redefs [emacs-policy/enabled? (constantly true)
+                  bb/build-emacsclient-cmd
+                  (fn [form _ _] (swap! forms conj form) ["/bin/true"])]
+      (bb/blackboard! "*invoke: test*" "DONE" opts)
+      (is (:ok (bb/blackboard-eval! "receipt" opts)))
+      (await-projections)
+      (is (= 2 (count @forms)))
+      (is (str/includes? (first @forms) "DONE"))
+      (is (= "receipt" (last @forms))))))
+
+(deftest escaped-byte-size-selects-the-file-path
+  (let [content (apply str (repeat 20000 "㊟\n"))
+        forms (atom [])
+        opts {:emacs-socket "test-bytes" :async? true}]
+    (with-redefs [emacs-policy/enabled? (constantly true)
+                  bb/build-emacsclient-cmd
+                  (fn [form _ flags]
+                    (swap! forms conj [form flags])
+                    ["/bin/true"])]
+      (bb/blackboard! "*bytes*" content opts)
+      (await-projections)
+      (let [[[form flags]] @forms]
+        (is (str/includes? form "insert-file-contents"))
+        (is (nil? flags) "wait for Emacs to finish reading the file"))
+      (bb/blackboard! "*bytes*" content opts)
+      (await-projections)
+      (is (= 1 (count @forms))))))
+
 (deftest async-emacsclient-keeps-slow-client-and-coalesces-latest-snapshot
   (testing "the exact slow-client case stays alive and retains only the latest panel value"
     (let [script (doto (java.io.File/createTempFile "fake-emacsclient-" ".sh")
@@ -433,7 +538,8 @@
                         "printf '%s\\n' \"${@: -1}\" >> \"" (.getAbsolutePath output) "\"\n"
                         "while [[ ! -e \"" (.getAbsolutePath release) "\" ]]; do sleep 0.05; done\n"))
       (.setExecutable script true)
-      (with-redefs [bb/emacsclient-bin (fn [] (.getAbsolutePath script))]
+      (with-redefs [emacs-policy/enabled? (constantly true)
+                    bb/emacsclient-bin (fn [] (.getAbsolutePath script))]
         (try
           (reset! @queues {})
           (is (= {:ok true :output nil}
@@ -462,10 +568,17 @@
           queues #'futon3c.blackboard/!async-emacsclient-queues]
       (spit script "#!/usr/bin/env bash\nsleep 0.2\n")
       (.setExecutable script true)
-      (with-redefs [bb/emacsclient-bin (fn [] (.getAbsolutePath script))]
+      (with-redefs [emacs-policy/enabled? (constantly true)
+                    bb/emacsclient-bin (fn [] (.getAbsolutePath script))]
         (try
           (reset! @queues {})
           (is (nil? (:output (run-async "one" "test-socket" :agents))))
+          ;; The first request must be in flight before testing pending lanes.
+          (let [deadline (+ (System/nanoTime) 1000000000)]
+            (while (and (nil? (get-in @@queues ["test-socket" :running]))
+                        (< (System/nanoTime) deadline))
+              (Thread/sleep 1)))
+          (is (= "one" (get-in @@queues ["test-socket" :running :elisp])))
           (is (= "queued" (:output (run-async "two" "test-socket" :agents))))
           (is (= "queued" (:output (run-async "tree" "test-socket" :job-tree))))
           (is (= #{:agents :job-tree}

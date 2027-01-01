@@ -24,7 +24,12 @@
             [futon3c.evidence.boundary :as boundary]
             [futon3c.emacsclient-policy :as emacs-policy]
             [futon3c.dev.config :as config])
-  (:import [java.util UUID]))
+  (:import [java.nio.charset StandardCharsets]
+           [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]
+           [java.security MessageDigest]
+           [java.util HexFormat UUID]
+           [java.util.concurrent TimeUnit]))
 
 (declare emit-blackboard-evidence!)
 
@@ -176,72 +181,160 @@
       (System/getenv "EMACS_SOCKET_NAME")
       ::default))
 
-;; One serialized, latest-value mailbox per Emacs socket.  Blackboard panels
-;; are idempotent snapshots: while one emacsclient is waiting for a busy Emacs,
-;; retain only the newest pending value for each panel.  Running several panel
-;; lanes concurrently and killing them after a short timeout manufactured dead
-;; clients: Emacs would eventually execute their accepted requests and try to
-;; reply to pipes we had destroyed.  Serialization gives interactive clients a
-;; chance between projections and makes slow Emacs apply backpressure here.
-(defonce ^:private !async-emacsclient-queues (atom {}))
+(def ^:private inline-limit (* 64 1024))
+(def ^:private projection-interval-ms 500)
+(def ^:private failure-interval-ms 60000)
 
-(declare reap-emacsclient! drain-async-emacsclient!)
+(defn- utf8 [^String text]
+  (.getBytes text StandardCharsets/UTF_8))
 
-(defn- enqueue-async-emacsclient!
-  [socket-key lane request]
-  (let [start? (atom false)]
-    (swap! !async-emacsclient-queues
-           (fn [queues]
-             (if-let [queue (get queues socket-key)]
-               (assoc queues socket-key
-                      (-> queue
-                          (update :order (fn [order]
-                                           (if (some #{lane} order)
-                                             order
-                                             (conj order lane))))
-                          (assoc-in [:pending lane] request)))
-               (do
-                 (reset! start? true)
-                 (assoc queues socket-key
-                        {:order [] :pending {} :running request})))))
-    (when @start?
-      (future (drain-async-emacsclient! socket-key request)))
-    {:ok true :output (when-not @start? "queued")}))
+(defn- inline? [form]
+  (and (< (alength (utf8 form)) inline-limit)
+       (not (str/includes? form "\u0000"))))
 
-(defn- next-async-emacsclient!
-  [socket-key]
-  (let [next-request (atom nil)]
-    (swap! !async-emacsclient-queues
-           (fn [queues]
-             (if-let [{:keys [order pending] :as queue} (get queues socket-key)]
-               (if-let [lane (first order)]
-                 (let [request (get pending lane)]
-                   (reset! next-request request)
-                   (assoc queues socket-key
-                          (-> queue
-                              (assoc :running request :order (vec (rest order)))
-                              (update :pending dissoc lane))))
-                 (dissoc queues socket-key))
-               queues)))
-    @next-request))
-
-(defn- drain-async-emacsclient!
-  [socket-key first-request]
-  (loop [{:keys [elisp socket-override]} first-request]
+(defn- with-input-file [text send!]
+  ;; File creation happens only once a snapshot wins its lane. The client
+  ;; must wait for the eval reply before we can safely remove the file.
+  (let [path (Files/createTempFile "futon3c-bb-" ".tmp" (make-array FileAttribute 0))
+        quoted (str "\"" (escape-elisp-string (str path)) "\"")]
     (try
-      (let [pb (doto (ProcessBuilder. ^java.util.List
-                                      (build-emacsclient-cmd elisp socket-override ["-n"]))
-                 (.redirectErrorStream true))
-            proc (.start pb)]
-        ;; Do not kill an accepted fire-and-forget client.  Its continued life
-        ;; is the backpressure signal which keeps later snapshots in the mailbox.
-        (.waitFor proc))
-      (catch Throwable t
-        (println (str "[bb] async emacsclient failed: "
-                      (or (.getMessage t) (.. t getClass getSimpleName))))
-        (flush)))
-    (when-let [request (next-async-emacsclient! socket-key)]
-      (recur request))))
+      (spit (.toFile path) text :encoding "UTF-8")
+      (send! (str "(let ((coding-system-for-read 'utf-8-unix))"
+                  "(insert-file-contents " quoted "))")
+             (str "(when (file-exists-p " quoted ") (delete-file " quoted "))"))
+      (finally
+        (Files/deleteIfExists path)))))
+
+(declare reap-emacsclient!)
+
+(defn- execute-client! [form socket async? file?]
+  (let [args (build-emacsclient-cmd form socket (when (and async? (not file?)) ["-n"]))]
+    (when-not (every? inline? args)
+      (throw (ex-info "Blackboard command metadata exceeds the argument limit" {})))
+    (let [pb (doto (ProcessBuilder. ^java.util.List args)
+               (.redirectErrorStream true))
+          _ (when async? (.redirectOutput pb java.lang.ProcessBuilder$Redirect/DISCARD))
+          proc (.start pb)]
+      (if async?
+        ;; Keep the socket serialized even when Emacs is busy.
+        (let [exit (.waitFor proc)]
+          {:ok (zero? exit) :output (when-not (zero? exit) (str "exit " exit))})
+        (try
+          (if (.waitFor proc 2 TimeUnit/SECONDS)
+            {:ok (zero? (.exitValue proc)) :output (slurp (.getInputStream proc))}
+            {:ok false :output "timeout"})
+          (finally (reap-emacsclient! proc)))))))
+
+(defn- send-form! [form socket async? file?]
+  (if (inline? form)
+    (execute-client! form socket async? file?)
+    ;; For arbitrary evals and unusually large post-elisp, read the form
+    ;; separately and evaluate it in the original buffer.
+    (with-input-file form
+      (fn [read-file cleanup]
+        (execute-client!
+         (str "(unwind-protect (eval (with-temp-buffer " read-file
+              "(goto-char (point-min)) (read (current-buffer)))) " cleanup ")")
+         socket async? true)))))
+
+;; One worker per socket. A lane retains its first deadline and its latest
+;; value, so a continuous stream cannot postpone the write indefinitely.
+(defonce ^:private !async-emacsclient-queues (atom {}))
+(defonce ^:private !panel-writes (atom {}))
+
+(defn- now-ms []
+  (quot (System/nanoTime) 1000000))
+
+(defn- log-failure! [panel message]
+  (let [now (now-ms)
+        last-log (get-in @!panel-writes [panel :last-log])]
+    (when (or (nil? last-log) (>= (- now last-log) failure-interval-ms))
+      (swap! !panel-writes assoc-in [panel :last-log] now)
+      (println (str "[bb] emacsclient failed for " (second panel) ": " message))
+      (flush))))
+
+(defn- send-projection! [{:keys [panel content render socket-override sync?]}]
+  (let [form (render (str "(insert \"" (escape-elisp-string content) "\")"))
+        digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256")
+                                                  (utf8 form)))
+        async? (not sync?)]
+    (if (= digest (get-in @!panel-writes [panel :digest]))
+      {:ok true :output "unchanged"}
+      (try
+        (let [result (if (inline? form)
+                       (execute-client! form socket-override async? false)
+                       (with-input-file content
+                         (fn [read-file cleanup]
+                           (send-form! (str "(unwind-protect " (render read-file) " " cleanup ")")
+                                       socket-override async? true))))]
+          (when (:ok result)
+            (swap! !panel-writes assoc-in [panel :digest] digest))
+          result)
+        (finally
+          ;; A slow client may have outlasted the next pending window.
+          (swap! !panel-writes assoc-in [panel :next-write] (+ (now-ms) projection-interval-ms)))))))
+
+(defn- ready-at [{:keys [due panel]}]
+  ;; A raw eval already in the mailbox at reload has no :due.
+  (max (or due 0) (get-in @!panel-writes [panel :next-write] 0)))
+
+(defn- next-async-emacsclient! [socket-key]
+  (locking !async-emacsclient-queues
+    (loop []
+      (let [{:keys [order pending]} (get @!async-emacsclient-queues socket-key)
+            now (now-ms)
+            ready (some #(when (<= (ready-at (pending %)) now) %) order)]
+        (cond
+          (empty? order)
+          (do (swap! !async-emacsclient-queues dissoc socket-key) nil)
+
+          ready
+          (let [request (pending ready)]
+            (swap! !async-emacsclient-queues update socket-key
+                   #(-> %
+                        (assoc :running request)
+                        (update :order (fn [lanes] (filterv (partial not= ready) lanes)))
+                        (update :pending dissoc ready)))
+            request)
+
+          :else
+          (do
+            (.wait !async-emacsclient-queues
+                   (long (- (apply min (map ready-at (vals pending))) now)))
+            (recur)))))))
+
+(defn- drain-async-emacsclient! [socket-key]
+  (loop []
+    (when-let [{:keys [panel elisp socket-override done] :as request}
+               (next-async-emacsclient! socket-key)]
+      (let [result (try
+                     (if panel
+                       (send-projection! request)
+                       (send-form! elisp socket-override true false))
+                     (catch Exception e
+                       {:ok false :output (or (.getMessage e) (str (class e)))}))]
+        (when-not (:ok result)
+          (log-failure! (or panel [socket-key :eval]) (:output result)))
+        (when done (deliver done result)))
+      (recur))))
+
+(defn- enqueue-async-emacsclient! [socket-key lane request]
+  (let [[start? done] (locking !async-emacsclient-queues
+                 (let [queue (get @!async-emacsclient-queues socket-key)
+                       prior (get-in queue [:pending lane])
+                       due (or (:due prior)
+                               (+ (now-ms) (if (:panel request) projection-interval-ms 0)))
+                       value (assoc request :due due :done (or (:done prior) (promise))
+                                    :sync? (or (:sync? prior) (:sync? request)))]
+                   (swap! !async-emacsclient-queues update socket-key
+                          #(cond-> (assoc-in % [:pending lane] value)
+                             (not prior) (update :order (fnil conj []) lane)))
+                   (.notifyAll !async-emacsclient-queues)
+                   [(nil? queue) (:done value)]))]
+    (when start? (future (drain-async-emacsclient! socket-key)))
+    (if (:sync? request)
+      (deref done 3000 {:ok false :output "timeout"})
+      {:ok true :output (when-not start? "queued")})))
 
 (defn- reap-emacsclient!
   "Finally-guard for emacsclient processes: force-kill if still alive,
@@ -255,50 +348,40 @@
                     " still alive after destroyForcibly"))
       (flush))))
 
+(defn- projections-finished? [socket]
+  ;; A synchronous delivery receipt must follow the pending DONE snapshot.
+  ;; Otherwise the delayed snapshot can erase the receipt just appended.
+  (let [{:keys [running pending]} (get @!async-emacsclient-queues
+                                      (emacsclient-target-key socket))
+        deadline (+ (now-ms) 2000)]
+    (every? #(deref % (max 0 (- deadline (now-ms))) nil)
+            (keep :done (cons running (vals pending))))))
+
 (defn- run-emacsclient!
-  "Run emacsclient --eval with the given elisp. Returns {:ok bool :output str}.
-   Non-blocking: uses a short timeout. Failures are swallowed (the blackboard
-   is best-effort, never blocks the agent).
-   Optional socket-override targets a specific Emacs daemon (e.g. \"workspace2\")."
+  "Run a one-shot eval synchronously. Actions are never coalesced."
   ([elisp] (run-emacsclient! elisp nil))
   ([elisp socket-override]
    (if-not (emacs-policy/enabled?)
      {:ok false :disabled? true :output "emacsclient disabled"}
-     (let [proc-box (atom nil)]
      (try
-       (let [pb (doto (ProcessBuilder. ^java.util.List
-                                       (build-emacsclient-cmd elisp socket-override nil))
-                  (.redirectErrorStream true))
-             proc (.start pb)
-             _ (reset! proc-box proc)
-             finished? (.waitFor proc 2 java.util.concurrent.TimeUnit/SECONDS)]
-         (if finished?
-           {:ok (zero? (.exitValue proc))
-            :output (slurp (.getInputStream proc))}
-           {:ok false :output "timeout"}))
+       (if (projections-finished? socket-override)
+         (send-form! elisp socket-override false false)
+         {:ok false :output "timeout"})
        (catch Exception e
-         {:ok false :output (or (.getMessage e) (.. e getClass getSimpleName))})
-       (finally
-         (reap-emacsclient! @proc-box)))))))
+         {:ok false :output (or (.getMessage e) (str (class e)))})))))
 
 (defn- run-emacsclient-async!
-  "Fire-and-forget emacsclient for idempotent UI projections.
-   Uses emacsclient -n so Emacs receives the eval and the client exits
-   immediately without waiting for a reply. Returns {:ok bool :output nil|str}.
-   The next poll will redo the projection if this one is dropped.
-
-   Calls are serialized per Emacs socket.  While Emacs is busy, each panel has
-   at most one pending snapshot and a newer snapshot replaces it.  Accepted
-   clients are allowed to finish rather than being killed before Emacs replies."
+  "Queue an idempotent eval or projection on its socket's serialized worker."
   ([elisp] (run-emacsclient-async! elisp nil nil))
   ([elisp socket-override] (run-emacsclient-async! elisp socket-override nil))
   ([elisp socket-override coalesce-key]
    (if-not (emacs-policy/enabled?)
      {:ok false :disabled? true :output "emacsclient disabled"}
      (let [socket-key (emacsclient-target-key socket-override)
-         lane (or coalesce-key ::default)]
-     (enqueue-async-emacsclient!
-      socket-key lane {:elisp elisp :socket-override socket-override})))))
+           request (if (map? elisp) elisp {:elisp elisp})]
+       (enqueue-async-emacsclient!
+        socket-key (or coalesce-key ::default)
+        (assoc request :socket-override socket-override))))))
 
 (defn blackboard!
   "Project content to a named Emacs buffer.
@@ -314,14 +397,15 @@
    :no-display — if true, update buffer but don't force-display it
    :emacs-socket — target a specific Emacs daemon socket (e.g. \"workspace2\")
 
-   :async-key gives an async live panel an independent coalescing lane.
+   Each buffer has its own lane on each socket. Async calls return immediately.
+   The latest snapshot in a 500 ms window wins. Identical successful
+   projections, including their display options, are skipped.
 
    Returns {:ok bool :output str}."
   ([buffer-name content]
    (blackboard! buffer-name content {}))
   ([buffer-name content opts]
-   (let [escaped (escape-elisp-string content)
-         buf-escaped (escape-elisp-string buffer-name)
+   (let [buf-escaped (escape-elisp-string buffer-name)
          side (or (:side opts) 'right)
          width (or (:width opts) 50)
          height (or (:height opts) 15)
@@ -344,20 +428,20 @@
                                     width
                                     (or slot-form "")))))
          post-elisp (:post-elisp opts)
-         elisp (str "(let ((buf (get-buffer-create \"" buf-escaped "\")))"
-                    "(with-current-buffer buf"
-                    "(let ((inhibit-read-only t))"
-                    "(erase-buffer)"
-                    "(insert \"" escaped "\")"
-                    "(goto-char (point-min))"
-                    (or post-elisp "")
-                    "))"
-                    (or display-form "")
-                    "nil)")
-         async? (:async? opts)]
-     (if async?
-       (run-emacsclient-async! elisp (:emacs-socket opts) (:async-key opts))
-       (run-emacsclient! elisp (:emacs-socket opts))))))
+         render (fn [insert-form]
+                  (str "(let ((buf (get-buffer-create \"" buf-escaped "\")))"
+                       "(with-current-buffer buf"
+                       "(let ((inhibit-read-only t))"
+                       "(erase-buffer)" insert-form
+                       "(goto-char (point-min))"
+                       (or post-elisp "")
+                       "))"
+                       (or display-form "")
+                       "nil)"))
+         socket (:emacs-socket opts)
+         request {:panel [(emacsclient-target-key socket) buffer-name]
+                  :content content :render render :sync? (not (:async? opts))}]
+     (run-emacsclient-async! request socket buffer-name))))
 
 (defn blackboard-eval!
   "Run arbitrary elisp via emacsclient. For cases where text content
