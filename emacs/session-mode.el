@@ -553,35 +553,35 @@ concepts and retired terms are left plain, so the colour stays meaningful."
                 (overlay-put overlay 'follow-link t)
                 (overlay-put overlay 'evaporate t)))))))))
 
-(defun session-mode--agent-regions ()
-  "Return all inserted agent message body regions in the current buffer."
-  (let ((agent-names (delete-dups
-                      (delq nil (mapcar (lambda (name) (and name (format "%s" name)))
-                                        (list (bound-and-true-p agent-chat--agent-name)
-                                              (bound-and-true-p agent-chat--agent-id))))))
-        regions)
+(defun session-mode--agent-regions (&optional from)
+  "Return agent message body regions starting at message markers from FROM.
+With no FROM, scan the whole accessible buffer."
+  (let* ((name (bound-and-true-p agent-chat--agent-name))
+         (id (bound-and-true-p agent-chat--agent-id))
+         ;; Quote the names once, without extracting every speaker as a string.
+         (names (delq nil (list (and name (format "%s" name))
+                                (and id (format "%s" id)))))
+         (speaker-re (and names (concat (regexp-opt names) "\\(?: \\[.*?\\)?: ")))
+         (input (and (boundp 'agent-chat--input-start)
+                     (markerp agent-chat--input-start)
+                     (marker-position agent-chat--input-start)))
+         start regions)
     (save-excursion
-      (goto-char (point-min))
-      (while-let ((start (text-property-any (point) (point-max)
-                                             'agent-chat-message-start t)))
+      (goto-char (or from (point-min)))
+      (while (setq start (text-property-any (point) (point-max)
+                                            'agent-chat-message-start t))
         (goto-char start)
-        (let* ((line-end (line-end-position))
-               (prefix-end (and (re-search-forward ": " line-end t) (point)))
-               (speaker (and prefix-end
-                             (buffer-substring-no-properties start (- prefix-end 2))))
-               (next (or (text-property-any (min (1+ start) (point-max)) (point-max)
+        (let* ((next (or (text-property-any (1+ start) (point-max)
                                             'agent-chat-message-start t)
-                         (and (boundp 'agent-chat--input-start)
-                              (markerp agent-chat--input-start)
-                              (marker-position agent-chat--input-start))
-                         (point-max))))
+                         input (point-max)))
+               (prefix-end (and speaker-re
+                                (let ((case-fold-search nil))
+                                  (looking-at speaker-re))
+                                (match-end 0))))
           ;; An unprompted turn is labelled "<agent> [AGENT-INITIATED — NOT A
           ;; REPLY]"; it is still the agent's turn (Joe 2026-12-28: a mission
           ;; name in one was not marked).
-          (when (and prefix-end (< prefix-end next)
-                     (or (member speaker agent-names)
-                         (cl-some (lambda (name) (string-prefix-p (concat name " [") speaker))
-                                  agent-names)))
+          (when (and prefix-end (< prefix-end next))
             (push (cons prefix-end next) regions))
           (goto-char (max (1+ start) next))))
       (nreverse regions))))
@@ -620,16 +620,22 @@ concepts and retired terms are left plain, so the colour stays meaningful."
       (and (fboundp 'agent-chat--acceptance-command)
            (agent-chat--acceptance-command text))))
 
-(defun session-mode--operator-regions ()
+(defconst session-mode--operator-end-re "^\\(?:[[:alnum:]_-]+: \\|Cooked for \\|─\\)"
+  "A line that ends a sent operator message.")
+
+(defun session-mode--operator-regions (&optional from open)
   "Return (BEG . END) for each sent operator message and the unsent input.
+Scan sent messages from FROM, defaulting to the buffer start.
+OPEN is the body start of a sent operator turn continuing at FROM.
 A sent message starts after a line-initial \"joe: \" and ends before the next
 line that starts a speaker name, a \"Cooked for\" line or a rule line."
   (let (regions)
     (save-excursion
-      (goto-char (point-min))
-      (while (re-search-forward "^joe: " nil t)
-        (let ((beg (point)))
-          (if (re-search-forward "^\\(?:[[:alnum:]_-]+: \\|Cooked for \\|─\\)" nil t)
+      (goto-char (or from (point-min)))
+      (while (or open (re-search-forward "^joe: " nil t))
+        (let ((beg (or open (point))))
+          (setq open nil)
+          (if (re-search-forward session-mode--operator-end-re nil t)
               (goto-char (match-beginning 0))
             (goto-char (point-max)))
           (push (cons beg (point)) regions))))
