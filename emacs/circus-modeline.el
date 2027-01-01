@@ -83,6 +83,11 @@ service level of E-circus-in-practice)."
 
 ;;; Polling
 
+(defvar circus-modeline-after-poll-hook nil
+  "Abnormal hook run with the parsed activity alist after each successful
+poll (e.g. circus-trace-mode).  Runs inside the url-retrieve callback:
+hook functions must never block.")
+
 (defun circus-modeline--handle (status buffer)
   "Parse the response in BUFFER; STATUS is `url-retrieve''s."
   (unwind-protect
@@ -97,7 +102,15 @@ service level of E-circus-in-practice)."
                                        :null-object nil :false-object nil)
                     circus-modeline--error nil
                     circus-modeline--previous-at circus-modeline--polled-at
-                    circus-modeline--polled-at (float-time))))
+                    circus-modeline--polled-at (float-time))
+              ;; circus-trace-mode hangs off this hook; a hook failure must
+              ;; look like a hook failure, not a poll failure.
+              (condition-case hook-err
+                  (run-hook-with-args 'circus-modeline-after-poll-hook
+                                      circus-modeline--data)
+                (error (setq circus-modeline--error
+                             (format "after-poll hook: %s"
+                                     (error-message-string hook-err)))))))
         (error (setq circus-modeline--error (error-message-string err))))
     (setq circus-modeline--busy nil)
     (when (buffer-live-p buffer) (kill-buffer buffer))
