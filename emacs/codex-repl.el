@@ -923,10 +923,40 @@ expensive hidden-buffer redraws on every trace line during long Codex turns."
   "Return a stable frame id for local turn INDEX."
   (format "codex-turn-%d" index))
 
+(defvar codex-repl-frames-kept 4
+  "Finished frames kept in memory per buffer when a session store exists.
+Older frames are read back from SQLite on demand.  Kept for every turn they
+were a large share of the live heap in Joe's Emacs (2027-01-01).")
+
 (defun codex-repl--frame-get (frame-id)
-  "Return frame plist for FRAME-ID in the current buffer."
-  (when (and (stringp frame-id) (hash-table-p codex-repl--frame-table))
-    (gethash frame-id codex-repl--frame-table)))
+  "Return frame plist for FRAME-ID in the current buffer.
+A frame evicted from memory is read back from the session store."
+  (when (stringp frame-id)
+    (or (and (hash-table-p codex-repl--frame-table)
+             (gethash frame-id codex-repl--frame-table))
+        (and codex-repl--store-session-key
+             (codex-repl--store-load-frame frame-id)))))
+
+(defun codex-repl--frame-live-p (frame-id)
+  "Whether FRAME-ID may still receive events in this buffer."
+  (member frame-id (list codex-repl--current-frame-id
+                         codex-repl--mirror-open-frame-id
+                         codex-repl--session-frame-id)))
+
+(defun codex-repl--evict-finished-frames ()
+  "Drop stored, finished frames beyond the newest `codex-repl-frames-kept'."
+  (when (and codex-repl--store-session-key
+             (hash-table-p codex-repl--frame-table)
+             (> (hash-table-count codex-repl--frame-table)
+                (+ 4 codex-repl-frames-kept)))
+    (let ((kept 0))
+      (dolist (fid (reverse codex-repl--frame-order))   ; newest first
+        (unless (codex-repl--frame-live-p fid)
+          (when-let* ((frame (gethash fid codex-repl--frame-table)))
+            (when (plist-get frame :finished-at)
+              (if (< kept codex-repl-frames-kept)
+                  (cl-incf kept)
+                (remhash fid codex-repl--frame-table)))))))))
 
 (defun codex-repl--frame-put (frame)
   "Store FRAME plist in the current buffer and return it."
@@ -938,7 +968,8 @@ expensive hidden-buffer redraws on every trace line during long Codex turns."
             (append codex-repl--frame-order (list frame-id))))
     (setq codex-repl--last-frame-id frame-id)
     (when codex-repl--store-session-key
-      (codex-repl--store-upsert-frame frame))
+      (codex-repl--store-upsert-frame frame)
+      (codex-repl--evict-finished-frames))
     frame))
 
 (defun codex-repl--frame-update (frame-id updater)

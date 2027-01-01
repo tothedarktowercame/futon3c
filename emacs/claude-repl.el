@@ -536,7 +536,26 @@ sessions."
       (claude-repl--store-upsert-frame frame)
       (setq claude-repl--last-frame-id fid)
       (setq claude-repl--current-frame-id nil)
-      (setq claude-repl--pending-tool-uses nil))))
+      (setq claude-repl--pending-tool-uses nil)
+      (claude-repl--evict-closed-frames))))
+
+(defvar claude-repl-frames-kept 4
+  "Closed frames kept in memory per REPL buffer; older ones live in SQLite.
+Each frame holds the turn's full assistant text and events, which the store
+already has.  Kept for every turn, they were about 110 MB of live heap across
+Joe's REPL buffers and lengthened every GC pause (2027-01-01).")
+
+(defun claude-repl--evict-closed-frames ()
+  "Drop closed frames beyond the newest `claude-repl-frames-kept'."
+  (when (hash-table-p claude-repl--frame-table)
+    (let ((kept 0))
+      (dolist (fid claude-repl--frame-order)   ; newest first
+        (unless (equal fid claude-repl--current-frame-id)
+          (when-let* ((frame (gethash fid claude-repl--frame-table)))
+            (when (plist-get frame :finished-at)
+              (if (< kept claude-repl-frames-kept)
+                  (cl-incf kept)
+                (remhash fid claude-repl--frame-table)))))))))
 
 (defun claude-repl--get-frame (frame-id)
   "Return frame plist for FRAME-ID, or nil."
