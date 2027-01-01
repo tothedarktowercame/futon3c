@@ -120,6 +120,23 @@
              (lu/seed-patterns :stub "turn-now" :stub)))
       (is (= lu/seed-turn-limit (count @read))))))
 
+(deftest rerank-reads-the-published-graph-when-opts-name-none
+  ;; The live listener (start-live!) passes no :graph. Until 2027-01-01
+  ;; rerank then built the pool from the embedding leg alone.
+  (let [store (temp-store)]
+    (record! store "turn-early" {:created_at "2026-10-24T00:01:00Z"})
+    (record! store "turn-n" {:created_at "2026-10-24T00:02:00Z"})
+    (with-redefs [lu/embedding-top (stub-search ["emb/one"])
+                  occurrences/read-turn
+                  (fn [_ t]
+                    (if (= "turn-early" (:id t))
+                      {:rows [{:pattern "occ/found-occurrence" :status "occurrence"}]}
+                      {:rows []}))
+                  lu/load-graph (constantly graph)]
+      (is (some #{"graph/why-nbr"}
+                (:candidate_ids (lu/rerank {:ask (fn [_] "[]")} store "turn-n")))
+          "the graph leg is in the live pool"))))
+
 (deftest a-pick-with-a-non-verbatim-quote-is-dropped-and-next-taken
   (let [store (temp-store)]
     (record! store "turn-q" {:source_text

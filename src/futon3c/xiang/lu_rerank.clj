@@ -282,7 +282,13 @@
     (let [opts (merge defaults opts)
           record (and store (ts/read-record store record-id))
           source-text (str (or (:source_text record) ""))
-          pool (candidate-pool store record-id (:graph opts)
+          ;; The live listener's opts carry no :graph; until 2027-01-01
+          ;; that passed nil, so live 驴 never had the graph leg. Read the
+          ;; published graph unless the caller supplied one (nil included).
+          pool (candidate-pool store record-id
+                               (if (contains? opts :graph)
+                                 (:graph opts)
+                                 (load-graph (graph-path)))
                                (or (:occurrence-config opts)
                                    (mention-writer/default-config)))
           rejections (when-not (pattern-use/off?) (recent-rejections store record-id))
