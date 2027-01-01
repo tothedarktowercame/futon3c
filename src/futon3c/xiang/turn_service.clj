@@ -148,6 +148,38 @@
   nil)
 
 (defn- cfg [svc k] (get-in svc [:config k]))
+
+;; Evidence writes (mentions, 猴's focus snapshot and its retries, ports)
+;; run off the caller's path. Until 2027-01-01 they shared the one
+;; scheduler thread with every turn listener, and 猴's snapshot (HTTP reads
+;; of the whole item inventory, ~30 s, over 100 runs in 15 min) held it so
+;; long that 驴's :recorded events waited behind it and operator turns went
+;; unranked. A service that made its own scheduler now runs them on a
+;; second daemon thread; a service given :schedule! (tests) or
+;; :evidence-async! keeps using what it was given.
+(defonce ^:private evidence-scheduler
+  (delay
+   (Executors/newSingleThreadScheduledExecutor
+    (reify ThreadFactory
+      (newThread [_ r]
+        (doto (Thread. r "xiang-turn-evidence") (.setDaemon true)))))))
+
+(defn- evidence-later!
+  "Run THUNK after DELAY-S seconds on the evidence thread (see above)."
+  [svc delay-s thunk]
+  (cond
+    (cfg svc :evidence-async!) ((cfg svc :schedule!) delay-s thunk)
+    (:scheduler svc) (.schedule ^ScheduledExecutorService @evidence-scheduler
+                                ^Runnable thunk (long delay-s) TimeUnit/SECONDS)
+    :else ((cfg svc :schedule!) delay-s thunk)))
+
+(defn- evidence-async!
+  "Run THUNK off the caller's path, never on the listeners' scheduler
+  thread when this service owns that thread."
+  [svc thunk]
+  (if-let [f (cfg svc :evidence-async!)]
+    (f thunk)
+    (evidence-later! svc 0 thunk)))
 (defn- now-ms [svc] ((cfg svc :now-ms)))
 (defn- iso [ms] (str (.truncatedTo (java.time.Instant/ofEpochMilli (long ms)) java.time.temporal.ChronoUnit/SECONDS)))
 
@@ -571,7 +603,7 @@
         (binding [*out* *err*]
           (println "[turn-mentions/hou] retrying" (:id turn) (:failed out)
                    "in" delay "seconds"))
-        ((cfg svc :schedule!) delay #(write-hou-with-retry! svc turn (next delays)))))
+        (evidence-later! svc delay #(write-hou-with-retry! svc turn (next delays)))))
     (when (and (contains? hou-retryable-failures (:failed out)) (empty? delays))
       (hou-store/write-attempt! (or (cfg svc :hou-config) (hou-store/default-config))
                                 current :readerFailedAfterRetries :failed))
@@ -614,7 +646,7 @@
                    (binding [*out* *err*]
                      (println "[turn-mentions/hou] failed" (:id record) field (.getMessage e))))]
       (try
-        ((or (cfg svc :evidence-async!) #((cfg svc :schedule!) 0 %))
+        (evidence-async! svc
          #(try
            (let [mention-cfg (or (cfg svc :mentions-config) (mention-writer/default-config))
                  store (cfg svc :store)
@@ -671,7 +703,7 @@
     (notify-turn! svc {:event :reading :id id :how how}))
   (let [store (cfg svc :store)
         write! (fn []
-                 ((or (cfg svc :evidence-async!) #((cfg svc :schedule!) 0 %))
+                 (evidence-async! svc
                   #(let [record (ts/read-record store id)
                          r (append-evidence! svc (turn-evidence-entry id record reading how)
                                              (cfg svc :store-busy-delays))]
@@ -690,7 +722,7 @@
        #(post-scope-edges! svc id (settled-acts svc id))))
     (if (:happened_summary (ts/read-record store id))
       (do (write!)
-          ((or (cfg svc :evidence-async!) #((cfg svc :schedule!) 0 %))
+          (evidence-async! svc
            #(compute-ports! svc id)))
       ((cfg svc :schedule!) (cfg svc :settle-evidence-delay) write!))))
 
@@ -1173,7 +1205,7 @@
       ;; after the interpretation write has finished (or failed, recorded).
       (if (and (cfg svc :interpretations-enabled?)
                (= "operator" (:origin (ts/read-record (cfg svc :store) id))))
-        ((or (cfg svc :evidence-async!) #((cfg svc :schedule!) 0 %))
+        (evidence-async! svc
          #(let [turn-store (cfg svc :store)
                 current (assoc (ts/read-record turn-store id) :id id)
                 result (try
@@ -1410,7 +1442,7 @@
           ;; Operator "declared" records keep the old reading — nothing runs.
           (when (and (= "declared" status) (= "agent" (:origin record)))
             (write-mentions-async! svc (assoc record :id id) :source_text)
-            ((or (cfg svc :evidence-async!) #((cfg svc :schedule!) 0 %))
+            (evidence-async! svc
              #(compute-ports! svc id)))
           {:dispatched false :reason (keyword status)})
         (get-in record [:analysis_dispatch :job_id])
