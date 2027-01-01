@@ -318,26 +318,45 @@ Never touches the progress line while the REPL streams its own turn."
            job-id caller (equal state "running")
            (agent-follow--activity-preview job events)))))))
 
+(defun agent-follow--curl-command (url file)
+  "Return a curl command that writes URL's body to FILE.
+The body goes to a file, not to the process: a job list is 0.3-1.5 MB, and
+read from a pty (or even a pipe) it arrived as 100-2,000 process events, each
+followed by a redisplay.  With seven followed buffers the desk Emacs ran
+~1,300 redisplays a second (claude-3, 2027-01-01).  Now only the exit is an
+event."
+  (list "curl" "-sS" "--max-time" "10" "-o" file url))
+
+(defun agent-follow--take-output (process file)
+  "Return the body PROCESS wrote to FILE, or its buffer text; clean up both."
+  (let ((buf (and (processp process) (process-buffer process))))
+    (prog1 (cond ((and file (file-exists-p file)
+                       (> (file-attribute-size (file-attributes file)) 0))
+                  (with-temp-buffer
+                    (let ((coding-system-for-read 'utf-8))
+                      (insert-file-contents file))
+                    (buffer-string)))
+                 ((buffer-live-p buf)
+                  (with-current-buffer buf (buffer-string))))
+      (when (and file (file-exists-p file)) (delete-file file))
+      (when (buffer-live-p buf) (kill-buffer buf)))))
+
 (defun agent-follow--fetch-pinned-job (buffer job-id)
   "Fetch pinned JOB-ID and render its current state into BUFFER."
   (let ((url (format "%s/api/alpha/invoke/jobs/%s"
                      (agent-follow--agency-url) job-id))
-        (outbuf (generate-new-buffer " *agent-follow-pin*")))
+        (outbuf (generate-new-buffer " *agent-follow-pin*"))
+        (file (make-temp-file "agent-follow-pin-" nil ".json")))
     (make-process
      :name "agent-follow-pin"
      :buffer outbuf
-     :command (list "curl" "-sS" "--max-time" "10" url)
-     ;; Pipe, not pty: see `agent-follow--poll'.
+     :command (agent-follow--curl-command url file)
      :connection-type 'pipe
      :noquery t
      :sentinel
      (lambda (process _event)
        (unless (process-live-p process)
-         (let* ((process-buffer (process-buffer process))
-                (out (when (buffer-live-p process-buffer)
-                       (with-current-buffer process-buffer (buffer-string)))))
-           (when (buffer-live-p process-buffer)
-             (kill-buffer process-buffer))
+         (let ((out (agent-follow--take-output process file)))
            (when (and out (buffer-live-p buffer))
              (with-current-buffer buffer
                (condition-case nil
@@ -401,15 +420,12 @@ recover when process creation or sentinel delivery is lost.")
   "Non-nil when a poll was requested while one was in flight;
 exactly one follow-up poll runs on completion so no events are missed.")
 
-(defun agent-follow--finish-poll (buffer process)
+(defun agent-follow--finish-poll (buffer process &optional file)
   "Render and release PROCESS's completed poll for BUFFER.
+FILE, when given, holds the response body.
 Only PROCESS may release its single-flight slot; a late completion from an
 orphaned process must not disturb a replacement poll."
-  (let* ((process-buffer (process-buffer process))
-         (out (when (buffer-live-p process-buffer)
-                (with-current-buffer process-buffer (buffer-string)))))
-    (when (buffer-live-p process-buffer)
-      (kill-buffer process-buffer))
+  (let ((out (agent-follow--take-output process file)))
     ;; Release the slot and run a queued follow-up regardless of render errors.
     (unwind-protect
         (when out
@@ -451,26 +467,26 @@ by this poll, so a lost sentinel cannot wedge the buffer indefinitely."
           (setq agent-follow--inflight 'starting
                 agent-follow--queued nil
                 agent-follow--last-poll-at (float-time)))
-        (let (outbuf)
+        (let (outbuf file)
           (condition-case err
               (let* ((url (with-current-buffer buffer
                             (agent-follow--jobs-url)))
                      (_ (setq outbuf
-                              (generate-new-buffer " *agent-follow*")))
+                              (generate-new-buffer " *agent-follow*")
+                              file (make-temp-file "agent-follow-" nil ".json")))
+                     (body file)
                      (process
                       (make-process
                        :name "agent-follow"
                        :buffer outbuf
-                       :command (list "curl" "-sS" "--max-time" "10" url)
-                       ;; A pipe, not a pty: a pty delivered each ~1 MB job list in ~500-byte
-                       ;; chunks, each a process event and a redisplay (87% of the desk
-                       ;; Emacs's 1,300 redisplays a second; claude-3, 2027-01-01).
+                       ;; The body goes to FILE: see `agent-follow--curl-command'.
+                       :command (agent-follow--curl-command url body)
                        :connection-type 'pipe
                        :noquery t
                        :sentinel
                        (lambda (p _event)
                          (unless (process-live-p p)
-                           (agent-follow--finish-poll buffer p))))))
+                           (agent-follow--finish-poll buffer p body))))))
                 ;; A very short-lived process may finish before control returns
                 ;; from `make-process'.  Its sentinel then owns and clears the
                 ;; `starting' slot; do not resurrect the completed process.
@@ -481,6 +497,8 @@ by this poll, so a lost sentinel cannot wedge the buffer indefinitely."
             (error
              (when (buffer-live-p outbuf)
                (kill-buffer outbuf))
+             (when (and file (file-exists-p file))
+               (delete-file file))
              (when (buffer-live-p buffer)
                (with-current-buffer buffer
                  (when (eq agent-follow--inflight 'starting)
@@ -491,21 +509,18 @@ by this poll, so a lost sentinel cannot wedge the buffer indefinitely."
   "Mark all finished jobs as fully seen so enabling the mode replays only
 jobs still in flight plus anything new."
   (let ((url (agent-follow--jobs-url))
-        (buffer (current-buffer)))
+        (buffer (current-buffer))
+        (file (make-temp-file "agent-follow-init-" nil ".json")))
     (make-process
      :name "agent-follow-init"
      :buffer (generate-new-buffer " *agent-follow-init*")
-     :command (list "curl" "-sS" "--max-time" "10" url)
-     ;; Pipe, not pty: see `agent-follow--poll'.
+     :command (agent-follow--curl-command url file)
      :connection-type 'pipe
      :noquery t
      :sentinel
      (lambda (p _event)
        (when (memq (process-status p) '(exit signal))
-         (let ((out (when (buffer-live-p (process-buffer p))
-                      (with-current-buffer (process-buffer p) (buffer-string)))))
-           (when (buffer-live-p (process-buffer p))
-             (kill-buffer (process-buffer p)))
+         (let ((out (agent-follow--take-output p file)))
            (when (and out (buffer-live-p buffer))
              (with-current-buffer buffer
                (condition-case nil

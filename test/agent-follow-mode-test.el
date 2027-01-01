@@ -189,16 +189,19 @@ as seen and not inserted; a running job still renders."
       (should (string-match-p "launch Arxana JVM" shown))
       (should-not (string-match-p "check-demo-ports" shown)))))
 
-;; claude-3, 2027-01-01: through a pty, curl's ~1 MB job list reached Emacs in
-;; ~500-byte chunks, each a process event and a redisplay (87% of the desk
-;; Emacs's 1,300 redisplays a second).  Real curl, real 1 MB body.
-(ert-deftest agent-follow-large-response-arrives-in-few-chunks ()
+;; claude-3, 2027-01-01: a ~1 MB job list read from the process arrived as
+;; 100-2,000 chunks, each a process event and a redisplay (87% of the desk
+;; Emacs's 1,300 redisplays a second).  curl now writes the body to a file:
+;; no output events, and the whole body still reaches the renderer.
+;; Real curl, real 1 MB body.
+(ert-deftest agent-follow-large-response-arrives-without-output-events ()
   (skip-unless (executable-find "curl"))
   (let* ((root (make-temp-file "agent-follow-chunks" t))
          (dir (expand-file-name "api/alpha/invoke/jobs" root))
          (job (concat "{\"ok\":true,\"job\":{\"job-id\":\"J1\",\"note\":\""
                       (make-string 1000000 ?x) "\"}}"))
          (chunks 0)
+         rendered
          (count (lambda (&rest _)
                   (when (string-prefix-p " *agent-follow-pin*" (buffer-name))
                     (setq chunks (1+ chunks))))))
@@ -208,13 +211,16 @@ as seen and not inserted; a running job still renders."
     (unwind-protect
         (with-temp-buffer
           (cl-letf (((symbol-function 'agent-follow--agency-url)
-                     (lambda () (concat "file://" root))))
+                     (lambda () (concat "file://" root)))
+                    ((symbol-function 'agent-follow--render-jobs)
+                     (lambda (jobs) (setq rendered (car jobs)))))
             (let ((before (length (process-list))))
               (agent-follow--fetch-pinned-job (current-buffer) "J1")
               (with-timeout (20 (ert-fail "curl did not finish"))
                 (while (> (length (process-list)) before)
                   (accept-process-output nil 0.05))))
-            (should (> chunks 0))
-            (should (< chunks 60))))
+            (should (= chunks 0))
+            (should (equal (alist-get 'job-id rendered) "J1"))
+            (should (= (length (alist-get 'note rendered)) 1000000))))
       (remove-hook 'after-change-functions count)
       (delete-directory root t))))
