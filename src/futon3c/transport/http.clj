@@ -13844,6 +13844,14 @@
              (:circus-routes config) (parse-query-params request))]
         (json-response status body))
 
+      (and (= :get method) (= "/api/alpha/circus/activity" uri))
+      (let [{:keys [status body]}
+            (circus-routes/activity-response
+             (assoc (:circus-routes config)
+                    :turn-store (get-in (xiang-turn-service config) [:config :store]))
+             (parse-query-params request))]
+        (json-response status body))
+
       (and (= :get method) (= "/api/alpha/circus/why-not" uri))
       (let [{:keys [status body]}
             (circus-routes/why-not-response

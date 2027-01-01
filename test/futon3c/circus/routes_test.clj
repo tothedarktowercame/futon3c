@@ -593,3 +593,119 @@
         (is (= {"proposed" ["p-invented"] "occurs" ["p-invented"]}
                (get-in response [:body "turns" 0 "patterns"])))
         (is (= {} @(:entries (:strand-cache cfg))))))))
+
+;; ------------------------------------------------------- circus activity
+
+(defn- activity-store []
+  (turn-store/store (str (temp-dir "activity-"))))
+
+(defn- operator-turn!
+  [store id session created-at over]
+  (turn-store/write-record!
+   store (merge {:origin "operator" :agent_id "claude-3" :session_id session
+                 :turn_id id :created_at created-at
+                 :source_text "operator text" :reply_text "reply text"}
+                over))
+  store)
+
+(deftest turn-statuses-one-record-per-status-per-animal
+  (let [base {:analysis_status "analyzed"}]
+    ;; 象
+    (is (= {:status "done" :field "analysis_status"}
+           (:xiang (routes/turn-animal-statuses base))))
+    (is (= "failed" (get-in (routes/turn-animal-statuses {:analysis_status "failed"})
+                            [:xiang :status])))
+    (is (= "pending" (get-in (routes/turn-animal-statuses {:analysis_status "requested"})
+                             [:xiang :status])))
+    ;; 驴
+    (is (= {:status "done" :field "lu_ranked"}
+           (:lu (routes/turn-animal-statuses (assoc base :lu_ranked {:at "x"})))))
+    (is (= {:status "failed" :field "lu_ranked_failure"}
+           (:lu (routes/turn-animal-statuses
+                 (assoc base :lu_ranked_failure {:failure_kind "lu/listener-error"})))))
+    (is (= "absent" (get-in (routes/turn-animal-statuses base) [:lu :status])))
+    ;; 狗
+    (is (= {:status "done" :field "dog_use"}
+           (:dog (routes/turn-animal-statuses
+                  (assoc base :dog_recall {:status "ok"} :dog_use {:status "ok"})))))
+    (is (= {:status "done" :field "dog_recall"}
+           (:dog (routes/turn-animal-statuses (assoc base :dog_recall {:status "not-ready"})))))
+    (is (= {:status "failed" :field "dog_buried"}
+           (:dog (routes/turn-animal-statuses
+                  (assoc base :dog_recall {:status "ok"}
+                         :dog_buried {:status "failed" :failure_kind "dog/bury-error"})))))
+    (is (= {:status "failed" :field "dog_use"}
+           (:dog (routes/turn-animal-statuses
+                  (assoc base :dog_use {:status "failed" :failure_kind "dog/use-check-error"})))))
+    (is (= "absent" (get-in (routes/turn-animal-statuses base) [:dog :status])))
+    ;; 馬
+    (is (= {:status "done" :field "pattern_verdicts"}
+           (:ma (routes/turn-animal-statuses (assoc base :pattern_verdicts {:at "x"})))))
+    (is (= {:status "done" :field "alignment"}
+           (:ma (routes/turn-animal-statuses (assoc base :alignment {:at "x"})))))
+    (is (= {:status "failed" :field "ma_listener_failure"}
+           (:ma (routes/turn-animal-statuses (assoc base :ma_listener_failure {:attempts 1})))))
+    (is (= {:status "pending" :field "alignment_pending"}
+           (:ma (routes/turn-animal-statuses (assoc base :alignment_pending {:at "x"})))))
+    (is (= "absent" (get-in (routes/turn-animal-statuses base) [:ma :status])))
+    ;; 猴
+    (is (= {:status "done" :field "pattern_feedback"}
+           (:hou (routes/turn-animal-statuses
+                  (assoc base :pattern_feedback {:written "arxana:clusion:sha256:x"})))))
+    (is (= {:status "failed" :field "mentions_failure"}
+           (:hou (routes/turn-animal-statuses (assoc base :mentions_failure {:error "x"})))))
+    (is (= {:status "pending" :field "pattern_feedback"}
+           (:hou (routes/turn-animal-statuses
+                  (assoc base :pattern_feedback {:pending :focus-header-absent})))))
+    (is (= "absent" (get-in (routes/turn-animal-statuses base) [:hou :status])))
+    ;; 颈: never a turn field
+    (is (= {:status "absent" :field nil}
+           (:giraffe (routes/turn-animal-statuses
+                      (assoc base :pattern_verdicts {:at "x"})))))))
+
+(deftest activity-response-picks-the-newest-head-and-joins-seats
+  (let [store (activity-store)]
+    (operator-turn! store "turn-act-old" "sess-a" "2027-01-01T00:00:00Z"
+                    {:analysis_status "analyzed" :lu_ranked {:at "x"}})
+    (operator-turn! store "turn-act-new" "sess-b" "2027-01-01T01:00:00Z"
+                    {:analysis_status "requested"
+                     :dog_buried {:status "failed" :failure_kind "dog/bury-error"}})
+    (let [{:keys [status body]}
+          (routes/activity-response
+           {:turn-store store
+            :snapshot-fn (fn [] {:lu {:in-flight 1}})
+            :registry-fn (fn [] {:agents {"驴-1" {:type :kimi :status :invoking
+                                                 :running-jobs 1 :last-active "2027-01-01T01:00:00Z"}
+                                          "象-1" {:type :claude :status :idle
+                                                 :last-active "2027-01-01T00:30:00Z"}
+                                          "kimi-1" {:type :kimi :status :idle}}})}
+           {})]
+      (is (= 200 status))
+      (is (= {"lu" {"in-flight" 1}} (get body "animals")))
+      (is (= ["象-1" "驴-1"] (mapv #(get % "id") (get body "seats")))
+          "only the Circus seat prefixes, sorted")
+      (is (= {"id" "驴-1" "type" "kimi" "status" "invoking" "running-jobs" 1
+              "last-active" "2027-01-01T01:00:00Z"}
+             (second (get body "seats"))))
+      (is (= "turn-act-new" (get-in body ["turn" "id"])))
+      (is (= "sess-b" (get-in body ["turn" "session"])))
+      (is (= "2027-01-01T01:00:00Z" (get-in body ["turn" "recorded"])))
+      (is (= {"status" "pending" "field" "analysis_status"}
+             (get-in body ["turn" "statuses" "xiang"])))
+      (is (= {"status" "failed" "field" "dog_buried"}
+             (get-in body ["turn" "statuses" "dog"]))))))
+
+(deftest activity-response-session-param-uses-that-sessions-head
+  (let [store (activity-store)]
+    (operator-turn! store "turn-act-s1" "sess-a" "2027-01-01T00:00:00Z"
+                    {:analysis_status "analyzed"})
+    (operator-turn! store "turn-act-s2" "sess-b" "2027-01-01T01:00:00Z"
+                    {:analysis_status "analyzed"})
+    (let [{:keys [status body]}
+          (routes/activity-response
+           {:turn-store store
+            :snapshot-fn (fn [] {})
+            :registry-fn (fn [] {:agents {}})}
+           {"session" "sess-a"})]
+      (is (= 200 status))
+      (is (= "turn-act-s1" (get-in body ["turn" "id"]))))))

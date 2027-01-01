@@ -6,6 +6,7 @@
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [futon3c.circus.activity :as activity]
             [futon3c.circus.chain-record :as chain]
             [futon3c.circus.qa :as qa]
             [futon3c.giraffe.run :as giraffe]
@@ -810,3 +811,148 @@
         (catch Exception e
           (error-response 503 "turn-related-turns-unavailable"
                           {:message (.getMessage e)}))))))
+
+;; ------------------------------------------------------- circus activity
+;; E-circus-in-practice packet 3: one read-only endpoint for Joe's
+;; mode-line block — the JVM-resident animals' in-flight counters, the
+;; Agency seats' roster status, and one status per animal on the latest
+;; operator turn.
+
+(def ^:private seat-prefixes ["驴-" "象-" "馬-" "颈-"])
+
+(defn- circus-seat? [aid]
+  (some #(str/starts-with? (str aid) %) seat-prefixes))
+
+(defn- seat-row [[aid a]]
+  {:id aid
+   :type (:type a)
+   :status (:status a)
+   :running-jobs (:running-jobs a)
+   :last-active (:last-active a)})
+
+(defn- default-registry-fn []
+  ((requiring-resolve 'futon3c.agency.registry/registry-status)))
+
+(defn- circus-seats [registry-fn]
+  (->> (:agents (registry-fn))
+       (filter (comp circus-seat? key))
+       (map seat-row)
+       (sort-by :id)
+       vec))
+
+;; ---- per-animal turn status: "done" | "failed" | "pending" | "absent",
+;; with the field the status came from. Checked against live records
+;; 2027-01-01 (turn-GWP9tq, turn-R1CKo1, turn-3YP34q).
+
+(defn- xiang-status [record]
+  (let [s (:analysis_status record)]
+    (cond
+      (contains? #{"analyzed" "drafted" "declared" "not-requested"} s)
+      {:status "done" :field "analysis_status"}
+      (contains? #{"refused" "failed"} s)
+      {:status "failed" :field "analysis_status"}
+      (= "requested" s)
+      {:status "pending" :field "analysis_status"}
+      :else {:status "absent" :field "analysis_status"})))
+
+(defn- lu-status [record]
+  (cond
+    (map? (:lu_ranked_failure record))
+    {:status "failed" :field "lu_ranked_failure"}
+    (map? (:lu_ranked record))
+    {:status "done" :field "lu_ranked"}
+    :else {:status "absent" :field "lu_ranked"}))
+
+(def ^:private dog-failure-fields [:dog_recall :dog_use :dog_buried])
+
+(defn- dog-status [record]
+  (if-let [failed (some (fn [f]
+                          (let [v (get record f)]
+                            (when (and (map? v)
+                                       (or (:failure_kind v) (= "failed" (:status v))))
+                              f)))
+                        dog-failure-fields)]
+    {:status "failed" :field (name failed)}
+    (if-let [done (some (fn [f] (when (map? (get record f)) f))
+                        [:dog_use :dog_recall])]
+      {:status "done" :field (name done)}
+      {:status "absent" :field "dog_recall"})))
+
+(defn- ma-status [record]
+  (cond
+    (map? (:pattern_verdicts record))
+    {:status "done" :field "pattern_verdicts"}
+    (map? (:alignment record))
+    {:status "done" :field "alignment"}
+    (map? (:ma_listener_failure record))
+    {:status "failed" :field "ma_listener_failure"}
+    (map? (:alignment_pending record))
+    {:status "pending" :field "alignment_pending"}
+    :else {:status "absent" :field "pattern_verdicts"}))
+
+(defn- hou-status [record]
+  (let [fb (:pattern_feedback record)]
+    (cond
+      (and (map? fb) (:written fb))
+      {:status "done" :field "pattern_feedback"}
+      (map? (:mentions_failure record))
+      {:status "failed" :field "mentions_failure"}
+      (and (map? fb) (:pending fb))
+      {:status "pending" :field "pattern_feedback"}
+      :else {:status "absent" :field "pattern_feedback"})))
+
+(defn turn-animal-statuses
+  "One status per Circus animal for an operator turn RECORD, each with the
+   record field it was derived from. 颈 has no turn fields: always absent
+   (the mode line reads 颈 from its seat and the reread queue)."
+  [record]
+  {:xiang (xiang-status record)
+   :lu (lu-status record)
+   :dog (dog-status record)
+   :ma (ma-status record)
+   :hou (hou-status record)
+   :giraffe {:status "absent" :field nil}})
+
+(def ^:private activity-window-ms (* 60 60 1000))
+
+(defn- latest-operator-turn
+  "The turn the mode line should show: with PARAMS' \"session\", that
+   session's head; else the newest-created head record among session-head
+   receipts touched in the last hour. Reads head receipts and the head
+   records only; never lists or scans the store."
+  [store params]
+  (let [session (get params "session")]
+    (if-not (str/blank? session)
+      (when-let [head (turns/session-head store session)]
+        (turns/read-record store head))
+      (->> (turns/active-session-heads store (- (System/currentTimeMillis)
+                                                activity-window-ms))
+           (keep (fn [{:keys [head]}]
+                   (when (and (string? head) (turns/record-id? head))
+                     (turns/read-record store head))))
+           (sort-by (comp str :created_at))
+           last))))
+
+(defn activity-response
+  "GET /api/alpha/circus/activity: the JVM animals' activity snapshot, the
+   Circus seats' roster rows, and per-animal statuses of the latest
+   operator turn. CFG keys: :turn-store (required), :snapshot-fn (default
+   activity/snapshot), :registry-fn (default the live registry-status)."
+  [cfg params]
+  (try
+    (let [store (:turn-store cfg)
+          snapshot-fn (or (:snapshot-fn cfg) activity/snapshot)
+          registry-fn (or (:registry-fn cfg) default-registry-fn)
+          record (when store (latest-operator-turn store params))]
+      {:status 200
+       :body (json-ready
+              {:animals (snapshot-fn)
+               :seats (circus-seats registry-fn)
+               :turn (when record
+                       {:id (or (:id record) (:turn_id record))
+                        :session (:session_id record)
+                        :recorded (:created_at record)
+                        :statuses (turn-animal-statuses record)})})})
+    (catch Throwable t
+      (error-response 503 "circus-activity-unavailable"
+                      {:message (.getMessage t)}))))
