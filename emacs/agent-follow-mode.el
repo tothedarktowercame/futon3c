@@ -8,13 +8,13 @@
 ;; (GET /api/alpha/invoke/jobs).
 ;;
 ;; Motivation (M-custom-harness, 2026-07-04): a bell-seeded zai turn ran
-;; entirely server-side; the operator watching *zai-repl:zai-7* saw nothing.
+;; entirely server-side; the operator watching *zai-7* saw nothing.
 ;; The server side records text/tool_use events into the job ledger (see
 ;; record-job-stream-event! in transport/http.clj); this mode is the Emacs
 ;; half that renders them.  While a followed job is running, the REPL's
 ;; progress line shows who is invoking and the last tool used.
 ;;
-;; Usage: M-x agent-follow-mode in a *zai-repl:...* buffer.  Turns seeded
+;; Usage: M-x agent-follow-mode in a *zai-N* buffer.  Turns seeded
 ;; by the local user are skipped by default (the REPL already streams
 ;; those live); set `agent-follow-include-own' to follow everything.
 
@@ -172,11 +172,13 @@ fell out of a 10-job window before it started (2026-10-19)."
 
 (defun agent-follow--detect-agent-id ()
   "Agent id for the current buffer: the repl's buffer-local id, else
-parse a *foo-repl:AGENT* style buffer name."
+parse the buffer name: *zai-7* (since 2027-01-01) or *zai-repl:zai-7*."
   (or (and (boundp 'zai-repl-agent-id)
            (local-variable-p 'zai-repl-agent-id)
            zai-repl-agent-id)
       (and (string-match ":\\([^:*]+\\)\\*\\'" (buffer-name))
+           (match-string 1 (buffer-name)))
+      (and (string-match "\\`\\*\\([a-z]+-[0-9]+\\)\\*\\'" (buffer-name))
            (match-string 1 (buffer-name)))))
 
 (defun agent-follow--event-lines (event)

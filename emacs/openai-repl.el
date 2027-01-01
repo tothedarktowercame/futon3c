@@ -28,7 +28,7 @@
 (defcustom openai-repl-buffer-name "*openai-repl*"
   "Buffer name used for the OpenAI REPL instance.
 When an Agency-registered agent id is available the buffer will be renamed
-to include it (e.g. *openai-repl:openai-2*), matching the other agentic REPLs."
+to include it (e.g. *openai-2*), matching the other agentic REPLs."
   :type 'string
   :group 'openai-repl)
 
@@ -517,7 +517,7 @@ into a campaign, mission, or excursion."
           (setq-local openai-repl--session-id (plist-get binding :session-id))
           (setq-local openai-repl--registry-model (plist-get binding :model))
           ;; Name the buffer to include the agent id like other agentic REPLs.
-          (setq final-name (format "*openai-repl:%s*" openai-repl-agent-id))
+          (setq final-name (agent-chat-repl-buffer-name "openai" openai-repl-agent-id))
           (when (and final-name (not (string= final-name (buffer-name))))
             (rename-buffer final-name)
             (setq-local openai-repl-buffer-name final-name))))
@@ -573,7 +573,7 @@ With prefix argument, prompt for a clock TARGET."
         (user-error "Cannot verify OpenAI agent: Agency roster unavailable"))
       (unless (member agent-id all-openai-ids)
         (user-error "%s is not a registered OpenAI agent" agent-id)))
-    (let* ((buffer-name (format "*openai-repl:%s*" agent-id))
+    (let* ((buffer-name (agent-chat-repl-buffer-name "openai" agent-id))
            (_model-cache
             (with-current-buffer (get-buffer-create buffer-name)
               (unless (eq major-mode 'openai-repl-mode)
@@ -595,7 +595,7 @@ With prefix argument, prompt for a clock TARGET."
 (defun openai-repl-attach-agent (agent-id)
   "Attach a OpenAI REPL buffer to Agency AGENT-ID (e.g. \"openai-1\").
 Fetches live OpenAI agents from the Agency roster for completion.
-The buffer is named *openai-repl:AGENT-ID* and shares the agent's server-side
+The buffer is named *AGENT-ID* (see `agent-chat-repl-buffer-name') and shares the agent's server-side
 session file, so it attaches to the same identity the Agency invokes."
   (interactive (list (openai-repl--read-attach-agent-id)))
   (openai-repl--attach-registered-agent agent-id))

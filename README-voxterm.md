@@ -47,7 +47,7 @@ That is **not implemented** and is not required for the voice surface to work.
                                            │    └─ advice on                │
                                            │       agent-chat-stream-text   │
                                            │       (out, POST /say)         │
-                                           │  *claude-repl:claude-N*        │
+                                           │  *claude-N*                    │
                                            └────────────────────────────────┘
 ```
 

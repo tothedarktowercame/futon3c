@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import re
 import time
 import urllib.request
 
@@ -38,11 +39,12 @@ WATCHED_AGENTS = set(
 ESCALATION_MARKERS = ("ESCALAT", "# HOLDING", "RULING", "needs your hand",
                       "NEEDS A RULING", "STOP BEFORE")
 SUPERVISOR = os.environ.get("BELLBACK_SUPERVISOR", "claude-1")
-# Exact buffer to notify. Buffers are per-agent ("*claude-repl:claude-1*");
+# Exact buffer to notify. Buffers are per-agent ("*claude-1*"; before
+# 2027-01-01 "*claude-repl:claude-1*", which is tried as a fallback);
 # the old prefix match ("*claude-repl") sprayed every agent's REPL —
 # operator saw bellbacks landing in unrelated agents' buffers (Joe,
 # 2026-08-11, stop-the-line).
-REPL_BUFFER = os.environ.get("BELLBACK_REPL_BUFFER", "*claude-repl:claude-1*")
+REPL_BUFFER = os.environ.get("BELLBACK_REPL_BUFFER", "*claude-1*")
 AGENCY_SEND = "/home/joe/code/futon3c/scripts/agency_send.py"
 TERMINAL = {"done", "failed", "timeout", "cancelled", "deduped", "overrun"}
 STATE_FILE = "/tmp/operator-bellback-seen.json"
@@ -70,9 +72,11 @@ def notify(text):
     # to a minibuffer message when no REPL buffer is live.
     safe = text.replace("\\", "\\\\").replace('"', '\\"')
     buf = REPL_BUFFER.replace("\\", "\\\\").replace('"', '\\"')
+    legacy = re.sub(r"^\*(([a-z]+)-[0-9]+)\*$", r"*\2-repl:\1*", REPL_BUFFER)
+    legacy = legacy.replace("\\", "\\\\").replace('"', '\\"')
     eval_form = (
         '(let ((hit 0)'
-        f'      (target (get-buffer "{buf}")))'
+        f'      (target (or (get-buffer "{buf}") (get-buffer "{legacy}"))))'
         ' (when target'
         '  (with-current-buffer target'
         '   (when (and (boundp (quote agent-chat--prompt-marker))'

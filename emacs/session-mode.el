@@ -15,7 +15,7 @@
 ;; That is Joe's ask — "a correction in one colour, a mission mentioned-but-not-clocked in another" — done
 ;; deterministically, so it is reproducible and cheap (no model, no paid pass).
 ;;
-;; Usage:  M-x session-mode  in any conversation buffer (e.g. *claude-repl:claude-1*).
+;; Usage:  M-x session-mode  in any conversation buffer (e.g. *claude-1*).
 ;; Keys (C-c s …):  C-c s g refresh · C-c s c toggle correction/reach cue markers.
 
 ;;; Code:

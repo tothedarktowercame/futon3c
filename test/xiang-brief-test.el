@@ -9,6 +9,11 @@
                  (xiang-brief--seat-from-buffer-name "*claude-repl:claude-16*")))
   (should (equal "codex-71"
                  (xiang-brief--seat-from-buffer-name "*codex-repl:codex-71*")))
+  (should (equal "claude-2"
+                 (xiang-brief--seat-from-buffer-name "*claude-2*")))
+  (should (equal "codex-8"
+                 (xiang-brief--seat-from-buffer-name "*codex-8*")))
+  (should-not (xiang-brief--seat-from-buffer-name "*zai-3*"))
   (should-not (xiang-brief--seat-from-buffer-name "*scratch*")))
 
 ;;; xiang-brief-test.el ends here

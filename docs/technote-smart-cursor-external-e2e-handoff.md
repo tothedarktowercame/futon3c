@@ -35,11 +35,11 @@ prove cursor ownership.
 
 Default buffer set:
 
-- `*codex-repl:codex-8*`
-- `*claude-repl:claude-1*`
-- `*claude-repl:claude-10*`
-- `*claude-repl:claude-9*`
-- `*claude-repl:claude-7*`
+- `*codex-8*`
+- `*claude-1*`
+- `*claude-10*`
+- `*claude-9*`
+- `*claude-7*`
 
 Run:
 
@@ -65,8 +65,8 @@ Override buffer list:
 
 ```bash
 bash scripts/smart-cursor-e2e-cycle.sh \
-  "*codex-repl:codex-8*" \
-  "*claude-repl:claude-1*"
+  "*codex-8*" \
+  "*claude-1*"
 ```
 
 ## If code changed

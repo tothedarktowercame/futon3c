@@ -9,11 +9,11 @@ if [[ $# -gt 0 ]]; then
   BUFFERS=("$@")
 else
   BUFFERS=(
-    "*codex-repl:codex-8*"
-    "*claude-repl:claude-1*"
-    "*claude-repl:claude-10*"
-    "*claude-repl:claude-9*"
-    "*claude-repl:claude-7*"
+    "*codex-8*"
+    "*claude-1*"
+    "*claude-10*"
+    "*claude-9*"
+    "*claude-7*"
   )
 fi
 

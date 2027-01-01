@@ -1393,11 +1393,11 @@ expensive hidden-buffer redraws on every trace line during long Codex turns."
 
 (defun codex-repl--profile-buffer-name (slug)
   "Return the main Codex REPL buffer name for SLUG."
-  (format "*codex-repl:%s*" slug))
+  (agent-chat-repl-buffer-name "codex" slug))
 
 (defun codex-repl--profile-invoke-buffer-name (slug)
   "Return the invoke trace buffer name for SLUG."
-  (format "*invoke: codex-repl:%s*" slug))
+  (agent-chat-repl-invoke-buffer-name "codex" slug))
 
 (defun codex-repl--profile-session-file (slug)
   "Return a default session-file path for profile SLUG."
@@ -1533,11 +1533,11 @@ expensive hidden-buffer redraws on every trace line during long Codex turns."
 
 (defun codex-repl--lane-buffer-name (agent-id)
   "Return the dedicated Codex REPL buffer name for AGENT-ID."
-  (format "*codex-repl:%s*" agent-id))
+  (agent-chat-repl-buffer-name "codex" agent-id))
 
 (defun codex-repl--lane-invoke-buffer-name (agent-id)
   "Return the dedicated invoke trace buffer name for AGENT-ID."
-  (format "*invoke: codex-repl:%s*" agent-id))
+  (agent-chat-repl-invoke-buffer-name "codex" agent-id))
 
 (defun codex-repl--default-session-file-for-agent (agent-id)
   "Best-effort fallback session-file path for AGENT-ID."

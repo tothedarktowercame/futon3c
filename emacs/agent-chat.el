@@ -339,6 +339,113 @@ defaults to the shared agent-chat-text-face).")
   "Registry agent-id for walkie-talkie calls (e.g. \"claude-1\", \"codex-1\").
 Distinct from agent-name which is the display name.")
 
+;;; REPL buffer names
+;;
+;; A REPL bound to a numbered agent is named after the agent alone:
+;; *claude-2*, *codex-8*, *zai-7* (Joe, 2027-01-01).  Its Codex invoke trace
+;; is *invoke: codex-8*, matching Claude's.  Agents whose id is not
+;; PROVIDER-N (Codex profile slugs, off-site ids such as ams-claude-2) keep
+;; the older *PROVIDER-repl:ID* form, as do the unbound *claude-repl* style
+;; buffers.  Readers accept both forms, so buffers opened before the change
+;; keep being found; `agent-chat-retitle-repl-buffers' renames them.
+
+(defconst agent-chat-repl-providers '("claude" "codex" "zai" "kimi" "openai")
+  "Providers whose REPL buffers follow the naming rule above.")
+
+(defun agent-chat--numbered-agent-id-p (provider agent-id)
+  "Non-nil when AGENT-ID is PROVIDER-N."
+  (and (stringp agent-id)
+       (string-match-p (format "\\`%s-[0-9]+\\'" (regexp-quote provider))
+                       agent-id)))
+
+(defun agent-chat-repl-canonical-buffer-name (provider agent-id)
+  "Current-form buffer name for PROVIDER's REPL bound to AGENT-ID."
+  (if (agent-chat--numbered-agent-id-p provider agent-id)
+      (format "*%s*" agent-id)
+    (format "*%s-repl:%s*" provider agent-id)))
+
+(defun agent-chat-repl-legacy-buffer-name (provider agent-id)
+  "Pre-2027 buffer name for PROVIDER's REPL bound to AGENT-ID."
+  (format "*%s-repl:%s*" provider agent-id))
+
+(defun agent-chat-repl-buffer-name (provider agent-id)
+  "Buffer name to open for PROVIDER's REPL bound to AGENT-ID.
+The current form, unless a buffer under the old name is still live and
+none under the new one: then the old name, so an attach reuses that
+buffer instead of opening a second one for the same agent."
+  (let ((new (agent-chat-repl-canonical-buffer-name provider agent-id))
+        (old (agent-chat-repl-legacy-buffer-name provider agent-id)))
+    (if (and (not (get-buffer new)) (get-buffer old)) old new)))
+
+(defun agent-chat-repl-invoke-buffer-name (provider agent-id)
+  "Invoke trace buffer name for PROVIDER's REPL bound to AGENT-ID.
+Follows the same reuse rule as `agent-chat-repl-buffer-name'."
+  (let ((new (if (agent-chat--numbered-agent-id-p provider agent-id)
+                 (format "*invoke: %s*" agent-id)
+               (format "*invoke: %s-repl:%s*" provider agent-id)))
+        (old (format "*invoke: %s-repl:%s*" provider agent-id)))
+    (if (and (not (get-buffer new)) (get-buffer old)) old new)))
+
+(defun agent-chat-repl-buffer-names (provider agent-id)
+  "All names PROVIDER's REPL for AGENT-ID may carry, current form first."
+  (delete-dups (list (agent-chat-repl-canonical-buffer-name provider agent-id)
+                     (agent-chat-repl-legacy-buffer-name provider agent-id))))
+
+(defun agent-chat-repl-get-buffer (provider agent-id)
+  "Live REPL buffer of PROVIDER for AGENT-ID under either name, or nil."
+  (seq-some #'get-buffer (agent-chat-repl-buffer-names provider agent-id)))
+
+(defun agent-chat-repl-buffer-parse (name)
+  "Parse REPL buffer NAME into (PROVIDER . AGENT-ID), or nil.
+Accepts *PROVIDER-repl:ID* and *PROVIDER-N* for a known provider."
+  (when (stringp name)
+    (cond
+     ((string-match "\\`\\*\\([a-z]+\\)-repl:\\([^*]+\\)\\*\\'" name)
+      (cons (match-string 1 name) (match-string 2 name)))
+     ((and (string-match "\\`\\*\\(\\([a-z]+\\)-[0-9]+\\)\\*\\'" name)
+           (member (match-string 2 name) agent-chat-repl-providers))
+      (cons (match-string 2 name) (match-string 1 name))))))
+
+(defun agent-chat-repl-buffer-agent-id (&optional name)
+  "Agent id encoded in REPL buffer NAME (default: current buffer name)."
+  (cdr (agent-chat-repl-buffer-parse (or name (buffer-name)))))
+
+(defun agent-chat-retitle-repl-buffers ()
+  "Rename live *PROVIDER-repl:PROVIDER-N* buffers to *PROVIDER-N*.
+Also renames Codex invoke traces and updates the buffer-local name
+variables the REPL modes keep.  Skips a buffer whose new name is taken."
+  (interactive)
+  (let ((renamed 0) (skipped nil))
+    (dolist (buf (buffer-list))
+      (let* ((parsed (agent-chat-repl-buffer-parse (buffer-name buf)))
+             (provider (car parsed))
+             (aid (cdr parsed))
+             (new (and parsed
+                       (agent-chat-repl-canonical-buffer-name provider aid))))
+        (when (and new (not (string= new (buffer-name buf))))
+          (if (get-buffer new)
+              (push (buffer-name buf) skipped)
+            (with-current-buffer buf
+              (rename-buffer new)
+              (let ((var (intern (format "%s-repl-buffer-name" provider))))
+                (when (local-variable-p var)
+                  (set var new)))
+              (when (and (equal provider "codex")
+                         (local-variable-p 'codex-repl-invoke-buffer-name))
+                (let* ((old-inv (symbol-value 'codex-repl-invoke-buffer-name))
+                       (new-inv (format "*invoke: %s*" aid))
+                       (inv (get-buffer old-inv)))
+                  (when (and inv (not (get-buffer new-inv)))
+                    (with-current-buffer inv (rename-buffer new-inv)))
+                  (unless (and inv (get-buffer old-inv))
+                    (set 'codex-repl-invoke-buffer-name new-inv)))))
+            (setq renamed (1+ renamed))))))
+    (message "Retitled %d REPL buffer%s%s" renamed (if (= renamed 1) "" "s")
+             (if skipped (format "; skipped (name taken): %s"
+                                 (string-join skipped ", "))
+               ""))
+    renamed))
+
 (defvar-local agent-chat--thinking-text nil
   "The thinking indicator text, e.g. \"claude is thinking...\".")
 

@@ -10,11 +10,18 @@
 (defun xiang-brief--seat-from-buffer-name (&optional name)
   "Return the seat encoded by repl buffer NAME, or nil."
   (let ((value (or name (buffer-name))))
-    (when (string-match
-           (rx string-start "*" (or "claude" "codex") "-repl:"
-               (group (+ (not "*"))) "*" string-end)
-           value)
-      (match-string 1 value))))
+    (cond
+     ((string-match
+       (rx string-start "*" (or "claude" "codex") "-repl:"
+           (group (+ (not "*"))) "*" string-end)
+       value)
+      (match-string 1 value))
+     ;; *claude-2* / *codex-8* since 2027-01-01.
+     ((string-match
+       (rx string-start "*"
+           (group (or "claude" "codex") "-" (+ digit)) "*" string-end)
+       value)
+      (match-string 1 value)))))
 
 (defun xiang-brief--roster-mission (seat)
   "Read SEAT's mission id from the local Agency roster."

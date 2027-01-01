@@ -665,7 +665,7 @@ With prefix argument, prompt for a clock TARGET."
         (user-error "Cannot verify ZAI agent: Agency roster unavailable"))
       (unless (member agent-id all-zai-ids)
         (user-error "%s is not a registered ZAI agent" agent-id)))
-    (let* ((buffer-name (format "*zai-repl:%s*" agent-id))
+    (let* ((buffer-name (agent-chat-repl-buffer-name "zai" agent-id))
            (_model-cache
             (with-current-buffer (get-buffer-create buffer-name)
               (unless (eq major-mode 'zai-repl-mode)
@@ -687,7 +687,7 @@ With prefix argument, prompt for a clock TARGET."
 (defun zai-repl-attach-agent (agent-id)
   "Attach a Z.AI REPL buffer to Agency AGENT-ID (e.g. \"zai-8\").
 Fetches live ZAI agents from the Agency roster for completion.
-The buffer is named *zai-repl:AGENT-ID* and shares the agent's server-side
+The buffer is named *AGENT-ID* (see `agent-chat-repl-buffer-name') and shares the agent's server-side
 session file, so it attaches to the same identity the Agency invokes."
   (interactive (list (zai-repl--read-attach-agent-id)))
   (zai-repl--attach-registered-agent agent-id))

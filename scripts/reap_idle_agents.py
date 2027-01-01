@@ -3,7 +3,7 @@
 
 An agent's live footprint is in two places:
   - the Agency registry (JVM, port 7070) — cleared via DELETE /api/alpha/agents/:id
-  - the Emacs `server` (its `*<type>-repl:<id>*` REPL buffer AND paired
+  - the Emacs `server` (its `*<id>*` / `*<type>-repl:<id>*` REPL buffer AND paired
     `*invoke: <id>*` buffer) — killed via emacsclient
 
 This finds agents idle for >= THRESHOLD hours and cleans up both. Agents currently
@@ -23,6 +23,7 @@ import collections
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.request
@@ -197,20 +198,25 @@ def self_test():
 def kill_emacs_buffers(agent_id, socket, agent_type):
     """Kill the REPL buffer AND its paired *invoke: ...* buffer(s) in SOCKET's Emacs.
 
-    Mirrors futon0/contrib/repl-reaper.el: a REPL buffer *<type>-repl:<id>* has a
-    companion *invoke: <id>* (or *invoke: <type>-repl:<id>* for codex lanes). We
+    Mirrors futon0/contrib/repl-reaper.el: a REPL buffer *<id>* (since
+    2027-01-01, when <id> is <type>-N) or *<type>-repl:<id>* has a companion
+    *invoke: <id>* (or *invoke: <type>-repl:<id>* for older codex lanes). We
     kill the invoke buffers first so the count is accurate even if the REPL
     buffer's own kill-buffer-hook (when repl-reaper.el is loaded) races to do it.
     Returns a list of status strings.
     """
-    repl = f"*{agent_type}-repl:{agent_id}*"
+    repls = [f"*{agent_type}-repl:{agent_id}*"]
+    if re.fullmatch(rf"{re.escape(agent_type)}-[0-9]+", agent_id):
+        repls.insert(0, f"*{agent_id}*")
     invokes = [f"*invoke: {agent_id}*", f"*invoke: {agent_type}-repl:{agent_id}*"]
     invoke_list = " ".join(f'"{n}"' for n in invokes)
+    repl_list = " ".join(f'"{n}"' for n in repls)
     elisp = (
         "(let ((kill-buffer-query-functions nil) (ik 0) (rk nil))"
         f'  (dolist (n (list {invoke_list}))'
         "    (when (get-buffer n) (kill-buffer n) (setq ik (1+ ik))))"
-        f'  (when (get-buffer "{repl}") (kill-buffer "{repl}") (setq rk t))'
+        f'  (dolist (n (list {repl_list}))'
+        "    (when (get-buffer n) (kill-buffer n) (setq rk t)))"
         '  (format "repl=%s invoke=%d" (if rk "killed" "absent") ik))'
     )
     try:

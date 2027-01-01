@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUFFER_NAME="${CODEX_REPL_BUFFER_NAME:-*codex-repl:codex-8*}"
+BUFFER_NAME="${CODEX_REPL_BUFFER_NAME:-*codex-8*}"
 PROMPT_FILE="${CODEX_REPL_PROMPT_FILE:-}"
 TIMEOUT_SECONDS="${CODEX_REPL_DRIVE_TIMEOUT_SECONDS:-900}"
 REPORT_FILE="${CODEX_REPL_TIMING_REPORT_FILE:-/tmp/codex-repl-last-timing.sexp}"

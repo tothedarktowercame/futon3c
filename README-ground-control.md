@@ -97,12 +97,12 @@ cd <workdir-for-the-agent>            # becomes the agent's cwd
 ```
 
 `cz` allocates the next free `zai-N`, registers it (`/api/alpha/agents/restore`)
-and opens its `*zai-repl:zai-N*` buffer in the chosen Emacs. Then:
+and opens its `*zai-N*` buffer in the chosen Emacs. Then:
 
 ```bash
 # 1. Operator visibility (part of the contract, not a courtesy):
 emacsclient -s <socket> -e \
-  '(with-current-buffer "*zai-repl:zai-N*" (agent-follow-mode 1))'
+  '(with-current-buffer "*zai-N*" (agent-follow-mode 1))'
 # follow-mode renders the server-side job events into the buffer so a human
 # can watch the mechanic work; without it, bell-seeded turns are invisible.
 

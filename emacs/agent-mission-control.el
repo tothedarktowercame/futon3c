@@ -45,11 +45,12 @@ extremely long single-line outputs."
 
 (defcustom agent-mission-control-buffer-patterns
   '("\\`\\*claude-repl\\(:[^*]*\\)?\\*\\'"
-    "\\`\\*codex-repl\\(:[^*]*\\)?\\*\\'")
+    "\\`\\*codex-repl\\(:[^*]*\\)?\\*\\'"
+    "\\`\\*\\(claude\\|codex\\)-[0-9]+\\*\\'")
   "Regexps matched against buffer names to include in the digest.
 Buffers matching any pattern, that are live and non-empty, are shown.
-The default matches `*claude-repl*' / `*claude-repl:claude-N*' and
-`*codex-repl*' / `*codex-repl:codex-N*'.  `*invoke:*' buffers are
+The default matches `*claude-repl*', `*claude-N*' (and the older
+`*claude-repl:claude-N*'), and the same three forms for codex.  `*invoke:*' buffers are
 excluded because they are debug projections, not dialogue."
   :type '(repeat regexp) :group 'agent-mission-control)
 

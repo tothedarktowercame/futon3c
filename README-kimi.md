@@ -30,7 +30,7 @@ curl -s -X POST http://127.0.0.1:7070/api/alpha/invoke \
 
 Bells (`scripts/agency_send.py --to kimi-1 --kind bell --mode work`) and
 `/api/alpha/invoke-stream` work exactly as for a zai seat. In Emacs,
-`M-x kimi-repl-attach-agent` attaches `*kimi-repl:kimi-1*` to the seat's
+`M-x kimi-repl-attach-agent` attaches `*kimi-1*` to the seat's
 server-side session.
 
 From a terminal, `ck` is the kimi sibling of `cr` / `cx` / `cz` — it lives at

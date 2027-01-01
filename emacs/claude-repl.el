@@ -2074,7 +2074,7 @@ Use after reloading claude-repl.el or when the agent binding is stale."
 Fetches live agents from the registry for completion. Skips
 auto-registration — binds directly to the named agent."
   (interactive (list (claude-repl--read-attach-agent-id)))
-  (let* ((bufname (format "*claude-repl:%s*" agent-id))
+  (let* ((bufname (agent-chat-repl-buffer-name "claude" agent-id))
          (session-file (format "/tmp/futon-session-id-%s" agent-id))
          (buffer (claude-repl--open-instance bufname nil agent-id session-file)))
     (when (buffer-live-p buffer)

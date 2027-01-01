@@ -2727,6 +2727,7 @@ RESPOND WITH ONLY:
              " (claude-repl-find-buffer-by-session-id session))"
              " (and (fboundp 'claude-repl-find-buffer-by-agent-id)"
              " (claude-repl-find-buffer-by-agent-id agent))"
+             " (get-buffer (format \"*%s*\" agent))"
              " (get-buffer (format \"*claude-repl:%s*\" agent)))))"
              " (unless (buffer-live-p buf)"
              " (error \"No live Claude REPL buffer for %s\" agent))"

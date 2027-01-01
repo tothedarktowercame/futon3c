@@ -115,8 +115,13 @@ else the 8-char session prefix."
          (with-current-buffer buf
            (and (eq major-mode 'claude-repl-mode)
                 (equal (bound-and-true-p agent-chat--session-id) sid)
-                (string-match "\\*claude-repl:\\(.*\\)\\*" (buffer-name))
-                (match-string 1 (buffer-name)))))
+                (let ((name (buffer-name)))
+                  ;; *claude-2* since 2027-01-01; *claude-repl:claude-2* before.
+                  (cond
+                   ((string-match "\\`\\*claude-repl:\\(.*\\)\\*\\'" name)
+                    (match-string 1 name))
+                   ((string-match "\\`\\*\\(claude-[0-9]+\\)\\*\\'" name)
+                    (match-string 1 name)))))))
        (buffer-list))
       (substring sid 0 (min 8 (length sid)))))
 

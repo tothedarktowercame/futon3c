@@ -3,7 +3,7 @@ set -euo pipefail
 #
 # ck — Kimi lane in the terminal, the kimi sibling of cr/cx/cz.
 #
-# Opens *kimi-repl:kimi-N* Emacs lanes with the same numbering rule as cz
+# Opens *kimi-N* Emacs lanes with the same numbering rule as cz
 # (2026-08-12, Joe): lane numbers depend on WHAT NUMBERS EXIST in the
 # local site display column (plain kimi-N and <site>-kimi-N), never on
 # attached/busy status.
@@ -141,7 +141,7 @@ echo "ck: lane ${lane_id} (session file ${session_file})"
 "${emacsclient_bin}" "${socket_args[@]}" --timeout 8 --no-wait -e "(progn
   (load \"${agent_chat_el}\" nil t)
   (load \"${kimi_repl_el}\" nil t)
-  (kimi-repl--open-instance (format \"*kimi-repl:%s*\" \"${esc_lane}\")
+  (kimi-repl--open-instance (agent-chat-repl-buffer-name \"kimi\" \"${esc_lane}\")
                             \"${esc_lane}\"
                             \"${esc_sf}\"))" >/dev/null
-echo "ck: opened *kimi-repl:${lane_id}*"
+echo "ck: opened the REPL buffer for ${lane_id}"

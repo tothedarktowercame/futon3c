@@ -6,9 +6,9 @@
 ;; faint wavy underlines (they are low-precision candidates).
 ;;
 ;; Usage:
-;;   (standoff-overlay-apply "/tmp/zai1-standoff.json" "*zai-repl:zai-1*")
+;;   (standoff-overlay-apply "/tmp/zai1-standoff.json" "*zai-1*")
 ;;   C-c C-. / C-c C-,  — jump to next / previous annotation
-;;   (standoff-overlay-clear "*zai-repl:zai-1*")  — remove them
+;;   (standoff-overlay-clear "*zai-1*")  — remove them
 
 (require 'json)
 (require 'cl-lib)

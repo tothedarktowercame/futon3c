@@ -27,7 +27,7 @@
                  'attached-buffer)))
       (should (eq (zai-repl-attach-agent " zai-8 ") 'attached-buffer))
       (should (equal open-args
-                     '("*zai-repl:zai-8*"
+                     '("*zai-8*"
                        "zai-8"
                        "/tmp/futon-zai-session-id-zai-8"))))))
 

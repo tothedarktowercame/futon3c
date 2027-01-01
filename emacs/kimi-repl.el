@@ -538,7 +538,7 @@ With prefix argument, prompt for a clock TARGET."
         (user-error "Cannot verify Kimi agent: Agency roster unavailable"))
       (unless (member agent-id all-kimi-ids)
         (user-error "%s is not a registered Kimi agent" agent-id)))
-    (let* ((buffer-name (format "*kimi-repl:%s*" agent-id))
+    (let* ((buffer-name (agent-chat-repl-buffer-name "kimi" agent-id))
            (_model-cache
             (with-current-buffer (get-buffer-create buffer-name)
               (unless (eq major-mode 'kimi-repl-mode)
@@ -560,7 +560,7 @@ With prefix argument, prompt for a clock TARGET."
 (defun kimi-repl-attach-agent (agent-id)
   "Attach a Kimi REPL buffer to Agency AGENT-ID (e.g. \"kimi-1\").
 Fetches live Kimi agents from the Agency roster for completion.
-The buffer is named *kimi-repl:AGENT-ID* and shares the agent's server-side
+The buffer is named *AGENT-ID* (see `agent-chat-repl-buffer-name') and shares the agent's server-side
 session file, so it attaches to the same identity the Agency invokes."
   (interactive (list (kimi-repl--read-attach-agent-id)))
   (kimi-repl--attach-registered-agent agent-id))

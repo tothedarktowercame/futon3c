@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DRIVER="${ROOT}/scripts/codex-repl-drive-turn.sh"
-BUFFER_NAME="${CODEX_REPL_BUFFER_NAME:-*codex-repl:codex-8*}"
+BUFFER_NAME="${CODEX_REPL_BUFFER_NAME:-*codex-8*}"
 COUNT="${CODEX_REPL_LOOP_COUNT:-3}"
 SLEEP_SECONDS="${CODEX_REPL_LOOP_SLEEP_SECONDS:-2}"
 IDLE_TIMEOUT_SECONDS="${CODEX_REPL_LOOP_IDLE_TIMEOUT_SECONDS:-900}"
