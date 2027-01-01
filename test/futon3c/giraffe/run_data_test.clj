@@ -1,9 +1,64 @@
 (ns futon3c.giraffe.run-data-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is testing]]
+            [clojure.pprint :as pp]
             [clojure.java.io :as io]
             [futon3c.giraffe.run-data :as data]
             [futon3c.giraffe.object-migration :as migration]
             [futon3c.giraffe.run :as run]))
+
+;; The original byte contract, independent of the production writer.
+(defn- reference-sorted [x]
+  (cond
+    (map? x) (into (sorted-map) (map (fn [[k v]] [(reference-sorted k) (reference-sorted v)])) x)
+    (set? x) (into (sorted-set) (map reference-sorted) x)
+    (sequential? x) (mapv reference-sorted x)
+    :else x))
+
+(defn- reference-edn [x]
+  (with-out-str (pp/pprint (reference-sorted x))))
+
+(defn- reference-sha [x]
+  (data/sha256-bytes (.getBytes ^String (reference-edn x) "UTF-8")))
+
+(deftest canonical-bytes-match-pprint
+  (let [scalars [nil true false 0 Long/MIN_VALUE 123456789012345678901234567890N
+                 7/13 1.2300M -0.0 1.2e100 ##Inf ##-Inf ##NaN
+                 "" "é雪🙂" "\n\r\b\f\t\"\\ " \newline \space \tab \λ
+                 :foo/bar 'foo/bar #inst "2026-01-01T10:00:00.123Z"
+                 #uuid "ee5d5c74-620e-4e29-aa0b-462b0a1a1b56"]
+        collections [scalars (list 1 2 3) #{} #{:z :a :b} #{1 2N 3/2}
+                     {:z [1 2] :a (list "x" "y") :b {:inner #{3 2 1}}}
+                     {nil 0 1 :a 2N :b 3/2 :c}
+                     {:a/x 1 :a/y 2} {'a/x 1 'a/y 2} {:a/x 1 :b/y 2}
+                     (with-meta [(with-meta 'foo {:flag true})] {:m 1})]]
+    (doseq [x (concat scalars collections)]
+      (is (= (reference-edn x) (data/canonical-edn x)))
+      (is (= (reference-sha x) (data/logical-sha x))))
+    (doseq [lift? [true false]]
+      (binding [*print-namespace-maps* lift?]
+        (let [x {:ns/a {:ns/b 1} :ns/c [2 3]}]
+          (is (= (reference-edn x) (data/canonical-edn x)))
+          (is (= (reference-sha x) (data/logical-sha x))))))
+    (testing "incomparable keys retain the original sorting failure"
+      (is (thrown? ClassCastException (reference-sha {:a 1 "b" 2})))
+      (is (thrown? ClassCastException (data/logical-sha {:a 1 "b" 2}))))))
+
+(deftest canonical-breaks-match-at-the-margin
+  (doseq [n (range 55 80)
+          :let [s (apply str (repeat n "x"))]
+          x [[1 s 2] {:a [1 2 s] :b 3} [[:a :b] {:x s :y [1 2]} :z]
+             {:a {:b {:c s}} :d [1 2 3]}]]
+    (is (= (reference-edn x) (data/canonical-edn x)) (str "width " n))
+    (is (= (reference-sha x) (data/logical-sha x)) (str "width " n))))
+
+(deftest logical-sha-large-value
+  (let [text (apply str (repeat 210 "x"))
+        input (mapv (fn [n] {:id n :text text :tags [:a :b]}) (range 1500))
+        start (System/nanoTime)
+        digest (data/logical-sha input)
+        elapsed (/ (- (System/nanoTime) start) 1e9)]
+    (is (= 64 (count digest)))
+    (is (< elapsed 1.5) (str "logical-sha took " elapsed " s"))))
 
 (defn- temp-root []
   (.toFile (java.nio.file.Files/createTempDirectory "giraffe-objects-test-"

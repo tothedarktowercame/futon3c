@@ -6,8 +6,11 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pp])
-  (:import [java.nio.file Files]
-           [java.sql Connection DriverManager]))
+  (:import [java.io BufferedWriter OutputStream OutputStreamWriter StringWriter Writer]
+           [java.nio.file Files]
+           [java.security DigestOutputStream MessageDigest]
+           [java.sql Connection DriverManager]
+           [java.util ArrayDeque ArrayList HexFormat]))
 
 (def index-schema [:giraffe/run-index 1])
 (def ref-key :giraffe/object-ref)
@@ -19,15 +22,170 @@
     (sequential? x) (mapv sorted-value x)
     :else x))
 
+;; pprint's simple dispatch uses only linear breaks for normalized EDN.
+;; Buffer the undecided part of the current line as whole tokens. A map
+;; entry is a block of its own, so it can break between key and value.
+(deftype ^:private Token [kind ^String text ^long depth ^long width])
+
+(defn- section-fits?
+  "The space and everything up to the next break in an enclosing block
+  must fit strictly inside the margin. The current break has been removed."
+  [^ArrayDeque pending ^long depth ^long remaining]
+  (let [tokens (.iterator pending)]
+    (loop [room remaining]
+      (cond
+        (<= room 0) false
+        (not (.hasNext tokens)) true
+        :else
+        (let [^Token token (.next tokens)]
+          (if (and (< (.-depth token) depth)
+                   (or (= :space (.-kind token)) (= :comma (.-kind token))))
+            (> room (.-width token))
+            (recur (- room (.-width token)))))))))
+
+(definterface ^:private LinearOutput
+  (addToken [kind ^String text ^long depth])
+  (drain [finish]))
+
+(deftype ^:private LinearWriter
+  [^Writer out ^ArrayDeque pending ^ArrayList indents ^long margin
+   ^:unsynchronized-mutable ^long column
+   ^:unsynchronized-mutable ^long buffered
+   ^:unsynchronized-mutable ^long broken
+   ^:unsynchronized-mutable buffering]
+  LinearOutput
+  (addToken [this kind text depth]
+    ;; Before the first break pprint holds the separator's trailing space
+    ;; outside its column count. Later separator spaces are buffered.
+    (let [first-break (and (not buffering) (or (= :space kind) (= :comma kind)))
+          width (- (.length ^String text) (if first-break 1 0))]
+      (when first-break (set! buffering true))
+      (.addLast pending (Token. kind text depth width))
+      (set! buffered (+ buffered width))
+      (when (or (not buffering) (>= (+ column buffered) margin))
+        (.drain this (not buffering)))))
+  (drain [_ finish]
+    (while (and (not (.isEmpty pending))
+                (or finish (>= (+ column buffered) margin)))
+      (let [^Token token (.removeFirst pending)
+            kind (.-kind token)
+            ^String text (.-text token)
+            depth (.-depth token)
+            width (.-width token)
+            separator? (or (= :space kind) (= :comma kind))
+            room (- margin column (if (= :comma kind) 1 0))]
+        (set! buffered (- buffered width))
+        (cond
+          (and separator? (or (<= depth broken) (not (section-fits? pending depth room))))
+          (let [indent (long (.get indents (dec depth)))]
+            (when (= :comma kind) (.write out ","))
+            (.write out "\n")
+            (.write out (.repeat " " (int indent)))
+            (set! column indent)
+            ;; A break also breaks every enclosing block.
+            (set! broken depth))
+
+          ;; The printer holds the space before a pending break outside
+          ;; the line width until the next token settles the decision.
+          (and separator? (not finish) (< buffered room))
+          (do
+            (.addFirst pending (Token. kind text depth (dec (.length text))))
+            (set! buffered (+ buffered (dec (.length text)))))
+
+          :else
+          (do
+            (.write out text)
+            (set! column (+ column (.length text)))
+            (case kind
+              :open (.add indents column)
+              :close (do (.remove indents (int (dec depth)))
+                         (set! broken (min broken (dec depth))))
+              nil)))))))
+
+(defn- quoted-string [^String s]
+  ;; Use the same escape table as print-method, copying ordinary spans
+  ;; together even when the string contains a few escaped characters.
+  (let [matcher (re-matcher #"[\n\r\t\f\x08\"\\]" s)]
+    (if (.find matcher)
+      (let [out (StringBuilder. (inc (.length s)))]
+        (.append out \")
+        (loop [start 0]
+          (let [index (.start matcher)]
+            (.append out s start index)
+            (.append out ^String (char-escape-string (.charAt s index)))
+            (if (.find matcher)
+              (recur (inc index))
+              (.append out s (inc index) (.length s)))))
+        (.append out \")
+        (.toString out))
+      (str "\"" s "\""))))
+
+(defn- scalar-text [x]
+  (cond
+    (string? x) (quoted-string x)
+    (keyword? x) (str x)
+    :else (pr-str x)))
+
+(defn- write-value [^LinearOutput out x depth]
+  (if (coll? x)
+    (let [depth (inc depth)
+          map-value? (map? x)
+          [ns entries] (when map-value? (#'clojure.core/lift-ns x))
+          prefix (cond ns (str "#:" ns "{") map-value? "{" (set? x) "#{" :else "[")]
+      (.addToken out :open prefix depth)
+      (loop [items (seq (or entries x))]
+        (when items
+          (if map-value?
+            (let [[k v] (first items)
+                  pair-depth (inc depth)]
+              (.addToken out :open "" pair-depth)
+              (write-value out k pair-depth)
+              (.addToken out :space " " pair-depth)
+              (write-value out v pair-depth)
+              (.addToken out :close "" pair-depth))
+            (write-value out (first items) depth))
+          (when-let [more (next items)]
+            (if map-value?
+              (.addToken out :comma ", " depth)
+              (.addToken out :space " " depth))
+            (recur more))))
+      (.addToken out :close (if (vector? x) "]" "}") depth))
+    (.addToken out :text (scalar-text x) depth)))
+
+(defn- write-canonical [^Writer out x]
+  (if (and (identical? pp/*print-pprint-dispatch* pp/simple-dispatch)
+           (= 10 pp/*print-base*) (not pp/*print-radix*)
+           (not pp/*print-suppress-namespaces*) *print-readably*
+           (not (or *print-meta* *print-dup* *print-level* *print-length*)))
+    (let [writer (LinearWriter. out (ArrayDeque.) (ArrayList.)
+                                (or pp/*print-right-margin* Long/MAX_VALUE) 0 0 0 false)]
+      (write-value writer x 0)
+      (.drain writer true)
+      (.write out "\n"))
+    ;; Preserve caller-selected print modes outside ordinary readable EDN.
+    (pp/pprint x out)))
+
 (defn canonical-edn [x]
-  (with-out-str (pp/pprint (sorted-value x))))
+  (let [out (StringWriter.)]
+    (write-canonical out (sorted-value x))
+    (.toString out)))
+
+(defn- hex-digest [^MessageDigest md]
+  (.formatHex (HexFormat/of) (.digest md)))
 
 (defn sha256-bytes [^bytes bs]
-  (let [md (doto (java.security.MessageDigest/getInstance "SHA-256") (.update bs))]
-    (apply str (map #(format "%02x" %) (.digest md)))))
+  (let [md (MessageDigest/getInstance "SHA-256")]
+    (.update md bs)
+    (hex-digest md)))
 
 (defn logical-sha [x]
-  (sha256-bytes (.getBytes ^String (canonical-edn x) "UTF-8")))
+  (let [md (MessageDigest/getInstance "SHA-256")]
+    (with-open [out (BufferedWriter.
+                     (OutputStreamWriter.
+                      (DigestOutputStream. (OutputStream/nullOutputStream) md)
+                      "UTF-8"))]
+      (write-canonical out (sorted-value x)))
+    (hex-digest md)))
 
 (defn object-file
   "Legacy object location, used only when objects.sqlite is absent."
