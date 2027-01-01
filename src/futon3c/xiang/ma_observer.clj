@@ -13,7 +13,8 @@
    every finished, unobserved turn of the session anyway."
   (:require [clojure.java.shell :as shell]
             [clojure.string :as str]
-            [futon3c.agency.turn-events :as turn-events])
+            [futon3c.agency.turn-events :as turn-events]
+            [futon3c.circus.activity :as activity])
   (:import [java.util.concurrent Executors ExecutorService ThreadFactory]))
 
 (def script "/home/joe/code/futon3c/scripts/ma_observe.py")
@@ -52,11 +53,15 @@
              ^Runnable
              (fn []
                (swap! !queued disj session)
-               (let [t0 (System/currentTimeMillis)
-                     r (try (@!run session agent) (catch Throwable e {:exit -1 :err (str e)}))]
-                 (reset! !last {:session session :agent agent :exit (:exit r)
-                                :ms (- (System/currentTimeMillis) t0)
-                                :out (some-> (:out r) str/trim (#(subs % (max 0 (- (count %) 400)))))}))))
+               ;; Counted as 馬's work in the Circus mode-line block.
+               (activity/with-activity :ma
+                 (let [t0 (System/currentTimeMillis)
+                       r (try (@!run session agent) (catch Throwable e {:exit -1 :err (str e)}))]
+                   (when-not (= 0 (:exit r))
+                     (activity/record-failure! :ma (str "ma/observer exit " (:exit r) " (" agent ")")))
+                   (reset! !last {:session session :agent agent :exit (:exit r)
+                                  :ms (- (System/currentTimeMillis) t0)
+                                  :out (some-> (:out r) str/trim (#(subs % (max 0 (- (count %) 400)))))})))))
     true))
 
 (defn on-turn-final

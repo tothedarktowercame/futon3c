@@ -3,6 +3,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [futon3c.agency.turn-events :as te]
+            [futon3c.circus.activity :as activity]
             [futon3c.xiang.ma-observer :as ma]))
 
 (defn- with-runs [f]
@@ -25,6 +26,22 @@
       (settle runs 2)
       (Thread/sleep 100)
       (is (= #{["s-claude" "claude-67"] ["s-codex" "codex-9"]} (set @runs))))))
+
+(deftest an-observer-run-counts-as-ma-activity
+  (activity/reset-activity!)
+  (let [run0 @ma/!run gate (promise) done (promise)]
+    (reset! ma/!run (fn [_ _] @gate {:exit 1}))
+    (try
+      (ma/on-turn-final {:session-id "s-act" :author "codex-7"})
+      (loop [i 0] (when (and (zero? (get-in (activity/snapshot) [:ma :in-flight])) (< i 100))
+                    (Thread/sleep 10) (recur (inc i))))
+      (is (= 1 (get-in (activity/snapshot) [:ma :in-flight])) "in flight while it runs")
+      (deliver gate true)
+      (loop [i 0] (when (and (pos? (get-in (activity/snapshot) [:ma :in-flight])) (< i 100))
+                    (Thread/sleep 10) (recur (inc i))))
+      (is (= :failed (get-in (activity/snapshot) [:ma :last-outcome :status])) "exit 1 is a failure")
+      (deliver done true)
+      (finally (reset! ma/!run run0)))))
 
 (deftest registered-on-the-post-phase
   (let [ls @@#'te/!listeners]
