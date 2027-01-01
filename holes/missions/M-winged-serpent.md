@@ -143,6 +143,27 @@ could be read by 猴 as proposals once P-OV-1b is verified.
 joined to a choice; ranking two fitting patterns; a pattern relationship
 graph; retiring a pattern; what an agent's own vote counts for.
 
+## 蜴 as pattern-selection patterns (Joe, 2027-01-01)
+
+> "Right, so votes from 蜴 would help the agents scan \"the whole library\"
+> faster, effectively giving them pattern-selection patterns"
+
+How this sits with the War Machine answer above (claude-1's reading, for
+IDENTIFY to test):
+- The WM already has the form at layer 1 (task-selection patterns composed
+  into a cascade), and lacks it at layers 2–3, where two patterns that fit a
+  row tie. 蜴's relations would be the same form, one level down: learned
+  orderings of the library for a kind of situation.
+- To stay inside claude-67's constraints, they order the scan and never
+  filter it. The whole library stays readable, so "faster" means the fitting
+  pattern is reached sooner, not that the others are dropped. The order is
+  recorded as a convention with the evidence it came from.
+- The votes are evidence about the offer (did this pattern fit the turn it
+  was shown on), which is what an agent can attest about its own turn. They
+  are not judgments of a fit, which the WM keeps for a second seat.
+- Keyed by pattern id and hash, so a selection pattern learned on one text
+  of a pattern does not silently carry over to an edited text.
+
 ## Material to read before IDENTIFY
 
 - **※ as Joe uses it now:** `futon4/dev/mojira-dispatch.el` (<f9>), and the
