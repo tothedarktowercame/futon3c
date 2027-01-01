@@ -193,6 +193,46 @@ too, so it could feed info for 驴?"
   is re-published with the new edge kind, and checks afterwards whether 驴's
   offers in similar contexts were voted better.
 
+## 蜴, first job: keep the graph current and carry relevance across sessions (Joe, 2027-01-01)
+
+Joe: "let's at least get 蜴 to extend the analysis so that the graph is kept
+up to date and so that any learning about relevance goes across sessions.
+Then we can look into how the WM could read that info too later."
+
+This moves the mission from HEAD to a first build. What exists today:
+
+- **The miner.** `scripts/mined_pattern_graph.py` derives edges (why, how,
+  used-together, co-cited, rejected-beside, next-in-session) from every
+  operator-turn analysis. It is a full rebuild and was last published on
+  2026-10-24 from 8,117 analyses. There are now 9,880 live analyses in
+  `~/.emacs-graph/session-turn-analysis/` plus the batch directories, so
+  every analysed turn since then is missing from the graph 驴 reads.
+- **Publication** goes through `futon2/scripts/publish_pattern_graph.clj`
+  (`futon2.aif.pattern-graph-pin`). That is old War Machine code outside
+  the closed set, due to be moved out, so 蜴 must not depend on it.
+- **驴 reads the graph per call** (`lu_rerank/candidate-pool` →
+  `load-graph (graph-path)`), so a new publication takes effect on the next
+  turn with no reload.
+- **Votes** (`:pattern_use` on each operator turn record: pattern, outcome,
+  reason) reach 驴 only within one session (`recent-rejections`).
+
+Two steps, in order:
+
+1. **Graph upkeep (in the futon3c JVM, as a Circus animal).** Mine only
+   analyses not yet mined, merge their edges into the current graph, publish
+   a new generation with the pointer format `lu_rerank/graph-path` reads,
+   and count the work under a `:serpent` activity key so 蜴 appears in the
+   Circus block when it runs. Cold comparator: on a fixed set of analyses,
+   the incremental result equals the Python miner's full result.
+2. **Votes across sessions.** A vote becomes graph evidence tied to the
+   context it was given in (the seed patterns 驴 started from on that turn),
+   so a later turn with a similar context, in any session, gets the earlier
+   votes and reasons. The design is settled after step 1 is reviewed; the
+   constraints from claude-67's answer above apply (order, never filter;
+   keyed by id + hash; the agent's own vote is not a fit judgment).
+
+The WM reading this is later, as Joe says.
+
 ## Material to read before IDENTIFY
 
 - **※ as Joe uses it now:** `futon4/dev/mojira-dispatch.el` (<f9>), and the
