@@ -924,12 +924,13 @@
   (let [session (get params "session")]
     (if-not (str/blank? session)
       (when-let [head (turns/session-head store session)]
-        (turns/read-record store head))
+        (when (turns/record-id? head)
+          (assoc (turns/read-record store head) ::record-id head)))
       (->> (turns/active-session-heads store (- (System/currentTimeMillis)
                                                 activity-window-ms))
            (keep (fn [{:keys [head]}]
                    (when (and (string? head) (turns/record-id? head))
-                     (turns/read-record store head))))
+                     (assoc (turns/read-record store head) ::record-id head))))
            (sort-by (comp str :created_at))
            last))))
 
@@ -949,7 +950,11 @@
               {:animals (snapshot-fn)
                :seats (circus-seats registry-fn)
                :turn (when record
-                       {:id (or (:id record) (:turn_id record))
+                       ;; The store id the record was read by (turn-…).
+                       ;; :turn_id is a per-agent label (claude-67-turn-1138)
+                       ;; that the store rejects as an id.
+                       {:id (::record-id record)
+                        :turn-label (:turn_id record)
                         :session (:session_id record)
                         :recorded (:created_at record)
                         :statuses (turn-animal-statuses record)})})})

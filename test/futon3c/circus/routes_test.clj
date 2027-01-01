@@ -687,7 +687,10 @@
       (is (= {"id" "驴-1" "type" "kimi" "status" "invoking" "running-jobs" 1
               "last-active" "2027-01-01T01:00:00Z"}
              (second (get body "seats"))))
-      (is (= "turn-act-new" (get-in body ["turn" "id"])))
+      ;; The id is the store id the head names; turn_id is only a label.
+      (is (= (turn-store/session-head store "sess-b") (get-in body ["turn" "id"])))
+      (is (turn-store/record-id? (get-in body ["turn" "id"])))
+      (is (= "turn-act-new" (get-in body ["turn" "turn-label"])))
       (is (= "sess-b" (get-in body ["turn" "session"])))
       (is (= "2027-01-01T01:00:00Z" (get-in body ["turn" "recorded"])))
       (is (= {"status" "pending" "field" "analysis_status"}
@@ -708,4 +711,5 @@
             :registry-fn (fn [] {:agents {}})}
            {"session" "sess-a"})]
       (is (= 200 status))
-      (is (= "turn-act-s1" (get-in body ["turn" "id"]))))))
+      (is (= "turn-act-s1" (get-in body ["turn" "turn-label"])))
+      (is (= (turn-store/session-head store "sess-a") (get-in body ["turn" "id"]))))))
