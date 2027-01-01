@@ -364,9 +364,11 @@
     (is (= "requested" (:analysis_status (ts/read-record (get-in (:svc h) [:config :store]) id))))
     (let [record (ts/read-record (get-in (:svc h) [:config :store]) id)]
       (is (nil? (get-in record [:analysis_dispatch :job_id])))
-      (is (= [{:at "1970-01-01T00:16:40Z" :agent "象-1"
-               :failure_kind "dispatch/failed" :http_status 404
-               :error "agent not registered"}]
+      ;; The bounded history keeps the last five of six missing seats.
+      (is (= (mapv (fn [agent] {:at "1970-01-01T00:16:40Z" :agent agent
+                               :failure_kind "dispatch/failed" :http_status 404
+                               :error "agent not registered"})
+                   ["象-2" "象-3" "象-4" "象-sonnet" "象"])
              (get-in record [:analysis_dispatch :dispatch_failures]))))
     (is (not (contains? (:outstanding @(:state (:svc h))) id))
         "a pre-job failure does not charge the seat allocator")
@@ -503,6 +505,55 @@
     (is (= "象-sonnet" (svc/analysis-seat (:svc h))))
     (swap! (:clock h) + (* 61 60000))
     (is (= "象-1" (svc/analysis-seat (:svc h))) "the bench expires")))
+
+(deftest platform-refusal-benches-the-primary-and-skips-a-reaped-seat
+  (let [calls (atom [])
+        h (harness {:seat "象-sonnet" :alternate "象-openai" :pool-primary? false
+                    :bell! (fn [{:keys [agent-id]}]
+                             (swap! calls conj agent-id)
+                             (if (= "象-1" agent-id)
+                               {:ok false :status 404 :error "Agent not registered: 象-1"}
+                               {:ok true :job-id (str "job-" (count @calls))}))})
+        s (:svc h)
+        {:keys [id]} (turn! h {:dispatch :now})
+        refusal {:state "failed" :failure-kind "provider/auth" :agent-id "象-sonnet"
+                 :events [{:type "failed" :message "Claude Platform refused the API key (HTTP 401)"}]}]
+    (swap! (:jobs h) assoc "job-1" refusal)
+    (let [log (with-out-str
+                (is (= :benched (:outcome (second (run-next! h)))))
+                (turn! h {:dispatch :now :turn-id "claude-17-turn-4"}))]
+      (is (= 1 (count (re-seq #"HTTP 401" log))))
+      (is (re-find #"skip.*象-1" log)))
+    (is (= ["象-sonnet" "象-1" "象-2" "象-1" "象-3"] @calls))
+    (is (svc/benched? s "象-sonnet"))
+    (is (not (svc/benched? s "象-1")))
+    (let [disp (:analysis_dispatch (ts/read-record (get-in s [:config :store]) id))]
+      (is (= "job-3" (:job_id disp)))
+      (is (= "provider/auth" (get-in disp [:attempts 0 :outcome :failure_kind])))
+      (is (re-find #"HTTP 401" (str (get-in disp [:attempts 0 :outcome :reason])))))
+    (swap! (:clock h) + (* 60 60000))
+    (is (= "象-sonnet" (svc/analysis-seat s)))))
+
+(deftest provider-unreachable-retries-but-a-bad-reply-does-not
+  (doseq [[kind expected] [["provider/unreachable" :benched] ["model/parse" :failed]]]
+    (let [h (harness {:seat "象-sonnet" :pool-primary? false})]
+      (turn! h {:dispatch :now})
+      (swap! (:jobs h) assoc "job-1" {:state "failed" :failure-kind kind
+                                     :events [{:type "failed" :message "reader failed"}]})
+      (is (= expected (:outcome (second (run-next! h)))))
+      (is (= (if (= expected :benched) ["象-sonnet" "象-1"] ["象-sonnet"])
+             (mapv :agent-id @(:bells h)))))))
+
+(deftest registration-can-disappear-after-the-bell
+  (let [h (harness {:seat "象-sonnet" :pool-primary? false})
+        s (:svc h)]
+    (svc/bench-seat! s "象-sonnet")
+    (turn! h {:dispatch :now})
+    (swap! (:jobs h) assoc "job-1" {:state "failed" :terminal-code "agent-not-found"
+                                   :agent-id "象-1" :failure-kind "invoke/failed"})
+    (run-next! h)
+    (is (= ["象-1" "象-2"] (mapv :agent-id @(:bells h))))
+    (is (not (svc/benched? s "象-1")))))
 
 (deftest a-busy-store-retries-on-the-bounded-schedule
   (let [h (harness)

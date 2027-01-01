@@ -186,6 +186,27 @@
            (catch clojure.lang.ExceptionInfo e e))
       (finally (.stop server 0)))))
 
+(deftest platform-credential-and-availability-refusals
+  (doseq [[status message code] [[401 "invalid x-api-key" :provider/auth]
+                                 [403 "invalid API key" :provider/auth]
+                                 [403 "invalid key" :provider/auth]
+                                 [403 "model access denied" nil]
+                                 [503 "service unavailable" :provider/unreachable]]]
+    (let [e (call-refused status {:type "error" :error {:message message}})]
+      (is (= code (:error/code (ex-data e))))
+      (is (= status (:status (ex-data e))))
+      (when (= code :provider/auth)
+        (is (= (str "Claude Platform refused the API key (HTTP " status ")")
+               (ex-message e))))))
+  (let [failure (platform/cli-failure 1 "" {:type "result" :is_error true
+                                           :result "API Error: 401 invalid x-api-key"})]
+    (is (= :provider/auth (get-in failure [:error-data :error/code])))
+    (is (= "Claude Platform refused the API key (HTTP 401)" (:error failure))))
+  (is (= "Invalid request: missing input"
+         (:error (platform/cli-failure 1 "" {:is_error true :result "Invalid request: missing input"}))))
+  (is (nil? (get-in (platform/cli-failure 1 "" {:is_error true :result "Invalid prompt"})
+                    [:error-data :error/code]))))
+
 (deftest provider-refusals-for-quota-are-typed-and-others-are-not
   (testing "rate limit and exhausted credit carry :provider/quota so whistle callers fail over"
     (doseq [[status body] [[429 {:type "error" :error {:type "rate_limit_error" :message "Number of requests has exceeded your rate limit"}}]

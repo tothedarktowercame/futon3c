@@ -3909,7 +3909,9 @@ RESPOND WITH ONLY:
                   text (str text-acc)
                   session-id @result-sid
                   final-sid (or session-id used-sid)
-                  ok? (and (zero? exit) (not @result-error))]
+                  ok? (and (zero? exit) (not @result-error))
+                  platform-failure (when (and platform-stateless? (not ok?))
+                                     (claude-platform/cli-failure exit err @result-event))]
               ;; Persist session ID — only on success, to prevent
               ;; failed invokes from corrupting the session file (I-1)
               (when (and (not platform-stateless?) ok? session-file final-sid
@@ -3952,8 +3954,9 @@ RESPOND WITH ONLY:
                                 (str "Invoke: " agent-id " — DONE (exit=" exit ")\n"
                                      "Session: " final-sid "\n"
                                      "Output: " (count (or text "")) " chars\n"
-                                     (when (not (str/blank? err))
+                                     (when (and (not platform-failure) (not (str/blank? err)))
                                        (str "\nStderr: " (subs err 0 (min 200 (count err))) "\n"))
+                                     (when platform-failure (str "\n" (:error platform-failure) "\n"))
                                      (invoke-trace-response-block agent-id final-sid invoke-trace-id text))
                                 (merge {:width 80 :slot 1 :no-display true :async? true} bb-opts))
                 (catch Throwable _))
@@ -3989,9 +3992,9 @@ RESPOND WITH ONLY:
                   (assoc :usage (:usage @result-event))
                   (contains? @result-event :total_cost_usd)
                   (assoc :total-cost-usd (:total_cost_usd @result-event)))
-                {:result nil :session-id final-sid
-                 :error (str "Exit " exit ": " (str/trim (or err "")))
-                 :invoke-trace-id invoke-trace-id}))
+                (merge {:result nil :session-id final-sid :invoke-trace-id invoke-trace-id}
+                       (or platform-failure
+                           {:error (str "Exit " exit ": " (str/trim (or err "")))}))))
             (finally
               (clear-invoke-control! aid-val control-token)
               (stop-ticker!)))))

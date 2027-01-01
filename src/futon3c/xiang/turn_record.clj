@@ -1254,6 +1254,11 @@
 
 (defn- legacy-failure-kind [reason]
   (cond
+    (re-find #"(?i)Claude Platform.*(?:HTTP 401\b|HTTP 403: invalid (?:x-)?api[-_ ]key|refused the API key)"
+             (str reason))
+    :provider/auth
+    (re-find #"(?i)Claude Platform unavailable" (str reason))
+    :provider/unreachable
     (re-find #"(?i)usage limit|quota|HTTP 429|rate.limit" (str reason))
     :provider/quota
     (re-find #"futon1b busy|clock/store-busy|Turn not started: futon1b" (str reason))
@@ -1298,7 +1303,9 @@
                   state)
           executed (g (g job :execution) :executed)
           reason (job-reason job)
-          typed-kind (failure-kind-keyword (g job :failure-kind))]
+          typed-kind (if (= :agent-not-found (failure-kind-keyword (g job :terminal-code)))
+                       :agent-not-found
+                       (failure-kind-keyword (g job :failure-kind)))]
       (cond
         (or (contains? terminal-bad state)
             (and (contains? #{"done" "finished"} state) (false? executed)))

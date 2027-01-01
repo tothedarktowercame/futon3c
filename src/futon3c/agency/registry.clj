@@ -1331,16 +1331,22 @@
                                        e))))
                    (mark-idle! session-id))
                  (if error
-                   {:ok false
-                    :error (make-social-error
-                            :invoke-error
-                            (str error)
-                            :agent-id aid-val
-                            :timeout-ms (:timeout-ms result-map)
-                            ;; :detached? true means the turn is STILL RUNNING —
-                            ;; the caller stopped waiting, the work did not stop.
-                            ;; Callers must not read this as "no work happened".
-                            :detached? (boolean (:detached? result-map)))}
+                   (let [data (:error-data result-map)
+                         provider-code (:error/code data)]
+                     (cond-> {:ok false
+                              :error (make-social-error
+                                      :invoke-error
+                                      (str error)
+                                      :agent-id aid-val
+                                      :timeout-ms (:timeout-ms result-map)
+                                      ;; Detached means the turn is still running.
+                                      :detached? (boolean (:detached? result-map)))}
+                       (:failure-kind result-map)
+                       (assoc :failure-kind (:failure-kind result-map))
+                       ;; Keep the routing signal, never the raw provider body.
+                       (contains? #{:provider/quota :provider/auth :provider/unreachable}
+                                  provider-code)
+                       (assoc :error-data (select-keys data [:error/code :status]))))
                    (let [invoke-meta (not-empty (dissoc result-map :result :session-id :error))
                          final-agent (get @!registry aid-val)]
                      (when (and final-agent

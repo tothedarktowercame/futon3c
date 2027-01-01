@@ -252,6 +252,10 @@
                              :terminal-message "quota usage limit HTTP 429"})
             [:failure-kind :failure-kind-source]))))
   (testing "legacy terminal jobs are projected once and marked"
+    (doseq [[message kind] [["Claude Platform request failed (HTTP 401: invalid x-api-key)" :provider/auth]
+                            ["Claude Platform request failed (HTTP 403: model denied)" :invoke/failed]
+                            ["Claude Platform unavailable (HTTP 503)" :provider/unreachable]]]
+      (is (= kind (:failure-kind (tr/job-outcome {:state "failed" :terminal-message message})))))
     (is (= {:failure-kind :provider/quota :failure-kind-source :legacy-inferred}
            (select-keys (tr/job-outcome {:state "failed" :terminal-message "HTTP 429"})
                         [:failure-kind :failure-kind-source])))

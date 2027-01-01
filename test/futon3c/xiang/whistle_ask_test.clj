@@ -84,6 +84,60 @@
                     " (primary 驴-haiku benched)\nrank these") prompt))
         (is (= :admit (:action (zai/requisition-decision {:requisition req}))))))))
 
+(deftest credentials-bench-and-fail-over-once-per-period
+  (doseq [[primary fallback] [["驴-haiku" "驴-1"] ["馬-sonnet" "馬-1"]]]
+    (let [calls (atom [])
+          req (assoc request :seat primary)
+          refused {:status 502 :body {:error "Claude Platform request failed (HTTP 401: invalid x-api-key)"}}]
+      (with-redefs [wa/post! (fn [{:keys [seat]}]
+                              (swap! calls conj seat)
+                              (if (= primary seat) refused answer))]
+        (let [log (with-out-str
+                    (is (= fallback (:seat (wa/ask-served req))))
+                    (is (= "answer" (wa/ask req))))]
+          (is (= [primary fallback fallback] @calls))
+          (is (= 1 (count (re-seq #"HTTP 401" log))))
+          (is (contains? @wa/*benches* primary)))))))
+
+(deftest provider-refusals-are-distinct-from-request-errors
+  (doseq [[status message expected] [[401 "denied" "model/auth"]
+                                     [403 "invalid x-api-key" "model/auth"]
+                                     [403 "model not permitted" "model/http"]
+                                     [400 "bad prompt" "model/http"]]]
+    (with-redefs [wa/post! (constantly {:status status :body {:error message}})]
+      (is (= expected (:failure_kind (wa/ask (assoc request :seat "unrouted")))))))
+  (with-redefs [wa/post! (constantly {:status 502 :body {:error "refused"
+                                                        :error-data {:error/code "provider/auth"
+                                                                     :status 401}}})]
+    (is (= "model/auth" (:failure_kind (wa/ask (assoc request :seat "unrouted")))))))
+
+(deftest unreachable-primary-and-missing-fallback
+  (let [calls (atom [])]
+    (with-redefs [wa/post! (fn [{:keys [seat]}]
+                            (swap! calls conj seat)
+                            (case seat
+                              "驴-haiku" {:status 502 :body {:error "provider unavailable"
+                                                             :error-data {:error/code "provider/unreachable"}}}
+                              "missing" {:status 404 :body {:error "Agent not registered: missing"}}
+                              answer))]
+      (let [log (with-out-str
+                  (is (= "answer" (wa/ask (assoc request :fallbacks ["missing" "驴-1"])))))]
+        (is (= ["驴-haiku" "missing" "驴-1"] @calls))
+        (is (re-find #"skip.*missing" log))
+        (is (not (contains? @wa/*benches* "missing")))))))
+
+(deftest malformed-response-does-not-try-another-reader
+  (doseq [response [{:status 200 :body ::wa/invalid-json}
+                    {:status 502 :body {:failure-kind "model/parse"
+                                        :error "could not parse quoted HTTP 401"}}]]
+    (let [calls (atom [])]
+      (with-redefs [wa/post! (fn [{:keys [seat]}]
+                              (swap! calls conj seat)
+                              response)]
+        (is (= "model/parse" (:failure_kind (wa/ask request))))
+        (is (= ["驴-haiku"] @calls))
+        (is (empty? @wa/*benches*))))))
+
 (deftest benched-primary-is-skipped
   (let [calls (atom [])]
     (with-redefs [wa/post! (fn [{:keys [seat]}]

@@ -207,12 +207,18 @@
     (boolean (and until (< (now-ms svc) until)))))
 
 (defn bench-seat!
-  "A pool seat benches the whole pool: the seats share one provider's limit."
-  [svc agent]
+  "A pool seat benches the whole pool. Report a refusal once per bench."
+  [svc agent & [reason]]
   (let [pool (cfg svc :pool)
-        until (+ (now-ms svc) (* 60000 (cfg svc :bench-minutes)))
-        seats (if (some #{agent} pool) pool [agent])]
-    (swap! (:state svc) update :benched merge (zipmap seats (repeat until)))
+        now (now-ms svc)
+        until (+ now (* 60000 (cfg svc :bench-minutes)))
+        seats (if (some #{agent} pool) pool [agent])
+        active? #(> (get-in % [:benched agent] 0) now)
+        [old _] (swap-vals! (:state svc)
+                           #(if (active? %) %
+                              (update % :benched merge (zipmap seats (repeat until)))))]
+    (when (and reason (not (active? old)))
+      (println "[xiang] bench" agent "until-ms" until (str/replace reason #"[\r\n]+" " ")))
     nil))
 
 (defn- note-dispatch! [svc id seat]
@@ -226,43 +232,24 @@
     (count (filter (fn [[s at]] (and (= s seat) (> at cutoff)))
                    (vals (:outstanding @(:state svc)))))))
 
-(defn- pool-seat [svc]
-  (->> (cfg svc :pool)
-       (remove #(benched? svc %))
-       (map (fn [seat] [(seat-load svc seat) seat]))
-       (sort-by first)
-       first
-       second))
+(defn- available-seat [svc excluded]
+  (let [pool (sort-by #(seat-load svc %) (cfg svc :pool))
+        primary (cfg svc :seat)
+        alternate (cfg svc :alternate)
+        seats (if (and (seq pool) (cfg svc :pool-primary?))
+                (concat pool [alternate primary])
+                (concat [primary] pool [alternate]))]
+    (first (remove #(or (nil? %) (contains? excluded %) (benched? svc %)) seats))))
 
 (defn other-seat
-  "The seat to use when AGENT is out of usage."
+  "The next eligible seat after AGENT fails."
   [svc agent]
-  (let [pool (cfg svc :pool) primary (cfg svc :seat) alternate (cfg svc :alternate)
-        pool-primary? (cfg svc :pool-primary?)]
-    (cond (= agent primary) (or (pool-seat svc) alternate)
-          (some #{agent} pool) (if pool-primary?
-                                 (or (pool-seat svc) alternate
-                                     (and (not (benched? svc primary)) primary))
-                                 (or (pool-seat svc)
-                                     (and (not (benched? svc primary)) primary)
-                                     alternate))
-          :else (or (and (not (benched? svc primary)) primary)
-                    (pool-seat svc) alternate))))
+  (available-seat svc #{agent}))
 
 (defn analysis-seat
-  "With a pool: its least-loaded unbenched seat, else the alternate.
-   Without: the analysis agent unless it is benched."
+  "First available analysis seat, or nil while every seat is benched."
   [svc]
-  (let [pool (cfg svc :pool) primary (cfg svc :seat) alternate (cfg svc :alternate)
-        pool-primary? (cfg svc :pool-primary?)]
-    (cond
-      (and (not pool-primary?) (not (benched? svc primary))) primary
-      (seq pool) (or (pool-seat svc)
-                     (and alternate (not (benched? svc alternate)) alternate)
-                     (and (not (benched? svc primary)) primary)
-                     (first pool))
-      (and alternate (benched? svc primary) (not (benched? svc alternate))) alternate
-      :else primary)))
+  (available-seat svc #{}))
 
 ;; ---------------------------------------------------------------------------
 ;; The happened summary (session-mode--turn-happened-summary)
@@ -1522,7 +1509,18 @@
             (set-health! svc nil (str id ": pattern candidates failed: " (.getMessage e)))
             nil))))))
 
-(defn- dispatch-to!
+(defn- missing-seat? [response]
+  (and (= 404 (:status response))
+       (re-find #"(?i)agent-not-found|Agent not registered" (str (:error response)))))
+
+(defn- missing-seats [record]
+  (let [{:keys [attempts dispatch_failures]} (:analysis_dispatch record)]
+    (into (set (keep #(get-in % [:outcome :missing_agent]) attempts))
+          (keep #(when (missing-seat? {:status (:http_status %) :error (:error %)})
+                   (:agent %)))
+          dispatch_failures)))
+
+(defn- dispatch-once!
   [svc id agent store-busy-delays record draft path]
   (let [store (cfg svc :store)
         _ (note-dispatch! svc id agent)
@@ -1571,8 +1569,27 @@
             ;; No job exists to finish this dispatch. Keeping it outstanding
             ;; would charge the seat-load allocator for an hour for no work.
             (note-done! svc id)
-            (set-health! svc :failing reason)
+            (when-not (missing-seat? response)
+              (set-health! svc :failing reason))
             {:dispatched false :agent agent :reason reason :response response}))))
+
+(defn- dispatch-to!
+  [svc id agent store-busy-delays record draft path]
+  (let [missing (missing-seats record)]
+    (loop [seat (if (contains? missing agent) (available-seat svc missing) agent)
+           excluded missing]
+      (if-not seat
+        {:dispatched false :reason :no-available-seat}
+        (let [result (dispatch-once! svc id seat store-busy-delays record draft path)
+              response (:response result)]
+          (if (missing-seat? response)
+            (let [excluded (conj excluded seat)]
+              (println "[xiang] skip unregistered seat" seat)
+              (if-let [next-seat (available-seat svc excluded)]
+                (recur next-seat excluded)
+                (do (set-health! svc :failing (:reason result))
+                    result)))
+            result))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Retry (turn_dispatch_reap.py --retry)
@@ -1721,7 +1738,7 @@
    OPTS: :agent (the seat it went to), :tries (reaps left; nil = the full
    schedule), :store-busy-delays (remaining redispatch schedule, or
    :exhausted). Returns {:outcome KEYWORD ...} where KEYWORD is one of
-   :analyzed :running :refused :failed :unreachable :benched :store-busy
+   :analyzed :running :refused :failed :unreachable :benched :skipped :store-busy
    :no-job-id :record-not-found."
   [svc id {:keys [agent tries store-busy-delays]}]
   (let [store (cfg svc :store)
@@ -1765,7 +1782,7 @@
                   (assoc :failure_kind (str/replace-first (str failure-kind) #"^:" "")
                          :failure_kind_source (name failure-kind-source)))
                 ;; A reap on read (`turn-view`) carries no :agent, and the
-                ;; quota branch below needs one: without it a Kimi 403 was
+                ;; failover branch below needs one: without it a Kimi 403 was
                 ;; written as a plain failure and the pool never benched
                 ;; (fourteen turns, 2026-10-16 04:52-05:49Z). The job knows
                 ;; the seat it went to.
@@ -1787,23 +1804,27 @@
 
               ;; :refused or :failed
               (cond
-                ;; The seat ran out of usage: bench it and send the turn elsewhere.
-                ;; Bench BEFORE choosing the other seat. Emacs chose first and
-                ;; benched second, which with a pool picked another pool seat
-                ;; and then benched it along with the rest, so the failover the
-                ;; pool docstring promises (the alternate takes over) never ran.
-                (and agent (= :provider/quota failure-kind)
-                     (let [_ (bench-seat! svc agent)
-                           other (other-seat svc agent)]
-                       (when (and other (not (benched? svc other)))
-                         (ts/update-record! store id
-                                            #(assoc-in % [:analysis_dispatch :outcome]
-                                                       persisted-outcome))
-                         (retry! svc id)
-                         (set-health! svc nil (str agent " out of usage; " other " took " id))
-                         (dispatch! svc id {:agent other})
-                         true)))
-                {:outcome :benched :agent agent :reason reason}
+                (and agent (contains? #{:provider/quota :provider/auth :provider/unreachable
+                                        :agent-not-found} failure-kind))
+                (let [missing? (= :agent-not-found failure-kind)
+                      excluded (conj (missing-seats record) agent)
+                      _ (if missing?
+                          (println "[xiang] skip unregistered seat" agent)
+                          (bench-seat! svc agent reason))
+                      other (available-seat svc excluded)
+                      attempt (cond-> persisted-outcome missing? (assoc :missing_agent agent))]
+                  (ts/update-record! store id #(assoc-in % [:analysis_dispatch :outcome] attempt))
+                  (note-done! svc id)
+                  (if other
+                    (do (retry! svc id)
+                        (let [sent (dispatch! svc id {:agent other})]
+                          (if (:dispatched sent)
+                            (do (set-health! svc nil (str agent " " reason "; " (:agent sent) " took " id))
+                                {:outcome (if missing? :skipped :benched) :agent agent :reason reason})
+                            {:outcome :failed :agent (:agent sent) :reason (:reason sent)})))
+                    (do (ts/update-record! store id #(assoc % :analysis_status (name outcome)))
+                        (set-health! svc :failing (str id ": " reason))
+                        {:outcome outcome :state state :reason reason})))
 
                 ;; Transient futon1b admission load: retry on the bounded schedule.
                 (and (= :clock/store-busy failure-kind)

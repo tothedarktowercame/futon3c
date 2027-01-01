@@ -336,6 +336,19 @@
 ;; Ported from futon3: timeout enforcement
 ;; =============================================================================
 
+(deftest provider-refusal-survives-the-local-invoke-boundary
+  (let [aid (fix/make-agent-id "provider-refusal")]
+    (reg/register-agent!
+     {:agent-id aid :type :mock :capabilities []
+      :invoke-fn (fn [_prompt _session-id]
+                   {:error "Claude Platform refused the API key (HTTP 401)"
+                    :error-data {:error/code :provider/auth :status 401 :body "private"}})})
+    (let [result (reg/invoke-agent! aid "hi" 1000)]
+      (is (false? (:ok result)))
+      (is (= {:error/code :provider/auth :status 401} (:error-data result)))
+      (is (= "Claude Platform refused the API key (HTTP 401)"
+             (get-in result [:error :error/message]))))))
+
 (deftest invoke-timeout-is-enforced
   (testing "registry-level timeout returns promptly and reports timeout"
     (reg/register-agent!

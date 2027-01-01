@@ -475,6 +475,19 @@
 
 (deftest terminal-failure-kind-prefers-typed-signals-and-bounds-prose-fallback
   (let [classify #'http/terminal-failure-kind]
+    (doseq [kind [:provider/auth :provider/unreachable]]
+      (is (= kind (classify {:error {:error/code :invoke-error}
+                             :error-data {:error/code kind}}
+                            "failed" "invoke-error" "provider refusal"))))
+    (is (= :provider/auth
+           (classify {:error "Claude Platform request failed (HTTP 401: invalid x-api-key)"}
+                     "failed" "invoke-error" nil)))
+    (is (= :invoke/failed
+           (classify {:error "Claude Platform request failed (HTTP 403: model not permitted)"}
+                     "failed" "invoke-error" nil)))
+    (is (= :agent-not-found
+           (classify {:error {:error/code :agent-not-found}}
+                     "failed" "agent-not-found" nil)))
     (is (= :clock/store-busy
            (classify {:error {:error/code :clock/store-busy}}
                      "failed" "invoke-error" "invented")))

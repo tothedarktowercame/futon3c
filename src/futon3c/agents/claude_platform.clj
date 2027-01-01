@@ -78,6 +78,51 @@
           (* max-tokens output))
        1000000.0)))
 
+(defn provider-refusal
+  "Classify a provider response, including status embedded in a CLI error.
+   Never forward the provider's raw credential diagnostic."
+  [status message]
+  (let [message (str message)
+        status (or (when (integer? status) status)
+                   (when (string? status) (parse-long status))
+                   (some-> (re-find #"(?i)(?:HTTP|API Error:|status(?: code)?[:=]?)\s*(\d{3})\b"
+                                    message)
+                           second parse-long))
+        invalid-key? (re-find #"(?i)(?:invalid|expired|revoked|incorrect|missing) (?:x-)?api[-_ ]key|(?:x-)?api[-_ ]key (?:is )?(?:invalid|expired|revoked|incorrect|missing)"
+                              message)]
+    (cond
+      (or (= 401 status) (and (= 403 status)
+                              (or invalid-key? (re-find #"(?i)\binvalid key\b" message)))
+          (and (nil? status) invalid-key?))
+      {:error/code :provider/auth :status status
+       :message (str "Claude Platform refused the API key"
+                     (when status (str " (HTTP " status ")")))}
+
+      (or (contains? #{500 502 503 504 529} status)
+          (and (nil? status)
+               (re-find #"(?i)unable to connect to (?:the )?API|ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH"
+                        message)))
+      {:error/code :provider/unreachable :status status
+       :message (str "Claude Platform unavailable"
+                     (when status (str " (HTTP " status ")")))})))
+
+(defn cli-failure
+  "Decode a failed stateless Claude CLI invocation. Its result event is on
+   stdout, even when stderr is empty."
+  [exit stderr event]
+  (let [message (or (when (and (:is_error event) (string? (:result event)))
+                      (not-empty (:result event)))
+                    (when (sequential? (:errors event)) (first (:errors event)))
+                    (get-in event [:error :message])
+                    (when (string? (:error event)) (:error event))
+                    (not-empty (str/trim (str stderr))))
+        status (or (:api_error_status event) (:status_code event) (:status event)
+                   (get-in event [:error :status]))
+        refusal (provider-refusal status message)]
+    (if refusal
+      {:error (:message refusal) :error-data (dissoc refusal :message)}
+      {:error (or message (str "Claude Platform CLI exited with status " exit))})))
+
 (defn call!
   [{:keys [api-key model prompt max-tokens url thinking]
     :or {url default-url}}]
@@ -91,21 +136,31 @@
                 (.header "anthropic-version" "2023-06-01")
                 (.POST (HttpRequest$BodyPublishers/ofString body))
                 (.build))
-        response (.send (HttpClient/newHttpClient) req (HttpResponse$BodyHandlers/ofString))
+        response (try
+                   (.send (HttpClient/newHttpClient) req (HttpResponse$BodyHandlers/ofString))
+                   (catch java.io.IOException e
+                     (throw (ex-info "Claude Platform unavailable"
+                                     {:error/code :provider/unreachable} e))))
         status (.statusCode response)
-        parsed (json/parse-string (.body response) true)]
+        parsed (if (<= 200 status 299)
+                 (json/parse-string (.body response) true)
+                 (try (json/parse-string (.body response) true)
+                      (catch com.fasterxml.jackson.core.JsonProcessingException _ nil)))]
     (when-not (<= 200 status 299)
       ;; A rate limit or an exhausted credit balance is the provider's quota:
       ;; type it so whistle callers fail over (E-usage-hacking-handoffs,
       ;; 2026-12-30: 539 馬 readings were lost as untyped "request failed").
       (let [message (str (get-in parsed [:error :message]))
+            refusal (provider-refusal status message)
             quota? (or (= 429 status)
                        (= "rate_limit_error" (get-in parsed [:error :type]))
                        (re-find #"(?i)credit balance|billing|spend limit" message))]
-        (throw (ex-info (str "Claude Platform request failed (HTTP " status
-                             (when-not (str/blank? message) (str ": " message)) ")")
-                        (cond-> {:status status :body parsed}
-                          quota? (assoc :error/code :provider/quota))))))
+        (if refusal
+          (throw (ex-info (:message refusal) (dissoc refusal :message)))
+          (throw (ex-info (str "Claude Platform request failed (HTTP " status
+                               (when-not (str/blank? message) (str ": " message)) ")")
+                          (cond-> {:status status :body parsed}
+                            quota? (assoc :error/code :provider/quota)))))))
     {:text (->> (:content parsed)
                 (filter #(= "text" (:type %)))
                 (map :text)

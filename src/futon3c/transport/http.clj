@@ -2390,8 +2390,8 @@
     (let [error (:error result)
           error-map (when (map? error) error)
           code (some-> (or (:error/code result)
-                           (:error/code error-map)
                            (get-in result [:error-data :error/code])
+                           (:error/code error-map)
                            terminal-code)
                        str (str/replace-first #"^:" ""))
           status (or (:status result)
@@ -2412,7 +2412,15 @@
         (= "futon1b-read-rejected" code) :evidence/read-rejected
         ;; A seat's own spending cap (Claude Platform monthly budget) is a
         ;; quota like a provider 429: bench the seat and fail over.
+        (= "provider/auth" code) :provider/auth
+        (= "provider/unreachable" code) :provider/unreachable
+        (= "agent-not-found" code) :agent-not-found
         (= "provider/quota" code) :provider/quota
+        (= "model/parse" (:failure-kind result)) :model/parse
+        (or (= 401 status) (= 403 status)
+            (re-find #"(?i)Claude Platform" message))
+        (or (:error/code (claude-platform/provider-refusal status message))
+            :invoke/failed)
         (= 429 status) :provider/quota
         (re-find #"(?i)usage limit|quota|HTTP 429|rate.limit" message) :provider/quota
         :else :invoke/failed))))
