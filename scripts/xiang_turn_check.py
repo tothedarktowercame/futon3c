@@ -26,7 +26,6 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 BASE = "http://localhost:7070"
-MA_ENABLED = os.path.expanduser("~/code/data/minus40/ma-enabled.txt")
 # A reply has until this long after the turn before a missing one is a problem.
 REPLY_GRACE = timedelta(minutes=30)
 # Where a commit act's sha is looked up, for its Agent-Id trailer.
@@ -176,9 +175,7 @@ def main():
         print("  turns with sentences no cue classified: %d;  %s" % (
             k["unmatched targets"], ", ".join("%s: %d" % (r, v) for r, v in k.items() if r.startswith("rules "))))
     cards = ma_cards(since)
-    enabled = [l.strip() for l in open(MA_ENABLED) if l.strip() and not l.startswith("#")] \
-        if os.path.exists(MA_ENABLED) else []
-    print("\n馬 cards (model) in window: " + (", ".join("%s %d" % (ag, cards.get(ag, 0)) for ag in enabled)
+    print("\n馬 cards (model) in window: " + (", ".join("%s %d" % (ag, n) for ag, n in sorted(cards.items(), key=lambda kv: str(kv[0])))
                                            if isinstance(cards, collections.Counter) else str(cards)))
     print("\nmodel steps: 象 reading (operator turns), 馬 cards.  classical: cues, reply acts,"
           " ports, alignment (a reply act quoting the operator).  system = session-end rows.")

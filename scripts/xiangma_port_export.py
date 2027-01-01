@@ -213,12 +213,11 @@ def measure(recs, rows, memory_dir):
              turns, lambda t: "happened_summary" in t[2]),
         # 馬 observes operator chat-turns (and Zai/Kimi harness turn-starts),
         # ma_observe.py:414 with turn_frames.py:451; bell records are not
-        # operator turns.  ma-enabled.txt is a rollout list, not an exclusion.
+        # operator turns.  Every agent is observed (no opt-in list since 2027-01-01).
         port("maCard",
              "operator-origin turn records whose :evidence_id is the turn-evidence-id "
              "of a ma-observation evidence row; excludes non-operator records "
-             "(ma_observe.py:414 observes operator turns); agents absent from "
-             "ma-enabled.txt are NOT excluded",
+             "(ma_observe.py:414 observes operator turns); every agent is observed",
              operator, lambda t: t[2].get("evidence_id") in obs),
         # align! reads only operator turns: ma_reading.clj:246-257.  Its other
         # conditions (a reply, ports computed) are upstream feeds, so a record

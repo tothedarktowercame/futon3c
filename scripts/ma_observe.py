@@ -14,13 +14,14 @@ shows it as OBSERVED.
 
   ma_observe.py once SESSION [--dry-run]   observe that session's finished,
                                             unobserved turns (newest MAX_BACKLOG)
-  ma_observe.py watch                      loop over the agents listed in
-                                            ~/code/data/minus40/ma-enabled.txt
+  ma_observe.py watch                      loop over every registered agent
+                                            except the Circus's own seats
 
 The previous observations of the session are passed back in (Mastra's
-"Previous Observations"), so each pass adds only what is new.  Experiment
-(E-prove-memory-useful, Joe 2026-10-17): opt-in per agent; the aim is a
-classical pass once enough observations show what to look for.
+"Previous Observations"), so each pass adds only what is new.  Every agent
+is observed (Joe, 2027-01-01: the per-agent opt-in list was a facade, since
+馬 is supposed to track agent handoffs); the aim is still a classical pass
+once enough observations show what to look for.
 """
 import argparse
 import datetime
@@ -38,7 +39,7 @@ sys.path.insert(0, HERE)
 import turn_frames as tf  # noqa: E402
 
 BASE = os.environ.get("FUTON3C_BASE", "http://127.0.0.1:7070")
-ENABLED = os.path.expanduser(os.environ.get("MA_ENABLED_FILE", "~/code/data/minus40/ma-enabled.txt"))
+CIRCUS_SEAT_PREFIXES = ("驴-", "象-", "狗-", "馬-", "猴-", "颈-")  # the Circus never observes itself
 PROMPT_FILE = os.path.join(HERE, "ma", "observer-system-prompt.txt")
 PROMPT_VERSION = "mastra-memory-1.38.0"
 ZAI_URL = "https://api.z.ai/api/coding/paas/v4/chat/completions"
@@ -798,11 +799,14 @@ def continue_row(session, agent, cont, memory):
             "tags": ["ma-continue"]}
 
 
-def enabled_agents():
+def observed_agents():
+    """Every registered agent except the Circus's own seats."""
     try:
-        return [l.strip() for l in open(ENABLED, encoding="utf-8") if l.strip() and not l.startswith("#")]
-    except OSError:
+        with urllib.request.urlopen(BASE + "/api/alpha/agents", timeout=10) as r:
+            agents = json.load(r).get("agents", {})
+    except Exception:
         return []
+    return sorted(a for a in agents if not a.startswith(CIRCUS_SEAT_PREFIXES))
 
 
 def session_of(agent):
@@ -821,7 +825,7 @@ def refresh_view(session):
 
 def watch():
     while True:
-        for agent in enabled_agents():
+        for agent in observed_agents():
             try:
                 sid = session_of(agent)
                 if sid:
