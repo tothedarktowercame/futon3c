@@ -603,3 +603,26 @@
             (is (not (str/includes? @seen "same session"))
                 "the same-session vote on q/b is not shown")
             (is (= "驴" (:source result)))))))))
+
+(deftest listener-stores-votes-shown-on-the-record
+  ;; rerank returning :votes_shown is not enough: the listener must store it
+  ;; on :lu_ranked, as it does :rejections_shown (2027-01-01 review).
+  (let [store (temp-store)
+        off (java.io.File/createTempFile "pattern-mining-off" "")]
+    (.delete off)
+    (record! store "turn-votes-stored"
+             {:created_at "2026-10-24T00:00:02Z"
+              :source_text "please choose a useful pattern for this operator turn"})
+    (binding [pattern-use/*off-switch-path* (.getPath off)]
+      (with-redefs [lu/embedding-top (stub-search ["q/a" "q/b"])
+                    lu/load-graph (constantly
+                                   {:edges []
+                                    :votes {"q/a" [(vote {"text" "fit a similar turn"})]}})
+                    proposals/write! (fn [& _] {:written 0})]
+        (lu/handle-event {:store store :off-switch "/does/not/exist"
+                          :ask (fn [_] (json/generate-string
+                                        [{"pattern" "q/a"
+                                          "quote" "choose a useful pattern for"}]))}
+                         {:event :recorded :id "turn-votes-stored"})))
+    (is (= ["q/a"] (get-in (ts/read-record store "turn-votes-stored")
+                           [:lu_ranked :votes_shown])))))

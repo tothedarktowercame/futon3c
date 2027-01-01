@@ -520,7 +520,7 @@
                    (not (str/blank? (str (or (:source_text record) ""))))
                    (not (:lu_ranked record)))
           (reset! stage :rerank)
-          (let [{:keys [ranked source seat ms reason model_outcome rejections_shown candidate_ids]}
+          (let [{:keys [ranked source seat ms reason model_outcome rejections_shown votes_shown candidate_ids]}
                 (rerank opts store (str id))
                 lu (cond-> {:version 1
                     :at (str (java.time.Instant/now))
@@ -530,7 +530,8 @@
                     :candidate_ids (vec (or candidate_ids []))}
                      seat (assoc :seat seat)
                      model_outcome (assoc :model_outcome model_outcome)
-                     (seq rejections_shown) (assoc :rejections_shown rejections_shown))]
+                     (seq rejections_shown) (assoc :rejections_shown rejections_shown)
+                     (seq votes_shown) (assoc :votes_shown votes_shown))]
             (reset! stage :store-ranked)
             (ts/update-record! store (str id)
                                #(-> %
