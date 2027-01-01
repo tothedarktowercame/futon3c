@@ -31,6 +31,7 @@
             [futon3c.arxana.pattern-occurrences :as occurrences]
             [futon3c.arxana.pattern-proposals :as proposals]
             [futon3c.arxana.turn-mention-writer :as mention-writer]
+            [futon3c.circus.activity :as activity]
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as ts]
             [futon3c.xiang.whistle-ask :as wa])
@@ -632,6 +633,7 @@
 (defn- record-listener-failure!
   [store id e]
   (try
+    (activity/record-failure! :ma "ma/listener-error")
     (ts/update-record!
      store id
      (fn [record]
@@ -658,8 +660,9 @@
   later :aligned event may replace quota/timeout up to three attempts; success
   and every non-retryable result remain final. A changed pattern set is read."
   [{:keys [store notify!] :as opts} id]
-  (try
-    (let [record (and store (ts/read-record store id))
+  (activity/with-activity :ma
+    (try
+      (let [record (and store (ts/read-record store id))
           lu (when (and record (= "operator" (:origin record)))
                ((or (:proposal-reader opts) proposals/read-ranked)
                 (or (:proposal-config opts) (mention-writer/default-config))
@@ -738,9 +741,9 @@
                      (when notify! (notify! {:event :pattern-verdicts :id id})))))
                 (when notify! (notify! {:event :pattern-verdicts :id id})))
               (ensure-connection! opts store id))))))))
-    (catch Exception e
-      (record-listener-failure! store id e)
-      nil)))
+      (catch Exception e
+        (record-listener-failure! store id e)
+        nil))))
 
 ;; ------------------------------------------------------------ live wiring
 

@@ -52,6 +52,7 @@
             [futon3c.agency.prompt-line :as prompt-line]
             [futon3c.arxana.dog-memory :as dog-memory]
             [futon3c.arxana.turn-mention-writer :as mention-writer]
+            [futon3c.circus.activity :as activity]
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as turn-store])
   (:import [java.net URI URLEncoder]
@@ -448,6 +449,7 @@
   (try
     (let [store (if (fn? store) (store) store)]
       (when store
+        (activity/record-failure! :dog kind)
         (turn-store/update-record!
          store record-id
          (fn [record]
@@ -504,10 +506,11 @@
                ;; (*request-fn*, prompt-line/*turn-record-store*) onto the
                ;; executor thread, as prompt-line's submit-provider does.
                (bound-fn []
-                 (try
-                   (let [store (let [s (:store opts)] (if (fn? s) (s) s))
-                         record (when store (turn-store/read-record store record-id))]
-                     (if (and (map? record)
+                 (activity/with-activity :dog
+                   (try
+                     (let [store (let [s (:store opts)] (if (fn? s) (s) s))
+                           record (when store (turn-store/read-record store record-id))]
+                       (if (and (map? record)
                               (not (str/blank? (str (:source_text record)))))
                        (publish! record-id
                                  (stamp-recall
@@ -527,7 +530,7 @@
                                {:status "failed" :reason (str "prepare-error: " (.getMessage t))
                                 :at (str (Instant/now)) :query-ms 0 :items []}))
                    (finally
-                     (swap! !in-flight disj record-id)))))))
+                     (swap! !in-flight disj record-id))))))))
   nil)
 
 (declare prepare-use-check! prepare-bury!)
@@ -834,10 +837,11 @@
   (.submit executor
            ^Runnable
            (bound-fn []
-             (try
-               (let [store (let [s (:store opts)] (if (fn? s) (s) s))
-                     record (when store (turn-store/read-record store record-id))]
-                 (when (map? record)
+             (activity/with-activity :dog
+               (try
+                 (let [store (let [s (:store opts)] (if (fn? s) (s) s))
+                       record (when store (turn-store/read-record store record-id))]
+                   (when (map? record)
                    ;; Preserve what arrived after a not-ready render as a
                    ;; separate, explicitly undelivered fact.
                    (let [cached (cached-recall record-id)]
@@ -899,7 +903,7 @@
                (println (str "[dog] bury failed for " record-id ": "
                              (.getMessage t)))
                (failure-receipt! (:store opts) record-id :dog_buried
-                                 "dog/bury-error" t))))))
+                                 "dog/bury-error" t)))))))
 
 ;; ------------------------------------------- post-hook part 2a: bury selection
 ;; Which memories a settled turn would bury, and (in the commit message /

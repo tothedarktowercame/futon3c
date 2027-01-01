@@ -50,6 +50,7 @@
             [futon3c.agency.registry :as registry]
             [futon3c.arxana.turn-mention-writer :as mention-writer]
             [futon3c.arxana.xiang-interpretations :as interpretations]
+            [futon3c.circus.activity :as activity]
             [futon3c.circus.hou-store :as hou-store]
             [futon3c.evidence.invoke-preview :as invoke-preview]
             [futon3c.xiang.reply-target :as rt]
@@ -555,7 +556,8 @@
 
 (defn- write-hou-with-retry!
   [svc turn delays]
-  (let [current (assoc (or (ts/read-record (cfg svc :store) (:id turn)) turn)
+  (activity/with-activity :hou
+    (let [current (assoc (or (ts/read-record (cfg svc :store) (:id turn)) turn)
                        :id (:id turn))
         out (try
               ((cfg svc :hou-writer!)
@@ -573,13 +575,14 @@
     (when (and (contains? hou-retryable-failures (:failed out)) (empty? delays))
       (hou-store/write-attempt! (or (cfg svc :hou-config) (hou-store/default-config))
                                 current :readerFailedAfterRetries :failed))
-    out))
+      out)))
 
 (defn- mention-fields-label [fields]
   (if (= 1 (count fields)) (first fields) (vec fields)))
 
 (defn- record-mentions-failure! [store turn-id fields exception]
   (try
+    (activity/record-failure! :hou (str "mentions/" (mention-fields-label fields)))
     (ts/update-record!
      store turn-id
      #(assoc % :mentions_failure

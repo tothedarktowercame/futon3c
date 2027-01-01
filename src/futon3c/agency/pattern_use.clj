@@ -17,6 +17,7 @@
             [clojure.string :as str]
             [futon3c.agency.pattern-maintenance :as maintenance]
             [futon3c.arxana.pattern-feedback :as pattern-feedback]
+            [futon3c.circus.activity :as activity]
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as turn-store])
   (:import [java.time Instant]))
@@ -174,7 +175,8 @@
 
 (defn- write-feedback!
   [opts store id delays]
-  (when-let [writer (:feedback-writer opts)]
+  (activity/with-activity :hou
+    (when-let [writer (:feedback-writer opts)]
     (let [record (some-> (turn-store/read-record store (str id)) (assoc :id (str id)))
           configured (:feedback-config opts)
           config (if (fn? configured) (configured) configured)
@@ -192,7 +194,7 @@
       (when (and (:pending result) (empty? (next delays))
                  (not (:reconcile-pass? opts)))
         (schedule-reconcile! opts))
-      result)))
+        result))))
 
 (defn- focus-header-absent? [record]
   (contains? #{:focus-header-absent "focus-header-absent"}

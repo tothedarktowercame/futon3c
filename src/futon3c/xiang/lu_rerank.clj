@@ -21,6 +21,7 @@
             [futon3c.arxana.pattern-occurrences :as occurrences]
             [futon3c.arxana.pattern-proposals :as proposals]
             [futon3c.arxana.turn-mention-writer :as mention-writer]
+            [futon3c.circus.activity :as activity]
             [futon3c.xiang.ma-occurrence :as ma]
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as ts]
@@ -361,6 +362,7 @@
 (defn- listener-failure!
   [store id stage error]
   (try
+    (activity/record-failure! :lu (str "lu/listener-error " (name stage)))
     (ts/update-record!
      store id
      #(assoc % :lu_ranked_failure
@@ -411,8 +413,9 @@
           (rank-one! opts store other))))))
 
 (defn- rank-one! [opts store id]
-  (let [stage (atom :read-record)]
-    (try
+  (activity/with-activity :lu
+    (let [stage (atom :read-record)]
+      (try
       (when-let [record (and (ts/record-id? (str id)) (ts/read-record store (str id)))]
         (when (and (= "operator" (or (:origin record) "operator"))
                    (not (str/blank? (str (or (:source_text record) ""))))
@@ -444,7 +447,7 @@
               (when-let [notify! (:notify! opts)]
                 (notify! {:event :lu-proposals :id (str id)}))))))
       (catch Throwable e
-        (listener-failure! store (str id) @stage e)))))
+        (listener-failure! store (str id) @stage e))))))
 
 (defn start!
   "Register the record-time 驴 listener on turn-service events. OPTS as per
