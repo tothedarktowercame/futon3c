@@ -256,7 +256,8 @@ Type a colon after it to answer the agent's paragraph with that mark: 🈸:yes."
           "\n\n_?_ explain an animal's mode-line code   _q_ quit\n"))
 
 (defvar xiaoxiang-modeline-explainers
-  '(("x" "象" xiang-trace-explain-modeline xiang-trace))
+  '(("c" "Circus block" circus-modeline-explain circus-modeline)
+    ("x" "象" xiang-trace-explain-modeline xiang-trace))
   "Key, animal, command and feature for `C-c l ?'.
 Only animals whose mode-line code has an explainer are listed.")
 

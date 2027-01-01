@@ -1,0 +1,51 @@
+;;; circus-modeline-test.el --- state rules of the Circus block -*- lexical-binding: t; -*-
+(require 'ert)
+(require 'circus-modeline)
+
+(defun circus-modeline-test--state (key data &optional previous-at giraffe)
+  (let ((circus-modeline--data data)
+        (circus-modeline--previous-at previous-at)
+        (circus-modeline--giraffe giraffe))
+    (car (circus-modeline--state (assq key circus-modeline-animals)))))
+
+(defun circus-modeline-test--iso (secs-ago)
+  (format-time-string "%FT%TZ" (time-subtract nil secs-ago) t))
+
+(ert-deftest circus-modeline-states ()
+  (let ((now-ms (* 1000 (float-time))))
+    ;; running: JVM counter, a busy seat, or a run ended since the last poll
+    (should (eq 'active (circus-modeline-test--state
+                         'dog '((animals (dog (in-flight . 1) (recent)))))))
+    (should (eq 'active (circus-modeline-test--state
+                         'ma '((seats ((id . "馬-1") (status . "invoking")))))))
+    (should (eq 'active (circus-modeline-test--state
+                         'lu `((animals (lu (in-flight . 0) (last-end-ms . ,now-ms)
+                                            (recent (,now-ms t)))))
+                         (- (float-time) 10))))
+    ;; failed: the latest pair, or the latest turn
+    (should (eq 'failed (circus-modeline-test--state
+                         'dog `((animals (dog (in-flight . 0) (last-end-ms . 1)
+                                              (recent (,(- now-ms 5000) nil))))))))
+    (should (eq 'failed (circus-modeline-test--state
+                         'hou '((turn (statuses (hou (status . "failed"))))))))
+    ;; late: pending past the service level; not late when fresh
+    (should (eq 'late (circus-modeline-test--state
+                       'xiang `((turn (recorded . ,(circus-modeline-test--iso 1000))
+                                      (statuses (xiang (status . "pending"))))))))
+    (should (eq 'idle (circus-modeline-test--state
+                       'xiang `((turn (recorded . ,(circus-modeline-test--iso 60))
+                                      (statuses (xiang (status . "pending"))))))))
+    ;; worked: recent runs, a recently active seat, or done on the latest turn
+    (should (eq 'worked (circus-modeline-test--state
+                         'xiang `((seats ((id . "象-1") (status . "idle")
+                                          (last-active . ,(circus-modeline-test--iso 300))))))))
+    (should (eq 'worked (circus-modeline-test--state
+                         'lu '((turn (statuses (lu (status . "done"))))))))
+    ;; 颈 from the reread queue
+    (should (eq 'active (circus-modeline-test--state 'giraffe nil nil '(:claimed-at 1 :failed 0))))
+    (should (eq 'failed (circus-modeline-test--state 'giraffe nil nil '(:failed 2))))
+    (should (eq 'idle (circus-modeline-test--state 'giraffe nil)))))
+
+(ert-deftest circus-modeline-block-has-no-lizard ()
+  (should-not (cl-find "蜴" circus-modeline-animals :key #'cadr :test #'equal))
+  (should (equal (mapconcat #'cadr circus-modeline-animals "") "驴象狗馬猴颈")))
