@@ -1,6 +1,6 @@
 (ns futon3c.circus.trace
   "Per-turn end-to-end trace capture for the Circus (M-winged-serpent,
-  packet T1): one JSONL file per UTC day under *trace-root*, one line per
+  packet T1): one JSONL file per UTC day under (trace-root), one line per
   span end ({\"kind\":\"span\"}) or turn event ({\"kind\":\"event\"}).
 
   The writer is a single lock; a write failure never throws into the
@@ -16,8 +16,24 @@
            [java.time.format DateTimeFormatter]))
 
 (def ^:dynamic *trace-root*
-  "Directory holding the YYYY-MM-DD.jsonl trace files. Tests rebind."
-  "/home/joe/storage/circus-trace")
+  "Directory holding the YYYY-MM-DD.jsonl trace files, when bound. Unbound
+  (nil), see trace-root."
+  nil)
+
+(defonce ^:private test-dir
+  (delay (str (java.nio.file.Files/createTempDirectory
+               "futon3c-circus-trace-"
+               (make-array java.nio.file.attribute.FileAttribute 0)))))
+
+(defn trace-root
+  "*trace-root* when bound; under the test runner (-Dfuton3c.test-run=true,
+  set by the :test aliases) a per-JVM temp dir, so no test writes into the
+  live trace (2027-01-01: the first T1 test runs left turn-hou-fb / \"boom\"
+  lines in ~/storage/circus-trace); otherwise ~/storage/circus-trace."
+  []
+  (or *trace-root*
+      (when (= "true" (System/getProperty "futon3c.test-run")) @test-dir)
+      "/home/joe/storage/circus-trace"))
 
 (def ^:private ts-formatter
   (.. DateTimeFormatter (ofPattern "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
@@ -55,7 +71,7 @@
   Never throws: a failure is counted and swallowed."
   [ms line]
   (try
-    (let [root *trace-root*
+    (let [root (trace-root)
           file (io/file root (str (day-of ms) ".jsonl"))]
       (locking !lock
         (.mkdirs (io/file root))
@@ -91,7 +107,7 @@
   [turn-id]
   (let [now (System/currentTimeMillis)
         key (str "\"turn\":\"" turn-id "\"")
-        files (mapv #(io/file *trace-root* (str (day-of %) ".jsonl"))
+        files (mapv #(io/file (trace-root) (str (day-of %) ".jsonl"))
                     [(- now 86400000) now])]
     (try
       (->> (mapcat #(read-day-lines % key) files)

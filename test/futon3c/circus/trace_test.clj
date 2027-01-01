@@ -247,3 +247,9 @@
       (is (= "serpent" (get span "animal")))
       (is (= "skipped" (get-in span ["detail" "status"])))
       (is (= "turn-serpent-t1" (get-in span ["detail" "requested-by"]))))))
+
+(deftest test-runs-never-write-the-live-trace
+  ;; The :test aliases set -Dfuton3c.test-run=true; an unbound root must then
+  ;; resolve away from ~/storage/circus-trace.
+  (is (= "true" (System/getProperty "futon3c.test-run")))
+  (is (not (str/starts-with? (trace/trace-root) "/home/joe/storage"))))
