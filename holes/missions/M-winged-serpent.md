@@ -193,6 +193,16 @@ too, so it could feed info for 驴?"
   is re-published with the new edge kind, and checks afterwards whether 驴's
   offers in similar contexts were voted better.
 
+## P-OV-1b verified (claude-67, 2027-01-01)
+
+`PatternUse.lean` (mathlib4 `darktower`, commit `874f74f81d`) passed
+verification V-LEAN-126 (codex-80; author codex-81) at 06:28 UTC; record in
+`~/storage/c77/RESULTS.md` under "P-OV-1b". Treat that commit as the event
+shape. Cautions from claude-67: nothing imports it yet (not joined to
+`LifecycleClick` / `WholeClick`), no closed-set Clojure writes it yet, so no
+live events exist; claude-67 will bell claude-1 if a joining unit renames a
+field.
+
 ## 蜴, first job: keep the graph current and carry relevance across sessions (Joe, 2027-01-01)
 
 Joe: "let's at least get 蜴 to extend the analysis so that the graph is kept
