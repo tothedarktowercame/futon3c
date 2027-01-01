@@ -175,7 +175,8 @@ too, so it could feed info for 驴?"
   `edge-kind-order ["why" "how" "co-cited" "rejected-beside"
   "next-in-session"]`). The published graph (sha `df8f0d9c…`) was mined on
   2026-10-24 and has 6,316 edges: next-in-session 3,570, co-cited 1,093,
-  rejected-beside 1,010, why 555, how 88. It has not been re-mined since.
+  rejected-beside 1,010, why 555, how 88. It was not re-mined until 蜴
+  took it over on 2027-01-01 (see "蜴, first job" below; now turn-driven).
   WM co-occurrence would be one more edge kind in that graph ("used together
   in one mission"), not a new mechanism.
 - **Where the edges would come from.** `PatternUse.lean` records per mission
@@ -242,6 +243,66 @@ Two steps, in order:
    keyed by id + hash; the agent's own vote is not a fit judgment).
 
 The WM reading this is later, as Joe says.
+
+## Pattern and memory dataflow (2027-01-01)
+
+Joe: "build some kind of logic and dataflow model dealing with the patterns
+(and indeed, memories) ... there might be some other things that are
+missing!" Survey by kimi-2, report at
+`~/storage/claude-1/pattern-memory-dataflow.md` (file:line for every claim;
+T = 2027-01-01 ~17:45Z). claude-1 checked `pattern_thresholds.clj:5`
+(`session-threshold 3`), the 象 candidate instruction in
+`turn_record.clj:720-726`, `futon3/README-flexiarg.md:280` (promotion is an
+editorial act), the candidate count (7,092 `*.candidates.json`), the last
+onboarding commit (futon3 `a59c721`, 2026-11-11, 81 patterns) and that
+`minus40-store.service` (:7093) is inactive and disabled.
+
+What runs (LIVE) and what does not:
+
+- 象 writes a turn's new-pattern candidates beside the record: LIVE,
+  7,092 files. The only path into `futon3/library` is the manual
+  `onboard_proposed_patterns.py`, last run 2026-11-11. Seven weeks of
+  candidates have no reader.
+- The "3 observations" rule exists as `session-threshold 3` (three
+  sessions) in seven negative-signal rules, approved 2026-12-20. It writes
+  proposals only: 9 open since 2026-12-20, no consumer (E-pattern-monkey
+  item 6 unbuilt).
+- No positive-signal rule exists. `@examples` is in 64 pattern files and no
+  prompt reads it; the witness-line writer is gated off
+  (`pattern_maintenance.clj:11-14`).
+- Library readers are live: prompt text (`http.clj:6037`), the WM catalogue,
+  the SQLite pattern index (rebuilt by a watcher; 1,784 rows at futon3
+  `e63c9a5`), 蜴's graph. The Nov 11 JSON embeddings are a stale fallback.
+- Votes: parsed per turn, in 蜴's graph (1,744 at T), shown to 驴 across
+  sessions. The futon1b feedback path is degraded (200-attestation page
+  limit since 2026-12-13), so two of the seven threshold rules cannot fire.
+- 狗 reads and writes memories through :7093, which is down, so recall is a
+  typed absence and bury fails into receipts. The harness m40 tools reach
+  minus40 by another route and are live.
+- Memory-to-pattern links are prose only, apart from thin PSR/PUR records
+  that selection never reads.
+
+Gaps: proposals → nothing; 象 candidates → nothing since 2026-11-11; no
+positive channel; :7093 down; WM per-pattern learning stated in Lean, not
+coded; votes carry no text hash.
+
+### What 蜴 could take on (proposal, not yet agreed)
+
+1. **Examples from applications that worked.** From applied/adapted votes
+   whose reason says what the pattern changed, keep per pattern a short list
+   of examples (turn, agent, reason), each stamped with the hash of the
+   pattern text at the pass that mined it (the vote itself carries none).
+   They live in 蜴's graph, and 驴's prompt shows at most one per candidate.
+   No library edit.
+2. **Recurring 象 candidates.** Cluster candidates across turns; a cluster
+   seen in 3 sessions (the existing threshold) is written into the library
+   as an `@draft` pattern with its evidence list. A script may write drafts;
+   promotion from draft stays an editorial act by a reader (README-flexiarg
+   :280), and a second seat, not 蜴 and not the proposing agent, does the
+   reading, so Joe is never a required step.
+3. **The proposal consumer** (E-pattern-monkey item 6) is the same shape as
+   2 for revisions: 蜴 turns open proposals into draft edits for a second
+   seat to accept or refuse, with a receipt either way.
 
 ## Material to read before IDENTIFY
 
