@@ -317,6 +317,74 @@
                (conj out (summary-row k (get edges-by-kind k) acc' nodes))))
       out)))
 
+;; ------------------------------------------------------------- turn votes
+;;
+;; Cross-session votes (step 2a): every settled operator turn record's
+;; pattern_use, keyed by pattern. Turn records are turn-*.json under the
+;; :turns dir (NOT *.analysis.json, NOT *.candidates.json); files that parse
+;; to a non-map are skipped. The vote shape mirrors the stored fields:
+;; {"outcome" "text" "rejection_kind" "session" "turn" "at" "agent"
+;;  "offered_with"}. Nothing identifies the pattern TEXT the vote was made
+;; on: neither pattern_use nor pattern_choice carries a sha/hash.
+
+(defn- turn-inputs
+  "Ordered [{:path :rel}] of turn record files under TURNS-DIR."
+  [turns-dir]
+  (let [root (io/file (or turns-dir ""))]
+    (if-not (.isDirectory root)
+      []
+      (into []
+            (comp (filter #(.isFile ^File %))
+                  (filter (fn [^File f]
+                            (let [n (.getName f)]
+                              (and (str/starts-with? n "turn-")
+                                   (str/ends-with? n ".json")
+                                   (not (str/ends-with? n ".analysis.json"))
+                                   (not (str/ends-with? n ".candidates.json"))))))
+                  (map (fn [^File f]
+                         {:path (.getPath f)
+                          :rel (str "turns/" (.getName f))})))
+            (sort-by #(.getPath ^File %) (.listFiles root))))))
+
+(defn- turn-vote-facts
+  "One turn record's vote facts: {:votes [[pid vote] ..]}. Empty when the
+  file is not a settled operator turn with a library pattern_use."
+  [^File f rel mtime ids]
+  (let [d (try (json/parse-string (slurp f) false)
+               (catch Throwable _ nil))]
+    {:rel rel
+     :mtime mtime
+     :votes (if (and (map? d)
+                     (= "operator" (get d "origin")))
+              (let [pu (get d "pattern_use")
+                    pid (get pu "pattern")]
+                (if (and (map? pu) (contains? ids pid))
+                  (let [offered (->> (get-in d ["pattern_choice" "candidate_ids"] [])
+                                     (remove #(= % pid))
+                                     (filter #(contains? ids %))
+                                     vec)]
+                    [[pid {"outcome" (get pu "outcome")
+                           "text" (get pu "text")
+                           "rejection_kind" (get pu "rejection_kind")
+                           "session" (get d "session_id")
+                           "turn" (get d "turn_id")
+                           "at" (or (get pu "at") (get d "created_at"))
+                           "agent" (get d "agent_id")
+                           "offered_with" offered}]])
+                  []))
+              [])}))
+
+(defn- votes-map
+  "Merge per-file vote facts into {pid [vote ..]}, each list sorted by
+  (\"at\", \"turn\")."
+  [turn-facts]
+  (into {}
+        (map (fn [[pid votes]]
+               [pid (vec (sort-by (fn [v] [(str (get v "at"))
+                                           (str (get v "turn"))])
+                                  (map second votes)))]))
+        (group-by first (mapcat :votes (vals turn-facts)))))
+
 ;; ------------------------------------------------------------- state
 
 (defn empty-state
@@ -326,8 +394,9 @@
 
 (defn- build-graph-value
   "Assemble the build_graph-shaped value from parts (string keys, same as
-  the Python's JSON)."
-  [ids edges-by-kind uses records]
+  the Python's JSON), plus \"votes\" (step 2a: not part of the Python
+  comparator fields)."
+  [ids edges-by-kind uses records turn-facts]
   (let [nodes (vec (sort (keys ids)))
         merged (merge-edges edges-by-kind)
         summary (build-summary edges-by-kind nodes)
@@ -358,7 +427,8 @@
                  "in_giant_component" (and (seq xiang)
                                            (= [1] xiang-comps))}
      "uses" uses
-     "edges" merged}))
+     "edges" merged
+     "votes" (votes-map turn-facts)}))
 
 (defn advance
   "One incremental pass. Reads only analyses that are new or whose mtime
@@ -366,7 +436,7 @@
   authored (why/how) and used-together edges from the library and diffs
   directories, which are small. Returns a new state; the graph value is
   under :graph."
-  [state {:keys [batches live library diffs]}]
+  [state {:keys [batches live library diffs turns]}]
   (let [ids (library-ids library)
         inputs (analysis-inputs batches live)
         current (into {} (map (juxt :rel identity)) inputs)
@@ -383,6 +453,20 @@
                                                    fallback-session ids m)))))
                       facts0
                       (vals current))
+        turn-inputs' (turn-inputs turns)
+        turn-current (into {} (map (juxt :rel identity)) turn-inputs')
+        turn-facts0 (into {}
+                          (filter #(contains? turn-current (key %)))
+                          (:turn-facts state))
+        turn-facts (reduce (fn [acc {:keys [rel path]}]
+                             (let [^File f (io/file path)
+                                   m (.lastModified f)]
+                               (if (= m (get-in acc [rel :mtime]))
+                                 acc
+                                 (assoc acc rel
+                                        (turn-vote-facts f rel m ids)))))
+                           turn-facts0
+                           (vals turn-current))
         ordered (vec (sort-by (juxt :group :rel) (vals facts)))
         mined (mined-edge-kinds ordered)
         {ut :edges uses :uses} (applied-diffs diffs ids)
@@ -390,10 +474,15 @@
                              "why" (authored-edges ids why-tokens)
                              "how" (authored-edges ids how-tokens)
                              "used-together" ut)
-        graph (build-graph-value ids edges-by-kind uses (count facts))]
+        graph (build-graph-value ids edges-by-kind uses (count facts)
+                                 turn-facts)]
     (assoc state
            :cursor (into {} (map (fn [[rel f]] [rel (:mtime f)])) facts)
            :facts facts
+           :turn-cursor (into {}
+                              (map (fn [[rel f]] [rel (:mtime f)]))
+                              turn-facts)
+           :turn-facts turn-facts
            :graph graph)))
 
 (defn graph-value

@@ -40,7 +40,9 @@
    :live (str (System/getProperty "user.home")
               "/.emacs-graph/session-turn-analysis")
    :library "/home/joe/code/futon3/library"
-   :diffs "/home/joe/code/storage/operator-turns/pattern-graph-diffs/applied"})
+   :diffs "/home/joe/code/storage/operator-turns/pattern-graph-diffs/applied"
+   :turns (str (System/getProperty "user.home")
+               "/.emacs-graph/session-turn-analysis")})
 
 (def interval-ms
   "One pass every 10 minutes."
@@ -123,6 +125,15 @@
         {:status :refused :kind :serpent/shrunk
          :detail {:records {:was old-records :now new-records}}}
 
+        (and (number? (:votes pin))
+             (< (reduce + 0 (map count (vals (get new-graph "votes" {}))))
+                (:votes pin)))
+        {:status :refused :kind :serpent/shrunk
+         :detail {:votes {:was (:votes pin)
+                          :now (reduce + 0
+                                       (map count
+                                            (vals (get new-graph "votes" {}))))}}}
+
         (seq shrunk-kinds)
         {:status :refused :kind :serpent/shrunk
          :detail {:edges shrunk-kinds}}))))
@@ -176,6 +187,7 @@
                     :edge-count (count edges)
                     :per-kind (per-kind-counts edges)
                     :records (get graph "records")
+                    :votes (reduce + 0 (map count (vals (get graph "votes" {}))))
                     :sha256 sha
                     :published-at (str (java.time.Instant/now))}]
            (.mkdirs gen-dir)

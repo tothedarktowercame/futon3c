@@ -155,3 +155,17 @@
   (is (= serpent/keep-generations (count (generations))))
   (testing "the published generation is always kept"
     (is (.isFile (io/file (:graph-path (publication)))))))
+
+(deftest fewer-votes-than-the-pin-is-refused
+  (let [with-votes (assoc (graph 10 "why" 5)
+                          "votes" {"p/0" [{"outcome" "applied"} {"outcome" "rejected"}]
+                                   "p/1" [{"outcome" "adapted"}]})
+        pub1 (serpent/publish! with-votes)]
+    (is (= :published (:status pub1)))
+    (is (= 3 (:votes (edn/read-string (slurp (:pin-path pub1))))))
+    (let [res (serpent/publish! (assoc (graph 10 "why" 5)
+                                       "votes" {"p/0" [{"outcome" "applied"}]}))]
+      (is (= :refused (:status res)))
+      (is (= :serpent/shrunk (:kind res)))
+      (is (= {:was 3 :now 1} (get-in res [:detail :votes]))))
+    (is (= (:sha256 pub1) (:sha256 (publication))) "publication unchanged")))

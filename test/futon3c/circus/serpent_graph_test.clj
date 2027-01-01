@@ -228,3 +228,107 @@
     (let [s2 (advance* s1)
           py (python-graph *root*)]
       (is (same-graph? (sg/graph-value s2) py)))))
+
+;; ------------------------------------------------------------- step 2a: votes
+
+(defn- add-turn-record!
+  [name {:keys [origin session agent turn-id at pu choice]}]
+  (write! (str "turns/" name)
+          (json/generate-string
+           (merge {"origin" (or origin "operator")
+                   "session_id" session
+                   "agent_id" agent
+                   "turn_id" turn-id
+                   "created_at" at}
+                  (when pu {"pattern_use" pu})
+                  (when choice {"pattern_choice" choice})))))
+
+(defn- vote-fixture!
+  "Three operator votes in two sessions (applied, scope rejection, text
+  rejection), a non-operator record and a list-shaped file."
+  []
+  (flexiarg-tree!)
+  (add-turn-record! "turn-a.json"
+                    {:session "s1" :agent "claude-1" :turn-id "turn-a"
+                     :at "2026-01-01T10:00"
+                     :pu {"pattern" "象/a" "outcome" "applied"
+                          "text" "fit the turn" "at" "2026-01-01T10:01"}
+                     :choice {"candidate_ids" ["象/a" "象/b" "not/in-library"]}})
+  (add-turn-record! "turn-b.json"
+                    {:session "s1" :agent "claude-1" :turn-id "turn-b"
+                     :at "2026-01-01T11:00"
+                     :pu {"pattern" "象/b" "outcome" "rejected"
+                          "text" "wrong scope" "at" "2026-01-01T11:01"}
+                     :choice {"candidate_ids" ["象/a" "象/b"]}})
+  (add-turn-record! "turn-c.json"
+                    {:session "s2" :agent "codex-9" :turn-id "turn-c"
+                     :at "2026-01-02T09:00"
+                     :pu {"pattern" "象/b" "outcome" "rejected"
+                          "rejection_kind" "text"
+                          "text" "the IF misnames the actor"
+                          "at" "2026-01-02T09:01"}
+                     :choice {"candidate_ids" ["象/b" "象/c"]}})
+  (add-turn-record! "turn-d.json"
+                    {:origin "reply" :session "s2" :agent "codex-9"
+                     :turn-id "turn-d" :at "2026-01-02T09:05"
+                     :pu {"pattern" "象/d" "outcome" "applied" "text" "x"}})
+  (write! "turns/turn-list.json" "[1,2,3]"))
+
+(deftest votes-collected-across-sessions-incrementally
+  (vote-fixture!)
+  (let [dirs {:batches (str *root* "/batches")
+              :live (str *root* "/live")
+              :library (str *root* "/library")
+              :diffs (str *root* "/diffs")
+              :turns (str *root* "/turns")}
+        s1 (sg/advance (sg/empty-state) dirs)
+        v1 (get (sg/graph-value s1) "votes")]
+    (testing "two patterns voted on; reply record and list file skipped"
+      (is (= #{"象/a" "象/b"} (set (keys v1)))))
+    (is (= [{"outcome" "applied" "text" "fit the turn" "rejection_kind" nil
+             "session" "s1" "turn" "turn-a" "at" "2026-01-01T10:01"
+             "agent" "claude-1" "offered_with" ["象/b"]}]
+           (get v1 "象/a")))
+    (testing "象/b's two votes sorted by at, both rejection kinds kept"
+      (is (= [{"outcome" "rejected" "text" "wrong scope" "rejection_kind" nil
+               "session" "s1" "turn" "turn-b" "at" "2026-01-01T11:01"
+               "agent" "claude-1" "offered_with" ["象/a"]}
+              {"outcome" "rejected" "text" "the IF misnames the actor"
+               "rejection_kind" "text" "session" "s2" "turn" "turn-c"
+               "at" "2026-01-02T09:01" "agent" "codex-9"
+               "offered_with" ["象/c"]}]
+             (get v1 "象/b"))))
+    (testing "a second pass with a new vote adds only it"
+      (add-turn-record! "turn-e.json"
+                        {:session "s2" :agent "codex-9" :turn-id "turn-e"
+                         :at "2026-01-02T10:00"
+                         :pu {"pattern" "象/a" "outcome" "adapted"
+                              "text" "narrowed" "at" "2026-01-02T10:01"}})
+      (let [s2 (sg/advance s1 dirs)
+            v2 (get (sg/graph-value s2) "votes")]
+        (is (= 2 (count (get v2 "象/a"))))
+        (is (= "adapted" (get-in v2 ["象/a" 1 "outcome"])))
+        (is (= 6 (count (:turn-cursor s2)))
+            "one new file parsed; the five earlier ones cached")))))
+
+(deftest changed-turn-record-replaces-its-vote
+  (vote-fixture!)
+  (let [dirs {:batches (str *root* "/batches") :live (str *root* "/live")
+              :library (str *root* "/library") :diffs (str *root* "/diffs")
+              :turns (str *root* "/turns")}
+        s1 (sg/advance (sg/empty-state) dirs)
+        f (io/file *root* "turns/turn-a.json")]
+    (add-turn-record! "turn-a.json"
+                      {:session "s1" :agent "claude-1" :turn-id "turn-a"
+                       :at "2026-01-01T10:00"
+                       :pu {"pattern" "象/c" "outcome" "obvious"
+                            "text" "already knew" "at" "2026-01-01T10:02"}})
+    (.setLastModified f (+ 5000 (.lastModified f)))
+    (let [s2 (sg/advance s1 dirs)
+          v2 (get (sg/graph-value s2) "votes")]
+      (is (nil? (get v2 "象/a")) "the old vote is gone")
+      (is (= [{"outcome" "obvious" "text" "already knew" "rejection_kind" nil
+               "session" "s1" "turn" "turn-a" "at" "2026-01-01T10:02"
+               "agent" "claude-1" "offered_with" []}]
+             (get v2 "象/c")))
+      (is (= 2 (count (get v2 "象/b"))) "untouched votes unchanged"))))
