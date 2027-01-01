@@ -86,8 +86,31 @@
   (let [dog (get (activity/snapshot) :dog)]
     (is (= :failed (get-in dog [:last-outcome :status])))
     (is (= "dog/bury-error" (get-in dog [:last-outcome :error])))
-    (is (= 1 (count (:recent dog))) "one pair, written by record-failure!")
+    (is (= 1 (count (:recent dog))) "one pair, written when the span ends")
     (is (= false (second (first (:recent dog)))))))
+
+(deftest a-receipt-failure-marks-only-its-own-concurrent-span
+  ;; Span A records a receipt failure while span B (same animal, another
+  ;; thread) is running; B then ends first.  B must end :ok, A :failed.
+  (let [a-failed (promise) b-done (promise) a-go (promise)
+        fa (future (activity/with-activity :dog
+                     @a-go
+                     (activity/record-failure! :dog "dog/bury-error")
+                     (deliver a-failed true)
+                     @b-done))
+        fb (future (activity/with-activity :dog
+                     (deliver a-go true)
+                     @a-failed
+                     :b-ok))]
+    (is (= :b-ok (deref fb 5000 :timeout)))
+    (is (= :ok (get-in (activity/snapshot) [:dog :last-outcome :status]))
+        "B's outcome is not taken over by A's receipt failure")
+    (deliver b-done true)
+    (deref fa 5000 :timeout)
+    (let [dog (get (activity/snapshot) :dog)]
+      (is (= 0 (:in-flight dog)))
+      (is (= [true false] (mapv second (:recent dog))))
+      (is (= :failed (get-in dog [:last-outcome :status]))))))
 
 ;; ---------------------------------------------------------------- wiring
 

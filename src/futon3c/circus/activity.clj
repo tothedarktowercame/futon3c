@@ -32,7 +32,6 @@
    :last-start-ms nil
    :last-end-ms nil
    :last-outcome nil
-   :failed-during? nil
    :recent []})
 
 (defonce ^:private !state
@@ -51,67 +50,70 @@
   [now recent]
   (filterv (fn [[end-ms _]] (>= end-ms (- now window-ms))) recent))
 
+(def ^:dynamic ^:no-doc *span*
+  "The current with-activity span on this thread: an atom holding the
+   receipt failure recorded inside it, or nil.  Thread-local, so a
+   failure in one 狗 span (recall) cannot mark a concurrent 狗 span
+   (use check) as failed, and a new span cannot clear another's."
+  nil)
+
 (defn ^:no-doc start! [animal]
   (swap! !state update animal
          (fn [s]
            (-> (or s (empty-animal))
                (update :in-flight inc)
-               (assoc :last-start-ms (now-ms)
-                      :failed-during? nil))))
+               (assoc :last-start-ms (now-ms)))))
   nil)
 
 (defn record-failure!
   "Record a failure the site reported as a typed receipt rather than a
-   throw. REASON is a short string. Inside a with-activity span the
-   span's outcome becomes :failed; outside one, the failure still lands
-   in :recent and :last-outcome. Never throws."
+   throw. REASON is a short string. Inside a with-activity span on this
+   thread the span's outcome becomes :failed when it ends; outside one,
+   the failure lands in :recent and :last-outcome at once. Never throws."
   [animal reason]
   (try
-    (let [now (now-ms)]
-      (swap! !state update animal
-             (fn [s]
-               (let [s (or s (empty-animal))]
-                 (-> s
-                     (assoc :failed-during? (str reason)
-                            :last-end-ms now
-                            :last-outcome {:status :failed :error (str reason)}
-                            :recent (prune now (conj (:recent s) [now false]))))))))
+    (if-let [span *span*]
+      (reset! span (str reason))
+      (let [now (now-ms)]
+        (swap! !state update animal
+               (fn [s]
+                 (let [s (or s (empty-animal))]
+                   (assoc s
+                          :last-end-ms now
+                          :last-outcome {:status :failed :error (str reason)}
+                          :recent (prune now (conj (:recent s) [now false]))))))))
     (catch Throwable _ nil))
   nil)
 
-(defn ^:no-doc finish! [animal threw? error]
-  (let [now (now-ms)]
+(defn ^:no-doc finish! [animal threw? error span-failure]
+  (let [now (now-ms)
+        ok? (and (not threw?) (nil? span-failure))
+        err (or error span-failure)]
     (swap! !state update animal
            (fn [s]
-             (let [{:keys [failed-during? recent]} s
-                   ok? (and (not threw?) (nil? failed-during?))
-                   err (or error failed-during?)]
-               (-> s
-                   (update :in-flight dec)
-                   (assoc :last-end-ms now
-                          :last-outcome (cond-> {:status (if ok? :ok :failed)}
-                                          err (assoc :error err))
-                          :failed-during? nil
-                          ;; record-failure! already appended this span's
-                          ;; pair; only the plain outcome needs one.
-                          :recent (if failed-during?
-                                    (prune now recent)
-                                    (prune now (conj recent [now ok?])))))))))
+             (-> s
+                 (update :in-flight dec)
+                 (assoc :last-end-ms now
+                        :last-outcome (cond-> {:status (if ok? :ok :failed)}
+                                        err (assoc :error err))
+                        :recent (prune now (conj (:recent s) [now ok?])))))))
   nil)
 
 (defmacro with-activity
   "Run BODY as ANIMAL's work: increment :in-flight on entry, decrement in
    finally, record :ok on normal return or :failed (with the exception
-   message) on throw, then rethrow. Behaviour of BODY is unchanged."
+   message, or a receipt failure recorded inside BODY on this thread) on
+   throw, then rethrow. Behaviour of BODY is unchanged."
   [animal & body]
-  `(let [animal# ~animal]
+  `(let [animal# ~animal
+         span# (atom nil)]
      (start! animal#)
      (try
-       (let [ret# (do ~@body)]
-         (finish! animal# false nil)
+       (let [ret# (binding [*span* span#] ~@body)]
+         (finish! animal# false nil @span#)
          ret#)
        (catch Throwable t#
-         (finish! animal# true (.getMessage t#))
+         (finish! animal# true (.getMessage t#) @span#)
          (throw t#)))))
 
 (defn snapshot
@@ -123,6 +125,5 @@
     (into {}
           (map (fn [[animal s]]
                  [animal (-> s
-                             (dissoc :failed-during?)
                              (update :recent #(prune now %)))]))
           @!state)))
