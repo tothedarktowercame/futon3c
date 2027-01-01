@@ -689,6 +689,9 @@
    (mapv #(file-stamp (io/file root %))
          ["objects.sqlite" "objects.sqlite-wal" "objects"])])
 
+;; One stable monitor per directory protects both caches, even across a
+;; change to the shared store fingerprint while a hash is in progress.
+(defonce ^:private field-run-locks (atom {}))
 ;; dir path -> {:fingerprint fp :result <newest-field-run entry or nil>}
 (defonce ^:private field-run-cache (atom {}))
 ;; [dir path, sha256 of input.edn's bytes] -> logical sha of the input.
@@ -709,24 +712,29 @@
 (defn- field-run-entry
   "newest-field-run's answer for one run directory, or nil.  Uncached."
   [dir]
-  (try
-    (let [manifest (edn/read-string (slurp (io/file dir "manifest.edn")))]
-      (when (and (field-run? manifest)
-                 (:ok? (verify-run dir)))
-        {:run-id (.getName ^java.io.File dir)
-         :focus-sha256 (get-in manifest [:focus-relation-input :content-sha256])
-         :input-sha256 (input-logical-sha dir)}))
-    (catch Exception _ nil)))
+  (let [manifest (edn/read-string (slurp (io/file dir "manifest.edn")))]
+    (when (and (field-run? manifest)
+               (:ok? (verify-run dir)))
+      {:run-id (.getName ^java.io.File dir)
+       :focus-sha256 (get-in manifest [:focus-relation-input :content-sha256])
+       :input-sha256 (input-logical-sha dir)})))
 
 (defn- cached-field-run-entry [root dir]
   (let [path (.getAbsolutePath ^java.io.File dir)
-        fp (run-fingerprint root dir)
-        hit (get @field-run-cache path)]
-    (if (= fp (:fingerprint hit))
-      (:result hit)
-      (let [result (field-run-entry dir)]
-        (swap! field-run-cache assoc path {:fingerprint fp :result result})
-        result))))
+        lock (or (get @field-run-locks path)
+                 (get (swap! field-run-locks update path #(or % (Object.))) path))]
+    (locking lock
+      ;; Recheck after waiting: the run or its object store may have changed.
+      (let [fp (run-fingerprint root dir)
+            hit (get @field-run-cache path)]
+        (if (= fp (:fingerprint hit))
+          (:result hit)
+          (try
+            (let [result (field-run-entry dir)]
+              (swap! field-run-cache assoc path {:fingerprint fp :result result})
+              result)
+            ;; Continue the scan as before, but let the next caller retry.
+            (catch Exception _ nil)))))))
 
 (defn newest-field-run
   "The newest verified run under ROOT whose manifest describes the
@@ -736,7 +744,8 @@
   under verify-run, or nil when none does.  Read-only.
 
   Each directory's answer is cached against a fingerprint of its files and
-  of the object store (run-fingerprint), so repeated calls -- the watcher
+  of the object store (run-fingerprint). Concurrent callers share the
+  computation for a directory, so repeated calls -- the watcher
   asks every cycle -- do not re-verify the run or re-hash its input, which
   took ~25 s of pprint per call on a 3 MB input (2026-11-30)."
   [root]

@@ -12,7 +12,8 @@
             [futon3c.giraffe.object-migration :as object-migration]
             [futon3c.arxana.giraffe-needs :as giraffe-needs]
             [futon3c.circus.operator-focus :as operator-focus]
-            [futon3c.giraffe.tickets :as gt]))
+            [futon3c.giraffe.tickets :as gt])
+  (:import [java.util.concurrent CountDownLatch CyclicBarrier TimeUnit]))
 
 (defn- object-count [root]
   (with-open [c (run-data/connect-objects root false)
@@ -715,6 +716,88 @@
       (is (false? (:ok? (gr/verify-run dir))))
       (is (nil? (gr/newest-field-run root))
           "an edited run no longer verifies, cached answer or not"))))
+
+(defn- concurrent-lookups [root]
+  (let [start (CyclicBarrier. 8)
+        verifying (CountDownLatch. 8)
+        verifies (atom 0)
+        hashes (atom 0)
+        real-verify gr/verify-run
+        real-hash run-data/logical-sha]
+    (with-redefs [gr/verify-run (fn [dir]
+                                 (swap! verifies inc)
+                                 ;; Hold the first miss open for the other callers.
+                                 ;; With one shared computation the bounded wait expires.
+                                 (.countDown verifying)
+                                 (.await verifying 1 TimeUnit/SECONDS)
+                                 (real-verify dir))
+                  run-data/logical-sha
+                  (fn [input]
+                    (swap! hashes inc)
+                    (real-hash input))]
+      (let [calls (mapv (fn [_]
+                          (future
+                            (.await start 10 TimeUnit/SECONDS)
+                            (gr/newest-field-run root)))
+                        (range 8))]
+        {:answers (mapv deref calls)
+         :verifies @verifies
+         :hashes @hashes}))))
+
+(deftest concurrent-newest-field-run-shares-one-computation
+  (let [root (temp-root "concurrent")
+        field (field-run! root)
+        ;; The first SQLite read can create a zero-length WAL and change
+        ;; the fingerprint. Start with a stable store and a cold entry.
+        _ (gr/verify-run (:dir field))
+        {:keys [answers verifies hashes]} (concurrent-lookups root)]
+    (is (= 1 verifies))
+    (is (= 1 hashes))
+    (is (= (repeat 8 (:run-id field)) (map :run-id answers)))))
+
+(deftest newest-field-run-retries-a-failed-hash
+  (let [root (temp-root "retry")
+        field (field-run! root)
+        attempts (atom 0)
+        real-hash run-data/logical-sha]
+    (is (:ok? (gr/verify-run (:dir field))))
+    (with-redefs [run-data/logical-sha
+                  (fn [input]
+                    (when (= 1 (swap! attempts inc))
+                      (throw (ex-info "first hash failed" {})))
+                    (real-hash input))]
+      (is (nil? (gr/newest-field-run root)))
+      (is (= (:run-id field) (:run-id (gr/newest-field-run root))))
+      (is (= 2 @attempts)))))
+
+(deftest concurrent-newest-field-run-matches-uncached-entry
+  (let [root (temp-root "entry")
+        {:keys [dir]} (field-run! root)
+        expected (#'gr/field-run-entry (io/file dir))
+        ;; Change the store fingerprint alone. The entry must be verified
+        ;; again, while the verified input's logical hash remains reusable.
+        db (run-data/object-db root)]
+    (is (some? expected))
+    (is (= expected (gr/newest-field-run root)))
+    (is (.setLastModified db (+ 10000 (.lastModified db))))
+    (let [{:keys [answers verifies hashes]} (concurrent-lookups root)]
+      (is (= (repeat 8 expected) answers))
+      (is (= 1 verifies))
+      (is (zero? hashes)))))
+
+(deftest concurrent-newest-field-run-rehashes-changed-input-once
+  (let [root (temp-root "changed")
+        {:keys [dir run-id]} (field-run! root)
+        before (gr/newest-field-run root)
+        input (assoc (run-data/read-run-file dir "input.edn") :as-of "2026-01-01")]
+    (gr/write-run! {:root root :run-id run-id :adapter-result {:input input}
+                    :pass-output (gp/pass input) :git-sha "fixture"})
+    (is (:ok? (gr/verify-run dir)))
+    (let [{:keys [answers verifies hashes]} (concurrent-lookups root)]
+      (is (= 1 verifies))
+      (is (= 1 hashes))
+      (is (not= (:input-sha256 before) (:input-sha256 (first answers))))
+      (is (= (repeat 8 (run-data/logical-sha input)) (map :input-sha256 answers))))))
 
 (deftest combined-invocation-is-the-single-adapter-construction-path
   (let [reading-root (temp-root "readings")
