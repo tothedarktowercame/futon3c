@@ -231,8 +231,7 @@ Type a colon after it to answer the agent's paragraph with that mark: 🈸:yes."
 ;;; Typing the animals: C-c l opens a menu of the REPL Circus animals.
 ;; Joe (2026-11-11): "set up C-c l as a Hydra similar to C-c ; but just
 ;; allowing me to quickly input 象 (x=xiang), 馬 (m=ma) and so on for the
-;; other animals".  Keys are the pinyin initials; Giraffe has no character
-;; in use, so it is typed as its name.
+;; other animals".  Keys are the pinyin initials.
 
 (defconst xiaoxiang-animal-keys
   '(("l" "驴" "lü, donkey: patterns for operator turns")
@@ -240,7 +239,9 @@ Type a colon after it to answer the agent's paragraph with that mark: 🈸:yes."
     ("g" "狗" "gou, dog: memories for agent turns")
     ("m" "馬" "ma, horse: tensions on agent replies")
     ("h" "猴" "hou, monkey: operator focus")
-    ("j" "Giraffe" "changjinglu, giraffe: tickets and reviews")
+    ;; Joe, 2027-01-01: 颈 (jing, neck), as the mode line already shows it,
+    ;; is the short way to write Giraffe.
+    ("j" "颈" "jing, neck: Giraffe, tickets and reviews")
     ;; Joe, 2026-12-07: "蜴 designates a reptile whose body temperature changes
     ;; and adapts in response to its environment, representing a lizard"; 驴 is
     ;; the lowest gear of the Circus and 蜴 the highest.

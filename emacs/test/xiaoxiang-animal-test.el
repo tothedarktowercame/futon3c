@@ -9,7 +9,7 @@
   (let ((keys (mapcar #'car xiaoxiang-animal-keys))
         (texts (mapcar #'cadr xiaoxiang-animal-keys)))
     (should (equal keys (cl-remove-duplicates keys :test #'equal)))
-    (dolist (a '("驴" "象" "狗" "馬" "猴" "Giraffe" "蜴"))
+    (dolist (a '("驴" "象" "狗" "馬" "猴" "颈" "蜴"))
       (should (member a texts)))
     (should (equal "象" (cadr (assoc "x" xiaoxiang-animal-keys))))
     (should (equal "馬" (cadr (assoc "m" xiaoxiang-animal-keys))))
