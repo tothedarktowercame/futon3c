@@ -230,8 +230,32 @@ FACTS is a list of strings for the tooltip."
                                                 (concat " — " session-mode--analysis-health-detail) ""))))
                         "\nmouse-1: explain the block (C-c l ? c)"))))
 
+(defvar circus-modeline--segment-cache (make-hash-table :test #'equal)
+  "Block strings already built, keyed by everything the block depends on.")
+
+(defvar circus-modeline--segment-cache-epoch nil
+  "The poll and time bucket the cache was built for.")
+
 (defun circus-modeline--segment ()
-  "The block, e.g. \" 驴象狗馬猴颈蜴\"."
+  "The block, built at most once per poll, 5 s and buffer-local state.
+The mode line evaluates this for every window on every redisplay.  Built
+afresh each time it allocated 17,000 conses and 458 strings per call, about
+80% of the desk Emacs's allocation, with a 1.1 s collection every 2-3 s
+(claude-3, 2027-01-01)."
+  (let ((epoch (list circus-modeline--polled-at circus-modeline--error
+                     (floor (float-time) 5))))
+    (unless (equal epoch circus-modeline--segment-cache-epoch)
+      (clrhash circus-modeline--segment-cache)
+      (setq circus-modeline--segment-cache-epoch epoch))
+    (let ((key (list (circus-modeline--xiang-local)
+                     (and (fboundp 'xiang-trace--modeline-segment)
+                          (ignore-errors (xiang-trace--modeline-segment))))))
+      (or (gethash key circus-modeline--segment-cache)
+          (puthash key (circus-modeline--segment-1)
+                   circus-modeline--segment-cache)))))
+
+(defun circus-modeline--segment-1 ()
+  "Build the block, e.g. \" 驴象狗馬猴颈蜴\"."
   (if (and (null circus-modeline--data) circus-modeline--error)
       (propertize " 驴象狗馬猴颈蜴?" 'face '(:foreground "gray45")
                   'help-echo (concat "Circus activity unreadable: " circus-modeline--error))

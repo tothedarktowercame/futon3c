@@ -1,5 +1,6 @@
 ;;; circus-modeline-test.el --- state rules of the Circus block -*- lexical-binding: t; -*-
 (require 'ert)
+(require 'cl-lib)
 (require 'circus-modeline)
 
 (defun circus-modeline-test--state (key data &optional previous-at giraffe)
@@ -51,3 +52,27 @@
   ;; activity key must be one the JVM reports.
   (should (eq 'serpent (nth 4 (cl-find "蜴" circus-modeline-animals :key #'cadr :test #'equal))))
   (should (equal (mapconcat #'cadr circus-modeline-animals "") "驴象狗馬猴颈蜴")))
+
+;; The mode line evaluates the block for every window on every redisplay;
+;; it is built once per poll and buffer state (claude-3, 2027-01-01).
+(ert-deftest circus-modeline-segment-built-once-per-poll ()
+  (let ((circus-modeline--data '((seats ((id . "馬-1") (status . "invoking")))))
+        (circus-modeline--polled-at 1.0)
+        (circus-modeline--error nil)
+        (circus-modeline--segment-cache (make-hash-table :test #'equal))
+        (circus-modeline--segment-cache-epoch nil)
+        (builds 0))
+    (cl-letf* ((build (symbol-function 'circus-modeline--segment-1))
+               ((symbol-function 'circus-modeline--segment-1)
+                (lambda () (setq builds (1+ builds)) (funcall build))))
+      (let ((first (circus-modeline--segment)))
+        (should (eq first (circus-modeline--segment)))
+        (should (= builds 1))
+        (with-temp-buffer
+          (setq-local session-mode--xiang-off t)
+          (circus-modeline--segment)
+          (should (= builds 2)))
+        (setq circus-modeline--polled-at 2.0)
+        (circus-modeline--segment)
+        (should (= builds 3))))))
+
