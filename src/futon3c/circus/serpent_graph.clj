@@ -1,0 +1,403 @@
+(ns futon3c.circus.serpent-graph
+  "蜴 step 1a: incremental miner for the pattern graph.
+
+  Pure Clojure port of scripts/mined_pattern_graph.py's build_graph, with
+  incremental state: `advance` reads only analyses that are new or whose
+  mtime changed since the last pass, keeps the mined per-record facts in
+  state, and re-derives the merged graph. Authored edges (why/how) and
+  used-together edges (applied diffs) are recomputed from the library and
+  diffs directories on every pass -- those inputs are small, so no mtime
+  caching is done for them (a deliberate choice; see the mission brief).
+
+  Out-of-order arrivals: next-in-session edges are re-derived each pass from
+  the per-session turn lists kept in state, sorted by (created_at, rel,
+  cites) exactly as the Python does, so a turn whose created_at is earlier
+  than the session's last mined turn is placed correctly.
+
+  When a file's mtime changes its facts are re-read and REPLACE its old
+  facts, so the old record's evidence disappears from the graph -- the state
+  then equals a full re-mine of the current tree.
+
+  Edge/evidence shapes mirror the Python: keys are string-keyed maps
+  {\"a\" .. \"b\" .. \"kind\" .. \"evidence\" [..]}, merged under
+  (min a b)/(max a b)/kind, evidence appended in input order."
+  (:require [cheshire.core :as json]
+            [clojure.java.io :as io]
+            [clojure.string :as str])
+  (:import [java.io File]))
+
+(def kinds
+  "Edge kinds, strongest first (same order as the Python KINDS)."
+  ["why" "how" "used-together" "co-cited" "rejected-beside" "next-in-session"])
+
+(def ^:private id-in-prose
+  "Python: re.compile(r\"[\\w\\-\\u4e00-\\u9fff]+/[\\w\\-\\u4e00-\\u9fff]+\")
+  with re.UNICODE semantics for \\w."
+  #"(?U)[\w\-\p{IsHan}]+/[\w\-\p{IsHan}]+")
+
+;; ------------------------------------------------------------- library
+
+(defn library-ids
+  "Map of pattern id (path relative to lib, minus .flexiarg) to absolute
+  file path, for every .flexiarg under lib-dir."
+  [lib-dir]
+  (let [root (io/file lib-dir)]
+    (if-not (.isDirectory root)
+      {}
+      (into {}
+            (comp (filter #(.isFile ^File %))
+                  (filter #(str/ends-with? (.getName ^File %) ".flexiarg"))
+                  (map (fn [^File f]
+                         (let [rel (str (.relativize (.toPath root) (.toPath f)))]
+                           [(subs rel 0 (- (count rel) (count ".flexiarg")))
+                            (.getPath f)]))))
+            (file-seq root)))))
+
+(defn- flexiarg-lines [path]
+  (str/split-lines (slurp path)))
+
+(defn- why-tokens
+  "Tokens of @why lines: Python splits line.strip()[4:] on [\\s,\\[\\]]+."
+  [lines]
+  (mapcat (fn [line]
+            (let [s (str/trim line)]
+              (when (str/starts-with? s "@why")
+                (remove str/blank? (str/split (subs s 4) #"[\s,\[\]]+")))))
+          lines))
+
+(defn- how-tokens
+  "Pattern-id citations in @how lines (prose regex findall)."
+  [lines]
+  (mapcat (fn [line]
+            (when (str/starts-with? (str/trim line) "@how")
+              (re-seq id-in-prose line)))
+          lines))
+
+(defn- authored-edges
+  "Vector of {:a :b :ev {\"file\" path}} for one authored kind."
+  [ids token-fn]
+  (into []
+        (comp (map (fn [[pid path]]
+                     (let [tokens (token-fn (flexiarg-lines path))]
+                       (keep (fn [tok]
+                               (when (and (contains? ids tok) (not= tok pid))
+                                 {:a pid :b tok :ev {"file" path}}))
+                             tokens))))
+              cat)
+        (sort ids)))
+
+;; ------------------------------------------------------------- diffs
+
+(defn applied-diffs
+  "Read applied pattern-graph diffs. Returns {:edges [{:a :b :ev}]
+  :uses [{\"pattern\" .. \"run\" ..}]}. One run is one observation: a second
+  file for the same run adds nothing."
+  [directory ids]
+  (let [dir (io/file (or directory ""))]
+    (if-not (.isDirectory dir)
+      {:edges [] :uses []}
+      (let [files (->> (.listFiles dir)
+                       (filter #(.isFile ^File %))
+                       (filter #(str/ends-with? (.getName ^File %) ".json"))
+                       (sort-by #(.getPath ^File %)))]
+        (loop [fs files, seen #{}, edges [], uses []]
+          (if-let [^File f (first fs)]
+            (let [diff (json/parse-string (slurp f) false)]
+              (if (or (not= "pattern-graph-diff-v1" (get diff "schema"))
+                      (contains? seen (get-in diff ["source" "run"])))
+                (recur (rest fs) seen edges uses)
+                (let [es (for [item (get diff "add_edges" [])
+                               :let [a (get item "a") b (get item "b")]
+                               :when (and (not= a b)
+                                          (contains? ids a)
+                                          (contains? ids b))
+                               ev (get item "evidence" [])]
+                           {:a a :b b :ev ev})
+                      us (for [item (get diff "add_uses" [])
+                               :when (contains? ids (get item "pattern"))]
+                           {"pattern" (get item "pattern")
+                            "run" (get-in diff ["source" "run"])
+                            "target" (get-in diff ["source" "target"])
+                            "position" (get item "position")
+                            "wants" (get item "wants" [])})]
+                  (recur (rest fs)
+                         (conj seen (get-in diff ["source" "run"]))
+                         (into edges es)
+                         (into uses us)))))
+            {:edges edges :uses uses}))))))
+
+;; ------------------------------------------------------------- analyses
+
+(defn- analysis-inputs
+  "Ordered [{:path :rel :group :fallback-session}]; batch files first
+  (sorted by path), then live files (sorted by path). Group 0 = batch,
+  1 = live, matching the Python's input order."
+  [batches live]
+  (let [batch-files (let [root (io/file (or batches ""))]
+                      (if (.isDirectory root)
+                        (for [^File d (.listFiles root)
+                              :when (.isDirectory d)
+                              ^File f (.listFiles d)
+                              :when (and (.isFile f)
+                                         (str/ends-with? (.getName f) ".analysis.json"))]
+                          f)
+                        []))
+        live-files (let [root (io/file (or live ""))]
+                     (if (and (seq (or live "")) (.isDirectory root))
+                       (filter (fn [^File f]
+                                 (and (.isFile f)
+                                      (str/starts-with? (.getName f) "turn-")
+                                      (str/ends-with? (.getName f) ".json.analysis.json")))
+                               (.listFiles root))
+                       []))
+        mk (fn [group root]
+             (fn [^File f]
+               {:path (.getPath f)
+                :rel (str (.relativize (.toPath (io/file root)) (.toPath f)))
+                :group group}))
+        batch (map (mk 0 batches) (sort-by #(.getPath ^File %) batch-files))
+        live' (map (fn [m] (update m :rel #(str "live/" %)))
+                   (map (mk 1 live) (sort-by #(.getPath ^File %) live-files)))]
+    (into []
+          (map (fn [m] (assoc m :fallback-session
+                                (first (str/split (:rel m) #"/")))))
+          (concat batch live'))))
+
+(defn- expanduser [s]
+  (if (str/starts-with? s "~")
+    (str (System/getProperty "user.home") (subs s 1))
+    s))
+
+(defn- request-json
+  "The analysis' request file (session_id, created_at); {} when absent."
+  [d ^File analysis-file]
+  (let [p (get d "request_file")]
+    (if (or (nil? p) (str/blank? p))
+      {}
+      (let [p (expanduser p)
+            f (io/file (if (.isAbsolute (io/file p))
+                         p
+                         (str (.getParentFile analysis-file) File/separator p)))]
+        (if (.isFile f)
+          (try (json/parse-string (slurp f) false)
+               (catch Throwable _ {}))
+          {})))))
+
+(defn- pairs
+  "Sorted unique pairs of xs (Python pairs())."
+  [xs]
+  (let [v (vec (sort xs))]
+    (for [i (range (count v))
+          j (range (inc i) (count v))]
+      [(v i) (v j)])))
+
+(defn- analysis-facts
+  "Mined facts for one analysis file: its cited pattern set, expanded
+  rejected-beside evidence, and session placement."
+  [^File f rel group fallback-session ids mtime]
+  (let [d (json/parse-string (slurp f) false)
+        req (request-json d f)
+        cites (java.util.HashSet.)
+        rejected (transient [])]
+    (doseq [s (get d "sentences" [])
+            :let [sid (get s "id")]
+            [k fr] (map-indexed vector (get s "fragments" []))]
+      (let [where (str rel "#" sid "." k)
+            cited (into #{}
+                        (keep #(let [id (get % "id")]
+                                 (when (contains? ids id) id)))
+                        (get fr "pattern_refs" []))
+            rejs (filter #(contains? ids (get % "id"))
+                         (get fr "pattern_rejections" []))]
+        (doseq [c cited] (.add cites c))
+        ;; Python iterates the cited set in hash order; we use sorted order
+        ;; for determinism (evidence is compared as a set per edge).
+        (doseq [r rejs
+                c (sort cited)
+                :when (not= c (get r "id"))]
+          (let [m {:a (get r "id") :b c
+                   :ev {"at" where
+                        "reason" (get r "reason" "")}}]
+            (conj! rejected m)))))
+    {:rel rel
+     :group group
+     :mtime mtime
+     :cites (vec (sort cites))
+     :rejected (persistent! rejected)
+     :session (or (get req "session_id") fallback-session)
+     :created-at (or (get req "created_at") "")}))
+
+;; ------------------------------------------------------------- mining
+
+(defn- mined-edge-kinds
+  "Co-cited, rejected-beside and next-in-session edges from ordered facts,
+  in the Python's append order."
+  [ordered]
+  (let [co-cited (into []
+                       (mapcat (fn [{:keys [rel cites]}]
+                                 (map (fn [[a b]] {:a a :b b :ev {"at" rel}})
+                                      (pairs cites))))
+                       ordered)
+        rejected (into [] (mapcat :rejected) ordered)
+        sessions (group-by :session (filter #(seq (:cites %)) ordered))
+        next-in (into []
+                      (mapcat
+                       (fn [[_session turns]]
+                         (let [ts (vec (sort-by (juxt :created-at :rel :cites)
+                                                turns))]
+                           (mapcat (fn [[t1 t2]]
+                                     (for [x (:cites t1)
+                                           y (:cites t2)
+                                           :when (not= x y)]
+                                       {:a x :b y
+                                        :ev {"at" (str (:rel t1)
+                                                       " -> "
+                                                       (:rel t2))}}))
+                                   (partition 2 1 ts)))))
+                      sessions)]
+    {"co-cited" co-cited
+     "rejected-beside" rejected
+     "next-in-session" next-in}))
+
+(defn- merge-edges
+  "Merge triples under (min a b)/(max a b)/kind, evidence appended in
+  KINDS order then input order; return the sorted vector of edge maps."
+  [edges-by-kind]
+  (let [m (reduce (fn [acc kind]
+                    (reduce (fn [acc {:keys [a b ev]}]
+                              (let [[lo hi] (if (neg? (compare a b)) [a b] [b a])
+                                    k [lo hi kind]]
+                                (update acc k
+                                        (fn [e]
+                                          (if e
+                                            (update e "evidence" conj ev)
+                                            {"a" lo "b" hi "kind" kind
+                                             "evidence" [ev]})))))
+                            acc
+                            (get edges-by-kind kind)))
+                  {}
+                  kinds)]
+    (vec (sort-by (fn [e] [(get e "kind") (get e "a") (get e "b")])
+                  (vals m)))))
+
+;; ------------------------------------------------------------- components
+
+(defn- components
+  "Union-find components of nodes over triples, sorted by descending size.
+  Tie order follows (sort nodes); the Python ties on dict order, so compare
+  components as sets, not by index order."
+  [triples nodes]
+  (let [parent (atom (into {} (map (juxt identity identity)) nodes))]
+    (letfn [(find-root [x]
+              (loop [x x]
+                (let [p (get @parent x x)]
+                  (if (= p x)
+                    x
+                    (recur p)))))]
+      (doseq [{:keys [a b]} triples]
+        (swap! parent assoc (find-root a) (find-root b)))
+      (let [groups (group-by find-root nodes)]
+        (vec (sort-by count #(compare %2 %1) (vals groups)))))))
+
+(defn- summary-row [through kind-triples acc-triples nodes]
+  (let [comps (components acc-triples nodes)
+        n (count (distinct (map (fn [{:keys [a b]}] (sort [a b]))
+                                kind-triples)))]
+    {"through" through
+     "edges" n
+     "giant" (count (first comps))
+     "components" (count comps)
+     "singletons" (count (filter #(= 1 (count %)) comps))}))
+
+(defn- build-summary [edges-by-kind nodes]
+  (loop [ks kinds, acc [], out []]
+    (if-let [k (first ks)]
+      (let [acc' (into acc (get edges-by-kind k))]
+        (recur (rest ks) acc'
+               (conj out (summary-row k (get edges-by-kind k) acc' nodes))))
+      out)))
+
+;; ------------------------------------------------------------- state
+
+(defn empty-state
+  "An empty incremental-miner state for `advance`."
+  []
+  {:cursor {} :facts {} :graph nil})
+
+(defn- build-graph-value
+  "Assemble the build_graph-shaped value from parts (string keys, same as
+  the Python's JSON)."
+  [ids edges-by-kind uses records]
+  (let [nodes (vec (sort (keys ids)))
+        merged (merge-edges edges-by-kind)
+        summary (build-summary edges-by-kind nodes)
+        strong (into []
+                     (mapcat #(get edges-by-kind %))
+                     ["used-together" "co-cited" "rejected-beside"])
+        giant (first (components (into strong
+                                       (concat (get edges-by-kind "why")
+                                               (get edges-by-kind "how")))
+                                 nodes))
+        final-comps (components (reduce into [] (map #(get edges-by-kind %) kinds))
+                                nodes)
+        comp-by-pattern (into {}
+                              (comp (map-indexed (fn [idx comp]
+                                                   (map (fn [p] [p (inc idx)]) comp)))
+                                    cat)
+                              final-comps)
+        xiang (vec (sort (filter #(str/starts-with? % "象/") (keys ids))))
+        xiang-comps (vec (sort (distinct (map comp-by-pattern xiang))))]
+    {"records" records
+     "patterns" (count ids)
+     "pattern_ids" nodes
+     "summary" summary
+     "giant_without_weak_edges" (vec (sort giant))
+     "象_family" {"patterns" xiang
+                 "components" xiang-comps
+                 "giant_component" (when (seq final-comps) 1)
+                 "in_giant_component" (and (seq xiang)
+                                           (= [1] xiang-comps))}
+     "uses" uses
+     "edges" merged}))
+
+(defn advance
+  "One incremental pass. Reads only analyses that are new or whose mtime
+  changed since the last pass (and forgets any that vanished); recomputes
+  authored (why/how) and used-together edges from the library and diffs
+  directories, which are small. Returns a new state; the graph value is
+  under :graph."
+  [state {:keys [batches live library diffs]}]
+  (let [ids (library-ids library)
+        inputs (analysis-inputs batches live)
+        current (into {} (map (juxt :rel identity)) inputs)
+        facts0 (into {}
+                     (filter #(contains? current (key %)))
+                     (:facts state))
+        facts (reduce (fn [acc {:keys [rel path group fallback-session]}]
+                        (let [^File f (io/file path)
+                              m (.lastModified f)]
+                          (if (= m (get-in acc [rel :mtime]))
+                            acc
+                            (assoc acc rel
+                                   (analysis-facts f rel group
+                                                   fallback-session ids m)))))
+                      facts0
+                      (vals current))
+        ordered (vec (sort-by (juxt :group :rel) (vals facts)))
+        mined (mined-edge-kinds ordered)
+        {ut :edges uses :uses} (applied-diffs diffs ids)
+        edges-by-kind (assoc mined
+                             "why" (authored-edges ids why-tokens)
+                             "how" (authored-edges ids how-tokens)
+                             "used-together" ut)
+        graph (build-graph-value ids edges-by-kind uses (count facts))]
+    (assoc state
+           :cursor (into {} (map (fn [[rel f]] [rel (:mtime f)])) facts)
+           :facts facts
+           :graph graph)))
+
+(defn graph-value
+  "The graph value of the last `advance`: the same JSON-shaped map the
+  Python build_graph returns (string keys)."
+  [state]
+  (:graph state))
