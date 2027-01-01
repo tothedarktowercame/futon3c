@@ -506,7 +506,8 @@
                ;; (*request-fn*, prompt-line/*turn-record-store*) onto the
                ;; executor thread, as prompt-line's submit-provider does.
                (bound-fn []
-                 (activity/with-activity :dog
+                 (activity/with-activity :dog {:turn record-id}
+                   (activity/add-detail! {:step "recall"})
                    (try
                      (let [store (let [s (:store opts)] (if (fn? s) (s) s))
                            record (when store (turn-store/read-record store record-id))]
@@ -837,7 +838,8 @@
   (.submit executor
            ^Runnable
            (bound-fn []
-             (activity/with-activity :dog
+             (activity/with-activity :dog {:turn record-id}
+               (activity/add-detail! {:step "use-check"})
                (try
                  (let [store (let [s (:store opts)] (if (fn? s) (s) s))
                        record (when store (turn-store/read-record store record-id))]

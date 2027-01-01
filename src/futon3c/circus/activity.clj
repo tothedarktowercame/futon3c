@@ -18,8 +18,12 @@
      outcome to :failed; called outside a span it still lands in the
      recent window and last-outcome.
 
-   No other state, no timers, no I/O. The HTTP endpoint (packet 3)
-   serialises (snapshot).")
+   No other state, no timers. The only I/O is the per-turn trace: on
+   span end with-activity appends one JSON line via circus.trace
+   (M-winged-serpent packet T1); a trace write failure never throws and
+   is counted under :trace in snapshot. The HTTP endpoint (packet 3)
+   serialises (snapshot)."
+  (:require [futon3c.circus.trace :as trace]))
 
 (def ^:private window-ms
   "How long an (end-ms, ok?) pair stays in :recent: 15 minutes."
@@ -43,18 +47,53 @@
   (reset! !state (into {} (map (fn [a] [a (empty-animal)])) animals))
   nil)
 
-(defn- now-ms [] (System/currentTimeMillis))
+(defn ^:no-doc now-ms [] (System/currentTimeMillis))
 
 (defn- prune
   "Keep only pairs ended within WINDOW-MS of NOW."
   [now recent]
   (filterv (fn [[end-ms _]] (>= end-ms (- now window-ms))) recent))
 
+;; finish! keeps the counters; the trace line is written by with-activity
+;; itself, which alone knows the span's start, context and detail.
+
 (def ^:dynamic ^:no-doc *span*
   "The current with-activity span on this thread: an atom holding the
    receipt failure recorded inside it, or nil.  Thread-local, so a
    failure in one 狗 span (recall) cannot mark a concurrent 狗 span
    (use check) as failed, and a new span cannot clear another's."
+  nil)
+
+(def ^:dynamic ^:no-doc *span-detail*
+  "The current with-activity span's detail map on this thread: an atom
+   the body may merge into with add-detail! (e.g. 驴's pool size, 狗's
+   step). Written as the span line's \"detail\". Thread-local like
+   *span*."
+  nil)
+
+(defn add-detail!
+  "Merge M into the current span's trace detail. Outside a span, a no-op.
+   Never throws."
+  [m]
+  (try
+    (when *span-detail* (swap! *span-detail* merge m))
+    (catch Throwable _ nil))
+  nil)
+
+(defn ^:no-doc write-span-line!
+  "One trace line for an ended span. Never throws."
+  [animal turn start-ms end-ms ok? err detail]
+  (trace/write-line!
+   end-ms
+   {"kind" "span"
+    "animal" (name animal)
+    "turn" (some-> turn str)
+    "start" (trace/iso start-ms)
+    "end" (trace/iso end-ms)
+    "ms" (long (- end-ms start-ms))
+    "outcome" (if ok? "ok" "failed")
+    "failure" err
+    "detail" (or detail {})})
   nil)
 
 (defn ^:no-doc start! [animal]
@@ -103,27 +142,46 @@
   "Run BODY as ANIMAL's work: increment :in-flight on entry, decrement in
    finally, record :ok on normal return or :failed (with the exception
    message, or a receipt failure recorded inside BODY on this thread) on
-   throw, then rethrow. Behaviour of BODY is unchanged."
+   throw, then rethrow. Behaviour of BODY is unchanged.
+
+   (with-activity :lu {:turn id} ...) carries a context map: on span end
+   (ok or failed) one trace line is appended via circus.trace with the
+   turn id, start/end/ms, outcome, failure message, and any detail the
+   body merged with add-detail!."
   [animal & body]
-  `(let [animal# ~animal
-         span# (atom nil)]
-     (start! animal#)
-     (try
-       (let [ret# (binding [*span* span#] ~@body)]
-         (finish! animal# false nil @span#)
-         ret#)
-       (catch Throwable t#
-         (finish! animal# true (.getMessage t#) @span#)
-         (throw t#)))))
+  (let [[ctx body] (if (map? (first body))
+                     [(first body) (rest body)]
+                     [nil body])]
+    `(let [animal# ~animal
+           ctx# ~ctx
+           start-ms# (now-ms)
+           span# (atom nil)
+           detail# (atom {})]
+       (start! animal#)
+       (try
+         (let [ret# (binding [*span* span#
+                              *span-detail* detail#]
+                      ~@body)]
+           (finish! animal# false nil @span#)
+           (write-span-line! animal# (:turn ctx#) start-ms# (now-ms)
+                             (nil? @span#) @span# @detail#)
+           ret#)
+         (catch Throwable t#
+           (finish! animal# true (.getMessage t#) @span#)
+           (write-span-line! animal# (:turn ctx#) start-ms# (now-ms)
+                             false (or (.getMessage t#) @span#) @detail#)
+           (throw t#))))))
 
 (defn snapshot
   "A plain serialisable map of every animal's activity: :in-flight,
    :last-start-ms, :last-end-ms, :last-outcome, and :recent (the [end-ms
-   ok?] pairs of the last 15 minutes)."
+   ok?] pairs of the last 15 minutes). :trace carries the trace writer's
+   swallowed write-failure count."
   []
   (let [now (now-ms)]
-    (into {}
-          (map (fn [[animal s]]
-                 [animal (-> s
-                             (update :recent #(prune now %)))]))
-          @!state)))
+    (assoc (into {}
+                 (map (fn [[animal s]]
+                        [animal (-> s
+                                    (update :recent #(prune now %)))]))
+                 @!state)
+           :trace {:write-failures (trace/write-failure-count)})))

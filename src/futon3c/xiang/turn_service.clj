@@ -51,6 +51,7 @@
             [futon3c.arxana.turn-mention-writer :as mention-writer]
             [futon3c.arxana.xiang-interpretations :as interpretations]
             [futon3c.circus.activity :as activity]
+            [futon3c.circus.trace :as trace]
             [futon3c.circus.hou-store :as hou-store]
             [futon3c.evidence.invoke-preview :as invoke-preview]
             [futon3c.xiang.reply-target :as rt]
@@ -211,6 +212,13 @@
 
 (defn- notify-turn! [svc {:keys [id] :as event}]
   (when-let [record (ts/read-record (cfg svc :store) id)]
+    ;; Trace the raise time; queue wait for an animal = its span start −
+    ;; this event's at (M-winged-serpent packet T1).
+    (trace/write-line! (now-ms svc)
+                       {"kind" "event"
+                        "turn" (str id)
+                        "event" (some-> (:event event) name)
+                        "at" (trace/iso (now-ms svc))})
     (let [event (assoc event :session-id (:session_id record)
                              :agent-id (:agent_id record))]
       (doseq [[key listener] @!turn-listeners]
@@ -599,7 +607,7 @@
     ;; 猴's snapshot takes ~30 s; on the listener thread it delays every
     ;; listener's events (2027-01-01). Whoever scheduled it there, move it.
     (evidence-async! svc #(write-hou-with-retry! svc turn delays))
-  (activity/with-activity :hou
+  (activity/with-activity :hou {:turn (str (:id turn))}
     (let [current (assoc (or (ts/read-record (cfg svc :store) (:id turn)) turn)
                        :id (:id turn))
         out (try

@@ -660,7 +660,7 @@
   later :aligned event may replace quota/timeout up to three attempts; success
   and every non-retryable result remain final. A changed pattern set is read."
   [{:keys [store notify!] :as opts} id]
-  (activity/with-activity :ma
+  (activity/with-activity :ma {:turn (str id)}
     (try
       (let [record (and store (ts/read-record store id))
           lu (when (and record (= "operator" (:origin record)))

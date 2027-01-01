@@ -512,7 +512,7 @@
           (rank-one! opts store other))))))
 
 (defn- rank-one! [opts store id]
-  (activity/with-activity :lu
+  (activity/with-activity :lu {:turn (str id)}
     (let [stage (atom :read-record)]
       (try
       (when-let [record (and (ts/record-id? (str id)) (ts/read-record store (str id)))]
@@ -522,6 +522,11 @@
           (reset! stage :rerank)
           (let [{:keys [ranked source seat ms reason model_outcome rejections_shown votes_shown candidate_ids]}
                 (rerank opts store (str id))
+                _ (activity/add-detail!
+                   {:source (some-> source str)
+                    :pool_n (count (or candidate_ids []))
+                    :votes_shown (count (or votes_shown []))
+                    :model_outcome model_outcome})
                 lu (cond-> {:version 1
                     :at (str (java.time.Instant/now))
                     :ms (long (or ms 0)) :source (str source) :reason reason

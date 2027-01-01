@@ -207,14 +207,20 @@
   "One incremental pass: advance the miner over INPUTS, publish the result
   unless unchanged or refused. Returns the publish! result; on an
   exception returns {:status :failed :error ..} (the activity span has
-  already recorded the failure)."
+  already recorded the failure). TURN-ID, when given, is the turn whose
+  event requested this pass; it lands on the span's trace line."
   ([]
-   (run-once! inputs))
+   (run-once! inputs nil))
   ([input-dirs]
+   (run-once! input-dirs nil))
+  ([input-dirs turn-id]
    (try
-     (activity/with-activity :serpent
-       (let [st (swap! !miner-state sg/advance input-dirs)]
-         (publish! (sg/graph-value st))))
+     (activity/with-activity :serpent {:turn (some-> turn-id str)}
+       (activity/add-detail! {:requested-by (some-> turn-id str)})
+       (let [st (swap! !miner-state sg/advance input-dirs)
+             result (publish! (sg/graph-value st))]
+         (activity/add-detail! {:status (some-> (:status result) name)})
+         result))
      (catch Throwable t
        {:status :failed :error (.getMessage t)}))))
 
@@ -256,7 +262,7 @@
 
 (defn- drain! []
   (loop []
-    (run-once!)
+    (run-once! inputs (:requested-by @!pass))
     (let [[old _] (swap-vals! !pass (fn [st]
                                       (if (:again? st)
                                         (assoc st :again? false)

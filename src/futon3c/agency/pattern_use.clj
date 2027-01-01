@@ -175,7 +175,7 @@
 
 (defn- write-feedback!
   [opts store id delays]
-  (activity/with-activity :hou
+  (activity/with-activity :hou {:turn (str id)}
     (when-let [writer (:feedback-writer opts)]
     (let [record (some-> (turn-store/read-record store (str id)) (assoc :id (str id)))
           configured (:feedback-config opts)

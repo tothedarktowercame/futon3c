@@ -178,7 +178,7 @@
         first-started (promise)
         release (promise)
         done (promise)]
-    (with-redefs [serpent/run-once! (fn []
+    (with-redefs [serpent/run-once! (fn [& _args]
                                       (when (= 1 (swap! calls inc))
                                         (deliver first-started true)
                                         @release)

@@ -13852,6 +13852,12 @@
              (parse-query-params request))]
         (json-response status body))
 
+      (and (= :get method) (= "/api/alpha/circus/trace" uri))
+      (let [{:keys [status body]}
+            (circus-routes/trace-response
+             (:circus-routes config) (parse-query-params request))]
+        (json-response status body))
+
       (and (= :get method) (= "/api/alpha/circus/why-not" uri))
       (let [{:keys [status body]}
             (circus-routes/why-not-response

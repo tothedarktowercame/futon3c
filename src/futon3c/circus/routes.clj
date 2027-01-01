@@ -9,6 +9,7 @@
             [futon3c.circus.activity :as activity]
             [futon3c.circus.chain-record :as chain]
             [futon3c.circus.qa :as qa]
+            [futon3c.circus.trace :as trace]
             [futon3c.giraffe.run :as giraffe]
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as turns]))
@@ -933,6 +934,24 @@
                      (assoc (turns/read-record store head) ::record-id head))))
            (sort-by (comp str :created_at))
            last))))
+
+(defn trace-response
+  "GET /api/alpha/circus/trace?turn=<turn-id>: the event and span trace
+   lines for one turn (M-winged-serpent packet T1), ordered by time.
+   Reads today's and yesterday's trace files only. CFG key
+   :trace-read-fn (default trace/trace-for-turn) for tests."
+  [cfg params]
+  (try
+    (let [turn (get params "turn")]
+      (if (str/blank? turn)
+        {:status 400 :body (json-ready {:error "missing-turn-param"})}
+        {:status 200
+         :body (json-ready
+                {:turn turn
+                 :lines ((or (:trace-read-fn cfg) trace/trace-for-turn) turn)})}))
+    (catch Throwable t
+      (error-response 503 "circus-trace-unavailable"
+                      {:message (.getMessage t)}))))
 
 (defn activity-response
   "GET /api/alpha/circus/activity: the JVM animals' activity snapshot, the
