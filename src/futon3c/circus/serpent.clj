@@ -127,6 +127,27 @@
         {:status :refused :kind :serpent/shrunk
          :detail {:edges shrunk-kinds}}))))
 
+(def keep-generations
+  "Generations kept after a publish, the new one included. Each is a few
+  MB and a pass can publish every interval, so older ones are removed;
+  keeping more than one leaves a reader that resolved the previous
+  pointer a moment ago with a file to read."
+  3)
+
+(defn prune-generations!
+  "Delete all but the newest KEEP generation directories under ROOT-PATH,
+  never CURRENT-SHA's. Returns the names removed."
+  [root-path current-sha keep]
+  (let [dirs (->> (.listFiles (generations-dir root-path))
+                  (filter #(.isDirectory ^java.io.File %))
+                  (sort-by #(- (.lastModified ^java.io.File %))))
+        doomed (->> (drop keep dirs)
+                    (remove #(= current-sha (.getName ^java.io.File %))))]
+    (doseq [^java.io.File d doomed]
+      (doseq [^java.io.File f (reverse (file-seq d))]
+        (.delete f)))
+    (mapv #(.getName ^java.io.File %) doomed)))
+
 (defn publish!
   "Publish GRAPH (a serpent-graph graph value) under ROOT. Returns
   {:status :published :sha256 ..} | {:status :skipped :kind
@@ -166,6 +187,7 @@
                                    :pin-path (.getPath pin-path)
                                    :sha256 sha}))
            {:status :published :sha256 sha
+            :pruned (prune-generations! root-path sha keep-generations)
             :graph-path (.getPath graph-path)
             :pin-path (.getPath pin-path)}))))))
 

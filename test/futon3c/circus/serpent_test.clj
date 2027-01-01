@@ -148,3 +148,10 @@
         (serpent/publish! gb))
       (reset! stop true)
       @reader)))
+
+(deftest old-generations-are-pruned
+  (doseq [n (range 1 6)]
+    (is (= :published (:status (serpent/publish! (graph n "why" n))))))
+  (is (= serpent/keep-generations (count (generations))))
+  (testing "the published generation is always kept"
+    (is (.isFile (io/file (:graph-path (publication)))))))
