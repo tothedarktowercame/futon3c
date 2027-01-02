@@ -155,6 +155,51 @@
            set))
     #{}))
 
+;; One process-table walk per `sample-ms`, shared by every launch probe.
+;; `.descendants` walks all of /proc on each call, so with N probes each
+;; sampling every 20 ms the cost grew as probes x processes: about 5 cores
+;; with ~50 running jobs on 2027-01-02.  Probes now read descendants from a
+;; parent->children map that is rebuilt at most once per interval.
+(defonce ^:private !children-snapshot (atom {:at-ms 0 :children {}}))
+(defonce ^:private children-lock (Object.))
+
+(defn- children-map []
+  (with-open [stream (ProcessHandle/allProcesses)]
+    (reduce (fn [m ^ProcessHandle h]
+              (if-let [^ProcessHandle parent (optional-value (.parent h))]
+                (update m (.pid parent) (fnil conj []) (.pid h))
+                m))
+            {}
+            (iterator-seq (.iterator stream)))))
+
+(defn- shared-children []
+  (let [fresh? #(< (- (System/currentTimeMillis) (:at-ms %)) sample-ms)
+        snap @!children-snapshot]
+    (if (fresh? snap)
+      (:children snap)
+      (locking children-lock
+        (let [snap @!children-snapshot]
+          (if (fresh? snap)
+            (:children snap)
+            ;; Stamp after the walk: a walk can take longer than sample-ms
+            ;; with thousands of processes, and stamping before it would make
+            ;; every waiting probe walk again.
+            (let [children (children-map)]
+              (reset! !children-snapshot
+                      {:at-ms (System/currentTimeMillis) :children children})
+              children)))))))
+
+(defn- shared-descendant-pids
+  "Descendants of ROOT-PID from the shared snapshot (same set `descendant-pids`
+   gives, at most `sample-ms` old)."
+  [root-pid]
+  (let [children (shared-children)]
+    (loop [frontier [(long root-pid)] seen #{}]
+      (if-let [pid (first frontier)]
+        (let [kids (remove seen (get children pid))]
+          (recur (into (subvec frontier 1) kids) (into seen kids)))
+        seen))))
+
 (defn- same-live-process?
   [{:keys [pid started-at]}]
   (when-let [current (process-info pid)]
@@ -587,7 +632,7 @@
       (future
         (loop []
           (when-let [current (get @!probes (str tool-use-id))]
-            (let [new-pids (set/difference (descendant-pids root-pid) baseline)]
+            (let [new-pids (set/difference (shared-descendant-pids root-pid) baseline)]
               (doseq [pid new-pids]
                 (when-let [info (process-info pid)]
                   (swap! (:captured current) assoc pid info)))

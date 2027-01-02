@@ -1,5 +1,5 @@
 (ns futon3c.agency.job-tree-test
-  (:require [clojure.test :refer [deftest is use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [futon3c.agency.job-tree :as jobs])
   (:import [java.lang ProcessHandle]))
 
@@ -181,3 +181,25 @@
                    :command-line "sleep 60 /tmp/inner_w256.clj"}]
     (is (= [child]
            (#'jobs/remote-session-processes #{20} [child unrelated])))))
+
+(deftest shared-descendants-match-a-direct-walk-and-scan-once-per-interval
+  (testing "probes read the same descendants as .descendants, from one shared walk"
+    (let [proc (.start (ProcessBuilder. ^java.util.List ["sh" "-c" "sleep 5 & sleep 5 & wait"]))
+          root (.pid proc)]
+      (try
+        (Thread/sleep 300)
+        (let [direct (#'jobs/descendant-pids root)
+              _ (reset! @#'jobs/!children-snapshot {:at-ms 0 :children {}})
+              shared (#'jobs/shared-descendant-pids root)]
+          (is (= 2 (count direct)))
+          (is (= direct shared)))
+        (let [walks (atom 0)
+              real @#'jobs/children-map]
+          (reset! @#'jobs/!children-snapshot {:at-ms 0 :children {}})
+          (with-redefs [jobs/children-map (fn [] (swap! walks inc) (real))]
+            (dorun (pmap (fn [_] (#'jobs/shared-descendant-pids root)) (range 50))))
+          (is (<= @walks 2) "50 probe reads inside one interval walk the table at most twice"))
+        (finally
+          (.destroyForcibly proc)
+          (doseq [^ProcessHandle h (iterator-seq (.iterator (.descendants proc)))]
+            (.destroyForcibly h)))))))
