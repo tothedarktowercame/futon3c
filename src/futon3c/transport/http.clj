@@ -6004,7 +6004,9 @@
          "  Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
          " — <what it changed, or why you rejected it>\n"
          "If no candidate fits, the line is:\n"
-         "  Pattern choice: none — <why no candidate fits>\n")))
+         "  Pattern choice: none — <why no candidate fits>\n"
+         "After `rejected` or `none` you may end the line with ` 🈘 <the pattern id,"
+         " or words for the pattern, that would have fitted>`.\n")))
 
 (defn- pattern-read-block
   "The header block for a :pattern segment: the pattern's conclusion, IF and THEN

@@ -45,6 +45,42 @@
 (defn- plain-id [v]
   (some-> v str (str/replace #"^~" "") (str/replace #"\?$" "")))
 
+(def ^:dynamic *pattern-library*
+  "Where redirect targets are checked: id a/b names the file a/b.flexiarg
+   under this root (the same layout pattern-maintenance/locator resolves)."
+  "/home/joe/code/futon3/library")
+
+(def ^:private id-token-re
+  ;; The id char class of line-re: family/name, both segments word-like.
+  #"[\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+")
+
+(defn- library-id? [id]
+  (try (.isFile (io/file *pattern-library* (str id ".flexiarg")))
+       (catch Throwable _ false)))
+
+(defn split-redirect
+  "Split captured line text at the first 🈘 (Joe's link-redirect mark,
+   2027-01-02). Returns {:text before} and, when the mark is present,
+   :redirect {:raw after :ids [library ids whose file exists]
+   :missing [id-shaped tokens whose file does not]}. Raw \"none\" is the
+   explicit no-target form. Without the mark there is no :redirect key."
+  [text]
+  (let [text (str text)]
+    (if-let [i (str/index-of text "🈘")]
+      (let [before (str/trim (subs text 0 i))
+            ;; (count "🈘") is 2 UTF-16 units: never split the surrogate pair.
+            raw (str/trim (subs text (+ i (count "🈘"))))]
+        (if (= "none" raw)
+          {:text before :redirect {:raw "none" :ids [] :missing [] :none true}}
+          (let [tokens (->> (re-seq id-token-re raw)
+                            (map #(str/replace % #"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$" ""))
+                            (remove str/blank?) distinct)]
+            {:text before
+             :redirect {:raw raw
+                        :ids (vec (filter library-id? tokens))
+                        :missing (vec (remove library-id? tokens))}})))
+      {:text (str/trim text)})))
+
 (defn- observation-at [record]
   ;; Settlement may be replayed during a bounded catch-up.  The reply timestamp
   ;; is when the agent made the choice/ruling; parser wall-clock time is only a
@@ -54,9 +90,12 @@
 (defn parse-choice-line [reply]
   (some (fn [line]
           (when-let [[_ _label raw text] (re-matches choice-line-re (str/trim line))]
-            {:choice (if (= "none" raw) "none" "pattern")
-             :pattern (when-not (= "none" raw) (plain-id raw))
-             :text (str/trim (str/replace (str text) #"[*_`]+$" ""))}))
+            (let [{:keys [text redirect]}
+                  (split-redirect (str/replace (str text) #"[*_`]+$" ""))]
+              (cond-> {:choice (if (= "none" raw) "none" "pattern")
+                       :pattern (when-not (= "none" raw) (plain-id raw))
+                       :text text}
+                redirect (assoc :redirect redirect)))))
         (reverse (str/split-lines (str reply)))))
 
 (defn parse-line
@@ -65,11 +104,14 @@
   [reply]
   (some (fn [line]
           (when-let [[_ _label id raw-outcome text] (re-matches line-re (str/trim line))]
-            (let [text-fault? (str/ends-with? raw-outcome "(text)")]
+            (let [text-fault? (str/ends-with? raw-outcome "(text)")
+                  {:keys [text redirect]}
+                  (split-redirect (str/replace (str text) #"[*_`]+$" ""))]
               (cond-> {:pattern id
                        :outcome (if text-fault? "rejected" raw-outcome)
-                       :text (str/trim (str/replace (str text) #"[*_`]+$" ""))}
-                text-fault? (assoc :rejection_kind "text")))))
+                       :text text}
+                text-fault? (assoc :rejection_kind "text")
+                redirect (assoc :redirect redirect)))))
         (reverse (str/split-lines (str reply)))))
 
 (defn shown-pick
@@ -90,8 +132,9 @@
     (let [explicit (parse-choice-line (:reply_text record))
           verdict (parse-line (:reply_text record))
           line (or explicit
-                   (when verdict {:choice "pattern" :pattern (:pattern verdict)
-                                  :text (:text verdict)}))
+                   (when verdict (cond-> {:choice "pattern" :pattern (:pattern verdict)
+                                          :text (:text verdict)}
+                                   (:redirect verdict) (assoc :redirect (:redirect verdict)))))
           line-source (if explicit "line" "verdict")
           candidate-ids (vec (keep #(some-> % :pattern plain-id)
                                    (:shown_candidates render)))
@@ -101,8 +144,9 @@
         (nil? line) (assoc base :source "no-line")
         (and (= "pattern" (:choice line))
              (not (some #{(:pattern line)} candidate-ids)))
-        (assoc base :source "not-candidate" :choice "pattern"
-               :pattern (:pattern line) :text (:text line))
+        (cond-> (assoc base :source "not-candidate" :choice "pattern"
+                       :pattern (:pattern line) :text (:text line))
+          (:redirect line) (assoc :redirect (:redirect line)))
         :else (merge base line {:source line-source})))))
 
 (defn use-for
@@ -132,11 +176,13 @@
 
         (and line (= pattern (plain-id (:pattern line))))
         (cond-> (assoc base :source "line" :outcome (:outcome line) :text (:text line))
-          (:rejection_kind line) (assoc :rejection_kind (:rejection_kind line)))
+          (:rejection_kind line) (assoc :rejection_kind (:rejection_kind line))
+          (:redirect line) (assoc :redirect (:redirect line)))
 
         line
-        (assoc base :source "line-other-pattern" :line_pattern (:pattern line)
-               :outcome (:outcome line) :text (:text line))
+        (cond-> (assoc base :source "line-other-pattern" :line_pattern (:pattern line)
+                :outcome (:outcome line) :text (:text line))
+          (:redirect line) (assoc :redirect (:redirect line)))
 
         (str/includes? reply pattern)
         (assoc base :source "named")

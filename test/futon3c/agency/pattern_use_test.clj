@@ -1,5 +1,6 @@
 (ns futon3c.agency.pattern-use-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
             [futon3c.agency.pattern-maintenance :as maintenance]
             [futon3c.agency.pattern-use :as pattern-use]
             [futon3c.agency.prompt-line :as prompt-line]
@@ -226,3 +227,98 @@
                     [{:pattern "x/one"} {:pattern "x/two"}])]
     (is (= "line" (:source (pattern-use/choice-for r))))
     (is (= "x/two" (:pattern (pattern-use/use-for r))))))
+
+(defn- temp-library []
+  (let [dir (str (java.nio.file.Files/createTempDirectory
+                  "pattern-library-" (make-array java.nio.file.attribute.FileAttribute 0)))]
+    (io/make-parents (io/file dir "process-coherence/status-refresh-before-work.flexiarg"))
+    (spit (io/file dir "process-coherence/status-refresh-before-work.flexiarg")
+          "@arg status-refresh-before-work\n")
+    (io/file dir)))
+
+(deftest the-redirect-mark-splits-off-the-line-text
+  (let [library (temp-library)]
+    (binding [pattern-use/*pattern-library* (.getPath library)]
+      (testing "Joe's five examples"
+        (is (= {:pattern "apparatus/fix-order-with-behaviour-spec"
+                :outcome "rejected"
+                :text "the turn asks where the mission stands"
+                :redirect {:raw "process-coherence/status-refresh-before-work"
+                           :ids ["process-coherence/status-refresh-before-work"]
+                           :missing []}}
+               (pattern-use/parse-line
+                "Pattern apparatus/fix-order-with-behaviour-spec: rejected — the turn asks where the mission stands 🈘 process-coherence/status-refresh-before-work")))
+        (is (= {:pattern "apparatus/fix-order-with-behaviour-spec"
+                :outcome "rejected"
+                :text "turn asks for status"
+                :redirect {:raw "a status-update pattern, like a morning brief"
+                           :ids [] :missing []}}
+               (pattern-use/parse-line
+                "Pattern apparatus/fix-order-with-behaviour-spec: rejected — turn asks for status 🈘 a status-update pattern, like a morning brief")))
+        (is (= {:choice "none" :pattern nil
+                :text "no candidate is about status"
+                :redirect {:raw "process-coherence/status-refresh-before-work"
+                           :ids ["process-coherence/status-refresh-before-work"]
+                           :missing []}}
+               (pattern-use/parse-choice-line
+                "Pattern choice: none — no candidate is about status 🈘 process-coherence/status-refresh-before-work")))
+        (is (= {:choice "none" :pattern nil
+                :text "nothing fits"
+                :redirect {:raw "none" :ids [] :missing [] :none true}}
+               (pattern-use/parse-choice-line
+                "Pattern choice: none — nothing fits 🈘 none")))
+        (is (= {:pattern "foo/bar" :outcome "applied" :text "did it"}
+               (pattern-use/parse-line "Pattern foo/bar: applied — did it"))
+            "no mark: the record is unchanged"))
+      (testing "the mark is parsed the same way on an applied line"
+        (is (= {:pattern "foo/bar" :outcome "applied" :text "did it"
+                :redirect {:raw "process-coherence/status-refresh-before-work"
+                           :ids ["process-coherence/status-refresh-before-work"]
+                           :missing []}}
+               (pattern-use/parse-line
+                "Pattern foo/bar: applied — did it 🈘 process-coherence/status-refresh-before-work"))))
+      (testing "an id-shaped target whose file is missing is a red link"
+        (is (= {:raw "library-coherence/no-such-pattern"
+                :ids [] :missing ["library-coherence/no-such-pattern"]}
+               (:redirect (pattern-use/parse-line
+                           "Pattern foo/bar: rejected — off 🈘 library-coherence/no-such-pattern")))))
+      (testing "ids and red links may mix with plain words"
+        (is (= {:raw "something like process-coherence/status-refresh-before-work or library-coherence/no-such-pattern"
+                :ids ["process-coherence/status-refresh-before-work"]
+                :missing ["library-coherence/no-such-pattern"]}
+               (:redirect (pattern-use/parse-line
+                           "Pattern foo/bar: rejected — off 🈘 something like process-coherence/status-refresh-before-work or library-coherence/no-such-pattern"))))))))
+
+(deftest the-redirect-rides-onto-the-stored-record
+  (let [store (temp-store)
+        library (temp-library)
+        reply (str "Pattern apparatus/fix-order-with-behaviour-spec: rejected — "
+                   "the turn asks where the mission stands 🈘 "
+                   "process-coherence/status-refresh-before-work")]
+    (turn-store/write-record-id!
+     store "turn-redirect"
+     (assoc-in (record "apparatus/fix-order-with-behaviour-spec" reply)
+               [:proposed_patterns 0 :shown_candidates]
+               [{:pattern "apparatus/fix-order-with-behaviour-spec" :sha256 "a"}]))
+    (binding [pattern-use/*pattern-library* (.getPath library)]
+      (pattern-use/settle! store "turn-redirect"))
+    (let [saved (turn-store/read-record store "turn-redirect")]
+      (is (= {:raw "process-coherence/status-refresh-before-work"
+              :ids ["process-coherence/status-refresh-before-work"]
+              :missing []}
+             (get-in saved [:pattern_use :redirect])))
+      (is (= "the turn asks where the mission stands"
+             (get-in saved [:pattern_use :text])))
+      (is (= (get-in saved [:pattern_use :redirect])
+             (get-in saved [:pattern_choice :redirect]))
+          "the choice observation carries the same redirect"))))
+
+(deftest the-prompt-block-mentions-the-mark-once
+  (let [block (try (require 'futon3c.transport.http)
+                   (let [f @(ns-resolve 'futon3c.transport.http
+                                        'pattern-choice-block)]
+                     (f [{:pattern "x/y" :title "t" :conclusion "c"}]))
+                   (catch Throwable t
+                     (throw (ex-info "http block unavailable"
+                                     {:cause (.getMessage t)}))))]
+    (is (= 1 (count (re-seq #"🈘" (str block)))))))
