@@ -61,6 +61,8 @@
    :constrain :creates     ; an operator rule, said plainly: promulgated at once
    :propose :creates       ; a proposal: in force only when a commit carries it out
    :delegate :creates      ; a request to another agent: an expectation, not a debt
+   :request-help :creates  ; ㊡ a request to the helpdesk (bug, process fix, missing
+                           ; pattern): open until the helpdesk answers it
    :offer :creates         ; 🈸 paragraphs in a reply, with options
    :accept :creates        ; "yes [N]": an agreement, if an offer was visible
    :promise :creates       ; a debt: author owes beneficiary by deadline

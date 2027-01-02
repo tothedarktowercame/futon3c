@@ -743,3 +743,35 @@
   (is (= [] (ta/quoted-targets "(\"yes\") too short")))
   (is (nil? (ta/quoted-targets "No bracket, but \"a quoted phrase here\".")))
   (is (= [] (ta/quoted-targets "(order of work) 1. \"a quoted phrase here\""))))
+
+(deftest help-mark-paragraphs-declare-request-help-acts
+  (let [operator-record {:origin "operator" :agent_id "claude-1" :session_id "s"
+                         :turn_id "t-op" :created_at "2027-01-02T00:00:00Z"
+                         :source_text "ordinary paragraph\n\n㊡ (missing pattern) nothing offered is about bug triage\nanother line of the same paragraph"}
+        agent-record {:origin "agent" :agent_id "claude-2" :session_id "s"
+                      :turn_id "t-ag" :created_at "2027-01-02T00:00:00Z"
+                      :reply_at "2027-01-02T00:01:00Z"}
+        no-reading {:sentences []}]
+    (testing "an operator paragraph opening with ㊡ is a declared request-help act"
+      (let [acts (ta/turn->acts operator-record no-reading "" [])
+            help (filter #(= :request-help (:kind %)) acts)]
+        (is (= 1 (count help)))
+        (is (= "t-op-o-0" (:id (first help))) "operator help-act namespace")
+        (is (= "operator" (:author (first help))))
+        (is (= "㊡" (:mark (first help))))
+        (is (= "claude-1" (:to (first help))))))
+    (testing "an agent reply paragraph opening with ㊡ is a request-help act"
+      (let [acts (ta/turn->acts agent-record no-reading
+                                "㊡ (missing pattern) please source a bug-triage pattern" [])
+            help (filter #(= :request-help (:kind %)) acts)]
+        (is (= 1 (count help)))
+        (is (= "claude-2" (:author (first help))))
+        (is (= "㊡" (:mark (first help))))))
+    (testing "other marks on operator text are still read from content only"
+      (let [acts (ta/turn->acts (assoc operator-record
+                                       :source_text "㊭ we could try this")
+                                no-reading "" [])]
+        (is (empty? (filter #(= :propose (:kind %)) acts))
+            "no declared act without the labeller's reading")))
+    (testing "request-help is a creating kind in the kernel"
+      (is (= :creates (lx/kinds :request-help))))))

@@ -16,7 +16,11 @@
      (futon3c.xiang.turn-record/reply-marks), the mark declaring the kind.
      🈸 is :offer when the paragraph enumerates numbered options, else
      :ask-action;
-   - the happened note's commits: one :commit act each.
+   - the happened note's commits: one :commit act each;
+   - the operator's own ㊡ paragraphs: declared, one :request-help act each
+     (R4b-1). Every other operator mark is read from content by the
+     labeller; ㊡ alone is declared so a helpdesk request never depends
+     on the reading lottery.
 
    Links are stated only from explicit evidence: an approve fragment in
    the operator's turn becomes an :accept targeting the offer in the
@@ -141,6 +145,27 @@
           (assoc paragraph :id (str (or base (:turn_id record)) "-r-" idx)))
         (range)
         (turn-record/reply-marks reply-text)))
+
+(defn- operator-help-acts
+  "Declared ㊡ paragraphs of the operator's own text (R4b-1). Every other
+   operator mark is read from content by the labeller (fragment-acts);
+   ㊡ alone is declared, as agents' marks are, because a helpdesk request
+   must not depend on the reading lottery. Only operator-origin records
+   and only ㊡ paragraphs become acts here."
+  [record base]
+  (when (= "operator" (:origin record))
+    (vec (keep-indexed (fn [idx {:keys [intent mark text]}]
+                         (when (= "request-help" intent)
+                           {:id (str base "-o-" idx)
+                            :kind :request-help
+                            :mark (some-> mark name)
+                            :author "operator"
+                            :at (:created_at record)
+                            :to (:agent_id record)
+                            :agent (:agent_id record) :session (:session_id record)
+                            :turn (:turn_id record)
+                            :text text}))
+                       (turn-record/reply-marks (:source_text record))))))
 
 (defn reply-paragraphs
   "Every marked paragraph of REPLY-TEXT, including annotator-only gist and
@@ -327,7 +352,9 @@
                        carries-out (->> (mapv #(assoc % :carries-out carries-out))))]
      (with-meta (mapv stamp-act
                       (map #(assoc % :record record-id)
-                           (concat (when bell [bell]) frag-acts reply-acts commit-acts)))
+                           (concat (when bell [bell]) frag-acts
+                                   (operator-help-acts record base)
+                                   reply-acts commit-acts)))
        {:skipped (+ frag-skipped reply-skipped)}))))
 
 ;; ---------------------------------------------------------------------------

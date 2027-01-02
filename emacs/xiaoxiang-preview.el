@@ -20,7 +20,7 @@
 
 ;; BEGIN GENERATED INTENT-VOCABULARY/V1
 (defconst xiaoxiang-preview-marks
-  '(("gist" . "㊥") ("propose" . "㊭") ("approve" . "㊣") ("disagree" . "🈚") ("qualify" . "㊟") ("explain" . "🈖") ("clarify" . "🈯") ("report" . "㊢") ("report-problem" . "㊩") ("verify" . "㊬") ("retract" . "🈹") ("withdraw" . "🈡") ("unresolved" . "🈳") ("constrain" . "🈲") ("ask-action" . "🈸") ("delegate" . "㊯") ("prioritize" . "㊝") ("collect" . "㊮") ("extend" . "🈕") ("continue" . "🈰") ("defer" . "🈝") ("redirect" . "🈘") ("explore" . "㊫"))
+  '(("gist" . "㊥") ("propose" . "㊭") ("approve" . "㊣") ("disagree" . "🈚") ("qualify" . "㊟") ("explain" . "🈖") ("clarify" . "🈯") ("report" . "㊢") ("report-problem" . "㊩") ("verify" . "㊬") ("retract" . "🈹") ("withdraw" . "🈡") ("unresolved" . "🈳") ("constrain" . "🈲") ("ask-action" . "🈸") ("delegate" . "㊯") ("prioritize" . "㊝") ("collect" . "㊮") ("extend" . "🈕") ("continue" . "🈰") ("defer" . "🈝") ("redirect" . "🈘") ("request-help" . "㊡") ("explore" . "㊫"))
   "Generated from intent-vocabulary/v1; do not edit this region.")
 ;; END GENERATED INTENT-VOCABULARY/V1
 

@@ -23,4 +23,5 @@
   {:id "continue" :mark "🈰" :gloss "continue"}
   {:id "defer" :mark "🈝" :gloss "defer"}
   {:id "redirect" :mark "🈘" :gloss "redirect"}
+  {:id "request-help" :mark "㊡" :gloss "request-help (helpdesk: bug, process fix, missing pattern)"}
   {:id "explore" :mark "㊫" :gloss "explore"}]}

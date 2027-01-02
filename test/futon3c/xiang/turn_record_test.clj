@@ -440,3 +440,10 @@
                              (keep-indexed #(when (= \Q %2) %1) elided)
                              (repeat nil))]
         (is (:quote? (tr/map-elided-range text [start (+ start 5)])))))))
+
+(deftest the-help-mark-is-read-with-its-intent-and-stage
+  (let [marks (tr/reply-marks "㊡ (bug) the launcher ignores the flag\n\nplain prose")]
+    (is (= 1 (count marks)))
+    (is (= "request-help" (:intent (first marks))))
+    (is (= "perceive" (:stage (first marks))))
+    (is (= "㊡" (:mark (first marks))))))

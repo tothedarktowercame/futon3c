@@ -773,7 +773,11 @@
    ["㊭" "propose" "select"] ["㊝" "prioritize" "select"] ["🈘" "redirect" "select"]
    ["🈝" "defer" "select"] ["㊯" "delegate" "select"] ["🈡" "withdraw" "select"]
    ["🈸" "ask-action" "act"] ["🈰" "continue" "act"] ["㊬" "verify" "act"]
-   ["㊥" "gist" "annotator"] ["🈳" "unresolved" "annotator"]])
+   ["㊥" "gist" "annotator"] ["🈳" "unresolved" "annotator"]
+   ;; R4b-1 (Joe, 2027-01-02): ㊡ steps outside the dialogue to the helpdesk —
+   ;; a bug report, a process fix or a missing pattern. Stage follows its
+   ;; nearest neighbour ㊩ report-problem.
+   ["㊡" "request-help" "perceive"]])
 
 (def ^:private mark-table (into {} (map (fn [[m i s]] [m {:intent i :stage s}]) proforma-marks)))
 
