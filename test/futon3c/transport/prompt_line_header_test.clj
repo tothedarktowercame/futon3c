@@ -288,10 +288,12 @@
          header
          (str "End your reply with exactly one fixed-form line.\n"
               "If you chose a candidate, the line is:\n"
-              "  Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
-              " — <what it changed, or why you rejected it>\n"
+              "  Pattern <chosen-id>: <outcome> — <what it changed, or why you rejected it>,"
+              " where <outcome> is ㊣ applied, 🈕 adapted (extended), ㊟ adapted (qualified),"
+              " 🈚 rejected, ㊩ rejected (text), or 🈰 obvious (the words also parse)\n"
               "If no candidate fits, the line is:\n"
-              "  Pattern choice: none — <why no candidate fits>\n")))
+              "  Pattern choice: <㊡ none fits, please source one | 🈚 none fits, none"
+              " needed> — <why no candidate fits>\n")))
     (is (not (str/includes? header "Pattern choice: <candidate-id>")))))
 
 (deftest three-ranked-cards-and-none-are-presented
