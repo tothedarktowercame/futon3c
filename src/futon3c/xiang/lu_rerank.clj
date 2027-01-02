@@ -83,6 +83,7 @@
       (cond-> {:edges (vec (:edges parsed))}
         (:votes parsed) (assoc :votes (stringify-keys* (:votes parsed)))
         (:redirects parsed) (assoc :redirects (stringify-keys* (:redirects parsed)))
+        (:standings parsed) (assoc :standings (stringify-keys* (:standings parsed)))
         (:pattern_ids parsed) (assoc :pattern_ids (vec (map str (:pattern_ids parsed))))))
     (catch Throwable _ nil)))
 
@@ -233,6 +234,57 @@
                                       (map #(get % "to") (get by-from pid)))
                                     pool))))))))
 
+;; ------------------------------------------------------------- standings
+;;
+;; M-winged-serpent O1b: the published graph carries "standings" (蜴 O1a)
+;; — counts of past agent rulings per pattern. Display only: the pool and
+;; every score stay as they were. Whether standings should weight the
+;; choice is pilot S4's question.
+
+(def max-standing-lines
+  "At most this many standing lines in the prompt overall."
+  12)
+
+(defn operator-intent-kinds
+  "This turn's operator intent kinds (its acts' kinds), in act order;
+  nil when the record carries no operator acts at ranking time."
+  [record]
+  (not-empty
+   (distinct
+    (keep (fn [a]
+            (when (and (map? a) (= "operator" (:author a)))
+              (:kind a)))
+          (:acts record)))))
+
+(defn standing-lines
+  "One standing line per pooled candidate that has any standing
+  (fit+reject >= 1), in pool order, at most max-standing-lines.
+  INTENT-KINDS: this turn's operator intent kinds (operator-intent-kinds);
+  when nil, overall counts only — never an invented context. STANDINGS is
+  the graph's :standings map with string keys. Returns [{:pattern
+  :line}]."
+  [standings pool intent-kinds]
+  (vec
+   (take max-standing-lines
+         (keep (fn [pid]
+                 (when-let [s (get standings pid)]
+                   (let [f (long (get s "fit" 0))
+                         r (long (get s "reject" 0))
+                         t (long (get s "text_fault" 0))]
+                     (when (pos? (+ f r))
+                       {:pattern pid
+                        :line (str "- " pid ": fit " f ", rejected " r
+                                   (when (pos? t) (str ", text faults " t))
+                                   (apply str
+                                          (keep (fn [k]
+                                                  (when-let [c (get-in s ["by_context" k])]
+                                                    (str "; in " k " turns fit "
+                                                         (long (get c "fit" 0))
+                                                         ", rejected "
+                                                         (long (get c "reject" 0)))))
+                                                intent-kinds)))}))))
+               pool))))
+
 (def seed-turn-limit 8)
 ;; A turn's stored occurrences change only when 馬 re-reads it, and that
 ;; changes its record (:pattern_verdicts :at, :pattern_occurrences). Without
@@ -379,6 +431,8 @@
   ([source-text pool rejections votes]
    (prompt-for source-text pool rejections votes nil))
   ([source-text pool rejections votes redirects]
+   (prompt-for source-text pool rejections votes redirects nil))
+  ([source-text pool rejections votes redirects standings]
   (str
    "A reranking task. You write one JSON reply; nothing else.\n\n"
    "Below are candidate patterns and one operator turn. Rank the SIX "
@@ -412,6 +466,14 @@
           "this turn if the turn is alike. Never drop a candidate only "
           "because of a redirect.\n"
           (str/join "\n" (map :line redirects))
+          "\n\n"))
+   (when (seq standings)
+     (str "What past agents ruled on each candidate (counts only). "
+          "Agents rate their own fits generously: a blind reader agreed "
+          "with 17 of 69 fits but 18 of 20 rejections, so weigh "
+          "rejections more than fits. Never drop a candidate for its "
+          "counts alone.\n"
+          (str/join "\n" (map :line standings))
           "\n\n"))
    (str/join "\n\n" (mapv candidate-block pool))
    "\n\nReply with strict JSON only, an array of at most 6 objects in ranked order:\n"
@@ -485,11 +547,14 @@
                                                (:session_id record)
                                                (set (:pattern_ids graph))))
           pool (vec (concat pool redirect-added))
+          standings (when-not (pattern-use/off?)
+                      (standing-lines (:standings graph) pool
+                                      (operator-intent-kinds record)))
           t0 (System/nanoTime)
           {reply :result served-by :seat}
           (when (and (:ask opts) (seq pool))
             (try (wa/call-reader (:ask opts) {:seat (:seat opts)
-                                              :prompt (prompt-for source-text pool rejections votes redirects)
+                                              :prompt (prompt-for source-text pool rejections votes redirects standings)
                                               :timeout-ms (:timeout-ms opts)})
                  (catch Throwable t
                    (throw (ex-info "ask-failed" {:reason (.getMessage t)})))))
@@ -503,7 +568,8 @@
               (seq rejections) (assoc :rejections_shown (mapv :pattern rejections))
               (seq votes) (assoc :votes_shown (mapv :pattern votes))
               (seq redirects) (assoc :redirects_shown (mapv :redirect redirects))
-              (seq redirect-added) (assoc :redirect_added redirect-added))
+              (seq redirect-added) (assoc :redirect_added redirect-added)
+              (seq standings) (assoc :standings_shown (mapv :pattern standings)))
             {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                        (embedding-top source-text (:keep opts))))
              :source "embedding-fallback" :ms ms
@@ -623,7 +689,7 @@
                    (not (str/blank? (str (or (:source_text record) ""))))
                    (not (:lu_ranked record)))
           (reset! stage :rerank)
-          (let [{:keys [ranked source seat ms reason model_outcome rejections_shown votes_shown redirects_shown redirect_added candidate_ids]}
+          (let [{:keys [ranked source seat ms reason model_outcome rejections_shown votes_shown redirects_shown redirect_added standings_shown candidate_ids]}
                 (rerank opts store (str id))
                 _ (activity/add-detail!
                    {:source (some-> source str)
@@ -641,7 +707,8 @@
                      (seq rejections_shown) (assoc :rejections_shown rejections_shown)
                      (seq votes_shown) (assoc :votes_shown votes_shown)
                      (seq redirects_shown) (assoc :redirects_shown redirects_shown)
-                     (seq redirect_added) (assoc :redirect_added redirect_added))]
+                     (seq redirect_added) (assoc :redirect_added redirect_added)
+                     (seq standings_shown) (assoc :standings_shown standings_shown))]
             (reset! stage :store-ranked)
             (ts/update-record! store (str id)
                                #(-> %

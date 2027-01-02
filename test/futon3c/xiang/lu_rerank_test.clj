@@ -732,3 +732,92 @@
                                "- q/a: rejected by kimi-2 on 2027-01-02 for a turn about vocab; wanted q/w"))
             (is (str/includes? @seen "--- pattern q/w")
                 "the added wanted pattern is a full candidate")))))))
+
+;; ------------------------------------------------------------- O1b: standings
+
+(defn- standing
+  [over]
+  (merge {"fit" 0 "reject" 0 "text_fault" 0 "redirected_from" 0
+          "redirected_to" 0 "by_context" {}}
+         over))
+
+(deftest standing-lines-format-and-filter
+  (let [standings {"p/a" (standing {"fit" 5 "reject" 2})
+                   "p/b" (standing {"fit" 0 "reject" 0 "text_fault" 3})
+                   "p/c" (standing {"fit" 1 "reject" 0 "text_fault" 1})
+                   "p/d" (standing {"fit" 3 "reject" 1
+                                    "by_context" {"propose" {"fit" 2 "reject" 1}
+                                                  "explain" {"fit" 1}}})}]
+    (is (= ["- p/a: fit 5, rejected 2"
+            "- p/c: fit 1, rejected 0, text faults 1"
+            "- p/d: fit 3, rejected 1"]
+           (mapv :line (lu/standing-lines standings ["p/a" "p/b" "p/c" "p/d"]
+                                          nil)))
+        "no standings (fit+reject 0) and non-pool patterns are left out")
+    (testing "context counts only for this turn's operator intent kinds"
+      (is (= ["- p/d: fit 3, rejected 1; in propose turns fit 2, rejected 1"]
+             (mapv :line (lu/standing-lines {"p/d" (get standings "p/d")}
+                                            ["p/d"] ["propose"])))))
+    (testing "a kind with no context entry is skipped, not zero-filled"
+      (is (= ["- p/d: fit 3, rejected 1"]
+             (mapv :line (lu/standing-lines {"p/d" (get standings "p/d")}
+                                            ["p/d"] ["defer"])))))))
+
+(deftest standing-lines-cap
+  (let [standings (into {} (map (fn [i] [(str "p/" i) (standing {"fit" 1})])
+                                (range 20)))]
+    (is (= 12 (count (lu/standing-lines standings
+                                        (mapv #(str "p/" %) (range 20))
+                                        nil)))
+        "max-standing-lines = 12, in pool order")))
+
+(deftest prompt-with-no-standings-is-byte-identical
+  (is (= (lu/prompt-for "source words" ["q/a"] nil nil nil nil)
+         (lu/prompt-for "source words" ["q/a"] nil nil nil)
+         (lu/prompt-for "source words" ["q/a"] nil nil)
+         (lu/prompt-for "source words" ["q/a"] nil)
+         (lu/prompt-for "source words" ["q/a"]))))
+
+(deftest prompt-standings-block-wording
+  (let [standings [{:pattern "p/a" :line "- p/a: fit 5, rejected 2"}]
+        prompt (lu/prompt-for "source words" ["q/a"] nil nil nil standings)]
+    (is (str/includes? prompt "- p/a: fit 5, rejected 2"))
+    (is (str/includes? prompt "17 of 69 fits but 18 of 20 rejections"))
+    (is (str/includes? prompt "Never drop a candidate for its counts alone"))))
+
+(deftest operator-intent-kinds-from-operator-acts-only
+  (is (= ["propose" "question"]
+         (lu/operator-intent-kinds
+          {:acts [{:author "operator" :kind "propose"}
+                  {:author "claude-4" :kind "note"}
+                  {:author "operator" :kind "question"}
+                  {:author "operator" :kind "propose"}]})))
+  (is (nil? (lu/operator-intent-kinds {:acts [{:author "claude-4" :kind "note"}]})))
+  (is (nil? (lu/operator-intent-kinds {}))))
+
+(deftest rerank-shows-standings-and-stores-them
+  (let [store (temp-store)
+        off (java.io.File/createTempFile "pattern-mining-off" "")]
+    (.delete off)
+    (record! store "turn-now-o1b"
+             {:created_at "2027-01-04T00:00:02Z"
+              :source_text "please choose a useful pattern for this operator turn"})
+    (let [graph {:edges []
+                 :standings {"q/a" (standing {"fit" 5 "reject" 2
+                                              "by_context" {"propose" {"fit" 3}}})
+                             "q/b" (standing {"fit" 0 "reject" 0})}}
+          seen (atom nil)
+          ask (fn [{:keys [prompt]}]
+                (reset! seen prompt)
+                (json/generate-string
+                 [{"pattern" "q/a"
+                   "quote" "choose a useful pattern for"}]))]
+      (binding [pattern-use/*off-switch-path* (.getPath off)]
+        (with-redefs [lu/embedding-top (stub-search ["q/a" "q/b"])]
+          (let [result (lu/rerank {:ask ask :graph graph} store "turn-now-o1b")]
+            (is (= "驴" (:source result)))
+            (is (= ["q/a"] (:standings_shown result))
+                "q/b has no standing (fit+reject 0) and is not shown")
+            (is (str/includes? @seen "- q/a: fit 5, rejected 2"))
+            (is (not (str/includes? @seen "in propose turns"))
+                "the record carries no acts at ranking time: overall only")))))))
