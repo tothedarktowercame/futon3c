@@ -6006,8 +6006,8 @@
          " 🈚 rejected, ㊩ rejected (text), or 🈰 obvious (the words also parse)\n"
          "If no candidate fits, the line is:\n"
          "  Pattern choice: <㊡ none fits, please source one | 🈚 none fits, none"
-         " needed | none> — <why no candidate fits>\n"
-         "After `rejected` or `none` you may end the line with ` 🈘 <the id of the pattern"
+         " needed> — <why no candidate fits>\n"
+         "After 🈚 or ㊡ you may end the line with ` 🈘 <the id of the pattern"
          " that would have fitted>`, or, when you know no id, ` ㊡ <words for the pattern"
          " you wanted>`.\n")))
 
