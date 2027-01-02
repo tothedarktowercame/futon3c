@@ -303,6 +303,14 @@
 
 ;; ------------------------------------------------------------- the pass
 
+(defonce ^:private pass-lock
+  ;; One pass at a time, whoever calls: the daemon's single thread, a
+  ;; REPL or a test. Two concurrent passes both asked the librarian about
+  ;; the same open requests (2027-01-02, a manual run-once! beside the
+  ;; daemon's pass wrote each answer twice), and swap! with sg/advance
+  ;; may retry its side effects under contention.
+  (Object.))
+
 (defn run-once!
   "One incremental pass: advance the miner over INPUTS, publish the result
   unless unchanged or refused. Returns the publish! result; on an
@@ -314,7 +322,8 @@
   ([input-dirs]
    (run-once! input-dirs nil))
   ([input-dirs turn-id]
-   (try
+   (locking pass-lock
+    (try
      (activity/with-activity :serpent {:turn (some-> turn-id str)}
        (activity/add-detail! {:requested-by (some-> turn-id str)})
        (let [old-graph (:graph @!miner-state)
@@ -341,7 +350,7 @@
               :librarian (str "librarian/trigger-error " (.getMessage t)))))
          result))
      (catch Throwable t
-       {:status :failed :error (.getMessage t)}))))
+       {:status :failed :error (.getMessage t)})))))
 
 ;; ------------------------------------------------------------- turn-driven
 ;;

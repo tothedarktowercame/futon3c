@@ -7,6 +7,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [futon3c.circus.activity :as activity]
+            [futon3c.circus.librarian :as librarian]
             [futon3c.circus.serpent :as serpent]
             [futon3c.circus.serpent-graph :as sg]
             [futon3c.circus.trace :as trace]
@@ -117,6 +118,23 @@
     (let [s (get (activity/snapshot) :serpent)]
       (is (= 0 (:in-flight s)))
       (is (= :ok (get-in s [:last-outcome :status]))))))
+
+(deftest concurrent-passes-run-one-at-a-time
+  ;; 2027-01-02: a REPL run-once! beside the daemon's pass asked the
+  ;; librarian about the same requests twice. Passes are serialised.
+  (let [active (atom 0)
+        peak (atom 0)
+        dirs {:batches "/nonexistent-batches" :live ""
+              :library "/nonexistent-library" :diffs "/nonexistent-diffs"}]
+    (with-redefs [librarian/answer-open-requests!
+                  (fn [& _]
+                    (swap! peak max (swap! active inc))
+                    (Thread/sleep 150)
+                    (swap! active dec)
+                    nil)]
+      (let [fs (doall (repeatedly 3 #(future (serpent/run-once! dirs))))]
+        (run! deref fs)
+        (is (= 1 @peak))))))
 
 (deftest run-once-in-flight-during-a-blocked-pass
   (let [entered (promise)
