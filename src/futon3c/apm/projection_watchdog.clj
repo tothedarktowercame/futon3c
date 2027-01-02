@@ -1,12 +1,13 @@
 (ns futon3c.apm.projection-watchdog
   "Contract-aware health evaluation for an APM projection and its live job."
   (:require [cheshire.core :as json]
+            [futon3c.util.http-client :as http-client]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [futon3c.apm.queued-frame-terminal :as queued-terminal])
   (:import [java.net URI]
-           [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
+           [java.net.http HttpRequest HttpResponse$BodyHandlers]
            [java.nio.file Files Path]
            [java.time Duration Instant]))
 
@@ -261,7 +262,7 @@
 (defn- http-json [url]
   (try
     (let [request (-> (HttpRequest/newBuilder (URI/create url)) .GET .build)
-          response (.send (HttpClient/newHttpClient) request
+          response (.send (http-client/shared) request
                           (HttpResponse$BodyHandlers/ofString))]
       (if (= 200 (.statusCode response))
         (json/parse-string (.body response) true)

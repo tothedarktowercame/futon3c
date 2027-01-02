@@ -5,6 +5,7 @@
   Other methods refuse honestly until their versioned Arxana routes exist;
   this adapter never falls back to generic writes for reserved records."
   (:require [clojure.edn :as edn]
+            [futon3c.util.http-client :as http-client]
             [clojure.string :as str]
             [futon3c.arxana.envelope :as env]
             [futon3c.arxana.store :as store]
@@ -141,7 +142,7 @@
 
 (defn http-store
   ([base-url principal]
-   (http-store base-url principal (HttpClient/newHttpClient)))
+   (http-store base-url principal (http-client/shared)))
   ([base-url principal client]
    (->HttpStore base-url principal client)))
 

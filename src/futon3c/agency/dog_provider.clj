@@ -46,6 +46,7 @@
    Tests inject :request-fn (fn [url-string] -> parsed JSON map) so no
    test touches a real store."
   (:require [cheshire.core :as json]
+            [futon3c.util.http-client :as http-client]
             [clojure.java.io :as io]
             [clojure.set :as set]
             [clojure.string :as str]
@@ -56,7 +57,7 @@
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as turn-store])
   (:import [java.net URI URLEncoder]
-           [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
+           [java.net.http HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.security MessageDigest]
            [java.time Duration Instant]
            [java.util.concurrent ExecutorService Executors ThreadFactory]))
@@ -178,7 +179,7 @@
                 (.header "Accept" "application/json")
                 (.method "GET" (HttpRequest$BodyPublishers/noBody))
                 .build)
-        resp (.send (HttpClient/newHttpClient) req
+        resp (.send (http-client/shared) req
                     (HttpResponse$BodyHandlers/ofString))]
     (when (<= 200 (.statusCode resp) 299)
       (json/parse-string (.body resp) true))))
@@ -1251,7 +1252,7 @@
                 (.header "x-penholder" "joe")
                 (.method "POST" (HttpRequest$BodyPublishers/ofString (pr-str doc)))
                 .build)
-        resp (.send (HttpClient/newHttpClient) req (HttpResponse$BodyHandlers/ofString))]
+        resp (.send (http-client/shared) req (HttpResponse$BodyHandlers/ofString))]
     (.statusCode resp)))
 
 (defn bury-one!

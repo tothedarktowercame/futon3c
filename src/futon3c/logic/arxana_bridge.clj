@@ -9,9 +9,10 @@
    The bridge is intentionally thin. It transforms already-classified
    obligations into hyperedge docs and can optionally POST them to futon1a."
   (:require [cheshire.core :as json]
+            [futon3c.util.http-client :as http-client]
             [clojure.string :as str])
   (:import (java.net URI)
-           (java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers)
+           (java.net.http HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers)
            (java.nio.charset StandardCharsets)
            (java.security MessageDigest)
            (java.time Instant)))
@@ -193,7 +194,7 @@
   ([hyperedge {:keys [futon1a-url penholder client]
                :or {futon1a-url default-futon1a-url
                     penholder "tester"}}]
-   (http-post-json (or client (HttpClient/newHttpClient))
+   (http-post-json (or client (http-client/shared))
                    (str futon1a-url "/api/alpha/hyperedge")
                    {:penholder penholder
                     :hx/id (:hx/id hyperedge)

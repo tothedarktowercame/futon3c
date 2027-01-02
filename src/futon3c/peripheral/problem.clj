@@ -1,6 +1,7 @@
 (ns futon3c.peripheral.problem
   "Problem peripheral — one registered experimental problem per cycle."
   (:require [clojure.edn :as edn]
+            [futon3c.util.http-client :as http-client]
             [clojure.data.json :as json]
             [clojure.java.io :as io]
             [clojure.java.shell :as shell]
@@ -18,7 +19,7 @@
             [futon3c.peripheral.tools :as tools]
             [futon3c.substrate.client :as substrate])
   (:import [java.net URI]
-           [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
+           [java.net.http HttpRequest HttpRequest$BodyPublishers
             HttpResponse$BodyHandlers]
            [java.nio.file Files StandardCopyOption]
            [java.nio.file.attribute FileAttribute]
@@ -1239,7 +1240,7 @@
                     (.POST (HttpRequest$BodyPublishers/ofString
                             (json/write-str payload)))
                     (.build))
-        response (.send (HttpClient/newHttpClient) request
+        response (.send (http-client/shared) request
                         (HttpResponse$BodyHandlers/ofString))
         status (.statusCode response)
         body (json/read-str (.body response) :key-fn keyword)]

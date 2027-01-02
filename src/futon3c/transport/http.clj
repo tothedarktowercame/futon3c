@@ -56,6 +56,7 @@
    - realtime/request-param-resilience (L1, L3): delegates param extraction
      to protocol/extract-params for consistency across HTTP and WS."
   (:require [futon1b-harness :as harness]
+            [futon3c.util.http-client :as http-client]
             [futon3c.evidence.origin :as origin]
             [futon3c.transport.protocol :as proto]
             [futon3c.runtime.provenance :as provenance]
@@ -13174,7 +13175,7 @@
    the turn service treats 2xx and 409 (known id) as success and never lets a
    failure block settlement."
   [edge]
-  (let [client (java.net.http.HttpClient/newHttpClient)
+  (let [client (http-client/shared)
         req (-> (java.net.http.HttpRequest/newBuilder
                  (java.net.URI/create (str xiang-scope-edge-base "/api/alpha/hyperedge")))
                 (.timeout (java.time.Duration/ofSeconds 10))

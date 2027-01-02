@@ -26,6 +26,7 @@
   transport is injectable as :request (fn [method path body] -> {:status
   .. :body ..}), so tests never touch a real store."
   (:require [cheshire.core :as json]
+            [futon3c.util.http-client :as http-client]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -34,7 +35,7 @@
             [futon3c.xiang.turn-service :as turn-service]
             [futon3c.xiang.turn-store :as ts])
   (:import [java.net URLEncoder]
-           [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
+           [java.net.http HttpRequest HttpRequest$BodyPublishers
             HttpResponse$BodyHandlers]
            [java.security MessageDigest]
            [java.util.concurrent ExecutorService Executors ThreadFactory]))
@@ -89,7 +90,7 @@
                                   (HttpRequest$BodyPublishers/ofString (pr-str body))
                                   (HttpRequest$BodyPublishers/noBody)))
                 .build)
-        resp (.send (HttpClient/newHttpClient) req
+        resp (.send (http-client/shared) req
                     (HttpResponse$BodyHandlers/ofString))]
     {:status (.statusCode resp) :body (parse (.body resp))}))
 

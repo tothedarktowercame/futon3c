@@ -5,11 +5,12 @@
    retained as vector metadata. Stripping metadata loses cause information and
    yields :unattributed, never a guessed parent. Invoke-result is not a dispatch."
   (:require [clojure.edn :as edn]
+            [futon3c.util.http-client :as http-client]
             [clojure.string :as str]
             [clojure.data.json :as json])
   (:import [java.time Instant Duration]
            [java.net URI URLEncoder]
-           [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]))
+           [java.net.http HttpRequest HttpResponse$BodyHandlers]))
 
 (defn- getv [m k] (if (contains? m k) (get m k) (get m (subs (str k) 1))))
 (defn- text [s] (if (and (string? s) (not (str/blank? s))) (str/trim s) "unknown"))
@@ -108,7 +109,7 @@
   (let [request (-> (HttpRequest/newBuilder (URI/create (str base path)))
                     (.timeout (Duration/ofSeconds 60))
                     (.header "Accept" "application/json") .GET .build)
-        response (.send (HttpClient/newHttpClient) request (HttpResponse$BodyHandlers/ofString))]
+        response (.send (http-client/shared) request (HttpResponse$BodyHandlers/ofString))]
     (when-not (= 200 (.statusCode response))
       (fail! :read-refused {:status (.statusCode response) :path path}))
     (json/read-str (.body response) :key-fn keyword)))

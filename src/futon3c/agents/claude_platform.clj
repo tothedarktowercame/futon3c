@@ -5,10 +5,11 @@
    receive one prompt and return one text result; no conversation is carried
    between calls.  Every successful charge is appended to a JSONL ledger."
   (:require [cheshire.core :as json]
+            [futon3c.util.http-client :as http-client]
             [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.net URI]
-           [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
+           [java.net.http HttpRequest HttpRequest$BodyPublishers
             HttpResponse$BodyHandlers]
            [java.nio.file Files LinkOption Paths]
            [java.nio.file.attribute PosixFilePermission]
@@ -137,7 +138,7 @@
                 (.POST (HttpRequest$BodyPublishers/ofString body))
                 (.build))
         response (try
-                   (.send (HttpClient/newHttpClient) req (HttpResponse$BodyHandlers/ofString))
+                   (.send (http-client/shared) req (HttpResponse$BodyHandlers/ofString))
                    (catch java.io.IOException e
                      (throw (ex-info "Claude Platform unavailable"
                                      {:error/code :provider/unreachable} e))))
