@@ -231,8 +231,12 @@
   "The change-record line for OLD-GRAPH -> NEW-GRAPH: one {\"pattern\"
   \"field\" \"from\" \"to\" \"because\"} entry per moved standing field
   (including the nested \"by_context\") and per moved learned redirect
-  edge, each naming TURN-IDS (the turns whose per-file facts this pass
-  added, replaced or dropped). Nil when nothing moved."
+  edge. The line names TURN-IDS once, as \"because\": the turns whose
+  per-file facts this pass added, replaced or dropped. Nil when nothing
+  moved. When OLD-GRAPH has no standings (the first pass after a start or a
+  re-mine) there is nothing to diff against, so the line is a compact
+  bootstrap marker instead: listing every standing as \"changed\" because
+  of every turn made a 42 MB line on 2027-01-02."
   [old-graph new-graph turn-ids generation]
   (let [because (vec (sort turn-ids))
         os (get old-graph "standings" {})
@@ -245,8 +249,7 @@
                           (let [ov (get-in os [pid f] (if (= f "by_context") {} 0))
                                 nv (get-in ns' [pid f] (if (= f "by_context") {} 0))]
                             (when (not= ov nv)
-                              {"pattern" pid "field" f "from" ov "to" nv
-                               "because" because})))
+                              {"pattern" pid "field" f "from" ov "to" nv})))
                         fields))
                 pids)
         edge-key (fn [[from to _n]] (str from "" to))
@@ -262,13 +265,21 @@
                       nv (get new-edges k 0)]
                   (when (not= ov nv)
                     {"pattern" (first k) "field" (str "redirect->" (second k))
-                     "from" ov "to" nv "because" because})))
+                     "from" ov "to" nv})))
               (into (sorted-set-by (fn [a b] (compare (edge-key a) (edge-key b))))
                     (concat (keys old-edges) (keys new-edges))))
         changed (vec (concat standing-entries edge-entries))]
-    (when (seq changed)
+    (cond
+      (not (contains? old-graph "standings"))
       {"at" (str (java.time.Instant/now))
        "generation" generation
+       "bootstrap" true
+       "patterns" (count ns')
+       "turns" (count because)}
+      (seq changed)
+      {"at" (str (java.time.Instant/now))
+       "generation" generation
+       "because" because
        "changed" changed
        "unchanged_patterns" (max 0 (- (count (get new-graph "pattern_ids" []))
                                       (count (distinct (map #(get % "pattern")

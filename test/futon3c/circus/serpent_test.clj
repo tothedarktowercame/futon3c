@@ -30,7 +30,11 @@
   (activity/reset-activity!)
   (let [r (tmp-root)]
     (binding [*root* r]
-      (try (with-redefs [serpent/root r]
+      ;; Every test writes its change record under the temp root: before
+      ;; this, tests that publish wrote fixture lines into the real
+      ;; ~/storage/serpent/changes.jsonl (five on 2027-01-02).
+      (try (with-redefs [serpent/root r
+                         serpent/changes-path (str r "/changes.jsonl")]
              (f))
            (finally (delete-recursive! (io/file (.getParent (io/file r)))))))))
 
@@ -228,13 +232,11 @@
       (let [res1 (serpent/run-once! dirs)
             l1 (json/parse-string (slurp changes) false)]
         (is (= :published (:status res1)))
-        (is (= {"pattern" "p/a" "field" "fit" "from" 0 "to" 1
-                "because" ["turn-t1"]}
-               (first (get l1 "changed"))))
-        (is (= (:sha256 res1) (get l1 "generation")))
-        (is (= 0 (get l1 "unchanged_patterns")))
-        (testing "the span records the change count"
-          (is (some #(= 1 (get-in % ["detail" :changes])) @spans))))
+        (testing "the first pass has nothing to diff against: a compact bootstrap marker"
+          (is (= {"bootstrap" true "patterns" 1 "turns" 1}
+                 (select-keys l1 ["bootstrap" "patterns" "turns"])))
+          (is (nil? (get l1 "changed")))
+          (is (= (:sha256 res1) (get l1 "generation")))))
       (testing "a no-change pass writes nothing"
         (serpent/run-once! dirs)
         (is (= 1 (count (str/split-lines (slurp changes))))))
@@ -245,8 +247,10 @@
           (is (= :published (:status res3)))
           (let [l2 (json/parse-string
                     (second (str/split-lines (slurp changes))) false)]
-            (is (= #{{"pattern" "p/a" "field" "fit" "from" 1 "to" 0
-                      "because" ["turn-t1"]}
-                     {"pattern" "p/a" "field" "reject" "from" 0 "to" 1
-                      "because" ["turn-t1"]}}
-                   (set (get l2 "changed"))))))))))
+            (is (= #{{"pattern" "p/a" "field" "fit" "from" 1 "to" 0}
+                     {"pattern" "p/a" "field" "reject" "from" 0 "to" 1}}
+                   (set (get l2 "changed"))))
+            (is (= ["turn-t1"] (get l2 "because")))
+            (is (= 0 (get l2 "unchanged_patterns")))
+            (testing "the span records the change count"
+              (is (some #(= 2 (get-in % ["detail" :changes])) @spans)))))))))
