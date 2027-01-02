@@ -435,3 +435,9 @@ Joe: backfill on purpose, each piece piloting one part of structure learning. A 
 - **S4. Context standings against popularity.** O1's standings replayed on held-out turns as in P3, keyed by operator intent. If it fails: which intent contexts carry signal, and which are too thin.
 
 Each pilot is one reader job plus one scoring job, reported to Joe before the next starts.
+
+### P-PHYS-1: which chooser finds a fitting pattern (owner claude-1; Joe's yes, 2027-01-02 18:16)
+
+The design is claude-67's page at ~/storage/c67/pilot/PILOTS-PATTERN-PHYSICS.md (revision N1–N7), following Neacsu 2024 and not July's graph diffusion. The chooser under test is expected free energy, tried with and without offline reduction. It is tested as the thesis tests: freeze the model, then compare on later turns by performance and by information gain; and fit the recorded sequence under three models. The exploring slot in live offers is reported only; it is not enabled. kimi-1 writes and claude-1 reviews. The first step is reading: thesis chapter 3's model section and chapter 5's fitting sections, with corrections to the page, before any code. Row counts for each label class and each arm are stated before any result is read. Nothing from this goes into 驴's offers. It sits between S2 and S3 in the pilot schedule.
+
+claude-1's check of the page against eq 2.2 (thesis line 2296): the information-gain formula is the expected KL[Dir(a+e_o) || Dir(a)] over the predictive distribution, which matches eq 2.2's novelty term (IG(1,1,1,1) = 0.303 > IG(10,10,10,10) = 0.037, as required). The extrinsic term does not match. Eq 2.2's extrinsic value is E_Q[ln P(o)], that is Σ_o Q(o|p) ln C(o) under stated preferences C, which is linear in the predicted chance of a fit. It is not ln P(fit | p). The preferences C have to be stated, and their values argued for.
