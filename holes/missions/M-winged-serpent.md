@@ -1,6 +1,6 @@
 # M-winged-serpent: 蜴, the Circus's own dispatcher
 
-**Status:** HEAD (2027-01-01). Held: 蜴 is to pick up where M-pattern-donkey
+**Status:** OPEN (2027-01-01). Held: 蜴 is to pick up where M-pattern-donkey
 and E-pattern-monkey leave off, once they stabilise. Nothing is to be built
 under this mission before then, and 蜴 is left out of the Circus mode-line
 block until it exists.
