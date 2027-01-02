@@ -14,7 +14,7 @@
             [futon3c.circus.activity :as activity]
             [futon3c.circus.serpent-graph :as sg]))
 
-(def answers-path
+(def ^:dynamic answers-path
   "The append-only librarian answer log (one JSON line per answered
   request). Tests override with with-redefs."
   "/home/joe/storage/serpent/answers.jsonl")
@@ -130,6 +130,9 @@
          :else
          {"id" (get req "id")
           "at" (str (java.time.Instant/now))
+          "asker" (get req "asker")
+          "session" (get req "session")
+          "turn" (get req "turn")
           "answer" answer
           "candidates" candidates
           "seat" seat
@@ -172,3 +175,95 @@
        (activity/record-failure! :librarian
                                  (str "librarian/pass-error " (.getMessage t)))
        nil))))
+
+;; ------------------------------------------------------------- R4b-3b: the asker sees the answer
+
+(def ^:dynamic answers-shown-path
+  "The append-only shown log (one JSON line per shown answer: {\"id\"
+  \"agent\" \"shown_at\" \"turn\"}), so each answer is shown once. Tests
+  override with with-redefs."
+  "/home/joe/storage/serpent/answers-shown.jsonl")
+
+(defn- shown-ids
+  "The set of answer ids already shown. Malformed lines are skipped."
+  [path]
+  (let [f (io/file (or path ""))]
+    (if-not (.isFile f)
+      #{}
+      (into #{}
+            (keep (fn [line]
+                    (when-not (str/blank? line)
+                      (try (let [m (json/parse-string line false)]
+                             (when (map? m) (get m "id")))
+                           (catch Throwable _ nil)))))
+            (str/split-lines (slurp f))))))
+
+(defn- asker-of
+  "The answer's asker. New lines carry \"asker\". Old lines (pre-R4b-3b)
+  are matched through the request id, which for agent-named turns is
+  \"<agent>-turn-N-pattern\": the asker is the id's prefix. Ids without
+  that shape (\"turn-XXXXXX-pattern\") carry no asker and are SKIPPED —
+  the alternative (the graph's helpdesk request) would read graph.json
+  on every header, which the header budget forbids."
+  [entry]
+  (or (get entry "asker")
+      (some->> (get entry "id")
+               (re-matches #"([a-z0-9-]+)-turn-[0-9]+-pattern(-[0-9]+)?")
+               second)))
+
+(defonce ^:private !header-cache (atom nil))
+
+(defn- cached-answers
+  "The answers map and shown-ids set, cached by the two files' mtimes —
+  this runs on every turn header and must cost milliseconds."
+  [answers shown-path]
+  (let [mtime (fn [p] (let [f (io/file (or p ""))]
+                        (if (.isFile f) (.lastModified f) -1)))
+        key [(str answers) (mtime answers) (str shown-path) (mtime shown-path)]]
+    (if (= key (:key @!header-cache))
+      (:val @!header-cache)
+      (:val (reset! !header-cache
+                    {:key key
+                     :val {:answers (sg/load-answers-file answers)
+                           :shown (shown-ids shown-path)}})))))
+
+(defn unseen-answers-for
+  "Answers whose asker is AGENT-ID and which are not yet in the shown
+  log, oldest first. Reads only the two small jsonl files (mtime-cached)."
+  ([agent-id] (unseen-answers-for agent-id answers-path answers-shown-path))
+  ([agent-id answers shown-path]
+   (let [{:keys [answers shown]} (cached-answers answers shown-path)]
+     (into []
+           (comp (filter #(and (= (str agent-id) (str (asker-of %)))
+                               (not (contains? shown (get % "id")))))
+                 (map #(assoc % "asker" (asker-of %))))
+           (sort-by #(str (get % "at")) (vals answers))))))
+
+(defn- answer-line [entry]
+  (str "㊡ answered (蜴, request " (get entry "id") "): "
+       (if (= "existing" (get-in entry ["answer" "kind"]))
+         (str (get-in entry ["answer" "pattern"]) " fits")
+         (str "no pattern exists; suggested name "
+              (get-in entry ["answer" "suggested"]) " (a red link)"))
+       "\n"))
+
+(defn unseen-answers-block
+  "The \"㊡ answered ...\" lines for AGENT-ID's unseen answers, each
+  marked shown (appended to the shown log) as it is rendered, so an
+  answer is shown once. Nil when nothing is unseen. Never throws: any
+  failure leaves the header as it was."
+  [agent-id turn-record-id]
+  (try
+    (when-let [unseen (not-empty (unseen-answers-for agent-id))]
+      (doseq [a unseen]
+        (let [f (io/file answers-shown-path)]
+          (.mkdirs (.getParentFile f))
+          (spit f (str (json/generate-string
+                        {"id" (get a "id")
+                         "agent" (str agent-id)
+                         "shown_at" (str (java.time.Instant/now))
+                         "turn" (some-> turn-record-id str)})
+                       "\n")
+                :append true)))
+      (apply str (map answer-line unseen)))
+    (catch Throwable _ nil)))

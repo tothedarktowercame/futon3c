@@ -6123,7 +6123,12 @@
                   turn-record-id job-id
                   (mapv #(select-keys % [:pattern :path :sha256]) cards)))
                (str "Prompt: " (str/join "; " facts) "\n" (:block shown)
-                    (pattern-choice-block cards))))))
+                    (pattern-choice-block cards)
+                    ;; R4b-3b: the asker sees the librarian's answer to
+                    ;; their ㊡ request once, whatever this turn's origin.
+                    ;; Never throws; nil when nothing is unseen.
+                    ((requiring-resolve 'futon3c.circus.librarian/unseen-answers-block)
+                     agent-id turn-record-id))))))
        (catch Throwable _ nil)))))
 
 (defn- wrap-surface-header

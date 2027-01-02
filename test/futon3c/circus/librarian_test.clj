@@ -147,3 +147,72 @@
                g (opts (fn [_] (swap! calls inc) nil)
                        (str *root* "/answers.jsonl")))))
     (is (= 0 @calls))))
+
+;; ------------------------------------------------------------- R4b-3b: shown once
+
+(deftest answer-request-records-asker-session-turn
+  (write-pattern! "p/two-speed" "narrow cheaply by family first")
+  (write-pattern! "p/allowance" "provision a unit with an allowance")
+  (let [ask (fn [_] {:result (json/generate-string {"answer" "p/two-speed"})
+                     :seat "驴-haiku"})
+        entry (librarian/answer-request
+               (request "turn-9-pattern" "some words")
+               (opts ask (str *root* "/answers.jsonl")))]
+    (is (= "claude-67" (get entry "asker")))
+    (is (= "s1" (get entry "session")))
+    (is (= "turn-9-pattern-turn" (get entry "turn")))))
+
+(defn- write-lines! [path lines]
+  (spit (io/file path) (str (str/join "\n" lines) "\n"))
+  path)
+
+(deftest unseen-answers-shown-once-and-only-to-the-asker
+  (let [answers-file (str *root* "/answers.jsonl")
+        shown-file (str *root* "/answers-shown.jsonl")]
+    (write-lines!
+     answers-file
+     [;; new-format: asker on the line
+      (json/generate-string {"id" "x-1" "asker" "claude-67" "at" "2027-01-02T18:00"
+                             "answer" {"kind" "existing" "pattern" "p/two-speed"}})
+      ;; old-format: asker derived from the id prefix
+      (json/generate-string {"id" "claude-67-turn-174-pattern" "at" "2027-01-02T18:01"
+                             "answer" {"kind" "none" "suggested" "delegation/allowance-bounded-sub-agent"}})
+      ;; another agent's answer
+      (json/generate-string {"id" "y-1" "asker" "kimi-2" "at" "2027-01-02T18:02"
+                             "answer" {"kind" "existing" "pattern" "p/allowance"}})
+      ;; a malformed line is skipped
+      "{not json"])
+    (binding [librarian/answers-path answers-file
+              librarian/answers-shown-path shown-file]
+      (testing "old-format line matched through the request id prefix"
+        (is (= ["x-1" "claude-67-turn-174-pattern"]
+               (mapv #(get % "id") (librarian/unseen-answers-for "claude-67")))))
+      (testing "both wordings"
+        (let [block (librarian/unseen-answers-block "claude-67" "turn-hdr-1")]
+          (is (str/includes? block "㊡ answered (蜴, request x-1): p/two-speed fits"))
+          (is (str/includes? block "㊡ answered (蜴, request claude-67-turn-174-pattern): no pattern exists; suggested name delegation/allowance-bounded-sub-agent (a red link)"))))
+      (testing "shown once: the next header carries nothing"
+        (is (nil? (librarian/unseen-answers-block "claude-67" "turn-hdr-2")))
+        (is (= 2 (count (str/split-lines (slurp shown-file)))))
+        (is (= "claude-67"
+               (get (json/parse-string
+                     (first (str/split-lines (slurp shown-file))) false)
+                    "agent")))
+        (is (= "turn-hdr-1"
+               (get (json/parse-string
+                     (first (str/split-lines (slurp shown-file))) false)
+                    "turn"))))
+      (testing "agent B never sees A's answer"
+        (is (nil? (librarian/unseen-answers-block "codex-9" "turn-hdr-3"))))
+      (testing "the other agent's own answer is still unseen"
+        (is (= ["y-1"] (mapv #(get % "id")
+                             (librarian/unseen-answers-for "kimi-2"))))))))
+
+(deftest an-id-without-an-asker-prefix-is-skipped
+  (let [answers-file (str *root* "/answers.jsonl")]
+    (write-lines! answers-file
+                  [(json/generate-string {"id" "turn-P7ffAA-pattern" "at" "t"
+                                          "answer" {"kind" "none" "suggested" "x/y"}})])
+    (binding [librarian/answers-path answers-file
+              librarian/answers-shown-path (str *root* "/shown.jsonl")]
+      (is (= [] (librarian/unseen-answers-for "claude-67"))))))

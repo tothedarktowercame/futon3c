@@ -1,9 +1,11 @@
 (ns futon3c.transport.prompt-line-header-test
-  (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is use-fixtures]]
+  (:require [cheshire.core]
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [futon3c.agency.prompt-line :as prompt-line]
             [futon3c.agency.registry]
             [futon3c.agency.turn-notice :as turn-notice]
+            [futon3c.circus.librarian]
             [futon3c.transport.http :as http]
             [futon3c.xiang.turn-store :as turn-store]))
 
@@ -402,3 +404,55 @@
       (is (= (#'http/prompt-facts-line "codex-5" "session-1" "emacs-repl" nil)
              (#'http/prompt-facts-line "codex-5" "session-1" "emacs-repl"
                                        {:origin "operator"}))))))
+
+;; --- R4b-3b: the asker sees the librarian's answer once ----------------------
+
+(deftest librarian-answer-appears-once-in-the-askers-header
+  (prompt-line/register-provider!
+   {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+    :fn (fn [_] (segment {:segment/value "~x/one"
+                          :segment/header "retrieved x/one"}))})
+  (let [dir (java.nio.file.Files/createTempDirectory
+             "librarian-shown" (make-array java.nio.file.attribute.FileAttribute 0))
+        answers (str (.resolve dir "answers.jsonl"))
+        shown (str (.resolve dir "answers-shown.jsonl"))]
+    (spit answers
+          (str (cheshire.core/generate-string
+                {"id" "claude-17-turn-3-pattern" "asker" "claude-17"
+                 "at" "2027-01-02T18:00"
+                 "answer" {"kind" "none"
+                          "suggested" "delegation/allowance-bounded-sub-agent"}})
+               "\n"))
+    (binding [futon3c.circus.librarian/answers-path answers
+              futon3c.circus.librarian/answers-shown-path shown]
+      (let [render (fn [turn-id]
+                     (#'http/prompt-facts-line "claude-17" "session-1"
+                                               "emacs-repl"
+                                               {:turn-record-id turn-id}))]
+        (testing "the first header carries the answer, after the pattern block"
+          (let [h (render "turn-hdr-1")]
+            (is (str/includes? h "㊡ answered (蜴, request claude-17-turn-3-pattern): no pattern exists; suggested name delegation/allowance-bounded-sub-agent (a red link)"))))
+        (testing "the next header does not"
+          (is (not (str/includes? (render "turn-hdr-2") "㊡ answered")))))
+      (testing "another agent's header never shows it"
+        (is (not (str/includes?
+                  (#'http/prompt-facts-line "codex-5" "session-1" "emacs-repl"
+                                            {:turn-record-id "turn-hdr-4"})
+                  "㊡ answered")))))))
+
+(deftest no-unseen-answers-leaves-the-header-byte-identical
+  (prompt-line/register-provider!
+   {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+    :fn (fn [_] (segment {:segment/value "~x/one"
+                          :segment/header "retrieved x/one"}))})
+  (let [dir (java.nio.file.Files/createTempDirectory
+             "librarian-none" (make-array java.nio.file.attribute.FileAttribute 0))
+        missing (str (.resolve dir "no-answers.jsonl"))
+        missing-shown (str (.resolve dir "no-shown.jsonl"))]
+    (is (= (binding [futon3c.circus.librarian/answers-path missing
+                     futon3c.circus.librarian/answers-shown-path missing-shown]
+             (#'http/prompt-facts-line "claude-17" "session-1" "emacs-repl"
+                                       {:turn-record-id "turn-n1"}))
+           (#'http/prompt-facts-line "claude-17" "session-1" "emacs-repl"
+                                     {:turn-record-id "turn-n2"}))
+        "missing answer files: same bytes as the unwired call")))
