@@ -215,6 +215,71 @@
             :graph-path (.getPath graph-path)
             :pin-path (.getPath pin-path)}))))))
 
+;; ------------------------------------------------------------- change record
+;;
+;; O1a: each pass that publishes appends one line to changes.jsonl naming
+;; what moved in standings/edges_learned and which turns caused it. No
+;; diff, no line.
+
+(def changes-path
+  "The append-only per-pass change record (one JSON line per publishing
+  pass whose standings or edges_learned moved). Tests override with
+  with-redefs."
+  "/home/joe/storage/serpent/changes.jsonl")
+
+(defn change-line
+  "The change-record line for OLD-GRAPH -> NEW-GRAPH: one {\"pattern\"
+  \"field\" \"from\" \"to\" \"because\"} entry per moved standing field
+  (including the nested \"by_context\") and per moved learned redirect
+  edge, each naming TURN-IDS (the turns whose per-file facts this pass
+  added, replaced or dropped). Nil when nothing moved."
+  [old-graph new-graph turn-ids generation]
+  (let [because (vec (sort turn-ids))
+        os (get old-graph "standings" {})
+        ns' (get new-graph "standings" {})
+        fields (concat sg/standing-fields ["by_context"])
+        pids (into (sorted-set) (concat (keys os) (keys ns')))
+        standing-entries
+        (mapcat (fn [pid]
+                  (keep (fn [f]
+                          (let [ov (get-in os [pid f] (if (= f "by_context") {} 0))
+                                nv (get-in ns' [pid f] (if (= f "by_context") {} 0))]
+                            (when (not= ov nv)
+                              {"pattern" pid "field" f "from" ov "to" nv
+                               "because" because})))
+                        fields))
+                pids)
+        edge-key (fn [[from to _n]] (str from "" to))
+        old-edges (into {}
+                        (map (fn [[from to n]] [[from to] n]))
+                        (get-in old-graph ["edges_learned" "redirect"] []))
+        new-edges (into {}
+                        (map (fn [[from to n]] [[from to] n]))
+                        (get-in new-graph ["edges_learned" "redirect"] []))
+        edge-entries
+        (keep (fn [k]
+                (let [ov (get old-edges k 0)
+                      nv (get new-edges k 0)]
+                  (when (not= ov nv)
+                    {"pattern" (first k) "field" (str "redirect->" (second k))
+                     "from" ov "to" nv "because" because})))
+              (into (sorted-set-by (fn [a b] (compare (edge-key a) (edge-key b))))
+                    (concat (keys old-edges) (keys new-edges))))
+        changed (vec (concat standing-entries edge-entries))]
+    (when (seq changed)
+      {"at" (str (java.time.Instant/now))
+       "generation" generation
+       "changed" changed
+       "unchanged_patterns" (max 0 (- (count (get new-graph "pattern_ids" []))
+                                      (count (distinct (map #(get % "pattern")
+                                                            changed)))))})))
+
+(defn- append-change!
+  [line]
+  (let [f (io/file changes-path)]
+    (.mkdirs (.getParentFile f))
+    (spit f (str (json/generate-string line) "\n") :append true)))
+
 ;; ------------------------------------------------------------- the pass
 
 (defn run-once!
@@ -231,9 +296,18 @@
    (try
      (activity/with-activity :serpent {:turn (some-> turn-id str)}
        (activity/add-detail! {:requested-by (some-> turn-id str)})
-       (let [st (swap! !miner-state sg/advance input-dirs)
-             result (publish! (sg/graph-value st))]
+       (let [old-graph (:graph @!miner-state)
+             st (swap! !miner-state sg/advance input-dirs)
+             new-graph (sg/graph-value st)
+             result (publish! new-graph)]
          (activity/add-detail! {:status (some-> (:status result) name)})
+         (when (= :published (:status result))
+           (let [line (change-line old-graph new-graph
+                                   (:last-turn-changes st)
+                                   (:sha256 result))]
+             (activity/add-detail! {:changes (count (get line "changed" []))})
+             (when line
+               (append-change! line))))
          result))
      (catch Throwable t
        {:status :failed :error (.getMessage t)}))))

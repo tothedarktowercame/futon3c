@@ -1,12 +1,15 @@
 (ns futon3c.circus.serpent-test
   "蜴 step 1b: publish! layout and refusals, run-once! activity, pointer
   atomicity."
-  (:require [clojure.edn :as edn]
+  (:require [cheshire.core :as json]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [futon3c.circus.activity :as activity]
             [futon3c.circus.serpent :as serpent]
             [futon3c.circus.serpent-graph :as sg]
+            [futon3c.circus.trace :as trace]
             [futon3c.xiang.lu-rerank :as lu])
   (:import [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
@@ -195,3 +198,55 @@
       (is (= :started (serpent/request-pass! "turn-d")) "idle again after the extra pass")
       (Thread/sleep 200)
       (is (= 3 @calls)))))
+
+;; ------------------------------------------------------------- O1a: change record
+
+(defn- vote-record [outcome]
+  (json/generate-string
+   {"origin" "operator" "session_id" "s1" "agent_id" "claude-1"
+    "turn_id" "turn-t1" "created_at" "2027-01-04T10:00"
+    "pattern_use" {"pattern" "p/a" "outcome" outcome "text" "reason"
+                   "at" "2027-01-04T10:01"}}))
+
+(deftest publishing-pass-appends-a-change-record
+  (let [base (.getParent (io/file *root*))
+        libf (io/file base "library/p/a.flexiarg")
+        turnf (io/file base "turns/turn-t1.json")
+        changes (str base "/changes.jsonl")
+        dirs {:batches (str base "/no-batches") :live ""
+              :library (str base "/library") :diffs (str base "/no-diffs")
+              :turns (str base "/turns")}
+        spans (atom [])]
+    (.mkdirs (.getParentFile libf))
+    (spit libf "@title a\n")
+    (.mkdirs (.getParentFile turnf))
+    (spit turnf (vote-record "applied"))
+    (with-redefs [serpent/changes-path changes
+                  trace/write-line!
+                  (fn [_end-ms line] (swap! spans conj line) nil)]
+      (reset! @#'serpent/!miner-state (sg/empty-state))
+      (let [res1 (serpent/run-once! dirs)
+            l1 (json/parse-string (slurp changes) false)]
+        (is (= :published (:status res1)))
+        (is (= {"pattern" "p/a" "field" "fit" "from" 0 "to" 1
+                "because" ["turn-t1"]}
+               (first (get l1 "changed"))))
+        (is (= (:sha256 res1) (get l1 "generation")))
+        (is (= 0 (get l1 "unchanged_patterns")))
+        (testing "the span records the change count"
+          (is (some #(= 1 (get-in % ["detail" :changes])) @spans))))
+      (testing "a no-change pass writes nothing"
+        (serpent/run-once! dirs)
+        (is (= 1 (count (str/split-lines (slurp changes))))))
+      (testing "a replaced file moves fit->reject and names its turn"
+        (spit turnf (vote-record "rejected"))
+        (.setLastModified turnf (+ 5000 (.lastModified turnf)))
+        (let [res3 (serpent/run-once! dirs)]
+          (is (= :published (:status res3)))
+          (let [l2 (json/parse-string
+                    (second (str/split-lines (slurp changes))) false)]
+            (is (= #{{"pattern" "p/a" "field" "fit" "from" 1 "to" 0
+                      "because" ["turn-t1"]}
+                     {"pattern" "p/a" "field" "reject" "from" 0 "to" 1
+                      "because" ["turn-t1"]}}
+                   (set (get l2 "changed"))))))))))

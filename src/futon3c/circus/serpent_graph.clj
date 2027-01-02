@@ -466,6 +466,7 @@
                            "turn" (get d "turn_id")
                            "at" (or (get pu "at") (get d "created_at"))
                            "agent" (get d "agent_id")
+                           "intents" (turn-intents d)
                            "offered_with" offered}]])
                   []))
               [])})))
@@ -505,6 +506,100 @@
                [name {"count" (count pairs)
                       "turns" (vec (sort (distinct (map second pairs))))}]))
         (group-by first (mapcat :red-links (vals turn-facts)))))
+
+;; ------------------------------------------------------------- standings
+;;
+;; O1a (online learning, first half): per-pattern standings learned from
+;; votes and redirects. Plain counts only — no decay, no weighting, no
+;; scores, so the counts stay prior+data for O1b's 驴 prior.
+
+(def standing-fields
+  "The numeric standing fields (by_context is the sixth, nested one)."
+  ["fit" "reject" "text_fault" "redirected_from" "redirected_to"])
+
+(defn- empty-standing []
+  {"fit" 0 "reject" 0 "text_fault" 0
+   "redirected_from" 0 "redirected_to" 0 "by_context" {}})
+
+(defn- intent-kinds
+  "Distinct intent kinds on a vote's/redirect's turn (its operator acts)."
+  [entry]
+  (distinct (keep #(get % "kind") (get entry "intents"))))
+
+(defn- bump
+  "Increment FIELD in STANDING; when CONTEXT-FIELD is given, also under
+  each of KINDS in by_context."
+  [standing field kinds context-field]
+  (let [s (update standing field (fnil inc 0))]
+    (if context-field
+      (reduce (fn [s2 k]
+                (update-in s2 ["by_context" k context-field] (fnil inc 0)))
+              s kinds)
+      s)))
+
+(defn standings-map
+  "Per-pattern standings from turn facts: {pid {\"fit\" n \"reject\" n
+  \"text_fault\" n \"redirected_from\" n \"redirected_to\" n \"by_context\"
+  {intent-kind {\"fit\" n \"reject\" n \"redirected_to\" n}}}}. fit counts
+  applied/adapted/obvious votes; reject counts rejected votes except
+  text faults; text_fault counts rejection_kind \"text\" (the pattern
+  text is wrong, not evidence about fit — kept out of by_context)."
+  [turn-facts]
+  (reduce
+   (fn [acc facts]
+     (let [acc (reduce
+                (fn [acc [pid vote]]
+                  (let [oc (get vote "outcome")
+                        kinds (intent-kinds vote)
+                        up (fn [field context-field]
+                             (update acc pid
+                                     #(bump (or % (empty-standing))
+                                            field kinds context-field)))]
+                    (cond
+                      (contains? #{"applied" "adapted" "obvious"} oc)
+                      (up "fit" "fit")
+
+                      (and (= "rejected" oc)
+                           (= "text" (get vote "rejection_kind")))
+                      (up "text_fault" nil)
+
+                      (= "rejected" oc)
+                      (up "reject" "reject")
+
+                      :else acc)))
+                acc (:votes facts))]
+       (reduce
+        (fn [acc r]
+          (let [kinds (intent-kinds r)]
+            (-> acc
+                (update (get r "from")
+                        #(bump (or % (empty-standing))
+                               "redirected_from" kinds nil))
+                (update (get r "to")
+                        #(bump (or % (empty-standing))
+                               "redirected_to" kinds "redirected_to")))))
+        acc (:redirects facts))))
+   {}
+   (vals turn-facts)))
+
+(defn edges-learned
+  "{\"redirect\" [[from to n] ..]} aggregated from the redirect edges,
+  sorted."
+  [turn-facts]
+  {"redirect"
+   (vec (sort (map (fn [[[from to] n]] [from to n])
+                   (frequencies (map (fn [r] [(get r "from") (get r "to")])
+                                     (mapcat :redirects
+                                             (vals turn-facts)))))))})
+
+(defn- facts-turn-ids
+  "Turn ids named by one per-file facts entry's votes/redirects/requests."
+  [facts]
+  (into #{}
+        (keep identity)
+        (concat (map (fn [[_pid vote]] (get vote "turn")) (:votes facts))
+                (map #(get % "turn") (:redirects facts))
+                (map #(get % "turn") (:requests facts)))))
 
 ;; ------------------------------------------------------------- state
 
@@ -552,7 +647,9 @@
      "votes" (votes-map turn-facts)
      "redirects" (redirects-list turn-facts)
      "requests" (requests-list turn-facts)
-     "red_links" (red-links-map turn-facts)}))
+     "red_links" (red-links-map turn-facts)
+     "standings" (standings-map turn-facts)
+     "edges_learned" (edges-learned turn-facts)}))
 
 (defn advance
   "One incremental pass. Reads only analyses that are new or whose mtime
@@ -582,13 +679,23 @@
         turn-facts0 (into {}
                           (filter #(contains? turn-current (key %)))
                           (:turn-facts state))
+        dropped-turn-ids (into #{}
+                               (mapcat facts-turn-ids)
+                               (map (:turn-facts state)
+                                    (remove #(contains? turn-current %)
+                                            (keys (:turn-facts state)))))
+        changed-turn-ids (atom #{})
         turn-facts (reduce (fn [acc {:keys [rel path]}]
                              (let [^File f (io/file path)
                                    m (.lastModified f)]
                                (if (= m (get-in acc [rel :mtime]))
                                  acc
-                                 (assoc acc rel
-                                        (turn-vote-facts f rel m ids)))))
+                                 (let [facts' (turn-vote-facts f rel m ids)]
+                                   (swap! changed-turn-ids into
+                                          (facts-turn-ids (get acc rel)))
+                                   (swap! changed-turn-ids into
+                                          (facts-turn-ids facts'))
+                                   (assoc acc rel facts')))))
                            turn-facts0
                            (vals turn-current))
         ordered (vec (sort-by (juxt :group :rel) (vals facts)))
@@ -607,6 +714,7 @@
                               (map (fn [[rel f]] [rel (:mtime f)]))
                               turn-facts)
            :turn-facts turn-facts
+           :last-turn-changes (into dropped-turn-ids @changed-turn-ids)
            :graph graph)))
 
 (defn graph-value

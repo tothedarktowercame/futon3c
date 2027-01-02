@@ -288,15 +288,15 @@
       (is (= #{"象/a" "象/b"} (set (keys v1)))))
     (is (= [{"outcome" "applied" "text" "fit the turn" "rejection_kind" nil
              "session" "s1" "turn" "turn-a" "at" "2026-01-01T10:01"
-             "agent" "claude-1" "offered_with" ["象/b"]}]
+             "agent" "claude-1" "intents" [] "offered_with" ["象/b"]}]
            (get v1 "象/a")))
     (testing "象/b's two votes sorted by at, both rejection kinds kept"
       (is (= [{"outcome" "rejected" "text" "wrong scope" "rejection_kind" nil
                "session" "s1" "turn" "turn-b" "at" "2026-01-01T11:01"
-               "agent" "claude-1" "offered_with" ["象/a"]}
+               "agent" "claude-1" "intents" [] "offered_with" ["象/a"]}
               {"outcome" "rejected" "text" "the IF misnames the actor"
                "rejection_kind" "text" "session" "s2" "turn" "turn-c"
-               "at" "2026-01-02T09:01" "agent" "codex-9"
+               "at" "2026-01-02T09:01" "agent" "codex-9" "intents" []
                "offered_with" ["象/c"]}]
              (get v1 "象/b"))))
     (testing "a second pass with a new vote adds only it"
@@ -330,7 +330,7 @@
       (is (nil? (get v2 "象/a")) "the old vote is gone")
       (is (= [{"outcome" "obvious" "text" "already knew" "rejection_kind" nil
                "session" "s1" "turn" "turn-a" "at" "2026-01-01T10:02"
-               "agent" "claude-1" "offered_with" []}]
+               "agent" "claude-1" "intents" [] "offered_with" []}]
              (get v2 "象/c")))
       (is (= 2 (count (get v2 "象/b"))) "untouched votes unchanged"))))
 
@@ -447,3 +447,102 @@
           (is (= 2 (count (get g2 "requests"))))
           (is (= {"and/or" {"count" 1 "turns" ["turn-r2"]}}
                  (get g2 "red_links"))))))))
+
+;; ------------------------------------------------------------- O1a: standings
+
+(defn- standings-fixture! []
+  (flexiarg-tree!)
+  (add-turn-record! "turn-s1.json"
+                    {:session "s1" :agent "kimi-2" :turn-id "turn-s1"
+                     :at "2027-01-04T10:00"
+                     :acts [{"id" "a1" "kind" "propose" "about" "vocab"
+                             "author" "operator" "port?" true}
+                            {"id" "a2" "kind" "note" "about" "agent's act"
+                             "author" "claude-4" "port?" true}]
+                     :pu {"pattern" "象/a" "outcome" "applied"
+                          "text" "fit" "at" "2027-01-04T10:01"}})
+  (add-turn-record! "turn-s2.json"
+                    {:session "s1" :agent "kimi-2" :turn-id "turn-s2"
+                     :at "2027-01-04T11:00"
+                     :acts [{"id" "a3" "kind" "question" "about" "q"
+                             "author" "operator" "port?" true}]
+                     :pu {"pattern" "象/a" "outcome" "rejected"
+                          "rejection_kind" "text" "text" "wording fault"
+                          "at" "2027-01-04T11:01"}})
+  (add-turn-record! "turn-s3.json"
+                    {:session "s2" :agent "claude-4" :turn-id "turn-s3"
+                     :at "2027-01-05T09:00"
+                     :acts [{"id" "a4" "kind" "propose" "about" "scope"
+                             "author" "operator" "port?" true}]
+                     :pu {"pattern" "象/b" "outcome" "rejected"
+                          "text" "wrong scope 🈘 象/c" "at" "2027-01-05T09:01"
+                          "redirect" {"raw" "象/c" "ids" ["象/c"]
+                                      "missing" []}}}))
+
+(deftest standings-learned-from-votes-and-redirects
+  (standings-fixture!)
+  (let [dirs {:batches (str *root* "/batches") :live (str *root* "/live")
+              :library (str *root* "/library") :diffs (str *root* "/diffs")
+              :turns (str *root* "/turns")}
+        s1 (sg/advance (sg/empty-state) dirs)
+        g1 (sg/graph-value s1)]
+    (testing "standings exact; votes carry operator-authored intents"
+      (is (= {"fit" 1 "reject" 0 "text_fault" 1 "redirected_from" 0
+              "redirected_to" 0
+              "by_context" {"propose" {"fit" 1}}}
+             (get-in g1 ["standings" "象/a"])))
+      (is (= {"fit" 0 "reject" 1 "text_fault" 0 "redirected_from" 1
+              "redirected_to" 0
+              "by_context" {"propose" {"reject" 1}}}
+             (get-in g1 ["standings" "象/b"])))
+      (is (= {"fit" 0 "reject" 0 "text_fault" 0 "redirected_from" 0
+              "redirected_to" 1
+              "by_context" {"propose" {"redirected_to" 1}}}
+             (get-in g1 ["standings" "象/c"])))
+      (is (= [{"id" "a1" "kind" "propose" "about" "vocab"
+               "author" "operator" "port?" true}]
+             (get-in g1 ["votes" "象/a" 0 "intents"]))
+          "the agent-authored act is not an intent"))
+    (testing "text faults stay out of reject and by_context"
+      (is (= 0 (get-in g1 ["standings" "象/a" "reject"])))
+      (is (not (contains? (get-in g1 ["standings" "象/a" "by_context"])
+                          "question"))))
+    (testing "edges_learned aggregates redirects"
+      (is (= {"redirect" [["象/b" "象/c" 1]]} (get g1 "edges_learned"))))
+    (testing "a replaced file moves fit->reject"
+      (let [f (io/file *root* "turns/turn-s1.json")]
+        (add-turn-record! "turn-s1.json"
+                          {:session "s1" :agent "kimi-2" :turn-id "turn-s1"
+                           :at "2027-01-04T10:00"
+                           :acts [{"id" "a1" "kind" "propose" "about" "vocab"
+                                   "author" "operator" "port?" true}]
+                           :pu {"pattern" "象/a" "outcome" "rejected"
+                                "text" "no longer" "at" "2027-01-04T10:01"}})
+        (.setLastModified f (+ 5000 (.lastModified f)))
+        (let [g2 (sg/graph-value (sg/advance s1 dirs))]
+          (is (= {"fit" 0 "reject" 1 "text_fault" 1 "redirected_from" 0
+                  "redirected_to" 0
+                  "by_context" {"propose" {"reject" 1}}}
+                 (get-in g2 ["standings" "象/a"])))
+          (is (= #{"turn-s1"} (:last-turn-changes (sg/advance s1 dirs))))
+          )))))
+
+(deftest advance-names-the-turns-whose-facts-changed
+  (standings-fixture!)
+  (let [dirs {:batches (str *root* "/batches") :live (str *root* "/live")
+              :library (str *root* "/library") :diffs (str *root* "/diffs")
+              :turns (str *root* "/turns")}
+        s1 (sg/advance (sg/empty-state) dirs)]
+    (is (= #{"turn-s1" "turn-s2" "turn-s3"} (:last-turn-changes s1))
+        "first pass: every fact-bearing turn is new")
+    (let [s2 (sg/advance s1 dirs)]
+      (is (= #{} (:last-turn-changes s2)) "a no-change pass names nothing"))
+    (let [f (io/file *root* "turns/turn-s2.json")]
+      (.setLastModified f (+ 5000 (.lastModified f)))
+      (let [s3 (sg/advance s1 dirs)]
+        (is (= #{"turn-s2"} (:last-turn-changes s3))
+            "a re-read file names its turn")
+        (io/delete-file (io/file *root* "turns/turn-s3.json"))
+        (let [s4 (sg/advance s3 dirs)]
+          (is (= #{"turn-s3"} (:last-turn-changes s4))
+              "a vanished file names the turn its facts carried"))))))
