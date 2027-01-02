@@ -402,3 +402,13 @@
         block (f [{:pattern "x/y" :title "t" :conclusion "c"}])]
     (doseq [m ["㊣" "🈕" "㊟" "🈚" "㊩" "🈰" "㊡"]]
       (is (str/includes? block m) (str "missing " m)))))
+
+(deftest trailing-request-mark-is-a-request-not-a-redirect
+  (testing "🈘 takes an id; words for a wanted pattern go after ㊡ (Joe, 2027-01-02)"
+    (is (= {:pattern "a/b" :outcome "rejected" :mark "🈚"
+            :text "the turn provisions a sub-agent"
+            :redirect {:raw "a pattern for a provisioned sub-agent"
+                       :ids [] :missing [] :request true}}
+           (pattern-use/parse-line "Pattern a/b: 🈚 — the turn provisions a sub-agent ㊡ a pattern for a provisioned sub-agent")))
+    (is (= "x" (:text (pattern-use/parse-line "Pattern a/b: rejected — x"))))
+    (is (nil? (:redirect (pattern-use/parse-line "Pattern a/b: rejected — x"))))))

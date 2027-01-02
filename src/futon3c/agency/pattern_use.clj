@@ -74,13 +74,26 @@
    2027-01-02). Returns {:text before} and, when the mark is present,
    :redirect {:raw after :ids [library ids whose file exists]
    :missing [id-shaped tokens whose file does not]}. Raw \"none\" is the
-   explicit no-target form. Without the mark there is no :redirect key."
+   explicit no-target form. A trailing ㊡ <words> instead gives
+   :redirect {:raw words :ids [] :missing [] :request true}: words for a
+   wanted pattern are a request to source one. Without either mark there is
+   no :redirect key."
   [text]
-  (let [text (str text)]
-    (if-let [i (str/index-of text "🈘")]
-      (let [before (str/trim (subs text 0 i))
+  (let [text (str text)
+        r (str/index-of text "🈘")
+        q (str/index-of text "㊡")]
+    (cond
+      ;; Trailing ㊡ <words>: the agent describes the pattern it wanted but
+      ;; knows no id, so it asks for one to be sourced (Joe, 2027-01-02:
+      ;; 🈘 takes an id, words are a ㊡ request).  ㊡ is one UTF-16 unit.
+      (and q (or (nil? r) (< q r)))
+      {:text (str/trim (subs text 0 q))
+       :redirect {:raw (str/trim (subs text (inc q))) :ids [] :missing []
+                  :request true}}
+      r
+      (let [before (str/trim (subs text 0 r))
             ;; (count "🈘") is 2 UTF-16 units: never split the surrogate pair.
-            raw (str/trim (subs text (+ i (count "🈘"))))]
+            raw (str/trim (subs text (+ r (count "🈘"))))]
         (if (= "none" raw)
           {:text before :redirect {:raw "none" :ids [] :missing [] :none true}}
           (let [tokens (->> (re-seq id-token-re raw)
@@ -90,6 +103,7 @@
              :redirect {:raw raw
                         :ids (vec (filter library-id? tokens))
                         :missing (vec (remove library-id? tokens))}})))
+      :else
       {:text (str/trim text)})))
 
 (defn- observation-at [record]
