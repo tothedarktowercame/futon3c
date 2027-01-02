@@ -715,6 +715,22 @@
         (is (= "*processes*" (:buffer-name (first @calls))))
         (is (true? (get-in @calls [0 :opts :async?])))))))
 
+(deftest request-project-processes-coalesces-bursts
+  (testing "a burst of registry changes makes one projection, off the caller's thread, from the latest entries"
+    (let [calls (atom [])
+          latest (atom [:first])]
+      (with-redefs [bb/project-processes! (fn [entries] (swap! calls conj entries))]
+        (dotimes [i 200]
+          (reset! latest [:entry i])
+          (bb/request-project-processes! (fn [] @latest)))
+        (is (empty? @calls) "nothing is formatted on the caller's thread")
+        (Thread/sleep 1500)
+        (is (= [[:entry 199]] @calls))
+        (bb/request-project-processes! (fn [] [:later]))
+        (Thread/sleep 1500)
+        (is (= [:later] (last @calls)) "a later change is projected again")
+        (is (= 2 (count @calls)))))))
+
 (deftest format-agent-status-groups-by-site
   (testing "roster groups agents under site | name rows (AG-8 roster-completeness display)"
     (let [result (bb/format-agent-status

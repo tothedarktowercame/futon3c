@@ -1573,6 +1573,32 @@
         (blackboard! "*processes*" content opts))
       (catch Throwable _ nil))))
 
+(def ^:private processes-coalesce-ms 1000)
+
+(defonce ^:private !process-projection (atom {:scheduled? false}))
+
+(defn request-project-processes!
+  "Ask for a *processes* projection without doing it on the caller's thread.
+   Requests made within `processes-coalesce-ms` of each other produce one
+   projection, built from ENTRIES-FN called when it runs, so it shows the
+   latest registry.  The CYDER registry watch calls this on every change, and
+   each running job's watcher touches the registry twice a second: formatting
+   ~550 processes per touch cost about 8 cores with 45 jobs running
+   (2027-01-02).  Now the cost is at most one projection per interval."
+  [entries-fn]
+  (let [[old _] (swap-vals! !process-projection assoc :scheduled? true)]
+    (when-not (:scheduled? old)
+      (future
+        (try
+          (Thread/sleep processes-coalesce-ms)
+          ;; Clear the flag before reading, so a change during the projection
+          ;; schedules another one rather than being lost.
+          (swap! !process-projection assoc :scheduled? false)
+          (project-processes! (entries-fn))
+          (catch Throwable _
+            (swap! !process-projection assoc :scheduled? false)))))
+    nil))
+
 ;; =============================================================================
 ;; Evidence emission — blackboard "commits"
 ;; =============================================================================

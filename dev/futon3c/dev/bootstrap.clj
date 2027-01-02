@@ -751,9 +751,9 @@
         fed-self (federation/self-url)
         mission-count (cyder/register-missions!)
         _ (add-watch cyder/!processes :blackboard
-                     (fn [_ _ _ new-val]
-                       (bb/project-processes!
-                        (sort-by :process/id (vals new-val)))))
+                     (fn [_ _ _ _]
+                       (bb/request-project-processes!
+                        #(sort-by :process/id (vals @cyder/!processes)))))
         _ (start-agents-blackboard-ticker! 5000)
         registry-status (reg/registry-status)
         agent-summary (agent-availability-summary registry-status)
