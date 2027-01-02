@@ -626,3 +626,109 @@
                          {:event :recorded :id "turn-votes-stored"})))
     (is (= ["q/a"] (get-in (ts/read-record store "turn-votes-stored")
                            [:lu_ranked :votes_shown])))))
+
+;; ------------------------------------------------------------- R3: redirects
+
+(defn- redirect
+  [over]
+  (merge {"from" "p/a" "to" "p/w" "raw" "p/w" "turn" "turn-r"
+          "session" "sess-2" "agent" "kimi-2" "at" "2027-01-02T00:00:00Z"
+          "intents" [] "kind" "use"}
+         over))
+
+(deftest redirect-lines-excludes-same-session
+  (let [redirects [(redirect {})
+                   (redirect {"session" "sess-1" "raw" "same session"})]]
+    (is (= ["- p/a: rejected by kimi-2 on 2027-01-02; wanted p/w"]
+           (mapv :line (lu/redirect-lines redirects ["p/a"] "sess-1"))))
+    (is (= [] (lu/redirect-lines redirects ["p/other"] "sess-1"))
+        "redirects on non-pool patterns are not shown")))
+
+(deftest redirect-lines-intents-in-line
+  (let [r (redirect {"intents" [{"about" "status vocabulary"}
+                                {"about" "status vocabulary"}
+                                {"about" "other"}]})]
+    (is (= ["- p/a: rejected by kimi-2 on 2027-01-02 for a turn about status vocabulary, other; wanted p/w"]
+           (mapv :line (lu/redirect-lines [r] ["p/a"] "sess-1"))))))
+
+(deftest redirect-lines-caps
+  (let [many (vec (for [i (range 4)]
+                    (redirect {"to" (str "p/w" i)
+                               "at" (str "2027-01-0" i "T00:00:00Z")})))
+        per (lu/redirect-lines many ["p/a"] "sess-1")]
+    (testing "per-candidate cap of 2, newest first"
+      (is (= ["p/w3" "p/w2"] (mapv #(get (:redirect %) "to") per))))
+    (testing "overall cap of 6 in pool order"
+      (let [redirects (vec (mapcat (fn [p]
+                                     [(redirect {"from" p "to" (str p "-w1")
+                                                 "at" "2027-01-01T00:00:00Z"})
+                                      (redirect {"from" p "to" (str p "-w2")
+                                                 "at" "2027-01-02T00:00:00Z"})])
+                                   ["p/a" "p/b" "p/c" "p/d"]))
+            lines (lu/redirect-lines redirects ["p/a" "p/b" "p/c" "p/d"]
+                                     "sess-1")]
+        (is (= 6 (count lines)))
+        (is (= ["p/a" "p/a" "p/b" "p/b" "p/c" "p/c"]
+               (mapv :pattern lines)))))))
+
+(deftest redirect-additions-library-only-and-capped
+  (let [redirects [(redirect {"from" "p/a" "to" "p/w1"})
+                   (redirect {"from" "p/a" "to" "p/w2"})
+                   (redirect {"from" "p/b" "to" "p/w3"})
+                   (redirect {"from" "p/b" "to" "p/w4"})
+                   (redirect {"from" "p/b" "to" "p/not-in-graph"})
+                   (redirect {"from" "p/b" "to" "p/a"})
+                   (redirect {"from" "p/a" "to" "p/same"
+                              "session" "sess-1"})]]
+    (is (= ["p/w1" "p/w2" "p/w3"]
+           (lu/redirect-additions redirects ["p/a" "p/b"] "sess-1"
+                                  #{"p/w1" "p/w2" "p/w3" "p/w4" "p/same"}))
+        "graph members only, pool members and same-session excluded, cap 3")))
+
+(deftest prompt-with-no-redirects-is-byte-identical
+  (is (= (lu/prompt-for "source words" ["q/a"] nil nil nil)
+         (lu/prompt-for "source words" ["q/a"] nil nil)
+         (lu/prompt-for "source words" ["q/a"] nil)
+         (lu/prompt-for "source words" ["q/a"]))))
+
+(deftest prompt-redirects-block-wording
+  (let [redirects [{:pattern "p/a"
+                    :line "- p/a: rejected by kimi-2 on 2027-01-02; wanted p/w"}]
+        prompt (lu/prompt-for "source words" ["q/a"] nil nil redirects)]
+    (is (str/includes? prompt "- p/a: rejected by kimi-2 on 2027-01-02; wanted p/w"))
+    (is (str/includes? prompt "Other sessions' redirects"))
+    (is (str/includes? prompt "may fit this turn if the turn is alike"))
+    (is (str/includes? prompt "Never drop a candidate only because of a redirect"))))
+
+(deftest rerank-shows-redirects-and-adds-wanted-to-pool
+  (let [store (temp-store)
+        off (java.io.File/createTempFile "pattern-mining-off" "")]
+    (.delete off)
+    (record! store "turn-now-r3"
+             {:created_at "2027-01-03T00:00:02Z"
+              :source_text "please choose a useful pattern for this operator turn"})
+    (let [graph {:edges []
+                 :pattern_ids ["q/a" "q/b" "q/w"]
+                 :redirects [(redirect {"from" "q/a" "to" "q/w"
+                                        "intents" [{"about" "vocab"}]})
+                             (redirect {"from" "q/b" "to" "q/x"
+                                        "session" "sess-1"})]}
+          seen (atom nil)
+          ask (fn [{:keys [prompt]}]
+                (reset! seen prompt)
+                (json/generate-string
+                 [{"pattern" "q/a"
+                   "quote" "choose a useful pattern for"}]))]
+      (binding [pattern-use/*off-switch-path* (.getPath off)]
+        (with-redefs [lu/embedding-top (stub-search ["q/a" "q/b"])]
+          (let [result (lu/rerank {:ask ask :graph graph} store "turn-now-r3")]
+            (is (= "驴" (:source result)))
+            (is (= ["q/w"] (:redirect_added result))
+                "the wanted library id joins the pool")
+            (is (= ["q/a" "q/b" "q/w"] (:candidate_ids result)))
+            (is (= 1 (count (:redirects_shown result)))
+                "the same-session redirect on q/b is not shown")
+            (is (str/includes? @seen
+                               "- q/a: rejected by kimi-2 on 2027-01-02 for a turn about vocab; wanted q/w"))
+            (is (str/includes? @seen "--- pattern q/w")
+                "the added wanted pattern is a full candidate")))))))

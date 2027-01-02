@@ -411,8 +411,12 @@
       and 123/456, keeps and/or"
       (is (= {"and/or" {"count" 1 "turns" ["turn-r2"]}}
              (get g1 "red_links"))))
-    (testing "㊡ request line is a helpdesk entry"
-      (is (= [{"turn" "turn-r4" "session" "s2" "agent" "claude-4"
+    (testing "㊡ request line is a helpdesk entry, words-only 🈘 too"
+      (is (= [{"turn" "turn-r2" "session" "s1" "agent" "kimi-2"
+               "at" "2026-01-04T11:01" "raw" "and/or"
+               "text" "none fits 🈘 and/or"
+               "source" "redirect-words"}
+              {"turn" "turn-r4" "session" "s2" "agent" "claude-4"
                "at" "2026-01-05T10:01" "raw" ""
                "text" "no pattern fits; please write one"
                "source" "pattern-line"}]
@@ -437,6 +441,6 @@
                                (get g2 "redirects"))))
               "r1's old 象/c and 象/d edges are gone")
           (is (= 4 (count (get g2 "redirects"))))
-          (is (= 1 (count (get g2 "requests"))))
+          (is (= 2 (count (get g2 "requests"))))
           (is (= {"and/or" {"count" 1 "turns" ["turn-r2"]}}
                  (get g2 "red_links"))))))))

@@ -75,12 +75,15 @@
 
 (defn load-graph
   "The graph as {:edges [{:a .. :b .. :kind ..}] :votes {pattern-id
-  [vote ..]}}; nil when absent/unreadable."
+  [vote ..]} :redirects [{..}] :pattern_ids [..]}; nil when
+  absent/unreadable."
   [path]
   (try
     (let [parsed (json/parse-string (slurp path) true)]
       (cond-> {:edges (vec (:edges parsed))}
-        (:votes parsed) (assoc :votes (stringify-keys* (:votes parsed)))))
+        (:votes parsed) (assoc :votes (stringify-keys* (:votes parsed)))
+        (:redirects parsed) (assoc :redirects (stringify-keys* (:redirects parsed)))
+        (:pattern_ids parsed) (assoc :pattern_ids (vec (map str (:pattern_ids parsed))))))
     (catch Throwable _ nil)))
 
 ;; ------------------------------------------------------- cross-session votes
@@ -149,8 +152,88 @@
                                                                (get votes pid)))))))
                    pool)))))
 
-(def seed-turn-limit 8)
+;; ------------------------------------------------------- 🈘 redirects
+;;
+;; M-winged-serpent R3: the published graph carries "redirects" (R2) —
+;; an agent rejected a candidate and named the pattern it would rather
+;; have had. A pooled candidate redirected away from in ANOTHER session
+;; shows that here, and the wanted target joins the pool so this turn can
+;; pick it. Same-session redirects stay out (like same-session votes).
 
+(def redirects-per-candidate
+  "At most this many redirect lines shown per candidate."
+  2)
+
+(def max-redirect-lines
+  "At most this many redirect lines in the prompt overall."
+  6)
+
+(def redirect-pool-add-limit
+  "At most this many wanted redirect targets join the candidate pool."
+  3)
+
+(defn- cross-session-redirects-from
+  "Redirects whose \"from\" is one of POOL, grouped by \"from\",
+  excluding SESSION-ID's own session."
+  [redirects pool session-id]
+  (let [pool-set (set pool)]
+    (group-by #(get % "from")
+              (filter #(and (contains? pool-set (get % "from"))
+                            (not= (str session-id) (str (get % "session"))))
+                      redirects))))
+
+(defn- redirect-intent-label
+  "The redirect turn's short intents: distinct \"about\" labels of its
+  acts, joined; nil when it carries none."
+  [r]
+  (let [abouts (distinct (keep #(get % "about") (get r "intents")))]
+    (when (seq abouts)
+      (str/join ", " abouts))))
+
+(defn redirect-lines
+  "The cross-session redirect lines to show for POOL: redirects whose
+  \"from\" is a pool candidate, from sessions other than SESSION-ID. Per
+  candidate at most redirects-per-candidate, newest first; at most
+  max-redirect-lines overall, candidates in pool order. REDIRECTS is the
+  graph's :redirects list with string keys. Returns [{:pattern :line
+  :redirect}] where :redirect is the source entry."
+  [redirects pool session-id]
+  (let [by-from (cross-session-redirects-from redirects pool session-id)]
+    (vec
+     (take max-redirect-lines
+           (mapcat (fn [pid]
+                     (map (fn [r]
+                            {:pattern pid
+                             :redirect r
+                             :line (str "- " pid ": rejected by "
+                                        (or (get r "agent") "?")
+                                        " on " (vote-date (get r "at"))
+                                        (when-let [label (redirect-intent-label r)]
+                                          (str " for a turn about " label))
+                                        "; wanted " (get r "to"))})
+                          (take redirects-per-candidate
+                                (sort-by (fn [r] (str (get r "at")))
+                                         #(compare %2 %1)
+                                         (get by-from pid)))))
+                   pool)))))
+
+(defn redirect-additions
+  "Wanted \"to\" ids of POOL candidates' cross-session redirects that are
+  library patterns (in PATTERN-IDS, a set) and not already in POOL, in
+  pool order, at most redirect-pool-add-limit."
+  [redirects pool session-id pattern-ids]
+  (let [pool-set (set pool)
+        by-from (cross-session-redirects-from redirects pool session-id)]
+    (vec
+     (take redirect-pool-add-limit
+           (remove pool-set
+                   (distinct
+                    (filter #(contains? pattern-ids %)
+                            (mapcat (fn [pid]
+                                      (map #(get % "to") (get by-from pid)))
+                                    pool))))))))
+
+(def seed-turn-limit 8)
 ;; A turn's stored occurrences change only when 馬 re-reads it, and that
 ;; changes its record (:pattern_verdicts :at, :pattern_occurrences). Without
 ;; this, every operator turn re-read up to eight turns' claims and
@@ -294,6 +377,8 @@
   ([source-text pool] (prompt-for source-text pool nil))
   ([source-text pool rejections] (prompt-for source-text pool rejections nil))
   ([source-text pool rejections votes]
+   (prompt-for source-text pool rejections votes nil))
+  ([source-text pool rejections votes redirects]
   (str
    "A reranking task. You write one JSON reply; nothing else.\n\n"
    "Below are candidate patterns and one operator turn. Rank the SIX "
@@ -319,6 +404,14 @@
           "only if this turn differs from the reason given. Do not drop a "
           "candidate from the pool because of a vote.\n"
           (str/join "\n" (map :line votes))
+          "\n\n"))
+   (when (seq redirects)
+     (str "Other sessions' redirects: an agent rejected one of these "
+          "patterns in an earlier session and named the pattern it would "
+          "rather have had for that turn. The wanted pattern may fit "
+          "this turn if the turn is alike. Never drop a candidate only "
+          "because of a redirect.\n"
+          (str/join "\n" (map :line redirects))
           "\n\n"))
    (str/join "\n\n" (mapv candidate-block pool))
    "\n\nReply with strict JSON only, an array of at most 6 objects in ranked order:\n"
@@ -384,11 +477,19 @@
           rejections (when-not (pattern-use/off?) (recent-rejections store record-id))
           votes (when-not (pattern-use/off?)
                   (vote-lines (:votes graph) pool (:session_id record)))
+          redirects (when-not (pattern-use/off?)
+                      (redirect-lines (:redirects graph) pool
+                                      (:session_id record)))
+          redirect-added (when-not (pattern-use/off?)
+                           (redirect-additions (:redirects graph) pool
+                                               (:session_id record)
+                                               (set (:pattern_ids graph))))
+          pool (vec (concat pool redirect-added))
           t0 (System/nanoTime)
           {reply :result served-by :seat}
           (when (and (:ask opts) (seq pool))
             (try (wa/call-reader (:ask opts) {:seat (:seat opts)
-                                              :prompt (prompt-for source-text pool rejections votes)
+                                              :prompt (prompt-for source-text pool rejections votes redirects)
                                               :timeout-ms (:timeout-ms opts)})
                  (catch Throwable t
                    (throw (ex-info "ask-failed" {:reason (.getMessage t)})))))
@@ -400,7 +501,9 @@
             (cond-> {:ranked picks :source "驴" :seat served-by :ms ms
                      :pool-n (count pool) :candidate_ids (vec pool)}
               (seq rejections) (assoc :rejections_shown (mapv :pattern rejections))
-              (seq votes) (assoc :votes_shown (mapv :pattern votes)))
+              (seq votes) (assoc :votes_shown (mapv :pattern votes))
+              (seq redirects) (assoc :redirects_shown (mapv :redirect redirects))
+              (seq redirect-added) (assoc :redirect_added redirect-added))
             {:ranked (vec (map-indexed (fn [i id] {:id id :rank (inc i)})
                                        (embedding-top source-text (:keep opts))))
              :source "embedding-fallback" :ms ms
@@ -520,7 +623,7 @@
                    (not (str/blank? (str (or (:source_text record) ""))))
                    (not (:lu_ranked record)))
           (reset! stage :rerank)
-          (let [{:keys [ranked source seat ms reason model_outcome rejections_shown votes_shown candidate_ids]}
+          (let [{:keys [ranked source seat ms reason model_outcome rejections_shown votes_shown redirects_shown redirect_added candidate_ids]}
                 (rerank opts store (str id))
                 _ (activity/add-detail!
                    {:source (some-> source str)
@@ -536,7 +639,9 @@
                      seat (assoc :seat seat)
                      model_outcome (assoc :model_outcome model_outcome)
                      (seq rejections_shown) (assoc :rejections_shown rejections_shown)
-                     (seq votes_shown) (assoc :votes_shown votes_shown))]
+                     (seq votes_shown) (assoc :votes_shown votes_shown)
+                     (seq redirects_shown) (assoc :redirects_shown redirects_shown)
+                     (seq redirect_added) (assoc :redirect_added redirect_added))]
             (reset! stage :store-ranked)
             (ts/update-record! store (str id)
                                #(-> %
