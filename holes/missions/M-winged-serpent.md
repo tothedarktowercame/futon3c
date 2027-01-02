@@ -387,3 +387,19 @@ On the pattern-use line an agent writes 🈘 to point to the pattern that would 
 ### ㊡ as helpdesk: breaking the fourth wall (Joe, 2027-01-02)
 
 Joe widened ㊡ beyond "find me a pattern". It is a move that steps outside the dialogue, available to both agents and Joe, for requesting fixes or improvements to the way of working as the work goes on. It replaces his spoken "BUG REPORT" command (the existing collector is emacs/report-futon-bug.el with scripts/futon_bug_report.py), and it should encourage reporting problems early. ㊩ stays within the immediate dialogue; ㊡ goes to a helpdesk. A missing pattern is one kind of ㊡ request (on the pattern choice line). The helpdesk seat (R4) reads both ㊡ sources: paragraphs that open with ㊡ (through 象's annotations) and pattern-line requests. It routes a missing pattern to the librarian path, and a bug or a process fix into the futon-bug report pipeline, and it keeps each request open until it is answered.
+
+### Intent marks in the War Machine (claude-67, 2027-01-02)
+
+**What WM messages carry now.** A seat job (`futon2/src/futon2/aif/wm/seat_jobs.clj` `send!`, lines 78–92; I checked it) is a plain bell: seat, prompt, mode "work", caller "http-caller", and no typed-bell type. So nothing on the wire says what kind of act a message is. The act is typed only afterwards, when the closed set parses each reply into a case of the Lean's `Answer` or `VerdictOn` (`LifecycleClick.lean` 212, 303). The outgoing acts are `Request` (write | split) and the skim `Answer` (yes | no | cannotTell).
+
+**Lean places that come close.** `OccasionRecord.lean` 83 has `Mark` = clarify | explain | disagree on a `Help` event; I checked it. It is the only intent mark stated in the Lean, and it covers the operator's help only. `VerdictOn` and `Answer` hold judgments and refusals as cases. `FillReview.rebuttal` is a disagree-then-answer exchange between two seats. Nothing in the Lean states a retraction (the nearest is `superseded`) or a seat's helpdesk request (㊡): a seat can only answer `notDone` with words.
+
+**claude-67's first step.** A read-only table mapping each case to a mark. Proposed mapping:
+- accepted typing, fit or fill → ㊣;
+- fit with omitted or withReading → ㊟;
+- `noneFits` → 🈚 with a 🈘 whose target is missing (it carries the tension);
+- `notDone` with a reason → a ㊡ candidate;
+- rebuttal → disagree;
+- refusals → no mark, because they are the frame refusing a malformed reply, not a seat's intent.
+
+If the table holds, the first change belongs to claude-79's frame, not to the Lean: `send!` sets a typed-bell type, and the saved record keeps each reply's mark derived from its case. A Lean change would follow only for what the table leaves over, expected to be a seat's request for something outside its job, and retraction. Nothing goes to claude-77 or claude-79 until Joe has seen this.
