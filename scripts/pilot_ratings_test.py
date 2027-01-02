@@ -158,6 +158,7 @@ def main():
         assert r1["text_sha256"] == "abc123"
         assert r1["source"] == "live"
         assert r1["occasion"] == {"session": "session-one", "turn": "t1",
+                                  "record": "turn-a1",
                                   "at": "2026-12-20T10:00:01Z"}
         print("ok: all fixture assertions passed")
     finally:

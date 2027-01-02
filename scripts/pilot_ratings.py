@@ -41,6 +41,8 @@ def load_records(store):
         except (OSError, ValueError):
             continue
         if isinstance(d, dict):
+            # turn_id is not unique across records; the file name is.
+            d["_record_id"] = os.path.basename(f)[:-len(".json")]
             out.append((f, d))
     return out
 
@@ -148,6 +150,7 @@ def build_rows(records):
             rows.append({
                 "occasion": {"session": session,
                              "turn": d.get("turn_id"),
+                             "record": d.get("_record_id"),
                              "at": at},
                 "offered": r["candidates"],
                 "used": r["pc"].get("pattern"),
@@ -187,6 +190,8 @@ def redirect_pairs(records):
                     "session": session,
                     "from_turn": turns[k].get("turn_id"),
                     "to_turn": turns[k + 1].get("turn_id"),
+                    "from_record": turns[k].get("_record_id"),
+                    "to_record": turns[k + 1].get("_record_id"),
                     "p": ra["used"],
                     "q": rb["used"],
                     "p_family": family(ra["used"]),
