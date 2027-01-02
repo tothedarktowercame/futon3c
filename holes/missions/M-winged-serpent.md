@@ -403,3 +403,24 @@ Joe widened ㊡ beyond "find me a pattern". It is a move that steps outside the 
 - refusals → no mark, because they are the frame refusing a malformed reply, not a seat's intent.
 
 If the table holds, the first change belongs to claude-79's frame, not to the Lean: `send!` sets a typed-bell type, and the saved record keeps each reply's mark derived from its case. A Lean change would follow only for what the table leaves over, expected to be a seat's request for something outside its job, and retraction. Nothing goes to claude-77 or claude-79 until Joe has seen this.
+
+### Helpdesk and librarian build, and 蜴 online learning (plan, 2027-01-02)
+
+Discovery (R4a, ~/storage/claude-1/helpdesk-discovery.md; three citations spot-checked: turn_record.clj:764 proforma-marks, logic/xiang.clj:49 kinds, http.clj:6082 prompt-facts-line):
+- 象 has no kind for ㊡. A ㊡ paragraph is read from its content, so the mark contributes nothing.
+- Existing routes: report-futon-bug.el → futon_bug_report.py → ~/notes/futon-bugs, plus an optional bell; Mojira dispatch in futon4a-subprompt.el relays ㊡ paragraphs to claude-cs.
+- An answer is best shown in prompt-facts-line, beside 驴's picks, addressed to whoever asked.
+- 驴's seat has a median latency of 9.2 s; no seat records its cost.
+- Giraffe's online model: a listener on turn settle, then debounce, then a single thread, a durable queue, and a pure priority projection, with a cron pass as backstop.
+
+Build, one packet each, reviewed in turn:
+- **R4b-1:** 象 reads ㊡ as its own kind (proforma-marks, lx/kinds, regenerated intent-mark map). Your ㊡ paragraphs and agents' ㊡ paragraphs land as acts of that kind.
+- **R4b-2:** the helpdesk queue. 蜴's "requests" takes in ㊡ acts besides pattern-line requests, each with a kind (pattern | bug | process) and a state (open | answered | withdrawn). One GET endpoint lists the open ones.
+- **R4b-3:** the librarian. For pattern requests, a seat call (驴-haiku) over 驴's embedding pool answers with one library id (a retrieval miss, fed back as a redirect) or "none exists" with a suggested name (a red link). The answer is recorded beside the request and shown to the asker in the next prompt-facts line.
+- **R4b-4:** bug and process requests go into the futon-bug pipeline, with a bell to the owner.
+
+蜴 online learning (O1), the Giraffe lesson applied:
+- 蜴 is already turn-driven, with its 10-minute cron as backstop.
+- O1 adds per-pattern standings (fit, reject and redirect counts by context, with no decay) and weighted redirect and co-use edges. They are folded in on each pass, and the pass writes a change record: which patterns moved, by how much, and because of which vote or redirect. The record is shown as a circus-trace line and in a 蜴-changes buffer.
+- 驴 reads the standings as a prior on its pool.
+- It counts as demonstrated when each turn's changes are visible, and when a replay on held-out turns (as in P3) says whether the standings predict better than popularity.
