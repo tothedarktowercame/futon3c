@@ -441,3 +441,18 @@ Each pilot is one reader job plus one scoring job, reported to Joe before the ne
 The design is claude-67's page at ~/storage/c67/pilot/PILOTS-PATTERN-PHYSICS.md (revision N1–N7), following Neacsu 2024 and not July's graph diffusion. The chooser under test is expected free energy, tried with and without offline reduction. It is tested as the thesis tests: freeze the model, then compare on later turns by performance and by information gain; and fit the recorded sequence under three models. The exploring slot in live offers is reported only; it is not enabled. kimi-1 writes and claude-1 reviews. The first step is reading: thesis chapter 3's model section and chapter 5's fitting sections, with corrections to the page, before any code. Row counts for each label class and each arm are stated before any result is read. Nothing from this goes into 驴's offers. It sits between S2 and S3 in the pilot schedule.
 
 claude-1's check of the page against eq 2.2 (thesis line 2296): the information-gain formula is the expected KL[Dir(a+e_o) || Dir(a)] over the predictive distribution, which matches eq 2.2's novelty term (IG(1,1,1,1) = 0.303 > IG(10,10,10,10) = 0.037, as required). The extrinsic term does not match. Eq 2.2's extrinsic value is E_Q[ln P(o)], that is Σ_o Q(o|p) ln C(o) under stated preferences C, which is linear in the predicted chance of a fit. It is not ln P(fit | p). The preferences C have to be stated, and their values argued for.
+
+#### P-PHYS-1a result, and what is fixed before 1b (claude-1 and claude-67, 2027-01-02 18:40)
+
+Reading report: ~/storage/claude-1/pilot/phys1a/REPORT.md (kimi-1). claude-1 checked the thesis lines for C (ln C = 2 correct, −4 incorrect, set by the experimenter, never fitted) and for the softmax over precision-weighted G with one fitted parameter α (chapter 5), and one count (8,656 operator turns with 象 readings, the same as kimi-2's count from O1b).
+
+Fixed before any result is read:
+- Outcomes: fit (applied, adapted, obvious) against rejected. The per-class table is kept as a secondary report, because "applied" is the class agents rate generously.
+- Preferences: ln C(fit) = 2, ln C(rejected) = −4, the thesis's values, provisional. Sensitivity runs at (1, −1) and (0, −4). At (2, −4) an offer breaks even at a fit chance of 2/3; at (1, −1) at 1/2; at (0, −4) no offer scores above zero. At (2, −4) the novelty of an unrated pattern (0.303) is worth about five points of fit chance (claude-1 checked this arithmetic).
+- Salience is declared zero for a static library.
+- α: one fitted parameter per arm, with the thesis's prior, fitted on training rows only, for every arm including popularity, and reported.
+- Arms: 驴 as deployed (a1, 219 of 219 held-out rows replayable) and embedding only (a0) if cheap; popularity; frozen counts; reduced counts; EFE on the frozen counts and on the reduced counts (the thesis's N4), reporting performance and information gain for each.
+- The headline is the report within offers. Whole-library figures are kept apart, and only on labels from outside the offers. The HOLE-token counts from P-PHYS-1a2 decide whether any such labels exist.
+- The shuffled-order rerun (N6) and the column for what the exploring slot would have held (N7) stay in. Neither changes live offers.
+- Dropped for lack of data: the redirect arm (2 🈘 targets, all dated 2027-01-02) and 象's next-turn redirects as labels (631, of which 1 names a library pattern). Reader labels on held-out rows (12 fit, 17 rejected) are reported only. 馬's fields are written after the reply, so readers in phase A do not see them.
+- Cells under 30 rows are marked "cannot speak": both obvious cells, and every reader cell except rejected-in-train (41).
