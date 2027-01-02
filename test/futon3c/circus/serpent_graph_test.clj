@@ -546,3 +546,68 @@
         (let [s4 (sg/advance s3 dirs)]
           (is (= #{"turn-s3"} (:last-turn-changes s4))
               "a vanished file names the turn its facts carried"))))))
+
+(deftest helpdesk-queue-from-both-sources
+  (flexiarg-tree!)
+  ;; operator record: own -o- ㊡ act, and a withdraw of the agent's act
+  (add-turn-record! "turn-h1.json"
+                    {:session "s1" :agent "claude-1" :turn-id "turn-h1"
+                     :at "2026-01-03T10:00"
+                     :acts [{"id" "turn-h1-o-0" "kind" "request-help"
+                             "mark" "㊡" "author" "operator"
+                             "at" "2026-01-03T10:00"
+                             "text" "(bug) the launcher ignores the flag"}
+                            {"id" "turn-h1-f-s1-0" "kind" "propose"
+                             "author" "operator" "at" "2026-01-03T10:00"}
+                            {"id" "turn-h1-f-s2-0" "kind" "withdraw"
+                             "author" "operator" "at" "2026-01-03T10:05"
+                             "target" "turn-h2-r-0"}]})
+  ;; agent record: reply paragraph ㊡ act (later withdrawn by turn-h1)
+  (add-turn-record! "turn-h2.json"
+                    {:origin "agent" :session "s1" :agent "claude-1"
+                     :turn-id "turn-h2" :at "2026-01-03T10:01"
+                     :acts [{"id" "turn-h2-r-0" "kind" "request-help"
+                             "mark" "㊡" "author" "claude-1"
+                             "at" "2026-01-03T10:01"
+                             "text" "(missing pattern) nothing offered is about bug triage"}]})
+  ;; operator record: pattern-line ㊡ request
+  (add-turn-record! "turn-h3.json"
+                    {:session "s2" :agent "kimi-2" :turn-id "turn-h3"
+                     :at "2026-01-03T11:00"
+                     :choice {"choice" "none" "request" true
+                              "candidate_ids" ["象/a"]
+                              "text" "no pattern fits; please write one"
+                              "at" "2026-01-03T11:01"}})
+  (let [dirs {:batches (str *root* "/batches") :live (str *root* "/live")
+              :library (str *root* "/library") :diffs (str *root* "/diffs")
+              :turns (str *root* "/turns")}
+        g (sg/graph-value (sg/advance (sg/empty-state) dirs))
+        helpdesk (get g "helpdesk")
+        by-id (into {} (map (juxt #(get % "id") identity)
+                          (get helpdesk "requests")))]
+    (testing "both sources land, with asker and kind"
+      (is (= {"id" "turn-h1-o-0" "kind" "unclassified" "source" "paragraph"
+              "turn" "turn-h1" "session" "s1" "asker" "joe"
+              "at" "2026-01-03T10:00"
+              "text" "(bug) the launcher ignores the flag"
+              "raw" "(bug) the launcher ignores the flag"
+              "state" "open"}
+             (by-id "turn-h1-o-0")))
+      (is (= "claude-1" (get (by-id "turn-h2-r-0") "asker")))
+      (is (= "paragraph" (get (by-id "turn-h2-r-0") "source")))
+      (is (= {"kind" "pattern" "source" "pattern-line" "asker" "kimi-2"
+              "state" "open"}
+             (select-keys (by-id "turn-h3-pattern")
+                          ["kind" "source" "asker" "state"]))))
+    (testing "a withdraw act whose target is the act id closes the request"
+      (is (= "withdrawn" (get (by-id "turn-h2-r-0") "state"))))
+    (testing "the flat requests list is unchanged, answers map is empty"
+      (is (= 1 (count (get g "requests"))))
+      (is (= {} (get helpdesk "answers"))))
+    (testing "an answers entry would mark a request answered"
+      (is (= "answered"
+             (get (first (sg/helpdesk-list
+                          {"f" {:helpdesk [(dissoc (by-id "turn-h1-o-0") "state")]
+                                :withdrawn [] :requests []}}
+                          {"turn-h1-o-0" {"answer" "sourced"}}))
+                  "state"))))))

@@ -9,6 +9,7 @@
             [futon3c.circus.activity :as activity]
             [futon3c.circus.chain-record :as chain]
             [futon3c.circus.qa :as qa]
+            [futon3c.circus.serpent :as serpent]
             [futon3c.circus.trace :as trace]
             [futon3c.giraffe.run :as giraffe]
             [futon3c.xiang.turn-service :as turn-service]
@@ -951,6 +952,29 @@
                  :lines ((or (:trace-read-fn cfg) trace/trace-for-turn) turn)})}))
     (catch Throwable t
       (error-response 503 "circus-trace-unavailable"
+                      {:message (.getMessage t)}))))
+
+(defn helpdesk-response
+  "GET /api/alpha/circus/helpdesk?state=open|all: the ㊡ helpdesk queue
+  (M-winged-serpent R4b-2), read from 蜴's published graph, newest
+  first. No store scan. CFG key :graph-read-fn (default
+  serpent/current-graph) for tests."
+  [cfg params]
+  (try
+    (let [graph ((or (:graph-read-fn cfg) serpent/current-graph))
+          requests (vec (get-in graph ["helpdesk" "requests"] []))
+          counts (frequencies (map #(get % "state") requests))
+          shown (if (= "all" (get params "state"))
+                  requests
+                  (filterv #(= "open" (get % "state")) requests))]
+      {:status 200
+       :body (json-ready
+              {:requests (vec (reverse shown))
+               :counts {"open" (get counts "open" 0)
+                        "answered" (get counts "answered" 0)
+                        "withdrawn" (get counts "withdrawn" 0)}})})
+    (catch Throwable t
+      (error-response 503 "circus-helpdesk-unavailable"
                       {:message (.getMessage t)}))))
 
 (defn activity-response

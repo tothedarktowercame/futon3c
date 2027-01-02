@@ -436,6 +436,74 @@
      :red-links (vec (distinct (map #(vector % (get d "turn_id"))
                                     (filter id-shaped-name? missing))))}))
 
+(defn- helpdesk-facts
+  "One turn record's ㊡ helpdesk facts (R4b-2): {:helpdesk [request ..]
+  :withdrawn [act-id ..]}. Paragraph requests are the record's
+  request-help acts (R4b-1: the reply's marks on agent records, the
+  operator's own -o- acts on operator records); kind is \"unclassified\"
+  until R4b-3/4 routes them. Withdraw acts name their target act id."
+  [d]
+  {:helpdesk
+   (vec (keep (fn [a]
+                (when (and (map? a) (= "request-help" (get a "kind")))
+                  (let [text (str (get a "text"))]
+                    {"id" (get a "id")
+                     "kind" "unclassified"
+                     "source" "paragraph"
+                     "turn" (get d "turn_id")
+                     "session" (get d "session_id")
+                     "asker" (if (= "operator" (get a "author"))
+                               "joe" (get a "author"))
+                     "at" (get a "at")
+                     "text" (subs text 0 (min 500 (count text)))
+                     "raw" (get a "text")})))
+              (get d "acts")))
+   :withdrawn
+   (vec (keep (fn [a]
+                (when (and (map? a) (= "withdraw" (get a "kind")))
+                  (get a "target")))
+              (get d "acts")))})
+
+(defn- pattern-line-requests
+  "The file's mined pattern-line requests, helpdesk-shaped (R4b-2):
+  id <turn>-pattern (-2 for a second request in one turn), kind
+  \"pattern\", source \"pattern-line\"."
+  [facts]
+  (vec (map-indexed
+        (fn [idx r]
+          (let [text (str (get r "text"))]
+            {"id" (str (get r "turn") "-pattern"
+                       (when (pos? idx) (str "-" (inc idx))))
+             "kind" "pattern"
+             "source" "pattern-line"
+             "turn" (get r "turn")
+             "session" (get r "session")
+             "asker" (get r "agent")
+             "at" (get r "at")
+             "text" (subs text 0 (min 500 (count text)))
+             "raw" (get r "raw")}))
+        (:requests facts))))
+
+(defn helpdesk-list
+  "The ㊡ helpdesk queue (R4b-2): paragraph and pattern-line requests
+  from every scanned turn, sorted by (\"at\", \"id\") (the endpoint
+  reverses for newest-first). State: \"answered\" when the answers map
+  (R4b-3 will fill it; empty today) keys the id, \"withdrawn\" when a
+  later 🈡 act targets the request's act id, else \"open\"."
+  ([turn-facts] (helpdesk-list turn-facts {}))
+  ([turn-facts answers]
+   (let [withdrawn (into #{} (mapcat :withdrawn (vals turn-facts)))]
+     (vec (sort-by (fn [r] [(str (get r "at")) (str (get r "id"))])
+                   (map (fn [r]
+                          (assoc r "state"
+                                 (cond (contains? answers (get r "id")) "answered"
+                                       (contains? withdrawn (get r "id")) "withdrawn"
+                                       :else "open")))
+                        (mapcat (fn [facts]
+                                  (concat (:helpdesk facts)
+                                          (pattern-line-requests facts)))
+                                (vals turn-facts))))))))
+
 (defn- turn-vote-facts
   "One turn record's vote facts: {:votes [[pid vote] ..] :redirects ..
   :requests .. :red-links ..}. Empty when the file is not a settled
@@ -449,6 +517,7 @@
      {:rel rel
       :mtime mtime
       :redirects [] :requests [] :red-links []}
+     (helpdesk-facts d)
      (when operator?
        (redirect-facts d))
      {:votes (if operator?
@@ -599,7 +668,8 @@
         (keep identity)
         (concat (map (fn [[_pid vote]] (get vote "turn")) (:votes facts))
                 (map #(get % "turn") (:redirects facts))
-                (map #(get % "turn") (:requests facts)))))
+                (map #(get % "turn") (:requests facts))
+                (map #(get % "turn") (:helpdesk facts)))))
 
 ;; ------------------------------------------------------------- state
 
@@ -647,6 +717,7 @@
      "votes" (votes-map turn-facts)
      "redirects" (redirects-list turn-facts)
      "requests" (requests-list turn-facts)
+     "helpdesk" {"requests" (helpdesk-list turn-facts) "answers" {}}
      "red_links" (red-links-map turn-facts)
      "standings" (standings-map turn-facts)
      "edges_learned" (edges-learned turn-facts)}))

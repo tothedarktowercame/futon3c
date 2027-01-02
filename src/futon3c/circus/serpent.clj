@@ -93,6 +93,15 @@
       (when (= :wm/pattern-graph-publication-v1 (:schema p)) p))
     (catch Throwable _ nil)))
 
+(defn current-graph
+  "The currently published graph value (parsed JSON, string keys), or nil
+  when no publication exists or the file cannot be read. Read-only."
+  ([] (current-graph root))
+  ([root-path]
+   (when-let [p (current-publication root-path)]
+     (try (json/parse-string (slurp (:graph-path p)) false)
+          (catch Throwable _ nil)))))
+
 (defn- read-pin [pin-path]
   (try (edn/read-string (slurp pin-path))
        (catch Throwable _ nil)))

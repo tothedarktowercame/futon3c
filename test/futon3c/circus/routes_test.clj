@@ -713,3 +713,21 @@
       (is (= 200 status))
       (is (= "turn-act-s1" (get-in body ["turn" "turn-label"])))
       (is (= (turn-store/session-head store "sess-a") (get-in body ["turn" "id"]))))))
+
+(deftest helpdesk-endpoint-filters-by-state
+  (let [graph {"helpdesk"
+               {"requests" [{"id" "t1-o-0" "state" "open" "at" "2026-01-03T10:00"}
+                            {"id" "t2-r-0" "state" "withdrawn" "at" "2026-01-03T10:01"}
+                            {"id" "t3-pattern" "state" "open" "at" "2026-01-03T11:00"}]
+                "answers" {}}}
+        cfg {:graph-read-fn (fn [] graph)}
+        open (routes/helpdesk-response cfg {})
+        all (routes/helpdesk-response cfg {"state" "all"})]
+    (is (= 200 (:status open)))
+    (is (= ["t3-pattern" "t1-o-0"]
+           (map #(get % "id") (get-in open [:body "requests"])))
+        "default is open only, newest first")
+    (is (= {"open" 2 "answered" 0 "withdrawn" 1}
+           (select-keys (get-in open [:body "counts"])
+                        ["open" "answered" "withdrawn"])))
+    (is (= 3 (count (get-in all [:body "requests"]))))))
