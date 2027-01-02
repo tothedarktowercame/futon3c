@@ -962,7 +962,13 @@
   [cfg params]
   (try
     (let [graph ((or (:graph-read-fn cfg) serpent/current-graph))
-          requests (vec (get-in graph ["helpdesk" "requests"] []))
+          answers (get-in graph ["helpdesk" "answers"] {})
+          requests (mapv (fn [r]
+                           (if-let [a (get answers (get r "id"))]
+                             (assoc r "answer" (get a "answer")
+                                    "answered_at" (get a "at"))
+                             r))
+                         (get-in graph ["helpdesk" "requests"] []))
           counts (frequencies (map #(get % "state") requests))
           shown (if (= "all" (get params "state"))
                   requests

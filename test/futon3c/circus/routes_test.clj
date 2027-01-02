@@ -714,6 +714,21 @@
       (is (= "turn-act-s1" (get-in body ["turn" "turn-label"])))
       (is (= (turn-store/session-head store "sess-a") (get-in body ["turn" "id"]))))))
 
+(deftest helpdesk-endpoint-carries-the-librarian-answer
+  (let [ans {"kind" "none" "suggested" "retrieval/two-speed"}
+        graph {"helpdesk"
+               {"requests" [{"id" "t3-pattern" "state" "answered" "at" "2026-01-03T11:00"}
+                            {"id" "t4-pattern" "state" "open" "at" "2026-01-03T12:00"}]
+                "answers" {"t3-pattern" {"id" "t3-pattern" "at" "2026-01-03T11:05"
+                                         "answer" ans}}}}
+        rs (get-in (routes/helpdesk-response {:graph-read-fn (fn [] graph)}
+                                             {"state" "all"})
+                   [:body "requests"])
+        by-id (into {} (map (juxt #(get % "id") identity)) rs)]
+    (is (= ans (get-in by-id ["t3-pattern" "answer"])))
+    (is (= "2026-01-03T11:05" (get-in by-id ["t3-pattern" "answered_at"])))
+    (is (not (contains? (get by-id "t4-pattern") "answer")))))
+
 (deftest helpdesk-endpoint-filters-by-state
   (let [graph {"helpdesk"
                {"requests" [{"id" "t1-o-0" "state" "open" "at" "2026-01-03T10:00"}
