@@ -6007,8 +6007,9 @@
          "If no candidate fits, the line is:\n"
          "  Pattern choice: <㊡ none fits, please source one | 🈚 none fits, none"
          " needed | none> — <why no candidate fits>\n"
-         "After `rejected` or `none` you may end the line with ` 🈘 <the pattern id,"
-         " or words for the pattern, that would have fitted>`.\n")))
+         "After `rejected` or `none` you may end the line with ` 🈘 <the id of the pattern"
+         " that would have fitted>`, or, when you know no id, ` ㊡ <words for the pattern"
+         " you wanted>`.\n")))
 
 (defn- pattern-read-block
   "The header block for a :pattern segment: the pattern's conclusion, IF and THEN
