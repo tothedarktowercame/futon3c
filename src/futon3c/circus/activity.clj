@@ -29,7 +29,7 @@
   "How long an (end-ms, ok?) pair stays in :recent: 15 minutes."
   (* 15 60 1000))
 
-(def animals [:lu :dog :ma :hou :serpent])
+(def animals [:lu :dog :ma :hou :serpent :librarian])
 
 (defn- empty-animal []
   {:in-flight 0

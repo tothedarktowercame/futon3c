@@ -43,7 +43,8 @@
    :library "/home/joe/code/futon3/library"
    :diffs "/home/joe/code/storage/operator-turns/pattern-graph-diffs/applied"
    :turns (str (System/getProperty "user.home")
-               "/.emacs-graph/session-turn-analysis")})
+               "/.emacs-graph/session-turn-analysis")
+   :answers "/home/joe/storage/serpent/answers.jsonl"})
 
 
 (def shrink-threshold
@@ -328,6 +329,16 @@
              (activity/add-detail! {:changes (count (get line "changed" []))})
              (when line
                (append-change! line))))
+         ;; R4b-3: the librarian answers open ㊡ pattern requests after
+         ;; each pass. run-once! always runs on the serpent worker
+         ;; thread (never the turn/HTTP thread), so the seat call is
+         ;; safe here. A librarian failure never fails the pass.
+         (try
+           ((requiring-resolve 'futon3c.circus.librarian/answer-open-requests!)
+            new-graph)
+           (catch Throwable t
+             (activity/record-failure!
+              :librarian (str "librarian/trigger-error " (.getMessage t)))))
          result))
      (catch Throwable t
        {:status :failed :error (.getMessage t)}))))

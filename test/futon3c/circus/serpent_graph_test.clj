@@ -611,3 +611,43 @@
                                 :withdrawn [] :requests []}}
                           {"turn-h1-o-0" {"answer" "sourced"}}))
                   "state"))))))
+
+(deftest answers-file-marks-requests-answered
+  (flexiarg-tree!)
+  (add-turn-record! "turn-an.json"
+                    {:session "s2" :agent "kimi-2" :turn-id "turn-an"
+                     :at "2027-01-05T11:00"
+                     :choice {"choice" "none" "request" true
+                              "candidate_ids" ["象/a"]
+                              "text" "no pattern fits; please write one"
+                              "at" "2027-01-05T11:01"}})
+  (let [answers-file (io/file *root* "answers.jsonl")
+        dirs {:batches (str *root* "/batches") :live (str *root* "/live")
+              :library (str *root* "/library") :diffs (str *root* "/diffs")
+              :turns (str *root* "/turns")
+              :answers (.getPath answers-file)}]
+    (let [g (sg/graph-value (sg/advance (sg/empty-state) dirs))]
+      (is (= "open" (get (first (get-in g ["helpdesk" "requests"])) "state")))
+      (is (= {} (get-in g ["helpdesk" "answers"]))))
+    (spit answers-file
+          (str (json/generate-string
+                {"id" "turn-an-pattern" "at" "2027-01-05T12:00"
+                 "answer" {"kind" "existing" "pattern" "象/b"}
+                 "candidates" ["象/b"] "seat" "驴-haiku" "ms" 5})
+               "\n"))
+    (let [g (sg/graph-value (sg/advance (sg/empty-state) dirs))]
+      (is (= "answered"
+             (get (first (get-in g ["helpdesk" "requests"])) "state")))
+      (is (= "existing"
+             (get-in g ["helpdesk" "answers" "turn-an-pattern" "answer" "kind"])))
+      (testing "last line wins"
+        (spit answers-file
+              (str (slurp answers-file)
+                   (json/generate-string
+                    {"id" "turn-an-pattern" "at" "2027-01-05T13:00"
+                     "answer" {"kind" "none" "suggested" "x/y"}
+                     "candidates" [] "seat" "驴-haiku" "ms" 3})
+                   "\n"))
+        (is (= "none"
+               (get-in (sg/graph-value (sg/advance (sg/empty-state) dirs))
+                       ["helpdesk" "answers" "turn-an-pattern" "answer" "kind"])))))))

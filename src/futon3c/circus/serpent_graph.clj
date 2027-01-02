@@ -671,6 +671,22 @@
                 (map #(get % "turn") (:requests facts))
                 (map #(get % "turn") (:helpdesk facts)))))
 
+(defn load-answers-file
+  "The librarian's answers log (R4b-3) as {request-id answer-entry},
+  last line wins. {} when absent/unreadable."
+  [path]
+  (let [f (io/file (or path ""))]
+    (if-not (.isFile f)
+      {}
+      (into {}
+            (keep (fn [line]
+                    (when-not (str/blank? line)
+                      (try (let [m (json/parse-string line false)]
+                             (when (and (map? m) (get m "id"))
+                               [(get m "id") m]))
+                           (catch Throwable _ nil)))))
+            (str/split-lines (slurp f))))))
+
 ;; ------------------------------------------------------------- state
 
 (defn empty-state
@@ -682,7 +698,7 @@
   "Assemble the build_graph-shaped value from parts (string keys, same as
   the Python's JSON), plus \"votes\" (step 2a: not part of the Python
   comparator fields)."
-  [ids edges-by-kind uses records turn-facts]
+  [ids edges-by-kind uses records turn-facts answers]
   (let [nodes (vec (sort (keys ids)))
         merged (merge-edges edges-by-kind)
         summary (build-summary edges-by-kind nodes)
@@ -717,7 +733,8 @@
      "votes" (votes-map turn-facts)
      "redirects" (redirects-list turn-facts)
      "requests" (requests-list turn-facts)
-     "helpdesk" {"requests" (helpdesk-list turn-facts) "answers" {}}
+     "helpdesk" {"requests" (helpdesk-list turn-facts answers)
+                 "answers" answers}
      "red_links" (red-links-map turn-facts)
      "standings" (standings-map turn-facts)
      "edges_learned" (edges-learned turn-facts)}))
@@ -728,7 +745,7 @@
   authored (why/how) and used-together edges from the library and diffs
   directories, which are small. Returns a new state; the graph value is
   under :graph."
-  [state {:keys [batches live library diffs turns]}]
+  [state {:keys [batches live library diffs turns answers] :as _dirs}]
   (let [ids (library-ids library)
         inputs (analysis-inputs batches live)
         current (into {} (map (juxt :rel identity)) inputs)
@@ -777,7 +794,7 @@
                              "how" (authored-edges ids how-tokens)
                              "used-together" ut)
         graph (build-graph-value ids edges-by-kind uses (count facts)
-                                 turn-facts)]
+                                 turn-facts (load-answers-file answers))]
     (assoc state
            :cursor (into {} (map (fn [[rel f]] [rel (:mtime f)])) facts)
            :facts facts
