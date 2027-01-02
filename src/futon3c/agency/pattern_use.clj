@@ -32,12 +32,23 @@
   (try (.isFile (io/file (str (or *off-switch-path* off-switch-path))))
        (catch Throwable _ false)))
 
+(def ^:private outcome-marks
+  ;; Joe 2027-01-02: a 象 mark may stand for the outcome word. The stored
+  ;; :outcome is always the canonical word; the mark rides as :mark. ㊩ is
+  ;; the text-rejection, like the word form `rejected (text)`.
+  {"㊣" {:outcome "applied"}
+   "🈕" {:outcome "adapted" :adapt_kind "extend"}
+   "㊟" {:outcome "adapted" :adapt_kind "qualify"}
+   "🈚" {:outcome "rejected"}
+   "㊩" {:outcome "rejected" :rejection_kind "text"}
+   "🈰" {:outcome "obvious"}})
+
 (def ^:private line-re
   ;; Markdown emphasis or backticks around the id or the outcome word are
   ;; tolerated; the words and their order are fixed, and the id must be a
   ;; library id with a slash ("Pattern use: applied x/y" named a pattern
   ;; called "use" before this was required).
-  #"^[*_`>\s]*(?:(?i:(candidate|none))\s*:[*_`\s]*)?Pattern\s+[`~]?([\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+)`?\s*:\s*[*_`]*(applied|adapted|rejected\s*\(text\)|rejected|obvious)[*_`]*\s*(?:[—–:-]+\s*)?(.*)$")
+  #"^[*_`>\s]*(?:(?i:(candidate|none))\s*:[*_`\s]*)?Pattern\s+[`~]?([\p{L}\p{N}_.-]+(?:/[\p{L}\p{N}_.-]+)+)`?\s*:\s*[*_`]*(applied|adapted|rejected\s*\(text\)|rejected|obvious|㊣|🈕|㊟|🈚|㊩|🈰)[*_`]*\s*(?:[—–:-]+\s*)?(.*)$")
 
 (def ^:private choice-line-re
   #"^[*_`>\s]*(?:(?i:(candidate|none))\s*:[*_`\s]*)?Pattern\s+choice\s*:\s*[`~]?([^\s`]+)`?\s*(?:[—–:-]+\s*)?(.*)$")
@@ -91,10 +102,14 @@
   (some (fn [line]
           (when-let [[_ _label raw text] (re-matches choice-line-re (str/trim line))]
             (let [{:keys [text redirect]}
-                  (split-redirect (str/replace (str text) #"[*_`]+$" ""))]
-              (cond-> {:choice (if (= "none" raw) "none" "pattern")
-                       :pattern (when-not (= "none" raw) (plain-id raw))
+                  (split-redirect (str/replace (str text) #"[*_`]+$" ""))
+                  none-mark ({"㊡" {:mark "㊡" :request true}
+                              "🈚" {:mark "🈚"}} raw)]
+              (cond-> {:choice (if (or (= "none" raw) none-mark) "none" "pattern")
+                       :pattern (when-not (or (= "none" raw) none-mark)
+                                  (plain-id raw))
                        :text text}
+                none-mark (merge none-mark)
                 redirect (assoc :redirect redirect)))))
         (reverse (str/split-lines (str reply)))))
 
@@ -104,13 +119,18 @@
   [reply]
   (some (fn [line]
           (when-let [[_ _label id raw-outcome text] (re-matches line-re (str/trim line))]
-            (let [text-fault? (str/ends-with? raw-outcome "(text)")
+            (let [mark (get outcome-marks raw-outcome)
+                  text-fault? (or (str/ends-with? raw-outcome "(text)")
+                                  (= "text" (:rejection_kind mark)))
                   {:keys [text redirect]}
                   (split-redirect (str/replace (str text) #"[*_`]+$" ""))]
               (cond-> {:pattern id
-                       :outcome (if text-fault? "rejected" raw-outcome)
+                       :outcome (if mark (:outcome mark)
+                                    (if text-fault? "rejected" raw-outcome))
                        :text text}
                 text-fault? (assoc :rejection_kind "text")
+                (:adapt_kind mark) (assoc :adapt_kind (:adapt_kind mark))
+                mark (assoc :mark raw-outcome)
                 redirect (assoc :redirect redirect)))))
         (reverse (str/split-lines (str reply)))))
 
@@ -134,6 +154,8 @@
           line (or explicit
                    (when verdict (cond-> {:choice "pattern" :pattern (:pattern verdict)
                                           :text (:text verdict)}
+                                   (:mark verdict) (assoc :mark (:mark verdict))
+                                   (:adapt_kind verdict) (assoc :adapt_kind (:adapt_kind verdict))
                                    (:redirect verdict) (assoc :redirect (:redirect verdict)))))
           line-source (if explicit "line" "verdict")
           candidate-ids (vec (keep #(some-> % :pattern plain-id)
@@ -177,11 +199,15 @@
         (and line (= pattern (plain-id (:pattern line))))
         (cond-> (assoc base :source "line" :outcome (:outcome line) :text (:text line))
           (:rejection_kind line) (assoc :rejection_kind (:rejection_kind line))
+          (:mark line) (assoc :mark (:mark line))
+          (:adapt_kind line) (assoc :adapt_kind (:adapt_kind line))
           (:redirect line) (assoc :redirect (:redirect line)))
 
         line
         (cond-> (assoc base :source "line-other-pattern" :line_pattern (:pattern line)
                 :outcome (:outcome line) :text (:text line))
+          (:mark line) (assoc :mark (:mark line))
+          (:adapt_kind line) (assoc :adapt_kind (:adapt_kind line))
           (:redirect line) (assoc :redirect (:redirect line)))
 
         (str/includes? reply pattern)

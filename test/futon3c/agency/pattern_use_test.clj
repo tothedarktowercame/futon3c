@@ -1,5 +1,6 @@
 (ns futon3c.agency.pattern-use-test
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [futon3c.agency.pattern-maintenance :as maintenance]
             [futon3c.agency.pattern-use :as pattern-use]
@@ -322,3 +323,82 @@
                      (throw (ex-info "http block unavailable"
                                      {:cause (.getMessage t)}))))]
     (is (= 1 (count (re-seq #"🈘" (str block)))))))
+
+(deftest xiang-marks-are-outcome-synonyms
+  (testing "each mark gives the canonical word plus :mark"
+    (is (= {:pattern "a/b" :outcome "rejected" :mark "🈚"
+            :text "turn asks for status"
+            :redirect {:raw "process-coherence/status-refresh-before-work"
+                       :ids [] :missing ["process-coherence/status-refresh-before-work"]}}
+           (binding [pattern-use/*pattern-library* "/nonexistent-library"]
+             (pattern-use/parse-line
+              "Pattern a/b: 🈚 — turn asks for status 🈘 process-coherence/status-refresh-before-work"))))
+    (is (= {:pattern "a/b" :outcome "applied" :mark "㊣" :text "followed its THEN"}
+           (pattern-use/parse-line "Pattern a/b: ㊣ — followed its THEN")))
+    (is (= {:pattern "a/b" :outcome "adapted" :adapt_kind "extend" :mark "🈕"
+            :text "used it on a case it does not name"}
+           (pattern-use/parse-line "Pattern a/b: 🈕 — used it on a case it does not name")))
+    (is (= {:pattern "a/b" :outcome "adapted" :adapt_kind "qualify" :mark "㊟"
+            :text "used it with a limit"}
+           (pattern-use/parse-line "Pattern a/b: ㊟ — used it with a limit")))
+    (is (= {:pattern "a/b" :outcome "rejected" :rejection_kind "text" :mark "㊩"
+            :text "its THEN names a file that no longer exists"}
+           (pattern-use/parse-line "Pattern a/b: ㊩ — its THEN names a file that no longer exists")))
+    (is (= {:pattern "a/b" :outcome "obvious" :mark "🈰" :text "would have done it anyway"}
+           (pattern-use/parse-line "Pattern a/b: 🈰 — would have done it anyway"))))
+  (testing "a mark line yields the same downstream values as its word line"
+    (is (= (dissoc (pattern-use/parse-line "Pattern a/b: ㊣ — followed its THEN") :mark)
+           (pattern-use/parse-line "Pattern a/b: applied — followed its THEN")))
+    (is (= (dissoc (pattern-use/parse-line "Pattern a/b: ㊩ — wording") :mark)
+           (pattern-use/parse-line "Pattern a/b: rejected (text) — wording")))
+    (is (= (dissoc (pattern-use/parse-line "Pattern a/b: 🈰 — anyway") :mark)
+           (pattern-use/parse-line "Pattern a/b: obvious — anyway"))))
+  (testing "word lines get no :mark key"
+    (is (not (contains? (pattern-use/parse-line "Pattern a/b: applied — words still work")
+                        :mark)))))
+
+(deftest the-choice-line-marks-none-and-request
+  (is (= {:choice "none" :pattern nil :request true :mark "㊡"
+          :text "nothing offered is about bug triage"
+          :redirect {:raw "a bug-triage pattern" :ids [] :missing []}}
+         (pattern-use/parse-choice-line
+          "Pattern choice: ㊡ — nothing offered is about bug triage 🈘 a bug-triage pattern")))
+  (is (= {:choice "none" :pattern nil :mark "🈚"
+          :text "mechanical turn, no pattern needed"}
+         (pattern-use/parse-choice-line
+          "Pattern choice: 🈚 — mechanical turn, no pattern needed")))
+  (is (= {:choice "none" :pattern nil :text "all three are off topic"}
+         (pattern-use/parse-choice-line
+          "Pattern choice: none — all three are off topic"))
+      "word none: no :mark, no :request"))
+
+(deftest marks-land-on-the-stored-record
+  (let [store (temp-store)]
+    (turn-store/write-record-id!
+     store "turn-mark-extend"
+     (assoc-in (record "x/y" "Pattern x/y: 🈕 — used it on a case it does not name")
+               [:proposed_patterns 0 :shown_candidates]
+               [{:pattern "x/y" :sha256 "a"}]))
+    (turn-store/write-record-id!
+     store "turn-mark-request"
+     (assoc-in (record "x/y" "Pattern choice: ㊡ — nothing offered is about bug triage")
+               [:proposed_patterns 0 :shown_candidates]
+               [{:pattern "x/y" :sha256 "a"}]))
+    (pattern-use/settle! store "turn-mark-extend")
+    (pattern-use/settle! store "turn-mark-request")
+    (let [extended (:pattern_use (turn-store/read-record store "turn-mark-extend"))
+          choice (:pattern_choice (turn-store/read-record store "turn-mark-extend"))
+          request (:pattern_choice (turn-store/read-record store "turn-mark-request"))]
+      (is (= "adapted" (:outcome extended)))
+      (is (= "extend" (:adapt_kind extended)))
+      (is (= "🈕" (:mark extended)))
+      (is (= "🈕" (:mark choice)) "the choice observation carries the mark too")
+      (is (= {:choice "none" :request true :mark "㊡"}
+             (select-keys request [:choice :request :mark]))))))
+
+(deftest the-prompt-block-lists-the-marks
+  (require 'futon3c.transport.http)
+  (let [f @(ns-resolve 'futon3c.transport.http 'pattern-choice-block)
+        block (f [{:pattern "x/y" :title "t" :conclusion "c"}])]
+    (doseq [m ["㊣" "🈕" "㊟" "🈚" "㊩" "🈰" "㊡"]]
+      (is (str/includes? block m) (str "missing " m)))))

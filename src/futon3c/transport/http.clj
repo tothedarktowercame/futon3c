@@ -6001,10 +6001,12 @@
          "  none — no candidate fits this turn\n"
          "Before acting, choose one. End your reply with exactly one fixed-form line.\n"
          "If you chose a candidate, the line is:\n"
-         "  Pattern <chosen-id>: applied | adapted | rejected | rejected (text) | obvious"
-         " — <what it changed, or why you rejected it>\n"
+         "  Pattern <chosen-id>: <outcome> — <what it changed, or why you rejected it>,"
+         " where <outcome> is ㊣ applied, 🈕 adapted (extended), ㊟ adapted (qualified),"
+         " 🈚 rejected, ㊩ rejected (text), or 🈰 obvious (the words also parse)\n"
          "If no candidate fits, the line is:\n"
-         "  Pattern choice: none — <why no candidate fits>\n"
+         "  Pattern choice: <㊡ none fits, please source one | 🈚 none fits, none"
+         " needed | none> — <why no candidate fits>\n"
          "After `rejected` or `none` you may end the line with ` 🈘 <the pattern id,"
          " or words for the pattern, that would have fitted>`.\n")))
 
