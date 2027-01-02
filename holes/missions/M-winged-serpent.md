@@ -424,3 +424,14 @@ Build, one packet each, reviewed in turn:
 - O1 adds per-pattern standings (fit, reject and redirect counts by context, with no decay) and weighted redirect and co-use edges. They are folded in on each pass, and the pass writes a change record: which patterns moved, by how much, and because of which vote or redirect. The record is shown as a circus-trace line and in a 蜴-changes buffer.
 - 驴 reads the standings as a prior on its pool.
 - It counts as demonstrated when each turn's changes are visible, and when a replay on held-out turns (as in P3) says whether the standings predict better than popularity.
+
+### A schedule of small pilots in place of a bulk backfill (Joe, 2027-01-02)
+
+Joe: backfill on purpose, each piece piloting one part of structure learning. A failed pilot is acceptable provided a method is ready to turn the failure into a signal: further breakdown, upsampling, or a narrower question (agent/eat-your-own-tail). Each pilot states its question, its data, a pass criterion sealed before any reading, and its failure branch.
+
+- **S1. Are redirects reproducible?** A blind reader adds a 🈘 (an id or ㊡ words) to about 100 of the 177 rejected rows already in the ratings table; a second reader does the same for 30 of them. Pass: the two readers name the same target, or targets in the same family, in at least half of the rows where both name one. If it fails: break the rows down by family and by whether the agent's reason text already points at a target; oversample the families where the readers agree.
+- **S2. One mission's putuan against its authored cascade** (futon-theory/putuan-is-the-empirical-cascade). Backfill pattern lines for one mission's turns (about 150); compute the observed cascade; compare it with the mission's authored @why/@how links. The authored links serve as partial ground truth. Pass: the observed cascade travels a stated share of the authored links (the woven links), with each unwritten path listed. If it fails: which authored links were missed, by pattern kind, and whether those patterns were ever offered (a retrieval miss) or were offered and rejected.
+- **S3. Do redirect edges predict?** The pilot's test (c) rerun once S1 and S2 have supplied redirects. If too few pairs have been seen three times, run a targeted backfill on the candidate pairs (upsampling) before the test.
+- **S4. Context standings against popularity.** O1's standings replayed on held-out turns as in P3, keyed by operator intent. If it fails: which intent contexts carry signal, and which are too thin.
+
+Each pilot is one reader job plus one scoring job, reported to Joe before the next starts.
