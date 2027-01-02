@@ -547,9 +547,13 @@
     (every? #(observed (str "giraffe-reading/" %)) expected-members)))
 
 (defn read-needs-gcc
-  "Share a complete needs projection for at most a minute from the start of
-  verification. Recheck the run and its sources on hits. A refused or partial
-  read never suppresses a retry."
+  "Share a complete needs projection for at most a minute from the end of
+  the read that verified it. Recheck the run and its sources on hits. A
+  refused or partial read never suppresses a retry.
+
+  The minute counts from the end, not the start: a live read takes minutes,
+  and counting from the start meant no live read was ever kept, so every 猴
+  write repeated the full read under this lock (2027-01-02)."
   [cfg]
   (if-not (:cache-needs? cfg)
     (read-needs-gcc* cfg (party-run cfg))
@@ -563,7 +567,6 @@
             manifest (when dir (sha-file (io/file dir run "manifest.edn")))
             k [store-key (vec (:item-ids cfg)) (:writer-item-ids cfg)
                (:member-pins cfg) dir manifest run]
-            now (cache/*clock*)
             cached (get @read-cache k)
             fresh? (fn [at] (<= 0 (- (cache/*clock*) at) 59999))]
         (if (and cached (fresh? (:at cached))
@@ -573,8 +576,8 @@
           (do
             (reset! read-cache {})
             (let [result (read-needs-gcc* cfg run)]
-              (when (and (complete? result) (fresh? now))
-                (reset! read-cache {k {:result result :at now}}))
+              (when (complete? result)
+                (reset! read-cache {k {:result result :at (cache/*clock*)}}))
               result)))))))
 
 (defn write-run!

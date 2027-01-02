@@ -405,6 +405,26 @@
         (sut/read-needs-gcc cfg)
         (is (= 4 @calls))))))
 
+(deftest needs-cache-keeps-a-read-that-took-longer-than-a-minute
+  ;; Live reads take 5-25 minutes. The minute of sharing starts when the read
+  ;; ends, so a slow complete read is still kept for the next caller.
+  (let [clock (atom 0)
+        calls (atom 0)
+        cfg {:graph-store :needs-cache-slow-fixture :cache-needs? true}
+        read! (fn [_ _]
+                (swap! calls inc)
+                (swap! clock + 600000)
+                {:expected-members ["M-a"] :readings [{:record {:id "giraffe-reading/M-a"}}]})]
+    (binding [cache/*clock* #(deref clock)]
+      (with-redefs [sut/party-run (constantly "fixture") sut/read-needs-gcc* read!]
+        (sut/read-needs-gcc cfg)
+        (swap! clock + 30000)
+        (sut/read-needs-gcc cfg)
+        (is (= 1 @calls) "a read that took ten minutes serves the next caller")
+        (swap! clock + 30000)
+        (sut/read-needs-gcc cfg)
+        (is (= 2 @calls) "a minute after the read ended it is read again")))))
+
 (defn publication-fixture [f]
   (let [{:keys [run batch]} (fixture)
         b (io/file (.getParentFile batch) "batch-b.jsonl")
