@@ -132,6 +132,18 @@
                                        (map count
                                             (vals (get new-graph "votes" {}))))}}}
 
+        (and (number? (:redirects pin))
+             (< (count (get new-graph "redirects" [])) (:redirects pin)))
+        {:status :refused :kind :serpent/shrunk
+         :detail {:redirects {:was (:redirects pin)
+                              :now (count (get new-graph "redirects" []))}}}
+
+        (and (number? (:requests pin))
+             (< (count (get new-graph "requests" [])) (:requests pin)))
+        {:status :refused :kind :serpent/shrunk
+         :detail {:requests {:was (:requests pin)
+                             :now (count (get new-graph "requests" []))}}}
+
         (seq shrunk-kinds)
         {:status :refused :kind :serpent/shrunk
          :detail {:edges shrunk-kinds}}))))
@@ -186,6 +198,8 @@
                     :per-kind (per-kind-counts edges)
                     :records (get graph "records")
                     :votes (reduce + 0 (map count (vals (get graph "votes" {}))))
+                    :redirects (count (get graph "redirects" []))
+                    :requests (count (get graph "requests" []))
                     :sha256 sha
                     :published-at (str (java.time.Instant/now))}]
            (.mkdirs gen-dir)

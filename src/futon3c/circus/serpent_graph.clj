@@ -346,16 +346,98 @@
                           :rel (str "turns/" (.getName f))})))
             (sort-by #(.getPath ^File %) (.listFiles root))))))
 
+(defn- turn-intents
+  "The turn's analysed intents: acts that open a port or target another
+  act, stripped to their short labels (same selection as routes.clj's
+  intent-acts). [] when the record carries no acts."
+  [d]
+  (into []
+        (keep (fn [a]
+                (when (and (map? a) (or (get a "port?") (get a "target")))
+                  (select-keys a ["id" "kind" "about" "author" "target"
+                                  "port?"]))))
+        (get d "acts")))
+
+(defn- id-shaped-name?
+  "Red-link keep rule: split the name on /; keep it only when it has at
+  least two segments, every segment contains a letter, and no segment is
+  a single character. Drops word-noise like \"and/or\"-misses such as
+  \"a/b\" or \"123/456\" while keeping \"and/or\" itself."
+  [s]
+  (let [segs (str/split (str s) #"/")]
+    (and (<= 2 (count segs))
+         (every? (fn [seg]
+                   (and (<= 2 (count seg))
+                        (some? (re-find #"[A-Za-z]" seg))))
+                 segs))))
+
+(defn- redirect-facts
+  "One operator turn record's 🈘 facts (R1's parsed redirect/request
+  keys): {:redirects [edge ..] :requests [entry ..] :red-links [[name
+  turn] ..]}. A rejected pattern_use with redirect ids yields one
+  {:from pid :to target :kind \"use\"} edge per target; a choice-none
+  pattern_choice yields one {:from candidate :to target :kind \"choice\"}
+  edge per offered candidate x target. A choice with \"request\" true or
+  a redirect-none is a helpdesk request. Missing names that pass
+  id-shaped-name? are red links."
+  [d]
+  (let [pu (get d "pattern_use")
+        pc (get d "pattern_choice")
+        at-of (fn [m] (or (get m "at") (get d "created_at")))
+        base {"turn" (get d "turn_id")
+              "session" (get d "session_id")
+              "agent" (get d "agent_id")
+              "intents" (turn-intents d)}
+        edge (fn [from to raw at kind]
+               (assoc base "from" from "to" to "raw" raw "at" at
+                      "kind" kind))
+        pu-redir (get pu "redirect")
+        pc-redir (get pc "redirect")
+        use-edges (when (and (map? pu) (map? pu-redir)
+                             (= "rejected" (get pu "outcome"))
+                             (string? (get pu "pattern")))
+                    (map #(edge (get pu "pattern") %
+                                (get pu-redir "raw") (at-of pu) "use")
+                         (get pu-redir "ids")))
+        choice-none? (and (map? pc) (= "none" (get pc "choice")))
+        choice-edges (when (and choice-none? (map? pc-redir))
+                       (for [cand (get pc "candidate_ids")
+                             to (get pc-redir "ids")]
+                         (edge cand to (get pc-redir "raw") (at-of pc)
+                               "choice")))
+        request (when (and (map? pc)
+                           (or (true? (get pc "request"))
+                               (true? (get pc-redir "none"))))
+                  {"turn" (get d "turn_id")
+                   "session" (get d "session_id")
+                   "agent" (get d "agent_id")
+                   "at" (at-of pc)
+                   "raw" (or (get pc-redir "raw") "")
+                   "text" (get pc "text")
+                   "source" "pattern-line"})
+        missing (concat (when (map? pu-redir) (get pu-redir "missing"))
+                        (when (map? pc-redir) (get pc-redir "missing")))]
+    {:redirects (vec (distinct (concat use-edges choice-edges)))
+     :requests (if request [request] [])
+     :red-links (vec (distinct (map #(vector % (get d "turn_id"))
+                                    (filter id-shaped-name? missing))))}))
+
 (defn- turn-vote-facts
-  "One turn record's vote facts: {:votes [[pid vote] ..]}. Empty when the
-  file is not a settled operator turn with a library pattern_use."
+  "One turn record's vote facts: {:votes [[pid vote] ..] :redirects ..
+  :requests .. :red-links ..}. Empty when the file is not a settled
+  operator turn."
   [^File f rel mtime ids]
   (let [d (try (json/parse-string (slurp f) false)
-               (catch Throwable _ nil))]
-    {:rel rel
-     :mtime mtime
-     :votes (if (and (map? d)
-                     (= "operator" (get d "origin")))
+               (catch Throwable _ nil))
+        operator? (and (map? d)
+                       (= "operator" (get d "origin")))]
+    (merge
+     {:rel rel
+      :mtime mtime
+      :redirects [] :requests [] :red-links []}
+     (when operator?
+       (redirect-facts d))
+     {:votes (if operator?
               (let [pu (get d "pattern_use")
                     pid (get pu "pattern")]
                 (if (and (map? pu) (contains? ids pid))
@@ -372,7 +454,7 @@
                            "agent" (get d "agent_id")
                            "offered_with" offered}]])
                   []))
-              [])}))
+              [])})))
 
 (defn- votes-map
   "Merge per-file vote facts into {pid [vote ..]}, each list sorted by
@@ -384,6 +466,31 @@
                                            (str (get v "turn"))])
                                   (map second votes)))]))
         (group-by first (mapcat :votes (vals turn-facts)))))
+
+(defn- redirects-list
+  "Merge per-file redirect edges into one list sorted by (\"at\", \"turn\",
+  \"from\", \"to\")."
+  [turn-facts]
+  (vec (sort-by (fn [r] [(str (get r "at")) (str (get r "turn"))
+                         (str (get r "from")) (str (get r "to"))])
+                (mapcat :redirects (vals turn-facts)))))
+
+(defn- requests-list
+  "Merge per-file helpdesk requests into one list sorted by (\"at\",
+  \"turn\")."
+  [turn-facts]
+  (vec (sort-by (fn [r] [(str (get r "at")) (str (get r "turn"))])
+                (mapcat :requests (vals turn-facts)))))
+
+(defn- red-links-map
+  "Merge per-file red-link [name turn] pairs into {name {\"count\" n
+  \"turns\" [..]}}; count is pairs, turns the sorted distinct turn ids."
+  [turn-facts]
+  (into {}
+        (map (fn [[name pairs]]
+               [name {"count" (count pairs)
+                      "turns" (vec (sort (distinct (map second pairs))))}]))
+        (group-by first (mapcat :red-links (vals turn-facts)))))
 
 ;; ------------------------------------------------------------- state
 
@@ -428,7 +535,10 @@
                                            (= [1] xiang-comps))}
      "uses" uses
      "edges" merged
-     "votes" (votes-map turn-facts)}))
+     "votes" (votes-map turn-facts)
+     "redirects" (redirects-list turn-facts)
+     "requests" (requests-list turn-facts)
+     "red_links" (red-links-map turn-facts)}))
 
 (defn advance
   "One incremental pass. Reads only analyses that are new or whose mtime

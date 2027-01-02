@@ -232,7 +232,7 @@
 ;; ------------------------------------------------------------- step 2a: votes
 
 (defn- add-turn-record!
-  [name {:keys [origin session agent turn-id at pu choice]}]
+  [name {:keys [origin session agent turn-id at pu choice acts]}]
   (write! (str "turns/" name)
           (json/generate-string
            (merge {"origin" (or origin "operator")
@@ -241,7 +241,8 @@
                    "turn_id" turn-id
                    "created_at" at}
                   (when pu {"pattern_use" pu})
-                  (when choice {"pattern_choice" choice})))))
+                  (when choice {"pattern_choice" choice})
+                  (when acts {"acts" acts})))))
 
 (defn- vote-fixture!
   "Three operator votes in two sessions (applied, scope rejection, text
@@ -332,3 +333,110 @@
                "agent" "claude-1" "offered_with" []}]
              (get v2 "象/c")))
       (is (= 2 (count (get v2 "象/b"))) "untouched votes unchanged"))))
+
+;; ------------------------------------------------------------- R2: redirects
+
+(defn- redirect-fixture!
+  "Five operator records exercising 🈘 mining plus one reply record that
+  must be ignored: r1 rejected use redirecting to two ids; r2 rejected
+  use with words-only redirect (missing names exercise the red-link
+  rule); r3 choice-none with 3 candidates and one target; r4 a ㊡
+  request; r5 (added by the second pass) replaces r1's redirect."
+  []
+  (flexiarg-tree!)
+  (add-turn-record! "turn-r1.json"
+                    {:session "s1" :agent "kimi-2" :turn-id "turn-r1"
+                     :at "2026-01-04T10:00"
+                     :acts [{"id" "a1" "kind" "propose" "about" "vocab"
+                             "author" "operator" "port?" true}]
+                     :pu {"pattern" "象/b" "outcome" "rejected"
+                          "text" "wrong scope 🈘 象/c" "at" "2026-01-04T10:01"
+                          "redirect" {"raw" "象/c" "ids" ["象/c" "象/d"]
+                                      "missing" []}}})
+  (add-turn-record! "turn-r2.json"
+                    {:session "s1" :agent "kimi-2" :turn-id "turn-r2"
+                     :at "2026-01-04T11:00"
+                     :pu {"pattern" "象/e" "outcome" "rejected"
+                          "text" "none fits 🈘 and/or" "at" "2026-01-04T11:01"
+                          "redirect" {"raw" "and/or" "ids" []
+                                      "missing" ["and/or" "a/b" "123/456"]}}})
+  (add-turn-record! "turn-r3.json"
+                    {:session "s2" :agent "claude-4" :turn-id "turn-r3"
+                     :at "2026-01-05T09:00"
+                     :choice {"choice" "none" "text" "none fit 🈘 名/f"
+                              "at" "2026-01-05T09:01"
+                              "candidate_ids" ["象/a" "象/b" "象/c"]
+                              "redirect" {"raw" "名/f" "ids" ["名/f"]
+                                          "missing" []}}})
+  (add-turn-record! "turn-r4.json"
+                    {:session "s2" :agent "claude-4" :turn-id "turn-r4"
+                     :at "2026-01-05T10:00"
+                     :choice {"choice" "none" "request" true "mark" "㊡"
+                              "text" "no pattern fits; please write one"
+                              "at" "2026-01-05T10:01"
+                              "candidate_ids" ["象/a"]}})
+  (add-turn-record! "turn-r5.json"
+                    {:origin "reply" :session "s2" :agent "claude-4"
+                     :turn-id "turn-r5" :at "2026-01-05T11:00"
+                     :pu {"pattern" "象/a" "outcome" "rejected" "text" "x"
+                          "redirect" {"raw" "象/c" "ids" ["象/c"]
+                                      "missing" []}}}))
+
+(deftest redirects-requests-red-links-mined-incrementally
+  (redirect-fixture!)
+  (let [dirs {:batches (str *root* "/batches") :live (str *root* "/live")
+              :library (str *root* "/library") :diffs (str *root* "/diffs")
+              :turns (str *root* "/turns")}
+        s1 (sg/advance (sg/empty-state) dirs)
+        g1 (sg/graph-value s1)]
+    (testing "rejected use line yields one edge per target id, kind use"
+      (is (= [{"from" "象/b" "to" "象/c" "raw" "象/c" "turn" "turn-r1"
+               "session" "s1" "agent" "kimi-2" "at" "2026-01-04T10:01"
+               "intents" [{"id" "a1" "kind" "propose" "about" "vocab"
+                           "author" "operator" "port?" true}]
+               "kind" "use"}
+              {"from" "象/b" "to" "象/d" "raw" "象/c" "turn" "turn-r1"
+               "session" "s1" "agent" "kimi-2" "at" "2026-01-04T10:01"
+               "intents" [{"id" "a1" "kind" "propose" "about" "vocab"
+                           "author" "operator" "port?" true}]
+               "kind" "use"}]
+             (filterv #(= "use" (get % "kind")) (get g1 "redirects")))))
+    (testing "choice-none line yields one edge per offered candidate"
+      (is (= [{"from" "象/a" "to" "名/f"} {"from" "象/b" "to" "名/f"}
+              {"from" "象/c" "to" "名/f"}]
+             (mapv #(select-keys % ["from" "to"])
+                   (filter #(= "choice" (get % "kind"))
+                           (get g1 "redirects"))))))
+    (testing "words-only redirect makes no edge; red-link rule drops a/b
+      and 123/456, keeps and/or"
+      (is (= {"and/or" {"count" 1 "turns" ["turn-r2"]}}
+             (get g1 "red_links"))))
+    (testing "㊡ request line is a helpdesk entry"
+      (is (= [{"turn" "turn-r4" "session" "s2" "agent" "claude-4"
+               "at" "2026-01-05T10:01" "raw" ""
+               "text" "no pattern fits; please write one"
+               "source" "pattern-line"}]
+             (get g1 "requests"))))
+    (testing "reply-origin record with 🈘 is ignored"
+      (is (not-any? #(= "turn-r5" (get % "turn")) (get g1 "redirects"))))
+    (testing "a second pass after one file changes replaces its facts"
+      (let [f (io/file *root* "turns/turn-r1.json")]
+        (add-turn-record! "turn-r1.json"
+                          {:session "s1" :agent "kimi-2" :turn-id "turn-r1"
+                           :at "2026-01-04T10:00"
+                           :pu {"pattern" "象/b" "outcome" "rejected"
+                                "text" "wrong scope 🈘 象/e"
+                                "at" "2026-01-04T10:01"
+                                "redirect" {"raw" "象/e" "ids" ["象/e"]
+                                            "missing" []}}})
+        (.setLastModified f (+ 5000 (.lastModified f)))
+        (let [g2 (sg/graph-value (sg/advance s1 dirs))]
+          (is (= #{"象/e"}
+                 (into #{} (map #(get % "to"))
+                       (filter #(= "turn-r1" (get % "turn"))
+                               (get g2 "redirects"))))
+              "r1's old 象/c and 象/d edges are gone")
+          (is (= 4 (count (get g2 "redirects"))))
+          (is (= 1 (count (get g2 "requests"))))
+          (is (= {"and/or" {"count" 1 "turns" ["turn-r2"]}}
+                 (get g2 "red_links"))))))))
