@@ -6123,13 +6123,23 @@
                   turn-record-id job-id
                   (mapv #(select-keys % [:pattern :path :sha256]) cards)))
                (str "Prompt: " (str/join "; " facts) "\n" (:block shown)
-                    (pattern-choice-block cards)
-                    ;; R4b-3b: the asker sees the librarian's answer to
-                    ;; their ㊡ request once, whatever this turn's origin.
-                    ;; Never throws; nil when nothing is unseen.
-                    ((requiring-resolve 'futon3c.circus.librarian/unseen-answers-block)
-                     agent-id turn-record-id))))))
+                    (pattern-choice-block cards))))))
        (catch Throwable _ nil)))))
+
+(defn- prompt-facts-and-answers
+  "prompt-facts-line, then the librarian's unseen ㊡ answers for AGENT-ID
+  (R4b-3b). The answers sit outside prompt-facts-line because that returns
+  nil on a turn with no operator side and no memory fact (most bells), and
+  the asker must see the answer on whatever turn comes next. Nil when both
+  are empty."
+  [agent-id session-id surface opts]
+  (let [base (prompt-facts-line agent-id session-id surface opts)
+        answers (when (and (not (str/blank? (str agent-id)))
+                           (not (prompt-line/analysis-seat? agent-id)))
+                  (try ((requiring-resolve 'futon3c.circus.librarian/unseen-answers-block)
+                        agent-id (:turn-record-id opts))
+                       (catch Throwable _ nil)))]
+    (when (or base answers) (str base answers))))
 
 (defn- wrap-surface-header
   "Prepend an authoritative surface header to PROMPT when SURFACE is non-nil.
@@ -6172,8 +6182,8 @@
             ;; Caller retained as a legacy alias of From for back-compat with existing parsers.
             (when (and caller (not (str/blank? (str caller))))
               (str "Caller: " caller "\n"))
-            (prompt-facts-line agent-id session-id surface
-                               (assoc (or render-target {}) :origin origin))
+            (prompt-facts-and-answers agent-id session-id surface
+                                      (assoc (or render-target {}) :origin origin))
             (when-let [notice (turn-notice/take! agent-id session-id)]
               (str (:notice/text notice) "\n"))
             ;; Reply-delivery contract: when the response auto-routes, say so EXPLICITLY

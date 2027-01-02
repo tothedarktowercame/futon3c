@@ -428,8 +428,8 @@
     (binding [futon3c.circus.librarian/answers-path answers
               futon3c.circus.librarian/answers-shown-path shown]
       (let [render (fn [turn-id]
-                     (#'http/prompt-facts-line "claude-17" "session-1"
-                                               "emacs-repl"
+                     (#'http/prompt-facts-and-answers "claude-17" "session-1"
+                                                      "emacs-repl"
                                                {:turn-record-id turn-id}))]
         (testing "the first header carries the answer, after the pattern block"
           (let [h (render "turn-hdr-1")]
@@ -438,7 +438,7 @@
           (is (not (str/includes? (render "turn-hdr-2") "㊡ answered")))))
       (testing "another agent's header never shows it"
         (is (not (str/includes?
-                  (#'http/prompt-facts-line "codex-5" "session-1" "emacs-repl"
+                  (#'http/prompt-facts-and-answers "codex-5" "session-1" "emacs-repl"
                                             {:turn-record-id "turn-hdr-4"})
                   "㊡ answered")))))))
 
@@ -453,8 +453,39 @@
         missing-shown (str (.resolve dir "no-shown.jsonl"))]
     (is (= (binding [futon3c.circus.librarian/answers-path missing
                      futon3c.circus.librarian/answers-shown-path missing-shown]
-             (#'http/prompt-facts-line "claude-17" "session-1" "emacs-repl"
+             (#'http/prompt-facts-and-answers "claude-17" "session-1" "emacs-repl"
                                        {:turn-record-id "turn-n1"}))
-           (#'http/prompt-facts-line "claude-17" "session-1" "emacs-repl"
+           (#'http/prompt-facts-and-answers "claude-17" "session-1" "emacs-repl"
                                      {:turn-record-id "turn-n2"}))
         "missing answer files: same bytes as the unwired call")))
+
+(deftest librarian-answer-shows-on-a-bell-turn-with-no-other-facts
+  ;; Live 2027-01-02: claude-67's next turn was a bell (origin agent), whose
+  ;; only segment (:pattern) is removed, so prompt-facts-line returned nil and
+  ;; the answer never showed. The answer must ride any turn of the asker.
+  (prompt-line/register-provider!
+   {:segment/id :pattern :provider "test/pattern" :budget-ms 100
+    :fn (fn [_] (segment {:segment/value "~x/one"
+                          :segment/header "retrieved x/one"}))})
+  (let [dir (java.nio.file.Files/createTempDirectory
+             "librarian-bell" (make-array java.nio.file.attribute.FileAttribute 0))
+        answers (str (.resolve dir "answers.jsonl"))
+        shown (str (.resolve dir "answers-shown.jsonl"))]
+    (spit answers
+          (str (cheshire.core/generate-string
+                {"id" "claude-17-turn-9-pattern" "asker" "claude-17"
+                 "at" "2027-01-02T18:00"
+                 "answer" {"kind" "existing" "pattern" "x/one"}})
+               "\n"))
+    (binding [futon3c.circus.librarian/answers-path answers
+              futon3c.circus.librarian/answers-shown-path shown]
+      (is (nil? (#'http/prompt-facts-line "claude-17" "session-1" "bell"
+                                          {:turn-record-id "turn-b1" :origin "agent"}))
+          "precondition: a bell turn has no facts line")
+      (is (= "㊡ answered (蜴, request claude-17-turn-9-pattern): x/one fits\n"
+             (#'http/prompt-facts-and-answers "claude-17" "session-1" "bell"
+                                              {:turn-record-id "turn-b1" :origin "agent"})))
+      (is (nil? (#'http/prompt-facts-and-answers "claude-17" "session-1" "bell"
+                                                 {:turn-record-id "turn-b2" :origin "agent"}))
+          "shown once"))))
+
