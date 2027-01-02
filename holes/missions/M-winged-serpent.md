@@ -368,3 +368,10 @@ carry their source.
 **Jobs.** P1 the table (kimi-1); P-cal the blind calibration (a Claude seat, reading P1's table);
 P2 counts, alternatives, test and constructed cases; P3 the held-out comparison and report.
 Outputs go under `~/storage/claude-1/pilot/`.
+
+### Pilot result, P2 and P3 (2027-01-02)
+
+- P2 (07f515588): on the 626 train ratings, (a) 14/36 accepted on the agent line and 25/34 on agent+joe; (b) 34/306 and 94/272; (c) **not tested** (no pair seen 3 times).
+- P3 (20dd2010b), held-out 2026-12-29..2027-01-01, mean log prob per rating, starting count 1: agent line (219 ratings) frozen −1.333, reduced −1.346, popularity −1.295; agent+joe (216) frozen −2.420, reduced −2.394, popularity −2.276. Paired bootstrap, 10000 resamples, seed 20270102: on agent+joe popularity beats both (reduced − popularity −0.118, CI [−0.169, −0.066]); on the agent line no difference is resolved.
+- Reading: the accepted reductions do not predict later ratings better than the unreduced model, and per-family counts do not beat overall popularity. Nothing goes into 驴's offers from this. Calibration (AGREEMENT.md): agents' fits reproduce poorly (reader agrees 17/69), rejections well (18/20); Joe's next-turn class reads the whole reply, so agent+joe is a different signal, not a corrected one.
+- Follow-ups listed in ~/storage/claude-1/pilot/FOLLOWUPS.md.
