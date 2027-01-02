@@ -432,6 +432,10 @@
                   (str "(let ((buf (get-buffer-create \"" buf-escaped "\")))"
                        "(with-current-buffer buf"
                        "(let ((inhibit-read-only t))"
+                       ;; Every projection replaces the whole buffer, so undo
+                       ;; would keep a copy of each one (27 MB for *processes*,
+                       ;; 2027-01-02) and there is no user edit to undo.
+                       "(setq buffer-undo-list t)"
                        "(erase-buffer)" insert-form
                        "(goto-char (point-min))"
                        (or post-elisp "")
@@ -1459,6 +1463,21 @@
 ;; :processes — CYDER process registry overview
 ;; -----------------------------------------------------------------------------
 
+(def ^:private state-value-limit
+  "Longest state value, in characters, shown in *processes*."
+  400)
+
+(defn- format-state-value
+  "V as display text, cut to `state-value-limit`. A daemon's state can hold a
+   whole result set: one value was 2 MB on 2027-01-02. *print-length* keeps long
+   collections from being printed in full just to be cut."
+  [v]
+  (let [s (binding [*print-length* 50] (str v))
+        n (count s)]
+    (if (<= n state-value-limit)
+      s
+      (str (subs s 0 state-value-limit) "… [cut]"))))
+
 (defn- format-state-lines
   "Format a state map as indented key-value lines for the process buffer.
    Handles vectors (one item per sub-line) and scalars."
@@ -1469,9 +1488,9 @@
                    (cond
                      (and (sequential? v) (seq v))
                      (into [(str indent (name k) ":")]
-                           (map #(str indent "  " %) v))
+                           (map #(str indent "  " (format-state-value %)) v))
                      (some? v)
-                     [(str indent (name k) ": " v)]
+                     [(str indent (name k) ": " (format-state-value v))]
                      :else nil)))
          (str/join "\n"))))
 

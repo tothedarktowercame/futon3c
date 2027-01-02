@@ -101,6 +101,26 @@
       (is (str/includes? result "backing: headless resumable codex session"))
       (is (str/includes? result "turn-count: 2")))))
 
+(deftest format-process-status-cuts-oversized-state
+  (let [entry (fn [state] {:process/id "giraffe" :process/type :daemon
+                           :process/layer :repl :process/state-fn (constantly state)})
+        result (bb/format-process-status
+                [(entry {:last-round {:rows (vec (repeat 20000 {:id "some-task" :status :pending}))}
+                         :answers [(apply str (repeat 50000 "x"))]
+                         :workers 3})])]
+    (is (< (count result) 2000))
+    (is (str/includes? result "last-round: {:rows [{:id \"some-task\""))
+    (is (= 2 (count (re-seq #"\[cut\]" result))))
+    (is (str/includes? result "workers: 3\n"))))
+
+(deftest blackboard-write-keeps-no-undo
+  (let [request (atom nil)]
+    (with-redefs [bb/run-emacsclient-async! (fn [r _ _] (reset! request r) {:ok true})]
+      (bb/blackboard! "*processes*" "text" {:async? true})
+      (let [form ((:render @request) "(insert \"text\")")]
+        (is (< -1 (str/index-of form "(setq buffer-undo-list t)")
+               (str/index-of form "(erase-buffer)")))))))
+
 ;; -----------------------------------------------------------------------------
 ;; :mission adaptor
 ;; -----------------------------------------------------------------------------
