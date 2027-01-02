@@ -326,3 +326,45 @@ coded; votes carry no text hash.
 What would 蜴 dispatch, and when would it do so without Joe? That means the
 circumstances under which rejigging the graph "makes sense", and the record
 that shows it did.
+
+## Structure-learning pilot (Joe's yes, 2027-01-02)
+
+Joe, via claude-67 at about 05:20 UTC: "I'd quite like it if we can get the structure learning
+stuff moving as well", taken as yes to the one-page design in
+`~/storage/claude-1/pilot-structure-learning-2027-01-02.md`. The formulas and constructed cases are
+claude-67's, in `~/storage/c67/pilot/EVIDENCE-COMPARISON.md` (checked against mathlib4
+`DarkTower/AIF/Forgetting.lean`, namespace `Reduction`, at 761fc87acf).
+
+**Data.** 843 live ratings (Joe's operator turns, 2026-12-16 to 2027-01-01) where candidates were
+offered and the agent's line names one of them. Train: before 2026-12-29 (626). Held out: from
+2026-12-29 (217). The cut and the starting counts are fixed now, before any held-out rating is read.
+
+**Steps.**
+1. One table, one row per rating: occasion (session, turn), offered (in order), used, judged (the
+   agent's line, and Joe's next-turn reading as a second judge; no reaction is "no reading"), text
+   hash where recorded, source `live`, split. Rejected-then-applied pairs come from the same table.
+2. Dirichlet counts per state (family; pattern with at least 5 ratings), starting counts 1 and 1/4,
+   both reported. No decay or weighting: the test is exact only on prior plus data.
+3. Alternatives from the counts: (a) a family is uninformative (Lean `deltaF` against a tight prior
+   at the average); (b) two families received alike (separate against shared, closed form, not the
+   Lean's `deltaF`); (c) rejecting p goes with applying q next (separate against shared; the edge is
+   supported when separate wins). Each result row names its formula.
+4. Accept at ΔF < −3 ((c): > +3), provisional, in one place. (c) is tested only for pairs seen at
+   least 3 times; single occurrences are listed apart as not accepted; pairs tested are reported
+   beside pairs passed. Each alternative is shown firing on a constructed case and not on a near
+   one. The result says which families were large enough to be tested at all (a merge needs about
+   60 ratings a side).
+5. Held-out comparison: frozen copy, reduced copy and popularity, scored by log probability of each
+   held-out outcome, with a paired bootstrap (seed stated).
+
+Every result is given twice: on the agent's line alone, and with Joe's next-turn reading.
+
+**Backfill.** Waits on a calibration: 100 already-rated turns rated blind to the agent's line,
+agreement counted. The backfill goes ahead only on Joe's word on that number, and backfilled rows
+carry their source.
+
+**Nothing here changes what 驴 offers** until Joe has read the result.
+
+**Jobs.** P1 the table (kimi-1); P-cal the blind calibration (a Claude seat, reading P1's table);
+P2 counts, alternatives, test and constructed cases; P3 the held-out comparison and report.
+Outputs go under `~/storage/claude-1/pilot/`.
