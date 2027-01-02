@@ -348,7 +348,10 @@
                     {:session "s1" :agent "kimi-2" :turn-id "turn-r1"
                      :at "2026-01-04T10:00"
                      :acts [{"id" "a1" "kind" "propose" "about" "vocab"
-                             "author" "operator" "port?" true}]
+                             "author" "operator" "port?" true}
+                            ;; the reply's own act: not the turn's context
+                            {"id" "r1" "kind" "delegate" "author" "kimi-2"
+                             "port?" true}]
                      :pu {"pattern" "象/b" "outcome" "rejected"
                           "text" "wrong scope 🈘 象/c" "at" "2026-01-04T10:01"
                           "redirect" {"raw" "象/c" "ids" ["象/c" "象/d"]

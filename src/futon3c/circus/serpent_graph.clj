@@ -347,13 +347,15 @@
             (sort-by #(.getPath ^File %) (.listFiles root))))))
 
 (defn- turn-intents
-  "The turn's analysed intents: acts that open a port or target another
-  act, stripped to their short labels (same selection as routes.clj's
-  intent-acts). [] when the record carries no acts."
+  "The turn's analysed intents: the operator's acts, stripped to their
+  short labels. [] when the record carries no acts."
   [d]
   (into []
         (keep (fn [a]
-                (when (and (map? a) (or (get a "port?") (get a "target")))
+                ;; The operator's own acts are the turn's context; the
+                ;; reply's acts (port?/target) describe the agent, not the
+                ;; situation the pattern was offered for.
+                (when (and (map? a) (= "operator" (get a "author")))
                   (select-keys a ["id" "kind" "about" "author" "target"
                                   "port?"]))))
         (get d "acts")))
